@@ -1,0 +1,92 @@
+name: StarJump APP 6.00.50 Read-only Source Audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/versions/6.00.50/StarJump-6.00.50-source.zip'
+      - '.github/workflows/starjump-app-650-source-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and inspect locked source ZIP (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import zipfile
+
+          archive = Path("app/versions/6.00.50/StarJump-6.00.50-source.zip")
+          expected = "1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018"
+          if not archive.is_file():
+              raise SystemExit(f"Missing locked source ZIP: {archive}")
+          actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+          if actual != expected:
+              raise SystemExit(f"Source ZIP SHA-256 mismatch: {actual}")
+          report = [
+              "# StarJump APP 6.00.50 — Read-only Source Audit",
+              "",
+              f"- Archive: {archive}",
+              f"- Bytes: {archive.stat().st_size}",
+              f"- SHA-256: {actual}",
+              "",
+              "This report is read-only. It does not modify source files, secrets, APKs, Worker, D1, or deployment.",
+              "",
+          ]
+          selected = {
+              "build.gradle.kts", "build.gradle",
+              "StarJumpEntitlementStore.kt", "StarJumpTokenVault.kt",
+              "StarJumpGate.kt", "StarJumpApi.kt", "SagerDatabase.kt",
+              "StarJumpEntitlementEntity.kt", "StarJumpEntitlementDao.kt",
+              "ActivationActivity.kt",
+          }
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity failure: {bad}")
+              names = zf.namelist()
+              report += [f"- ZIP entries: {len(names)}", "- ZIP integrity: PASS", ""]
+              found = [n for n in names if n.rsplit("/", 1)[-1] in selected]
+              for basename in sorted(selected):
+                  hits = [n for n in found if n.rsplit("/", 1)[-1] == basename]
+                  report += [f"## {basename}", ""]
+                  if not hits:
+                      report += ["**NOT FOUND**", ""]
+                      continue
+                  for name in hits:
+                      raw = zf.read(name)
+                      try:
+                          source = raw.decode("utf-8")
+                      except UnicodeDecodeError:
+                          report += [f"Could not decode UTF-8: {name}", ""]
+                          continue
+                      lines = source.splitlines()
+                      report += [f"Path: `{name}`", f"Lines: {len(lines)}", "", "```"]
+                      limit = 500
+                      report.extend(f"{i+1:04d}: {line}" for i, line in enumerate(lines[:limit]))
+                      if len(lines) > limit:
+                          report += [f"... truncated after {limit} lines ..."]
+                      report += ["```", ""]
+          output = Path("source-audit.md")
+          output.write_text("\n".join(report), encoding="utf-8")
+          print(f"Created {output} ({output.stat().st_size} bytes)")
+          PY
+
+      - name: Upload source audit report (not an APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: StarJump-6.00.50-ReadOnly-Source-Audit
+          path: source-audit.md
+          if-no-files-found: error
+          retention-days: 7
