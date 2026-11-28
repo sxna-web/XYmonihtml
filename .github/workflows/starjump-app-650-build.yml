@@ -97,7 +97,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.project_dir }}
         run: ./gradlew --no-daemon app:assembleOssRelease
 
-      - name: Verify APK metadata and checksum
+      - name: Verify APK metadata (compile-only; no APK export)
         shell: bash
         working-directory: ${{ steps.source.outputs.project_dir }}
         run: |
@@ -106,19 +106,21 @@ jobs:
           test -n "$APK"
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\n' "$BADGING"
+          printf '%s\\n' "$BADGING"
           grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
           grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
           grep -Fq "application-label:'星跃'" <<< "$BADGING"
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$APK" "$GITHUB_WORKSPACE/dist/StarJump-6.00.50-arm64-v8a.apk"
-          (cd "$GITHUB_WORKSPACE/dist" && sha256sum StarJump-6.00.50-arm64-v8a.apk > StarJump-6.00.50-arm64-v8a.apk.sha256)
+          echo "Compile and metadata checks passed. APK signing is intentionally paused."
+          echo "No APK artifact will be exported until release signing and apksigner verification are implemented."
 
-      - name: Upload APK and checksum
-        uses: actions/upload-artifact@v4
-        with:
-          name: StarJump-6.00.50-ARM64-DEV
-          path: |
-            dist/StarJump-6.00.50-arm64-v8a.apk
-            dist/StarJump-6.00.50-arm64-v8a.apk.sha256
-          if-no-files-found: error
+      - name: Record signing hold (no installable artifact)
+        shell: bash
+        run: |
+          {
+            echo "## StarJump APP 6.00.50"
+            echo "- Build: compile-only"
+            echo "- Package/version metadata: checked"
+            echo "- Signing: PAUSED by user decision"
+            echo "- APK artifact: NOT EXPORTED (unsigned APK must not be distributed)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Signing is paused. This run will not upload an APK artifact."
