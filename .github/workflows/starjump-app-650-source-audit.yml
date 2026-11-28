@@ -50,6 +50,9 @@ jobs:
               "StarJumpGate.kt", "StarJumpApi.kt", "SagerDatabase.kt",
               "StarJumpEntitlementEntity.kt", "StarJumpEntitlementDao.kt",
               "ActivationActivity.kt",
+              "AndroidManifest.xml", "backup_rules.xml",
+              "data_extraction_rules.xml", "full_backup_content.xml",
+              "network_security_config.xml",
           }
           with zipfile.ZipFile(archive) as zf:
               bad = zf.testzip()
@@ -78,6 +81,30 @@ jobs:
                       if len(lines) > limit:
                           report += [f"... truncated after {limit} lines ..."]
                       report += ["```", ""]
+              report += ["## Cross-file security/config search", ""]
+              terms = (
+                  "signingConfig", "storeFile", "storePassword", "keyAlias", "keyPassword",
+                  "setupApp", "VERSION_CODE", "allowBackup", "dataExtractionRules",
+                  "fullBackupContent", "backup_rules", "expires_at", "expiresAt",
+                  "migrateLegacyToken", "readAll(", "fallbackToDestructiveMigration",
+              )
+              search_hits = []
+              for name in names:
+                  if not name.lower().endswith((".kt", ".kts", ".xml", ".properties", ".gradle")):
+                      continue
+                  try:
+                      lines = zf.read(name).decode("utf-8").splitlines()
+                  except Exception:
+                      continue
+                  for number, line in enumerate(lines, 1):
+                      matched = [term for term in terms if term.lower() in line.lower()]
+                      if matched:
+                          search_hits.append((name, number, ", ".join(matched), line.strip()))
+              for name, number, matched, line in search_hits[:250]:
+                  report.append(f"- `{name}:{number}` [{matched}] {line[:240]}")
+              if len(search_hits) > 250:
+                  report.append(f"- ... {len(search_hits) - 250} additional matches omitted")
+              report.append("")
           output = Path("source-audit.md")
           output.write_text("\n".join(report), encoding="utf-8")
           print(f"Created {output} ({output.stat().st_size} bytes)")
