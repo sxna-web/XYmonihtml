@@ -101,3 +101,15 @@
 - 最近核验时，源码校验解压、Java 21、Go、Android SDK、LibCore AAR 构建/校验、Gradle assets 初始化均成功；`Assemble ARM64 OSS release APK` 仍 in_progress；APK 元数据校验与 Artifact 上传尚未开始。当前没有可下载 APK Artifact。
 - 旧记录中“ZIP 尚未上传、GitHub 目标路径 404、需用户上传”的描述仅作为历史记录保留，不再代表当前状态。
 - 未取得 APK Artifact 前不得声称构建成功；未完成设备验证前不得声称可正式发布。
+
+
+## 2026-11-29｜6.00.50 CI 构建完成，但 APK 未签名（当前最高优先状态）
+
+- Actions run 46184869195 最终 success；Gradle BUILD SUCCESSFUL。
+- Artifact ID 15279088043，Artifact ZIP SHA-256 `3cad5e0e570fea6ba65a58a7f427fb7ebdf258efe7fefaff538644919fc42a25`。
+- APK metadata：`com.xingyue.app` / `6.00.50` / versionCode `360` / label `星跃` / ABI `arm64-v8a`。
+- 下载后 APK 大小 17,023,200 bytes；APK SHA-256 `ff0e1609cc3fd4cbc8f5cccb55dcdcfe7ee975225cde38f3ba681837e7ef747b`；Artifact 内校验文件验证 OK，ZIP 完整性 PASS。
+- **阻塞：APK 未签名。** APK 内无 v1 签名文件、无 APK Signing Block（v2/v3）；Actions 日志的 `LOCAL_PROPERTIES` 为空。该 Artifact 不是可安装交付包，不能发布或要求用户安装。
+- 下一步必须先确认用户是否已有长期发布 keystore；没有则需用户明确同意生成新的发布密钥。私钥不得提交公开仓库。随后配置 Actions Secrets、Gradle 签名，并增加 `apksigner verify` 门禁，再重新构建。
+- 未生成/修改密钥；未部署、未改 Worker/D1/Cloudflare、未执行 DDL/DML、未合并 PR；真机测试未执行。
+- 独立会话审计记录：`docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md`，commit `0344ad626df626179935082546fe4a32a7d1d52e`。
