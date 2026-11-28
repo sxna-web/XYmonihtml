@@ -194,3 +194,8 @@
 - 总进度更新 commit：`91d806cbb47cf4267a497bcc8e3c61ab205f10ba`。
 - 本批未改 Kotlin/Gradle/Manifest/backup XML/源 ZIP；未连接 Worker/D1，未做 Room instrumentation/Keystore runtime/设备备份恢复/真机测试；未部署、未执行 DDL/DML、未合并 PR。
 - 下一步第一优先：冻结旧式 redeem/links 的真实 API 时间字段格式与 null 语义，并确认换设备/备份恢复时是否接受重新激活；随后设计可测的最小修复与 instrumentation 测试。
+
+
+### 本批文档归档最终指针
+- 会话记录：`docs/handoffs/sessions/2026-11-29-650-signing-paused-compile-only-workflow.md`；最终更新 commit `c6126286cd22067817c6d399618a24ff83adbf16`；blob `4f9179dee17d3425bbb54c64ceb3ca3df76cf8b7`。
+- 总进度最终指针更新 commit：`837b29c9132ff34a991a1fa8da677064291a75fa`；blob `27d27b668f720403429f420a36df42cb13470631`。
