@@ -158,3 +158,10 @@
 - Artifact checksum 与下载后 ZIP 完整性均 PASS。
 - **APK 未签名，不能安装交付。** APK 无 v1/v2/v3 签名结构，构建日志 LOCAL_PROPERTIES 为空。先确认现有 keystore 或取得用户生成新密钥授权；再配置 Actions Secrets/Gradle signing，增加 apksigner verify 门禁，重构并真机测试。
 - 详细记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md（commit 0344ad626df626179935082546fe4a32a7d1d52e）。
+
+
+## 2026-11-29｜最新 CI 构建与签名审计会话索引
+
+- 最新会话记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md
+- 会话记录 commit：0344ad626df626179935082546fe4a32a7d1d52e
+- 当前状态：6.00.50 ARM64 CI 构建成功，Artifact 已下载核验；APK 未签名，不可安装交付。下一步先确认用户现有 keystore 或取得生成新密钥的明确授权。
