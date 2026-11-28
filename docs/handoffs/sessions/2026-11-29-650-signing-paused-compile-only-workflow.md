@@ -87,3 +87,41 @@
 4. 签名密钥、GitHub Secrets、apksigner verify 和真机安装验收仍保留为上线前阻断项。
 
 数据库/API/Worker/APP 部署状态：本轮没有 D1/API/Worker 运行测试，没有生产部署。
+
+
+## 8. 后续只读源码审计补充（同一会话继续）
+
+### 8.1 审计工作流与实际证据
+- 新增 `.github/workflows/starjump-app-650-source-audit.yml`，只读验证固定 ZIP SHA/ZIP integrity，导出 Gradle、Kotlin、Manifest、backup XML 与配置命中行；只上传 source audit report，不上传 APK。
+- 初版审计 Run `46190771840` success，Artifact `15281651029`。
+- 扩展审计以加入 backup descriptor 和 Helpers.kt 后，Run `46191040588` success，Artifact `15281711410`（19,214 bytes，SHA-256 `23f064c12141193ebd5a4c83c4f8fd569b8f0118560637b9638519f7d51ae0dc`）。
+- 源码 ZIP 复核：2,355,724 bytes，SHA-256 `1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018`，757 entries，ZIP integrity PASS。
+- 新增静态审计报告：`docs/app/versions/6.00.50/APP_6.00.50_源码静态安全审计_2026-11-29.md`，commit `15e50f3f5530153a16a59bf958434d0cad5fdc07`。
+
+### 8.2 审计发现
+1. **Gradle 签名真实契约已查明**：`buildSrc/src/main/kotlin/Helpers.kt` 使用项目根目录 `release.keystore`，并从 Base64 `LOCAL_PROPERTIES` 读取 `KEYSTORE_PASS`、`ALIAS_NAME`、`ALIAS_PASS`。未来签名流程必须按此契约实现；本轮用户已决定暂缓，不创建任何密钥/Secrets。
+2. **过期 token 风险**：`StarJumpEntitlementStore.readAll()` 仅筛 `status == active`，未按 expiresAt 排除已过期 token，过期 token 可能仍被送入 links 请求。
+3. **旧 token 迁移状态未上报**：`saveRedeemed()` 与 `readAll()` 忽略 `migrateLegacyToken()` 的 Boolean 结果；迁移失败时旧 SharedPreferences 明文保留（未被删除，避免数据丢失），但没有明确的迁移失败状态。
+4. **时间解析契约待冻结**：`StarJumpGate.daysLeft()` 只解析 `yyyy-MM-dd HH:mm:ss`，使用设备默认时区；RC1 的 APP v2 resolver（isolated DEV、未接入 Worker）会将 SQL datetime/ISO offset 统一按 UTC 解析。当前 APP 调用旧式 `/api/app/redeem`，其实际返回格式/空值语义尚未被真实 Worker 证明，故不能据隔离 helper 擅改。
+5. **Android Backup/Keystore 风险**：Manifest `allowBackup=true`；两套备份规则均包含 `sager_net.db`，其中现在包含 entitlement ciphertext；AndroidKeyStore key 不随数据库备份导出；`device_id` 存在未被规则 include 的 SharedPreferences。换设备/重装恢复时可能无法解密且设备绑定 ID 不一致。当前 readAll 对解密失败静默跳过。不能排除整个 `sager_net.db`，否则会影响用户节点/分组/规则数据。
+6. Room 主配置 DB version 8，显式 6→7、7→8 迁移；全 ZIP 另发现 `TempDatabase`、`PublicDatabase` 有 destructive fallback，但不是本轮主配置 DB builder。
+7. DAO 实际声明在 `StarJumpEntitlementEntity.kt` 内；初版报告显示单独文件 NOT FOUND 是命名误差，不代表 DAO 缺失。
+
+### 8.3 用户决策/限制
+- 用户明确允许跳过签名密钥，故本轮不生成密钥，不配置 Secrets。
+- 设备恢复后是否接受重新激活尚未确认；不改备份规则、不迁移数据库位置，避免误伤主配置备份。
+- 旧式 redeem/links 时间字段与集成 Worker 状态尚未冻结；不猜改日期 parser/null 语义。
+- 本批未修改 Kotlin/Gradle/Manifest/backup XML/源码 ZIP。
+
+### 8.4 compile-only CI 实际结果
+- 修改后工作流 Run `46190512250`，Job `141119982783`，结论 success。
+- Gradle ARM64 assemble success；APK metadata step success；signing hold step success。
+- Run `46190512250` Artifact 列表为空；未上传 APK。
+- 另一个早期触发 Run `46190492653` 也 success、Artifact 为空。以最终修正版本 Run `46190512250` 为主证据。
+
+### 8.5 下一步
+1. 先冻结旧式 redeem/links 时间格式、null expiry 语义和 Worker 实际接入情况。
+2. 请用户确认换设备/备份恢复时是否接受重新激活。
+3. 为 expiry parser 与 legacy migration status 建测试，再做最小修复。
+4. 补 Android Room instrumentation、Keystore restore failure 与真实设备测试。
+5. 签名、验签、真机安装仍是正式 APK 交付阻断项。
