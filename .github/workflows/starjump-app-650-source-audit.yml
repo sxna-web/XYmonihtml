@@ -52,7 +52,8 @@ jobs:
               "ActivationActivity.kt",
               "AndroidManifest.xml", "backup_rules.xml",
               "data_extraction_rules.xml", "full_backup_content.xml",
-              "network_security_config.xml",
+              "network_security_config.xml", "backup_descriptor.xml",
+              "Helpers.kt",
           }
           with zipfile.ZipFile(archive) as zf:
               bad = zf.testzip()
