@@ -179,3 +179,18 @@
 - 没有签名 keystore、密码、证书、Base64 备份文件；没有配置 GitHub Secrets。签名与 `apksigner verify` 仍为正式 APK 交付阻断项。
 - 下一步第一优先：核验 workflow commit 是否触发 Actions，并读取 job/log；随后取得可解包的 6.00.50 ZIP 源码副本，审查 Gradle、EntitlementStore 过期 token 过滤与旧 token 迁移失败处理。
 - 本批没有修改 Worker/D1/Cloudflare，没有执行 DDL/DML，没有生产部署，没有合并 PR。
+
+
+## 9. 2026-11-29｜6.00.50 源码审计结果与后续阻断（最新）
+
+- 源码只读审计报告：`docs/app/versions/6.00.50/APP_6.00.50_源码静态安全审计_2026-11-29.md`；commit `15e50f3f5530153a16a59bf958434d0cad5fdc07`。
+- 源码 ZIP 已通过 GitHub Actions 只读解包，SHA-256 `1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018`；757 entries；ZIP integrity PASS。
+- 审计确认 Gradle signingConfig 实际需要项目根目录 `release.keystore`，Base64 `LOCAL_PROPERTIES` 包含 `KEYSTORE_PASS`、`ALIAS_NAME`、`ALIAS_PASS`。用户决定签名密钥暂缓，本轮不生成、不配置 Secrets。
+- Compile-only workflow 已修改且真实运行成功：Run `46190512250` / Job `141119982783` success；Gradle ARM64 assemble 与 metadata 验证通过；Artifact 列表为空，无 APK 导出。
+- entitlement 待修风险：readAll 只过滤 active status、未按 expiresAt 过滤；旧 token migration Boolean 被 saveRedeemed/readAll 忽略；Gate 时间解析仅支持 SQL 时间格式且使用设备默认时区。旧式 redeem/links API 的真实 expires_at 格式和 null 语义未确认，禁止猜改。
+- Backup/Keystore 风险：Manifest allowBackup=true，备份规则包含 sager_net.db（其中有 entitlement ciphertext）；AndroidKeyStore key 与 SharedPreferences device_id 不随该规则恢复。换设备/重装可能需要重新激活；当前解密失败静默跳过。不得排除整个主 DB，以免损失用户节点/分组/规则备份。
+- 主配置 Room DB v8 有显式 6→7→8 migrations；其他 TempDatabase/PublicDatabase 存在独立 destructive fallback，后续单独审查。
+- 扩展只读审计工作流：`.github/workflows/starjump-app-650-source-audit.yml`；Run `46191040588` success，Artifact `15281711410`。
+- 总进度更新 commit：`91d806cbb47cf4267a497bcc8e3c61ab205f10ba`。
+- 本批未改 Kotlin/Gradle/Manifest/backup XML/源 ZIP；未连接 Worker/D1，未做 Room instrumentation/Keystore runtime/设备备份恢复/真机测试；未部署、未执行 DDL/DML、未合并 PR。
+- 下一步第一优先：冻结旧式 redeem/links 的真实 API 时间字段格式与 null 语义，并确认换设备/备份恢复时是否接受重新激活；随后设计可测的最小修复与 instrumentation 测试。
