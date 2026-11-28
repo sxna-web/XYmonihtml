@@ -106,7 +106,7 @@ jobs:
           test -n "$APK"
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING"
+          printf '%s\n' "$BADGING"
           grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
           grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
           grep -Fq "application-label:'星跃'" <<< "$BADGING"
