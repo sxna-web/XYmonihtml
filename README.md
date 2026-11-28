@@ -44,3 +44,12 @@
 6.00.50 ZIP 已由用户上传到 `app/versions/6.00.50/StarJump-6.00.50-source.zip`。Git blob SHA `176f88023962f27c759157f456cb85e0b295b563`；ZIP 大小 2,355,724 bytes；交付包 SHA-256 `1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018`，已核验一致。
 
 当前 Actions 运行 `46184869195`：https://github.com/sxna-web/XYmonihtml/actions/runs/46184869195 。源码校验、工具链准备和 LibCore AAR 构建/校验通过；ARM64 APK 编译仍在进行，尚无 APK Artifact。早期“尚待用户上传 ZIP”的说明是历史状态，以本段为准。
+
+
+## 2026-11-29｜6.00.50 CI 构建结果与签名阻塞
+
+GitHub Actions run 46184869195 已完成且结论 success，Artifact ID 15279088043。APK 元数据为 `com.xingyue.app`、6.00.50、versionCode 360、应用名“星跃”、ARM64。下载后 APK 17,023,200 bytes，SHA-256 `ff0e1609cc3fd4cbc8f5cccb55dcdcfe7ee975225cde38f3ba681837e7ef747b`，Artifact 附带 checksum 验证通过，ZIP 完整性通过。
+
+**重要：APK 未签名，不可作为可安装包交付。** APK 内无 v1 签名文件及 v2/v3 APK Signing Block；构建日志中 LOCAL_PROPERTIES 为空。需要用户先确认已有 keystore 或明确同意生成新发布密钥，再配置 GitHub Actions Secrets、Gradle 签名和 apksigner 验签门禁。没有完成签名与真机测试前，不称为可安装/可发布版。
+
+详细审计记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md。
