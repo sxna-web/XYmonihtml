@@ -165,3 +165,17 @@
 - 最新会话记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md
 - 会话记录 commit：0344ad626df626179935082546fe4a32a7d1d52e
 - 当前状态：6.00.50 ARM64 CI 构建成功，Artifact 已下载核验；APK 未签名，不可安装交付。下一步先确认用户现有 keystore 或取得生成新密钥的明确授权。
+
+
+## 8. 2026-11-29｜APP 6.00.50 签名暂缓与 compile-only 工作流更新（最新）
+
+- 用户已明确决定：签名密钥生成和备份先跳过，继续不依赖签名的工作。
+- 6.00.50 唯一 APP 源码基线不变；6.00.47/6.00.48 仍为只读历史版本。
+- 已修改 `.github/workflows/starjump-app-650-build.yml`：保留 ARM64 Gradle 编译及 package/version/label 元数据断言；移除 APK Artifact 上传；新增 compile-only/signing-paused summary 与 notice，防止未签名 APK 被误当作可安装包发布。
+- 工作流最终 blob SHA：`334673d12758161887763ee399bf68d148be1548`；修改 commit：`ec48f01ffbe79e1770573ebe98bd21f9251379cb`；已通过 GitHub fetch_file read-back 核验。
+- 新增独立会话记录：`docs/handoffs/sessions/2026-11-29-650-signing-paused-compile-only-workflow.md`，commit `0d3dc1c45ee7e98db28c0142f48ca20af9d23b9e`。
+- 总进度追加记录 commit：`d56dbf15b78d4c7e320ab037f8fce8d95bf817de`。
+- 本次工作流修改尚未重新运行 Actions；不得声称修改后 CI 通过。历史 run `46184869195` 编译成功但 APK 未签名，Artifact 不可安装。
+- 没有签名 keystore、密码、证书、Base64 备份文件；没有配置 GitHub Secrets。签名与 `apksigner verify` 仍为正式 APK 交付阻断项。
+- 下一步第一优先：核验 workflow commit 是否触发 Actions，并读取 job/log；随后取得可解包的 6.00.50 ZIP 源码副本，审查 Gradle、EntitlementStore 过期 token 过滤与旧 token 迁移失败处理。
+- 本批没有修改 Worker/D1/Cloudflare，没有执行 DDL/DML，没有生产部署，没有合并 PR。
