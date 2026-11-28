@@ -149,3 +149,12 @@
 - 最新会话记录：docs/handoffs/sessions/2026-11-29-650-build-wait-doc-status-correction.md
 - 会话记录 commit：7eef3e2538c68830d6ac8e779c02fb4717e75799
 - 本批仅完成 GitHub 文档状态纠正；6.00.50 ARM64 APK 构建仍待 Actions 最终结果，不能标记成功。
+
+
+## 2026-11-29｜6.00.50 构建最终状态与签名阻塞（覆盖等待中状态）
+
+- Actions run 46184869195 已完成，结论 success；Artifact ID 15279088043。
+- APK metadata：com.xingyue.app / 6.00.50 / versionCode 360 / 星跃 / arm64-v8a；APK 17,023,200 bytes，SHA-256 `ff0e1609cc3fd4cbc8f5cccb55dcdcfe7ee975225cde38f3ba681837e7ef747b`。
+- Artifact checksum 与下载后 ZIP 完整性均 PASS。
+- **APK 未签名，不能安装交付。** APK 无 v1/v2/v3 签名结构，构建日志 LOCAL_PROPERTIES 为空。先确认现有 keystore 或取得用户生成新密钥授权；再配置 Actions Secrets/Gradle signing，增加 apksigner verify 门禁，重构并真机测试。
+- 详细记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md（commit 0344ad626df626179935082546fe4a32a7d1d52e）。
