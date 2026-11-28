@@ -125,3 +125,17 @@
 3. 为 expiry parser 与 legacy migration status 建测试，再做最小修复。
 4. 补 Android Room instrumentation、Keystore restore failure 与真实设备测试。
 5. 签名、验签、真机安装仍是正式 APK 交付阻断项。
+
+
+## 9. GitHub 文档最终复读索引
+
+以下文件已在 main 重新 fetch/read-back：
+- Compile-only workflow：`.github/workflows/starjump-app-650-build.yml`，blob `334673d12758161887763ee399bf68d148be1548`；确认无 APK upload action。
+- Read-only audit workflow：`.github/workflows/starjump-app-650-source-audit.yml`，blob `42f4bb8f34ad959a725a4a21634ef8906cc4c68e`。
+- 源码审计报告：`docs/app/versions/6.00.50/APP_6.00.50_源码静态安全审计_2026-11-29.md`，blob `b4baacf1929f31a0394fbc3c35f887faed57c26f`。
+- 本会话记录当前 blob：`45addc219ca1020463d00cfa3e0bea0c2028b0dc`（本节追加后将产生新 blob）。
+- 总进度当前 blob：`1f9691a86d923b89c2e611d784289d47b4a12e15`。
+- 最新接手卡当前 blob：`c5d4493139d49ced71eec361918f2d0c5c51dbeb`。
+- 总进度更新 commit：`91d806cbb47cf4267a497bcc8e3c61ab205f10ba`。
+- 最新接手卡更新 commit：`49de07832f9a5340b610ce6a58229055395a7b19`。
+- 文档复读确认：报告、总进度、最新接手卡、会话记录和两个 workflow 路径均存在且内容与本轮记录一致。
