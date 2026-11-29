@@ -2,7 +2,7 @@
 
 - 日期：2026-11-30
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-706
-- main起始HEAD：5c4857f157a34cdbb3b2c9398fe50c5ee5de7117
+- main起始HEAD：5c4857f157a34cdbb3b2c9398fe50c5ee13ca891
 - Worker候选分支：feature/starjump-worker-dynamic-groups-ab
 - Worker候选HEAD：69e6d87861c065d03075be92b98b7bd32f7e8679
 
