@@ -1253,3 +1253,25 @@
 - Worker run #286 / `46273082184`在当前候选HEAD `f5bf5c02b71c4dc381e72531da4ec3bf09573b40`通过，handler integration 150/150 PASS，syntax与SQLite/schema相关步骤PASS；没有本轮排序专项测试。
 - 第688批排序SQL tie-break补丁保持待实施；未改业务代码/测试、未部署/merge。
 - **第690批优先：**如DEV-A2仍无新可读工件，继续从Worker侧审计排序补丁的数据库字段/索引与响应消费边界，形成可执行候选patch前置清单；不重复扫相同旧路径，不要求用户重复上传。
+
+
+---
+
+## 第690批续接｜Worker49排序补丁数据库结构与查询联接审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-690-worker-ordering-schema-cardinality-audit.md`，commit `17bc05c649406ad6d5b6746975d5533de0149416`。
+- 审计报告：`docs/audits/StarJump_Worker49排序补丁数据库结构与查询联接审计_第690批_2026-11-29.md`，commit `91811088b6840e4c119f876cb1969eb7515e110d`。
+- 开发进度已追加第690批；commit `c48029975191abf3e4cb76a1496cf424f37b908b`。
+- 本批起始 main HEAD：`e689a1a07248cbe357535e01f77a4c6ec2667a31`；Worker候选HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`；APP分支HEAD：`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- 结论：第688批排序补丁不能原样直接实施。V2候选DDL event_id TEXT PK且(admin_user_id,generation)唯一，event_id排序键在该结构下冗余；node_records/app_groups/app_group_sources基础DDL未找到，不能证明n.id/g.id类型、唯一性、索引或collation。
+- CARD候选 mapping 有 UNIQUE(admin_user_id,card_id,group_id)，entitlement fixture id为TEXT PK；join仍可能因同卡同设备多条entitlement产生多行。第688批CARD顺序将g.id插入m.card_id前，改变既有优先级；修正为保留m.card_id后再追加g.id、e.id。
+- mockDb排序查询目前均返回预置数组、不执行ORDER BY；CARD mock find()不能模拟多entitlement join。#286 150/150不含本轮排序专测。
+- 四层必须分开：Worker SQL/响应顺序、DEV-A2 Repository/UI排序、Room userOrder、H1/H2/H3 canonicalization。DEV-A2仍无可读源码，不能冻结hash或推断UI。
+- 本批无业务代码/测试/DDL修改；未运行新Node/SQLite/Android测试，未连接真实D1、未部署/merge。
+- **第691批唯一接手卡：**
+  1. 先读取本卡、第690批会话/报告、AGENTS、功能基线、总进度、可靠性总方案。
+  2. 继续查找可信的node_records/app_groups/app_group_sources基础DDL或schema manifest；无证据就保留未知，不臆测字段/索引。
+  3. 若有DEV-A2新源码/Artifact线索，核验动态组/节点排序、Room映射、H1/H2/H3 hash canonicalization；不重复扫描已确认无变化的旧路径，不要求用户重复上传。
+  4. 修正CARD tie-break顺序，保留m.card_id既有优先级；确认event_id是否仅作冗余防御。
+  5. schema证据到位后编写SQLite真执行排序测试与mock SQL dispatch专项测试，保持候选分支并运行完整Worker测试和syntax check。
+  6. 不连接真实D1、不执行DDL/DML、不部署、不merge，除非用户另行明确授权。
