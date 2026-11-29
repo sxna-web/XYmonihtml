@@ -1,0 +1,128 @@
+# StarJump APP 6.00.50 与 Worker 旧式接口 / APP v2 协议兼容性差距审计
+
+- 日期：2026-11-29
+- APP 唯一研发基线：6.00.50 DEV
+- APP ZIP：`app/versions/6.00.50/StarJump-6.00.50-source.zip`
+- APP ZIP SHA-256：`1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018`
+- 仓库：`sxna-web/XYmonihtml`
+- 原始 Worker 归档：`原始StarJump_V1点0_Final-zip-26-11-25-14:56/Worker.js`
+- 原始 Worker blob：`5da7aa3582558d9da2c2a0ad25a63c5e95e9fe63`
+- 候选分支：`release/v2.5.0-rc1-converge`
+- 候选分支 head：`a14cf0b90c05fa9547d458aeac59c75ed65efac1`
+- APP v2 Protocol 64 handler blob：`e283a20dd954d814494b5ab01c01715e267bead7`
+- APP v2 Protocol 64 adapter blob：`1843e460b024c0dbf252c7b5b049c7f5cc7a5242`
+- APP v2 Protocol 64 README blob：`9b6452c5a210a267b54823bca37f9bf5066a1314`
+- 本轮源码只读 job：Run `46208599877` / Job `141176933967`；通过日志输出核验实际 6.00.50 Kotlin 源码。
+- 本文仅为静态源码/协议对照，不代表 Staging 或生产 Worker/D1 已运行验证。
+
+## 1. 6.00.50 APP 当前真实请求行为
+
+从锁定 ZIP 解包后的真实源码（通过只读 GitHub Actions job log 输出）核对：
+
+### StarJumpApi.kt
+- `DEFAULT_BASE = https://starjump-api-staging.synahcoo.workers.dev`。
+- `redeem()`：POST `/api/app/redeem`，body 包含 `code`、`device_id`。
+- 成功响应读取 `data.entitlement.id`、`data.entitlement.expires_at`、`data.admin_user_id`、`data.token`。
+- `links(base, deviceId, tokens)` 会为每个 token 追加重复 query 参数 `&token=...`，请求 `GET /api/app/links?device_id=...&token=A&token=B...`。
+- 此函数仍把 token 放在 URL query，而非 Authorization Header。
+- 当前客户端没有使用 Protocol 64 的 `/api/app/v2/entitlements/:entitlementId/{groups|nodes|links|status}` 路径，也没有发送 `X-App-Device-ID` + 每授权 Bearer 的新协议请求。
+- `ActivationActivity.checkUpdate()` 仍传 `current=60047`；语义未核实，保持不动。
+
+### StarJumpEntitlementStore.kt
+- 每条授权独立保存 `entitlementId/adminUserId/cardId/expiresAt/status/tokenCiphertext`。
+- `readAll()` 仅按 `status == "active"` 过滤，然后解密；未按 expiresAt 本地过滤。
+- `saveRedeemed()` 保存新授权后调用 `migrateLegacyToken(context)`，忽略 Boolean 返回值。
+- `readAll()` 也调用迁移并忽略 Boolean 返回值。
+- 迁移失败时旧 SharedPreferences 明文 token 不会被删除，这是安全的数据保留行为；但缺少可见迁移失败状态。
+
+### StarJumpGate.kt
+- 使用 `SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)`，未设置 UTC 时区，也未严格验证整个字符串。
+- 旧 Worker 的 D1 `CURRENT_TIMESTAMP` 生成 SQL 时间文本。Android 设备若处于日本等非 UTC 时区，按设备默认时区解释同一文本会产生时差。
+- 目前 Gate 只用于提示，不等于链接请求已排除过期 token。
+
+## 2. 原始 Worker 旧接口的真实行为
+
+原始归档 Worker 的代码位置：
+- `appRedeemRoute`：约第 3863 行。
+- `appLinksForDevice`：约第 4405 行。
+- `appGroupsForDevice`：约第 4584 行。
+- 路由注册：约第 5393–5407 行。
+
+### 2.1 redeem 时间格式与 Token
+- `app_cards.expires_at`、`app_entitlements.expires_at` 使用 SQLite/D1 `datetime('now', ...)` / `CURRENT_TIMESTAMP` 生成。
+- 成功核销响应为 `data.entitlement = { id, expires_at, purge_at, status }`，并返回 `data.token`。
+- `expires_at` 的实际格式是 SQL datetime 文本 `YYYY-MM-DD HH:MM:SS`，不是 ISO 字符串；其语义按 D1/SQLite UTC 时间。
+- 旧 Worker 的 HMAC 输入是 `entitlementId|deviceId`，但密钥读取 `SESSION_PEPPER || "starjump-app"`。该固定默认值不满足新协议的专用 Secret 安全要求。
+
+### 2.2 links/groups 只解析单个 token
+- `appLinksForDevice()` 调用 `url.searchParams.get("token")`，只取一个 token。
+- `appGroupsForDevice()` 同样只取一个 token。
+- 两者都按 `device_id` 选择 `status='active'` 且 `expires_at > now` 的最近一条 entitlement（`ORDER BY created_at DESC LIMIT 1`），随后只验证这条 entitlement 的 HMAC token。
+- 因此 APP 传入重复 `token=A&token=B` 时，旧 Worker 不会逐个验证两条授权，也不会按管理员/授权分别加载数据；它只读取第一个 token，再对最近一条授权进行验证。
+- 如果第一个 token 不属于最近一条授权，返回 BAD_TOKEN；即使恰好匹配，也只返回最近一条授权管理员的链接/分组。
+- `/api/app/nodes` 同样按设备取最近一条有效 entitlement，只验证单个 token。
+- 这与 6.00.50 的“同设备多管理员授权互不影响”目标不兼容。
+
+### 2.3 免费分组与未授权路径
+- 旧 `appGroupsForDevice()` 在设备没有有效 entitlement 时，会按 `device_id` 读取 `app_free_grants` 并返回免费分组；这一路径没有在该函数内验证 entitlement token。
+- 该路径已在既有 API 安全审计中登记为需整改的访问边界，不能视为 Protocol 64 新授权机制已覆盖。
+
+## 3. 候选分支 APP v2 Protocol 64 的真实状态
+
+候选分支中的：
+- `backend/worker/V2.5-DEV-B1-APP-PROTOCOL-64/app-v2-read-handler.mjs`
+- `backend/worker/V2.5-DEV-B1-APP-PROTOCOL-64/entitlement-token-adapter.mjs`
+- `README.md`
+
+契约：
+- GET `/api/app/v2/entitlements/:entitlementId/{groups|nodes|links|status}`。
+- `Authorization: Bearer <entitlement-token>`。
+- `X-App-Device-ID: <device-id>`。
+- 每次请求显式携带一个 entitlementId 和该授权自己的 token；由服务端按 entitlementId + deviceId 精确查询，不选择“最近一条”。
+- HMAC 使用专用 `APP_ENTITLEMENT_SECRET`（至少 32 字符）；缺失/过短 fail-closed，不回退 SESSION_PEPPER 或固定默认值。
+- Handler 对 group、node、link 的管理员归属和 allowlist 做二次校验。
+- 单条授权过期由 resolver fail-closed。
+
+**但 Protocol 64 README 明确标记：isolated DEV implementation; not wired to the existing Worker; not deployable。** 因此它是可供集成的协议/边界实现，不是 Staging 或生产已接入接口。其 Node mock D1 测试也不代表真实 D1/Cloudflare 运行验证。
+
+## 4. 当前已确认的兼容性阻断
+
+| 编号 | 问题 | 影响 | 状态 |
+|---|---|---|---|
+| APP-WORKER-650-01 | APP 重复 token query 与旧 Worker 单 token 读取不兼容 | 多管理员授权请求失败或只返回一个管理员的数据 | 已证实 |
+| APP-WORKER-650-02 | 旧 Worker 按设备选最近一条 entitlement，而非显式 entitlement ID | 不能保证每个管理员授权独立处理 | 已证实 |
+| APP-WORKER-650-03 | APP 仍使用旧 query token；Protocol64 要求 Bearer + device header + entitlement path | 新旧认证协议不兼容 | 已证实 |
+| APP-WORKER-650-04 | Protocol64 尚未接入 Worker 路由与可信 D1 loader | 新接口尚不能声称可调用 | 已证实（README/源码状态） |
+| APP-WORKER-650-05 | 旧 Gate 将 SQL datetime 按设备默认时区解析 | 日本等非 UTC 时区设备的到期提示可能偏差 | 已证实 |
+| APP-WORKER-650-06 | readAll 不过滤过期记录 | 过期 token 仍可能发送到链接接口 | 已证实 |
+| APP-WORKER-650-07 | 旧 token migration Boolean 被调用方忽略 | 迁移失败没有明确恢复提示 | 已证实 |
+| APP-WORKER-650-08 | 旧 HMAC 有固定默认密钥回退；新 adapter 使用独立 APP_ENTITLEMENT_SECRET | 迁移必须同时处理 Secret 配置与旧 Token 兼容窗口 | 已证实 |
+
+## 5. 不能采用的错误修复方式
+
+1. 不能只把 APP 的 `searchParams.get` 改成重复 token，旧 Worker 仍只取一个。
+2. 不能让 Worker 将同一设备所有 token 合并成一个管理员上下文；每条授权必须分别授权、分别加载、分别校验 owner/group scope。
+3. 不能把新 Protocol64 helper 标记为生产已接入；当前 README 明确说明未接入。
+4. 不能在未冻结旧 Token 兼容策略前直接更换 HMAC Secret，否则已激活的旧 token 可能全部失效。
+5. 不能仅修改客户端日期提示，而忽略链接/分组服务端对授权的选择错误。
+6. 不能为了修复 Keystore 迁移而排除整个主配置数据库备份。
+
+## 6. 推荐的集成顺序（尚未执行）
+
+1. Worker 侧先把 Protocol64 resolver、专用 APP_ENTITLEMENT_SECRET、显式 entitlement 路由与参数化 D1 loaders 接入候选 Worker；补充真实路由级 mock tests，验证同设备 A/B 两授权分别返回各自 admin 的 links/groups/nodes/status。
+2. 设计旧 query-token 接口 sunset/兼容策略：旧版客户端仅在兼容窗口内使用旧接口；新 APP 按每个 entitlementId 独立请求 v2 endpoint。不得把两种认证方式混用。
+3. 明确旧 token 与新专用 Secret 的迁移/轮换方式；不得在没有过渡验证时撤销 SESSION_PEPPER 派生的旧 token。
+4. APP 客户端实现按 entitlement 独立请求、结果按管理员来源隔离、失败只影响对应授权，并保留其他授权数据。
+5. 增加统一的 UTC 时间解析器：SQL datetime 文本按 UTC 解释；ISO-8601 Z/offset 保留原偏移；无效时间 fail-closed；null expiry 语义必须先由 API 契约确定。
+6. `readAll()` 仅返回未过期且可解密的 active entitlement；解析失败的授权应有明确错误状态，不得静默伪装成没有授权。
+7. 迁移状态要与新授权保存状态分开返回/上报，确保新授权成功不因旧 token 迁移失败而被误报失败，同时提供重试/告警状态。
+8. 最后补 Room instrumentation、Keystore 恢复、设备迁移与真机多管理员授权隔离测试。
+
+## 7. 本轮操作边界
+
+- 只读取 GitHub 源码与 Actions 日志；新增本审计文档。
+- 未修改 APP Kotlin、Gradle、Manifest、备份 XML 或原始源码 ZIP。
+- 未修改候选 Worker 业务代码；未配置 APP_ENTITLEMENT_SECRET 或其他 Secrets。
+- 未连接真实 Worker/D1；未执行 DDL/DML；未部署 Staging/生产；未合并 PR。
+- 用户尚未选择换设备恢复时采用“重新激活”还是“尽量保留授权”；本轮未更改备份规则。
+- 签名密钥继续按用户决定暂缓。
