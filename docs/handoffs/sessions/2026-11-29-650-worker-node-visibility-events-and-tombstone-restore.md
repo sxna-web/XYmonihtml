@@ -1,0 +1,111 @@
+# 会话归档｜StarJump APP 6.00.50 A+B 逐节点事件、来源可见性与 tombstone 恢复语义
+
+- 日期：2026-11-29
+- 仓库：`sxna-web/XYmonihtml`
+- Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`
+- 最终代码验证 HEAD：`59486a3bedad5df9d56f4f6071e1ed0c676aba4c`
+- 本次协议说明补充 blob：`7b3e4f4ae5a103e16d43a5280dd3d03c789c6b12`
+- Worker.js blob：`a066096f048cf4c2d933cd1e4650b8d19ce751f1`
+- Worker handler integration test blob：`471cd26ff8921db4b7d05159688a7feab7719fb7`
+- Worker bulk SQL SQLite test blob：`3d17e838c14f7988afa12794bf434158e24dae38`
+- Workflow blob：`21e9637625456ddcf6167ef489cc30a987a29fa6`
+- V2 DDL blob：`6fd62f714d28aa867a55d98aa3f44a57b13db23e`
+- 最终 clean GitHub Actions Run：`46222099456`，结论 success
+- 性质：候选 Worker handler + SQLite / mock-D1 / Node 自动化；不是 Cloudflare 真实 D1、Staging、APP 真机或生产验证。
+
+## 1. 用户确认的不可变规则
+
+- 旧五个固定槽位和 APK 内静态订阅 URL 方案永久废弃，不恢复、不复用。
+- APP 历史本地分组、节点、规则完整保留；不得覆盖、删除、清空或自动认领为远端动态组。
+- A+B 使用统一 admin-scoped generation、append-only events/tombstones、per-device/admin applied generation、per-device/event ACK 和 24h deadline。
+- 远端清理只针对明确标记为 StarJump Remote 的映射资源；手动节点和其他订阅来源不得被清理。
+- 不经用户明确授权，不执行真实 D1 DDL/DML、Cloudflare Secrets 修改、Worker 部署、Staging/生产部署或 PR 合并。
+
+## 2. 本会话实际实现
+
+### 2.1 commitTask 逐节点事件
+
+文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js`
+
+- 新增 `appCatalogBulkNodeEventStatements()`：每个管理员目录先确保 catalog state，再通过单条有序 INSERT-SELECT + json_each(?) 批量插入 node events。
+- generation 使用管理员当前 generation + JSON 数组顺序号，V2 触发器逐行递增；不按每个节点建立独立 D1 statement，降低 batch statement 数量。
+- 新增 `appCatalogSourceNodeEventPlan()`：读取受影响 groups、staged node IDs 和缺失节点；带 group/source association JSON snapshot guard。
+- commitTask 有 added/updated 时为 staged nodes 追加 node upsert events；仅当 `disableMissing` 为 true 且确有 missing 时才追加 per-node tombstones。
+- 节点 upsert/disableMissing、generation events、sync log、audit、task 状态与 stage 清理仍在同一个 D1 batch。
+- 对已经有最新 tombstone 的缺失节点不重复生成 tombstone；节点后来重新出现时会写新的 upsert event。
+
+### 2.2 来源可见性变更的逐节点事件
+
+- `appCatalogSourceEventPlan()` 现在根据来源 enabled、approval 状态、归属转移/解除和归档意图，判断来源是否对 APP 可见。
+- 来源停用、拒绝审核、归档、解除归属或重新审核待通过时，为关联 group 写 refresh upsert，并为尚未被 tombstone 的关联 node 写 24h tombstones。
+- 来源恢复可见时，仅为 `node_records.enabled=1` 的节点写 node upsert；已被 disableMissing 停用的节点不会因来源恢复而被错误复活。
+- 事件与 source enable/edit/approval/ownership/archive 业务 mutation 保持同一 D1 batch。
+
+### 2.3 Entitlement / card 可见性 refresh
+
+新增 guarded admin-group refresh plan，并接入：
+- 新卡密激活：卡密状态、entitlement、永久 FREE grant、card event 和目录 refresh 在同一批次。
+- 已激活卡密手动停用：目录 refresh 与 card manual_disabled 更新在同一批次；未激活卡密停用不产生无意义 APP 目录事件。
+- entitlement 换绑设备：目录 refresh 与 device_id 更新、审计在同一批次。
+- entitlement 到期维护：先核对候选过期 entitlement 快照，再在同一 D1 batch 更新 expired 状态、写管理员 group refresh events 和执行 purge 状态更新。
+- FREE grant 仍按现有正式规则永久保留；卡密到期不自动撤销 FREE grant。当前 Worker 未发现 FREE grant 删除/撤销路由。
+
+### 2.4 GET V2 tombstone 恢复语义修正
+
+- GET `/api/app/groups?schema_version=2` 的 tombstone 查询现在排除已被更高 generation 的同资源 upsert 取代的旧 tombstone。
+- 对 group 资源按 admin/resource/group 判断；对 node 资源再按 node_id 判断。
+- 防止节点删除后恢复、但旧 tombstone 尚未 ACK 时，旧删除事件再次下发并误删已恢复节点。
+- 同一资源恢复后再次删除仍产生新的 append-only tombstone 历史记录。
+
+### 2.5 Protocol66 CARD mapping
+
+- 复核 Worker49 已导入 Protocol66 card-group handler/service/D1 adapter。
+- mapping replace plan 将旧/新 group ID 并集的 upsert events 放入 mapping mutation 的同一 batch；映射集合不变时不推进 generation。
+- 仍需真实 D1 schema 与实际 Worker runtime 验证；不能将 SQLite/adapter tests 等同真实 D1 验证。
+
+## 3. 测试证据
+
+GitHub Actions Run：`46222099456`
+验证代码 HEAD：`59486a3bedad5df9d56f4f6071e1ed0c676aba4c`
+结果：success。
+
+- V2 SQLite schema invariants：8/8。
+- Worker bulk event SQL 直接 SQLite 执行：3/3（连续 generation、管理员隔离、恢复后抑制旧 tombstone）。
+- Protocol66 CARD SQL plan：11/11。
+- Protocol66 CARD D1 adapter：17/17。
+- Batch49 Worker handler integration：104/104。
+- Worker.js `node --check`：PASS。
+- 合计 143 项测试/断言通过。
+
+测试环境：GitHub runner、SQLite in-memory、mock-D1、Node handler tests。不是 Cloudflare D1、真实 Worker runtime、Staging、APP 真机或生产验证。
+
+## 4. 排障历史（保留）
+
+- Worker bulk SQL 的 Python 源码提取测试先后出现正则转义错误、模板字符串结束标记遗漏和尾随逗号未剥离；均已修正，最终 3 项 SQLite 执行测试通过。
+- APP redemption integration mock 最初返回 app_groups 的 `id` 而不是 SQL alias `group_id`，导致 catalog event plan 测试失败；已修正 mock alias。
+- entitlement event payload 是 D1 bind 参数，不会出现在 SQL 文本中；测试改为检查 bind 参数，最终通过。
+- 临时 debug console logging 已移除；最终 clean run 无诊断输出改动。
+
+## 5. 未完成与风险
+
+1. APP 6.00.50 DEV1 ZIP 本体仍未上传到 GitHub；不能从历史报告重造 ZIP。
+2. APP 端 V2 parser、Room 原子 snapshot、last-known-good、远端映射隔离、WorkManager 24h cleanup、清理后 ACK-after-commit 尚未实现。
+3. APP Room instrumentation、Kotlin 编译、真机安装/升级/节点保护验证未执行。
+4. V2 DDL 仍是候选 SQL；没有真实 D1 migration / D1 integration evidence。
+5. Worker 未部署；Cloudflare bindings/Secrets 未修改；Staging/生产未验证；PR 未合并。
+6. 仍需独立复核所有影响 APP 可见性的边缘 mutation paths，尤其 APP permission/free-group configuration 与任何未来 grant revoke 路径；当前确认 FREE grant 是永久保留规则，未发现 revoke route。
+7. 大量 group-node 关联可能使每管理员 JSON event payload 超过候选 helper 的 10,000 event guard；超过上限会 fail-closed，后续需压测和设计分批/限制策略，但不得破坏 generation 连续性或同批原子性。
+
+## 6. 回滚与边界
+
+- 本轮只修改候选分支 Worker/测试/协议文档；没有线上数据变化。
+- 回滚仅可在候选分支对本轮提交使用 Git revert，不重写历史。
+- 不得将候选 Worker 部署到尚未迁移 V2 schema 的环境；缺表会 fail-closed。
+- 没有执行真实 D1 DDL/DML、Cloudflare 修改、Secrets 修改、Worker 部署、PR 合并或生产操作。
+
+## 7. 下一会话第一优先
+
+1. 重新读取 AGENTS、最新接手卡、本会话记录、总进度、V2 协议和候选 Worker 最新 HEAD。
+2. 对照所有 APP 可见 mutation routes 做最后一轮独立覆盖审计；验证 source/card/entitlement/group/member/CARD mapping/node lifecycle 是否都有正确事件语义。
+3. 取得 APP DEV1 ZIP 本体后，开始 APP V2 parser + Room 原子同步 + 远端映射保护 + WorkManager deadline cleanup + ACK-after-commit。
+4. 完成 APP/Worker 候选端到端后，才准备真实 D1/Staging 验证方案；执行真实 D1/部署仍须用户另行明确授权。
