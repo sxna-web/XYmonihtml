@@ -358,3 +358,13 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 
 - 最新会话记录 main commit：`3028d711bcba33185e5b358d31861e0bb2132df6`。
 - 最新候选分支相对 main ahead 821 / behind 320，128 files diverged；Run `46245168557` success，PR #3 closed且未合并。
+
+
+### D1 schema 证据必读路径
+
+进行任何 D1 schema、migration、Worker SQL、APP 卡密/分组任务前，必须读取：
+- `docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.md`
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`
+
+这些是用户在2026-11-28提供的 starjump-staging schema-only 历史证据，不是当前实时/生产证明。快照不包含候选 app_card_group_mappings、history、catalog state/events、owner-transfer requests 表；不得执行候选 migration 或将其当作已存在 schema。需要新结构证据时按既定只读复核流程申请，不做DDL/DML。
