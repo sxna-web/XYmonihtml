@@ -1540,3 +1540,17 @@
 - 下一批唯一优先：取得可信只读Worker active deployment/version metadata；准备OS级禁网独立VM/container。条件满足后再实施本地Miniflare smoke。不得连接真实D1、不得部署/merge。
 
 - **第708批明确接手编号：**先取得可信只读Worker active deployment/version metadata（compatibility_date与flags），并准备OS级出站网络阻断的独立VM/container；满足前置后再实施Miniflare smoke。
+
+---
+
+## 第708批最新接手更新｜Worker49线上运行时元数据与隔离环境仍阻塞（2026-11-30）
+
+- 第708批报告：`docs/audits/StarJump_Worker49线上compatibility_date只读取证路径与隔离环境复核_第708批_2026-11-30.md`；创建 commit `11ee2dac83909013c522524af9eb868bf2d58408`。
+- 第708批会话：`docs/handoffs/sessions/2026-11-30-708-worker49-live-runtime-metadata-and-isolation-recheck.md`；创建 commit `b8336b04bfc64dd251da91b4767bbd3e54f73cbf`。
+- 开发进度已更新；commit `720c9301c562feef32509c899429ecd90dff187d`。
+- 当前 main 起始 HEAD：`17bfe74c1defd2295d2575437c35c42eb429e51c`；Worker 候选 HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`。
+- 线上compatibility_date/flags仍UNKNOWN：仓库无Wrangler/部署workflow、代码搜索无命中；当前无Cloudflare连接器，Browser标签读取不可用。不得请求或接收API token/Secret。
+- 已核实Dashboard/只读API准确路径，详见第708批报告。**用户只需提供脱敏 Active Deployment Version detail 截图或手抄 compatibility_date、compatibility_flags、active version/traffic split，不要提供凭据。**
+- 当前执行环境无Docker/Podman/bwrap/iptables/nft/firejail/nsjail，network namespace创建失败；Miniflare/workerd仍不运行，不增加CI联网能力。
+- Batch77 default-deny、真实D1不连接、现有CI离线、无部署/merge边界保持不变。
+- **第709批唯一接手：**先核验用户提供的非敏感 active version 元数据；同时准备真正OS级禁网独立VM/container。两项满足后再做Miniflare本地smoke（合成内存D1）。
