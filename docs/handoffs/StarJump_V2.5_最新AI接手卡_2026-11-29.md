@@ -312,3 +312,19 @@
 - 目前只建立 per-device/per-admin generation/ACK state 与 per-resource tombstone persistence 表；Worker49 groups snapshot decorator、generation/tombstone runtime logic、ACK route 和 handler tests 仍未实现。
 - 真实 D1 未执行 DDL/DML；未部署；未改 Secrets/Cloudflare；未合并。
 - 详细记录：`docs/backend/StarJump_V2.5_APP动态分组生命周期同步表DDL候选与SQLite验收记录_2026-11-29.md`。
+
+
+## 2026-11-29｜动态分组 A+B 最新读取补充（后续批次优先）
+
+- 用户最新要求：A+B 合并；彻底废弃五个固定槽位和旧静态订阅机制；历史本地数据不覆盖、不擅自删除；必须维护完整历史与读取记录。
+- 下一会话还必须读取：
+  - `docs/handoffs/StarJump_V2.5_接手补充_6.00.50动态分组AB_2026-11-29.md`
+  - `docs/handoffs/sessions/2026-11-29-650-dynamic-groups-ab-baseline-recovery.md`
+  - `docs/app/versions/6.00.50/APP_动态分组与服务端生命周期A+B联合实施设计_V1_2026-11-29.md`
+  - `docs/app/versions/6.00.50/APP_动态分组A+B_DEV1_源码补丁与静态验收记录_2026-11-29.md`
+  - `docs/backend/StarJump_V2.5_APP动态分组生命周期同步表DDL候选与SQLite验收记录_2026-11-29.md`
+  - `docs/app/versions/6.00.50/StarJump_APP_6.00.50_DynamicGroups_AB_联合实施基线_2026-11-29.md`
+- APP DEV1 报告记录本地 ZIP SHA-256 `e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c`，尚未上传 GitHub；18/18 Python 测试为历史报告结果，本批未重跑。
+- Worker B 候选分支 `feature/starjump-worker-dynamic-groups-ab` 已有候选 DDL/SQLite tests/workflow；Run `46213859240` success 仅为 SQLite-only schema tests。Worker lifecycle handler / ACK route 仍未完成，真实 D1 未执行。
+- 详细真实状态和读取 SHA 见本次总进度最新追加段及会话记录。不要把 DEV1 报告当作完整动态同步实现，不要把候选 DDL 当作 Worker API 已实现。
+- 本批未修改 APP/Worker 源码，未部署、未执行 DDL/DML、未合并 PR。
