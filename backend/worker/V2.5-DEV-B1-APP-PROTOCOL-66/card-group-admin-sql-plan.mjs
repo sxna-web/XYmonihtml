@@ -118,7 +118,7 @@ export function buildCardGroupReplaceStatements(db, input) {
   const changed = expected.length !== desired.length ||
     expected.some((id, index) => id !== desired[index]);
   const affectedGroupIds = changed
-    ? [...new Set([...expected, ...desired])].sort()
+    ? [...expected.filter(id => !desired.includes(id)), ...desired.filter(id => !expected.includes(id))].sort()
     : [];
   if (catalogEventIds.length !== affectedGroupIds.length) {
     throw new TypeError("INVALID_CATALOG_EVENT_IDS");

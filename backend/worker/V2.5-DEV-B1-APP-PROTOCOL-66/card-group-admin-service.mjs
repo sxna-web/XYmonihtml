@@ -105,14 +105,24 @@ export function createCardGroupAdminService({ storage }) {
             !ID_RE.test(event.event_id || "") || !ID_RE.test(event.group_id || "") ||
             !["mapping_added", "mapping_removed"].includes(event.action) ||
             !ID_RE.test(event.actor_user_id || "") ||
-            typeof event.request_id !== "string" || !event.request_id ||
+            typeof event.request_id !== "string" || !event.request_id || event.request_id.length > 80 ||
             typeof event.created_at !== "string" || !event.created_at) return fail("CARD_GROUP_HISTORY_INVALID", 503);
         let before, after;
         try { before = JSON.parse(event.before_json); after = JSON.parse(event.after_json); }
         catch { return fail("CARD_GROUP_HISTORY_INVALID", 503); }
-        if (!before || !after || before.group_id !== event.group_id || after.group_id !== event.group_id ||
-            !Array.isArray(before.active_group_ids) || !Array.isArray(after.active_group_ids) ||
-            typeof before.mapped !== "boolean" || typeof after.mapped !== "boolean") return fail("CARD_GROUP_HISTORY_INVALID", 503);
+        const validSnapshot = snapshot => snapshot &&
+          snapshot.group_id === event.group_id &&
+          Array.isArray(snapshot.active_group_ids) &&
+          snapshot.active_group_ids.length <= MAX_GROUPS_PER_CARD &&
+          snapshot.active_group_ids.every(id => ID_RE.test(id || "")) &&
+          new Set(snapshot.active_group_ids).size === snapshot.active_group_ids.length &&
+          typeof snapshot.mapped === "boolean" &&
+          snapshot.mapped === snapshot.active_group_ids.includes(event.group_id);
+        if (!validSnapshot(before) || !validSnapshot(after) ||
+            (event.action === "mapping_added" && (before.mapped || !after.mapped)) ||
+            (event.action === "mapping_removed" && (!before.mapped || after.mapped))) {
+          return fail("CARD_GROUP_HISTORY_INVALID", 503);
+        }
         safeEvents.push({
           eventId:event.event_id,groupId:event.group_id,action:event.action,
           actorUserId:event.actor_user_id,requestId:event.request_id,createdAt:event.created_at,

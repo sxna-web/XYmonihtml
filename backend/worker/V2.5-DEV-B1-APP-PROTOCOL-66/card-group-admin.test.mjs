@@ -102,6 +102,13 @@ test("history read is limited to the effective admin and rejects invalid limits"
   assert.equal(invalid.code,"INVALID_CARD_HISTORY_SCOPE");
 });
 
+test("history read rejects inconsistent snapshots and action labels",async()=>{
+  const {service,storage}=fixture();
+  storage.state.history[0].after_json='{"active_group_ids":["g1"],"group_id":"g1","mapped":false}';
+  const r=await service.getHistory(scope);
+  assert.equal(r.code,"CARD_GROUP_HISTORY_INVALID");
+});
+
 test("expired VIP remains readable but is read-only",async()=>{
   const {service,storage}=fixture({canRead:true,canWrite:false});
   assert.equal((await service.get(scope)).ok,true);

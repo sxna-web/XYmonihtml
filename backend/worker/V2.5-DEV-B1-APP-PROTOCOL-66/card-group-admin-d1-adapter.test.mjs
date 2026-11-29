@@ -263,3 +263,20 @@ test("delegated D1 batch carries final active scope guard",async()=>{
   assert.ok(guard.binds.includes("scope-1"));
   assert.ok(guard.binds.includes("super1"));
 });
+
+
+test("adapter emits history only for card-group pairs that actually changed",async()=>{
+  const db=fakeDb();
+  db.state.mappings=[
+    {id:"m1",card_id:"c1",admin_user_id:"a1",group_id:"g1",status:"active"},
+    {id:"m2",card_id:"c1",admin_user_id:"a1",group_id:"g2",status:"active"},
+  ];
+  const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:true})});
+  const r=await adapter.replaceCardGroupsAtomically({...base,groupIds:["g2","g3"],expectedGroupIds:["g1","g2"]});
+  assert.equal(r.ok,true);
+  const batch=db.calls.find(x=>x.kind==="batch");
+  const history=batch.stmts.filter(x=>x.sql.startsWith("INSERT INTO app_card_group_mapping_history"));
+  assert.equal(history.length,2);
+  assert.deepEqual(history.map(x=>x.binds[3]),["g1","g3"]);
+  assert.deepEqual(history.map(x=>x.binds[4]),["mapping_removed","mapping_added"]);
+});

@@ -709,6 +709,9 @@ test("APP groups merge all active card entitlements and deduplicate free grants 
   assert.ok(groups.some(g=>g.id==="free-old"&&g.admin_user_id==="admin-old"));
   const cardA=groups.find(g=>g.id==="card-a");
   assert.deepEqual(cardA.card_ids,["card-1","card-2"]);
+  assert.deepEqual(cardA.entitlement_ids,["ent-1","ent-2"]);
+  const cardB=groups.find(g=>g.id==="card-b");
+  assert.deepEqual(cardB.entitlement_ids,["ent-3"]);
   assert.equal(groups.filter(g=>g.id==="free-a"&&g.admin_user_id==="admin-a").length,1);
 });
 test("shared CARD group remains visible when one card mapping is removed but another valid card still grants it",async()=>{
@@ -736,6 +739,7 @@ test("shared CARD group remains visible when one card mapping is removed but ano
   const shared=json.data.groups.find(g=>g.id==="shared-group"&&g.admin_user_id==="admin-a");
   assert.ok(shared);
   assert.deepEqual(shared.card_ids,["card-2"]);
+  assert.deepEqual(shared.entitlement_ids,["ent-shared-2"]);
   assert.equal(json.data.groups.filter(g=>g.id==="shared-group"&&g.admin_user_id==="admin-a").length,1);
 });
 test("APP links merge every matching active entitlement across administrators",async()=>{

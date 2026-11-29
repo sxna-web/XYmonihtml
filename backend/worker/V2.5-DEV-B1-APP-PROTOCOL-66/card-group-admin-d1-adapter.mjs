@@ -256,7 +256,8 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
         const changed = expectedSorted.length !== desiredSorted.length ||
           expectedSorted.some((id, index) => id !== desiredSorted[index]);
         const affectedGroupIds = changed
-          ? [...new Set([...expectedGroupIds, ...groupIds])].sort()
+          ? [...expectedGroupIds.filter(id => !groupIds.includes(id)),
+             ...groupIds.filter(id => !expectedGroupIds.includes(id))].sort()
           : [];
         const catalogEventIds = affectedGroupIds.map(() => {
           if (typeof globalThis.crypto?.randomUUID !== "function") throw new Error("WEB_CRYPTO_UNAVAILABLE");

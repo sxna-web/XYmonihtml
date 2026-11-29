@@ -180,3 +180,19 @@ test("replace SQL plan binds delegated actor and scope for final batch guard", (
   assert.ok(statements[0].binds.includes("scope-1"));
   assert.ok(statements[0].binds.includes("super1"));
 });
+
+
+test("mapping history and catalog events include only changed card-group pairs",()=>{
+  const db=dbCapture();
+  buildCardGroupReplaceStatements(db,{
+    adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-delta-12345678",requestId:"trace-delta",cardId:"card1",
+    groupIds:["g2","g3"],expectedGroupIds:["g1","g2"],mappingIds:["map-g2","map-g3"],
+    payloadSha256:"2".repeat(64),catalogEventIds:["evt-g1","evt-g3"],historyEventIds:["hist-g1","hist-g3"],
+  });
+  const history=db.calls.filter(x=>x.sql.includes("INSERT INTO app_card_group_mapping_history"));
+  const catalog=db.calls.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.equal(history.length,2);
+  assert.deepEqual(history.map(x=>x.binds[3]),["g1","g3"]);
+  assert.deepEqual(history.map(x=>x.binds[4]),["mapping_removed","mapping_added"]);
+  assert.equal(catalog.length,2);
+});

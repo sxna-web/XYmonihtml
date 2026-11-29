@@ -6009,7 +6009,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
         out.push({
           id: group.id, admin_user_id: group.admin_user_id,
           name: group.name, mode: group.mode, locked: true, free: true,
-          card_ids: [], nodes: await groupNodeList(db, group.id),
+          card_ids: [], entitlement_ids: [], nodes: await groupNodeList(db, group.id),
         });
       }
     }
@@ -6059,19 +6059,20 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
   ).bind(...adminIds, deviceId).all();
 
   const groupMap = new Map();
-  const addGroup = async (group, cardId = null) => {
+  const addGroup = async (group, cardId = null, entitlementId = null) => {
     const key = String(group.admin_user_id) + ":" + String(group.id);
     let item = groupMap.get(key);
     if (!item) {
       item = {
         id: group.id, admin_user_id: group.admin_user_id,
         name: group.name, mode: group.mode, locked: true,
-        free: group.mode === "free", card_ids: [],
+        free: group.mode === "free", card_ids: [], entitlement_ids: [],
         nodes: await groupNodeList(db, group.id),
       };
       groupMap.set(key, item);
     }
     if (cardId && !item.card_ids.includes(cardId)) item.card_ids.push(cardId);
+    if (entitlementId && !item.entitlement_ids.includes(entitlementId)) item.entitlement_ids.push(entitlementId);
   };
 
   for (const group of legacyGroups.results || []) await addGroup(group);
@@ -6115,7 +6116,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
           ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id`,
       ).bind(deviceId).all();
       for (const group of mapped.results || []) {
-        if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id);
+        if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id, group.entitlement_id);
       }
       cardGroupsReady = true;
     } else if (wantsV2) {
@@ -6130,7 +6131,10 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
   }
 
   const groups = [...groupMap.values()];
-  for (const group of groups) group.card_ids.sort();
+  for (const group of groups) {
+    group.card_ids.sort();
+    group.entitlement_ids.sort();
+  }
   const metadata = {
     entitled: true,
     admin_user_id: entitlements[0].admin_user_id,
