@@ -140,3 +140,28 @@ test("same key with a different target is rejected", async () => {
   });
   assert.equal(result.code,"IDEMPOTENCY_CONFLICT");
 });
+
+
+test("adapter rejects disabled or expired cards before batch", async()=>{
+  for (const card of [
+    {...base.card,manual_disabled:1},
+    {...base.card,is_expired:1},
+    {...base.card,status:"inactive"},
+  ]) {
+    const db=fakeDb({...base,card});
+    const result=await createCardOwnerTransferAdapter({db}).transfer({
+      actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    });
+    assert.equal(result.code,"CARD_NOT_TRANSFERABLE");
+    assert.equal(db.calls.some(x=>x[0]==="batch"),false);
+  }
+});
+
+test("batch failure without a committed idempotency row fails closed", async()=>{
+  const db=fakeDb({...base,batchError:true});
+  const result=await createCardOwnerTransferAdapter({db}).transfer({
+    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+  });
+  assert.equal(result.code,"OWNER_TRANSFER_ROLLED_BACK_OR_CONFLICT");
+  assert.equal(result.status,503);
+});
