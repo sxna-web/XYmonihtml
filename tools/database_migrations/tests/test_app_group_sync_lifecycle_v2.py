@@ -205,6 +205,11 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             "ix_app_catalog_events_admin_generation",
             "ix_app_catalog_events_admin_tombstone",
             "ix_app_device_sync_admin_seen", "ix_app_device_event_acks_event",
+        } <= names)
+        triggers = {r[0] for r in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='trigger'"
+        )}
+        self.assertTrue({
             "trg_app_catalog_event_generation_guard",
             "trg_app_catalog_event_advance_generation",
             "trg_app_catalog_events_no_update",
@@ -217,7 +222,7 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             "trg_app_catalog_state_generation_guard",
             "trg_app_catalog_state_no_delete",
             "trg_app_device_sync_no_generation_rollback",
-        } <= names)
+        } <= triggers)
 
 
 if __name__ == "__main__":
