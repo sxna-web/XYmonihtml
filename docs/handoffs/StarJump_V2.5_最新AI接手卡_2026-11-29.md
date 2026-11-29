@@ -1491,3 +1491,18 @@
 - 本批未修改Worker.js、APP、DDL/API、hash vectors、测试代码或workflow；未连接Cloudflare、未执行真实D1 SQL、未部署、未merge、未修改Secrets/bindings。异hash409与H2同代hash guard仍未实施。
 - 第705批第一优先：设计完全本地Miniflare/workerd Worker49测试入口，列明依赖锁定、Worker模块入口、临时D1隔离、KV/cache/queue等非D1依赖stub、网络/凭据边界、清理策略和CI集成方案。先提交设计与风险评估，不自动安装依赖或修改CI，不触碰真实D1。
 - 第704批报告创建commit：`8b0129d6d43fb2b7e7e68f0c89a62be129fca620`；会话创建commit：`54b5cf580a8a0dbe112caa3876b78b4c3e0e9430`。
+
+
+---
+
+## 2026-11-30｜第705批 Worker49 本地Miniflare/workerd Harness设计
+
+- 最新独立会话：`docs/handoffs/sessions/2026-11-30-705-worker49-miniflare-harness-design.md`。
+- 第705批设计报告：`docs/audits/StarJump_Worker49本地MiniflareWorkerd_ACK运行时Harness设计审查_第705批_2026-11-30.md`。
+- Worker候选HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`。
+- 已核对Worker env、imports、外部fetch、workflow与Batch77门禁。Worker的唯一service binding为DB；订阅抓取路径调用全局fetch，未来Harness必须有经核实的外网fail-closed拦截。
+- 设计方向：Miniflare程序化启动Worker模块，临时D1 DB binding，每测试独立内存数据库，加载候选APP-GROUP-SYNC-002 migration，通过Worker fetch入口测试ACK。保留现有Node SQLite测试。
+- Batch77要求CI无D1凭据/网络权限，因此现有离线workflow不增加npm安装或远端连接；Miniflare版本与outbound API尚未核实，未写实现代码。
+- 本批未安装依赖、未运行workerd/Miniflare、未连接Cloudflare/D1、未执行SQL、未部署/merge。
+- **第706批第一优先：**核验Miniflare精确版本官方API与Worker import graph，形成最小文件清单、外网拦截配置依据和运行命令；若无权威依据，不猜API、不写代码。真实D1仍default-deny。
+- 第705批报告创建commit：`e5a102b0b3470bf617462ae228fc3a1f159399fa`；会话创建commit：`060b53633996e92f32462963da06ee01da2ba42b`。
