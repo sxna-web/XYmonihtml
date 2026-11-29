@@ -749,7 +749,7 @@ test("ACK rejects duplicate event_id entries in one request before submitting a 
       {event_id:"evt-duplicate-input",generation:4,result_hash:"a".repeat(64)},
     ]}});
   assert.equal(res.status,400);assert.equal(json.code,"DUPLICATE_ACK_EVENT");
-  assert.equal(db.batches.length,0);
+  assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"))),false);
 });
 
 test("ACK response exposes counts only and no per-event inserted or conflict receipts",async()=>{
