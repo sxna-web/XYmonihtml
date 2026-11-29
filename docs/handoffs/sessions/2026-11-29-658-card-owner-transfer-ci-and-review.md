@@ -172,3 +172,54 @@ Run #217 实际测试结果：
 - `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`，main commit `93fdbb62b8b9b2d4292d29ddb2ade145d5cfcd88`。
 
 快照只代表 2026-11-28 的 starjump-staging schema-only 证据；不是实时或生产证明。后续 D1 任务必须先读取，不得重复要求用户提供同一份快照。
+
+
+## 9. 第658批补充：候选迁移目录隔离与完整 schema gap
+
+### 9.1 迁移 runner 风险与修复
+
+复核 tools/database_migrations/runner.py 后确认：它是本地临时 SQLite verifier，会扫描 tools/database_migrations/migrations/*.sql，并要求 CORE-MIG-001 先于其他迁移；test_runner.py 固定要求 active list 只有 CORE-MIG-001、NTF-001、NTF-002。
+
+此前 APP 候选 SQL 放在 active migrations 目录，会污染本地 runner。CI Run 46245995453（#252）首次加入 runner safety test 时失败，定位到遗留 V1 APP-GROUP-SYNC-001.sql 排在 CORE 前；并非真实 D1 故障。现已将所有 APP 候选迁移移出 active 目录：
+- candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql
+- candidate_migrations/APP-GROUP-SYNC-001.sql（旧 V1，仅历史）
+- candidate_migrations/APP-GROUP-SYNC-002.sql（当前 A+B V2）
+- candidate_migrations/APP-CARD-OWNER-TRANSFER-001.sql
+
+旧 active 路径下的 APP-GROUP-SYNC-001/002、CARD mapping、owner-transfer 文件均已删除；相关 SQLite tests 已改为显式读取 candidate_migrations。workflow 增加 runner safety tests。现在 runner active migrations 清单回到 CORE/NTF 三项，不会自动加载候选业务 DDL。
+
+### 9.2 失败轨迹
+
+- Run 46245995453（#252）失败：runner safety test通过，但 A+B V2 tests 仍读取旧 migrations/APP-GROUP-SYNC-002.sql 路径，FileNotFoundError。
+- 修正 test_app_group_sync_lifecycle_v2.py 和 test_app_group_sync_worker_bulk_events.py 路径为 candidate_migrations 后，Run 46246190133（#256）SUCCESS。
+
+### 9.3 最终 Run #256 测试结果
+
+job 141293764604：
+- local-only migration runner safety：25 PASS；
+- A+B V2 SQLite：8 PASS；
+- Worker bulk catalog SQLite：7 PASS；
+- CARD mapping/admin SQLite：28 PASS；
+- CARD owner-transfer SQLite：8 PASS；
+- CARD SQL plan：12 PASS；
+- CARD D1 adapter：21 PASS；
+- CARD service/handler：28 PASS；
+- owner-transfer SQL plan/adapter：10 PASS；
+- Worker49 syntax PASS；
+- Worker integration：133/133 PASS。
+
+合计 280 项自动化测试，0失败。均为 GitHub Runner 本地 SQLite/Node/fake-D1/Worker integration，不是 Cloudflare D1/Worker runtime/生产验证。PR #3 已关闭、merged=false。
+
+### 9.4 新增 schema gap 方案文档
+
+已在 main 创建：
+docs/backend/StarJump_CARD分组与owner-transfer_D1_schema-gap_依赖顺序_回滚方案_2026-11-29.md
+main commit 07ebff408d40856348ea28ca078f5d1684dad2e1。
+
+该文档记录历史 staging snapshot 中的基础表、缺失 CARD mapping/history/admin request/catalog/device ACK/owner-transfer tables、候选 migration 来源、推荐依赖顺序、rollback 原则和验收边界。关键结论：2026-11-28 snapshot 不包含任何候选 mapping/catalog/owner-transfer 表；候选 route 在该 schema 上应 fail closed。候选 DDL 仍未执行真实 D1。
+
+### 9.5 最新候选分支文件与发布边界
+
+- 候选 mapping migration 已从 fixture 分离，Python tests 执行独立 SQL migration；候选 V1、V2、owner-transfer migrations 均位于 candidate_migrations。
+- 不得把 candidate_migrations 目录接入 runner.py；该 runner 仅用于本地临时 SQLite。
+- PR #3 最终关闭、未合并；未执行真实 D1 DDL/DML、Worker部署、Secrets/bindings、Staging/生产或 main merge。
