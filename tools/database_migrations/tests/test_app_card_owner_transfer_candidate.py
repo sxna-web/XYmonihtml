@@ -93,8 +93,8 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
 
     def test_transfer_request_ledger_is_scoped_and_append_only(self):
         self.db.execute("""INSERT INTO app_card_owner_transfer_requests
-          (from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
-          VALUES('old','transfer-key-1234','card1','new',?, '{}')""", ('b'*64,))
+          (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
+          VALUES('super','old','transfer-key-1234','card1','new',?, '{}')""", ('b'*64,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""INSERT INTO app_card_owner_transfer_requests
               (from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
