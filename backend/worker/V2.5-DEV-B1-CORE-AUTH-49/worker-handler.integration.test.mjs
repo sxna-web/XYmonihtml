@@ -29,7 +29,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
           return {
             sql, args,
             async first() {
-              if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time};
+              if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time:serverTime};
               if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvent;
               if (sql.includes("FROM rate_limits WHERE bucket = ?")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
