@@ -846,3 +846,16 @@
 - CARD mapping 已有独立候选 migration APP-CARD-GROUP-MAPPING-001.sql；所有 APP candidate migrations 位于 candidate_migrations，不在 active migrations，防止本地 runner误加载。
 - Run 46246190133（#256）SUCCESS：280项自动化测试PASS，Worker syntax PASS；PR #3 closed且未合并。
 - 2026-11-28 staging snapshot 缺少候选 mapping/history/catalog/owner-transfer表；候选 migration未执行真实D1，后续需先核验最新schema和依赖。
+
+
+## 第660批续接｜旧订阅入口只读审计（2026-11-29）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-660-dynamic-groups-and-legacy-subscription-audit.md`，main commit `561a8d4e15529264885a007024dad0c3e2c76e82`。
+- 审计报告：`docs/backend/StarJump_APP动态分组A+B与旧订阅入口只读审计_第660批_2026-11-29.md`，main commit `26f14d741e3ac7061c09079548d6d2b3796ed375`。
+- 候选分支 HEAD `9967537e94bb1e51e041a66969315222d9312a56`；Worker49 blob `1cb23e7944504cc0c82eb6684150f658a54557c4`；相对 main ahead 848 / behind 338，禁止整体合并。
+- 新动态 `GET /api/app/groups` + `POST /api/app/groups/ack` 具备多 token、admin scope、CARD mapping、FREE grant、generation/tombstone/ACK 的主要实现结构。
+- **待处理旧路由：**`GET /api/app/nodes` 仍提供单 entitlement / 单 token 的来源节点 feed；`GET /api/app/free` 仍通过 admin/share code 返回 FREE 节点 feed。下一批应在候选分支下线其 dispatcher 可达性并补拒绝测试。
+- `/api/app/links` 是购买/入口链接，`/api/app/resolve` 是分享编号身份解析，不应未经调用链核对误删。
+- Run #256（`46246190133`）job `141293764604` success，但不是当前 HEAD 的 CI 证明；当前 HEAD 的关联 workflow run 查询为空。
+- APP ZIP 内部旧槽位/订阅 URL 尚未扫描；真实 D1、Worker runtime、部署、Staging/生产、PR merge、APP 真机均未验证。
+- 下一批唯一优先：下线旧 nodes/free feed 路由、保留新 groups V2/ACK 和无关授权能力，增加测试并核验当前 HEAD CI。
