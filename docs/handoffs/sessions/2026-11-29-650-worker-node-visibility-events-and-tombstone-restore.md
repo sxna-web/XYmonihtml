@@ -137,3 +137,17 @@ GitHub Actions Run：`46222099456`
 - 设备级权限变化（assigned member/card mapping/entitlement）不能产生全局 node tombstone，否则会误删其他设备仍可见的节点。Worker 通过 admin group refresh upsert 触发设备刷新；APP 需按 admin scope 对比完整 snapshot，将本设备快照中消失的远端映射标记为本地待清理 tombstone，deadline 使用响应 `server_time + 86400`。若 snapshot 不完整或 card group query error，保留 last-known-good；手动节点、其他订阅来源、历史本地组不得参与差异。
 - 候选协议文档最新 blob：`c7c59fde2f9ffe1a70796c1204ca0a3749646b29`。
 - APP 端 snapshot diff/本地 tombstone/WorkManager cleanup 仍未实现；本批只是协议和 Worker response 支撑。
+
+
+## 10. 续批补充：卡密自身到期/禁用导致的 entitlement 可见性
+
+- 最新候选代码验证 HEAD：`dd878150e66570bed90682accd8de113bb91cff2`。
+- Worker.js blob：`153aeaeea83f37cdfb58767ba57e0f5730ae096d`。
+- Worker handler test blob：`fd0e11af39c8723ed6827eddd3a03ceaa80d0748`。
+- Worker bulk SQL SQLite test blob：`35fc24241f613a89e117d8a89fca92ce9bad4cab`。
+- 最新 clean CI Run：`46223417470` success；SQLite schema 8/8、Worker bulk/expiry SQL SQLite 4/4、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 **148 项**。
+- `runEntitlementMaintenance()` 的统一 expiry predicate 现在同时检查：entitlement expires_at、card status 是否为 used、card manual_disabled、card expires_at。这样卡密自身先到期或被手动禁用时，不会留下仍被数据库标记 active 但 APP 已不可见的 entitlement。
+- expiry 状态更新、管理员目录 refresh events、purge 状态维护在同一个 D1 batch；卡密过期/禁用不会自动撤销永久 FREE grant。
+- 新增 Python SQLite 测试直接执行 Worker expiry predicate，覆盖卡密过期、手动禁用、entitlement 到期、有效卡密四种情况；新增 Worker scheduled maintenance integration test 检查 expiry mutation 与 catalog refresh 同批。
+- 候选协议文档最新补充 blob：`2d1112986d15034ac254076e451d95b936db40ab`。
+- 以上仍是 GitHub runner SQLite/mock-D1/Node 自动化，不代表真实 D1/Worker/Staging/APP/生产验证。
