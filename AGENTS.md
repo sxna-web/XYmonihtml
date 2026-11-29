@@ -232,3 +232,10 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 
 - 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`，main commit `904609cb9c1cd327797df418ef19027766d830fd`。
 - 当前候选分支 HEAD `0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`；功能代码验证 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`；最新文档 Run `46231719025` success，225 项自动化测试通过、Worker syntax PASS。超管可按原 owner scope 读取转移前 history，VIP 仍不可跨 owner；审计先于超管历史读取。
+
+
+## 2026-11-29｜第 651 批最终协议校准指针
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`，main commit `96e7b1ddca71e33ccd34de6c503c3483c70456de`。
+- 候选分支最新 HEAD `03cbe981b07ca7f2867f1cb489144404012fe504` 为协议文档修正；功能代码验证 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`，Run `46231327017` success，225 项通过。
+- 超管历史读取审计先写入后查询，只能记录目标 admin/card、limit、cursor_present；owner-transfer route/service 尚未实现，trigger 不自动撤销 mapping。真实 D1/Worker runtime/部署未验证。
