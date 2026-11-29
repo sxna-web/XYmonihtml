@@ -62,3 +62,10 @@ APP 唯一基线：6.00.50 DEV
 ## 7. 下一批唯一优先任务
 
 读取并逐字段核对候选 Worker 当前 GET `/api/app/groups?schema_version=2` 与 ACK 响应/请求的真实代码和协议文档；随后实现 APP V2 parser、所有有效 entitlement token 聚合、admin-scoped complete snapshot 校验与 Room 原子 upsert/diff，确保失败/不完整/回退保留 last-known-good。再接 24h WorkManager cleanup 与 commit 后 ACK。不得在本地/CI 测试通过前声称 APP 端到端完成。
+
+
+## 8. 归档与文件备份补充
+
+- 已尝试将 DEV-A1 ZIP 与 patch 备份到用户 Library，但 Library 返回 `library_storage_limit_exceeded`，两项均未保存成功；不能声称 Library 备份完成。
+- 为避免留下不完整产物，曾尝试写入 GitHub 的压缩 patch 文本因长度传输不完整而立即删除；最终仓库中没有该 patch 文件。删除提交：`c2594f9f66caf2bd68266331c11b98a12d9149ef`。
+- DEV-A1 ZIP 与完整 patch 当前仍在本轮工作容器，可通过本会话提供的文件链接交付；若需跨会话长期保存在 GitHub，需用户下载后上传到 `app/versions/6.00.50/DEV-A1/`，或待 Library 腾出空间后重新归档。
