@@ -46,6 +46,9 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT COUNT(*) FROM app_admin_catalog_events WHERE admin_user_id='admin-b'"
         ).fetchone()[0], 1)
+        self.assertEqual(self.db.execute(
+            "SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='admin-a'"
+        ).fetchone()[0], 2)
 
     def test_generation_must_be_unique_and_monotonic_per_admin(self):
         self.catalog("admin-a")
@@ -54,9 +57,13 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             self.event(event_id="e-duplicate", generation=1, group="g-2")
         with self.assertRaises(sqlite3.IntegrityError):
             self.event(event_id="e-zero", generation=0)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.event(event_id="e-gap", generation=3)
 
     def test_device_progress_is_independent_for_same_admin(self):
         self.catalog("admin-a")
+        self.event(event_id="g-1", generation=1)
+        self.event(event_id="g-2", generation=2)
         self.db.executemany(
             """INSERT INTO app_device_admin_sync_state
                (device_id,admin_user_id,applied_generation,last_seen_at)
@@ -99,6 +106,12 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
         self.event(event_id="t-1", generation=1, kind="tombstone",
                    created=1000, delete_after=87400)
         self.db.execute(
+            """INSERT INTO app_device_admin_sync_state
+               (device_id,admin_user_id,applied_generation,last_seen_at)
+               VALUES(?,?,?,?)""",
+            ("device-1", "admin-a", 1, 87400),
+        )
+        self.db.execute(
             """INSERT INTO app_device_catalog_event_acks
                (device_id,event_id,admin_user_id,generation,acked_at,result_hash)
                VALUES(?,?,?,?,?,?)""",
@@ -136,6 +149,20 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT COUNT(*) FROM app_device_catalog_event_acks"
         ).fetchone()[0], 1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO app_device_catalog_event_acks
+                   (device_id,event_id,admin_user_id,generation,acked_at)
+                   VALUES(?,?,?,?,?)""",
+                ("device-2", "t-1", "admin-a", 1, 87399),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO app_device_catalog_event_acks
+                   (device_id,event_id,admin_user_id,generation,acked_at)
+                   VALUES(?,?,?,?,?)""",
+                ("device-3", "t-1", "admin-a", 1, 87400),
+            )
 
     def test_tables_and_indexes_exist(self):
         names = {r[0] for r in self.db.execute(
