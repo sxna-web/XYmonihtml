@@ -1018,3 +1018,15 @@
 - **下一步：**优先核验 DEV-A2 二进制本体；源码可读后完成 hash canonicalization、默认空分组、Room atomic commit 和 ACK-after-commit 的双端测试，再处理 token 安全传输。
 
 - 第670批归档定位补充：GitHub commit search 对 DEV-A2 ZIP/PATCH 精确文件名与组合关键词均无命中；仍只记录“当前可检索仓库中未核实”，不推断用户从未上传。最新 Worker Run #284 / `46263415153` SUCCESS，候选 HEAD 未变化。
+
+
+## 第671批续接｜DEV-A2 归档再定位与 Worker49 凭证传输安全评估
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-671-dev-a2-archive-and-token-transport-audit.md`，commit `558141168c00b8716dfacd4a91af477597a85e8b`。
+- 安全评估报告：`docs/audits/StarJump_APP_DEV-A2归档再定位与Worker49凭证传输安全评估_第671批_2026-11-29.md`，commit `8d0678986f34f9bee891b22a122bbe9c76af40d3`。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD 仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`；本批无业务代码变更。
+- DEV-A2 归档扩展检索覆盖 main 目标目录、8 个分支、PR #2 正文与64条评论、Library、commit search；仍未定位 ZIP/PATCH 本体。main 目录只有 README。**不要据此断言用户从未上传，也不要要求重复上传**；新 SHA/路径/附件出现时优先按证据核验。
+- 当前 Worker49 GET groups V2 和 POST groups ACK 均从 URL query 读取 entitlement bearer tokens；无 header/body token 集实现。已评估 header 与 POST JSON body，建议后者进入双端评审，但没有冻结或实施；不能单边改 Worker。hash 字段仅做 SHA-256 hex 格式校验并存储，DEV-A2 canonicalization 尚未核验。
+- 最近 CI 仍为 Run #284 / `46263415153` SUCCESS：146/146 Worker integration、Worker syntax PASS；第671批没有新 CI。
+- 未执行 APP/Worker 业务代码修改、Android Gradle、Room instrumentation、真实 D1、Worker runtime、Cloudflare 日志、APP 真机、Staging/生产 E2E；未部署、merge、DDL/DML 或修改 Secrets/bindings。
+- **下一步：**继续核验 DEV-A2 本体的新路径/附件线索；可读后先验 ZIP/PATCH，再验证 APP Room 原子提交、LKG、默认空分组、ACK-after-commit 与 hash 固定向量；随后评审双端 token 安全传输与兼容窗口。
