@@ -203,3 +203,10 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 协议文档 blob：`ca338693f39223ce5b6e50665870284ca4a83eae`。
 - FREE grant permanence 与 `free_group_enabled` 的 legacy 获取开关边界已记录；不要把关闭开关解释为撤销已有 grant。
 - Clean CI Run `46223417470` success，148 项自动化测试通过。
+
+
+
+
+## 2026-11-29｜A+B Worker 149 项 CI 最新状态覆盖记录
+
+当前动态分组 A+B Worker 候选最新指针见最新 AI 接手卡末尾。最新 clean CI Run `46223726077` success，共 149 项 SQLite/mock-D1/Node 自动化测试通过；这不代表真实 D1、Staging、Worker 部署或 APP 真机验证。APP DEV1 ZIP 本体仍缺，APP 端 V2 parser/Room/WorkManager/ACK-after-commit 尚未实现。继续前必须读取最新独立会话记录，不得回退到 6.00.47/6.00.48，不得执行真实 D1/部署/PR merge，除非用户明确授权。
