@@ -328,3 +328,11 @@
 - Worker B 候选分支 `feature/starjump-worker-dynamic-groups-ab` 已有候选 DDL/SQLite tests/workflow；Run `46213859240` success 仅为 SQLite-only schema tests。Worker lifecycle handler / ACK route 仍未完成，真实 D1 未执行。
 - 详细真实状态和读取 SHA 见本次总进度最新追加段及会话记录。不要把 DEV1 报告当作完整动态同步实现，不要把候选 DDL 当作 Worker API 已实现。
 - 本批未修改 APP/Worker 源码，未部署、未执行 DDL/DML、未合并 PR。
+
+
+## 2026-11-29｜Worker B 候选 DDL 一致性复核补充
+
+- 已新增报告：`docs/backend/StarJump_V2.5_APP动态分组生命周期DDL_A+B一致性静态复核_2026-11-29.md`（commit `14713956455410aadde2f713480ac316b5d12d93`）。
+- 候选 DDL 的 catalog generation 与 device ACK generation 目前同处 device/admin 行；与主设计两层状态语义不一致风险。tombstone fan-out、离线/新设备补拉、逐事件 ACK、24h deadline、重复删除历史保留均未由当前 SQLite-only 测试覆盖。
+- 下一批 B 端先修正数据模型和协议测试，再写 Worker handler；不得直接把当前候选 DDL 用作真实 D1 迁移。
+- 当前所有文档、读取记录和真实状态已写入总进度及独立会话归档；本轮无 APP/Worker 源码修改、无 D1/部署/合并。
