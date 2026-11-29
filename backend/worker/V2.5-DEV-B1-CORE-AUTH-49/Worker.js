@@ -5622,9 +5622,11 @@ async function groupNodeList(db, groupId) {
        JOIN node_records n ON n.source_id = s.id
       WHERE gs.group_id = ? AND s.enabled = 1 AND n.enabled = 1
         AND NOT EXISTS (SELECT 1 FROM source_approvals a WHERE a.source_id = s.id AND a.status <> 'approved')
-      ORDER BY n.name ASC LIMIT 2000`,
+      ORDER BY n.name ASC LIMIT 2001`,
   ).bind(groupId).all();
-  return rows.results || [];
+  const results = rows.results || [];
+  // A bounded response must never masquerade as a complete snapshot.
+  return { nodes: results.slice(0, 2000), complete: results.length <= 2000 };
 }
 
 async function superAppGroupsRoute(req, env, url, ctx) {
@@ -5995,7 +5997,8 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
   }));
   return json({ ok: true, data: {
     schema_version: 2,
-    snapshot_complete: metadata?.card_groups_error !== true,
+    snapshot_complete: metadata?.card_groups_error !== true &&
+      (groups || []).every(group => group.nodes_complete === true),
     server_time: Number(clock?.server_time || 0),
     catalogs,
     tombstones,
@@ -6044,10 +6047,11 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
         const key = String(group.admin_user_id) + ":" + String(group.id);
         if (seen.has(key)) continue;
         seen.add(key);
+        const nodeList = await groupNodeList(db, group.id);
         out.push({
           id: group.id, admin_user_id: group.admin_user_id,
           name: group.name, mode: group.mode, locked: true, free: true,
-          card_ids: [], entitlement_ids: [], nodes: await groupNodeList(db, group.id),
+          card_ids: [], entitlement_ids: [], nodes: nodeList.nodes, nodes_complete: nodeList.complete,
         });
       }
     }
@@ -6109,11 +6113,12 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     const key = String(group.admin_user_id) + ":" + String(group.id);
     let item = groupMap.get(key);
     if (!item) {
+      const nodeList = await groupNodeList(db, group.id);
       item = {
         id: group.id, admin_user_id: group.admin_user_id,
         name: group.name, mode: group.mode, locked: true,
         free: group.mode === "free", card_ids: [], entitlement_ids: [],
-        nodes: await groupNodeList(db, group.id),
+        nodes: nodeList.nodes, nodes_complete: nodeList.complete,
       };
       groupMap.set(key, item);
     }
