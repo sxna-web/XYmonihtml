@@ -1235,6 +1235,39 @@ test("CARD group can change audience mode after all active mappings are removed"
   assert.equal(JSON.parse(event.args[3]).mode,"assigned");
 });
 
+test("CARD owner transfer rejects ordinary VIP/user sessions",async()=>{
+  const db=mockDb({role:"user",activations:activeTrial});
+  const {res,json}=await call(db,{
+    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
+    body:{target_admin_id:"u2"},role:"user",
+  });
+  assert.equal(res.status,403);
+  assert.equal(json.code,"SUPER_ADMIN_SELF_SESSION_REQUIRED");
+  assert.equal(db.batches.length,0);
+});
+
+test("CARD owner transfer rejects acting-as super-admin sessions",async()=>{
+  const db=mockDb({role:"super_admin",actingAs:"u1"});
+  const {res,json}=await call(db,{
+    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
+    body:{target_admin_id:"u2"},role:"super_admin",
+  });
+  assert.equal(res.status,403);
+  assert.equal(json.code,"IMPERSONATION_FORBIDDEN");
+  assert.equal(db.batches.length,0);
+});
+
+test("CARD owner transfer fails closed until idempotency, mapping, catalog and audit tables exist",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{
+    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
+    body:{target_admin_id:"u2"},role:"super_admin",
+  });
+  assert.equal(res.status,503);
+  assert.equal(json.code,"CARD_OWNER_TRANSFER_SCHEMA_NOT_READY");
+  assert.equal(db.batches.length,0);
+});
+
 test("super-admin FREE group creation uses target-admin uniqueness guard",async()=>{
   const db=mockDb({role:"super_admin"});
   const {res,json}=await call(db,{path:"/api/super/app-groups",method:"POST",body:{admin_user_id:"u1",name:"超管创建免费组",mode:"free"}});
