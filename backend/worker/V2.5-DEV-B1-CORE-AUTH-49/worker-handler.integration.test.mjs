@@ -357,7 +357,7 @@ test("APP groups schema v2 returns separate admin catalogs and generation for FR
     appGroups:[{id:"free-g1",admin_user_id:"u1",name:"Free",mode:"free",enabled:1}],
     catalogGenerations:[{admin_user_id:"u1",current_generation:7}],
   });
-  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2"});
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2",method:"GET"});
   assert.equal(res.status,200);assert.equal(json.data.schema_version,2);
   assert.equal(json.data.catalogs.length,1);
   assert.equal(json.data.catalogs[0].admin_user_id,"u1");
@@ -381,7 +381,7 @@ test("APP groups schema v2 includes only supplied unacknowledged tombstone rows"
 
 test("APP groups schema version rejects unsupported explicit versions",async()=>{
   const db=mockDb();
-  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=3"});
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=3",method:"GET"});
   assert.equal(res.status,400);assert.equal(json.code,"UNSUPPORTED_GROUP_SCHEMA");
 });
 
