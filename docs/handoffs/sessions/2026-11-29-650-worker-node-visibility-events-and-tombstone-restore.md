@@ -185,3 +185,11 @@ GitHub Actions Run：`46222099456`
 - 候选协议文档最新 blob：`2419686f0b84b6eedc5939a3e2346fa4ddcc2a01`。
 - Worker.js blob 仍为：`153aeaeea83f37cdfb58767ba57e0f5730ae096d`。
 - 代码测试证据仍为 Run `46223417470` success（148 项）。
+
+
+## 13. 最终候选协议文档指针
+
+- 候选分支最新 HEAD：`ab9ec4bb43033e62e32874ebea953e615f695929`（仅协议文档补充，未改变已验证代码）。
+- 协议文档最新 blob：`ca338693f39223ce5b6e50665870284ca4a83eae`。
+- 已复核并记录 `free_group_enabled` 只影响 legacy free-group 获取/resolve，既有 FREE grant 永久保留，当前无 revoke/delete route。
+- Worker 代码验证 HEAD 仍为 `dd878150e66570bed90682accd8de113bb91cff2`，Run `46223417470` success（148 项）。
