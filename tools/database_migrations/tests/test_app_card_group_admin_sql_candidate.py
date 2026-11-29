@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = ROOT / "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/fixtures/card-group-admin-candidate-schema.sql"
-MAPPING_MIGRATION = ROOT / "tools/database_migrations/migrations/APP-CARD-GROUP-MAPPING-001.sql"
+MAPPING_MIGRATION = ROOT / "tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql"
 
 
 class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
