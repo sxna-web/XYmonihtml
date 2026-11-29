@@ -90,7 +90,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:rows};
               }
               if (sql.includes("FROM app_entitlements") && sql.includes("device_id = ?") && sql.includes("status = 'active'")) return {results:appEntitlements};
-              if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0])};
+              if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0]).map(g=>({group_id:g.id,admin_user_id:g.admin_user_id}))};
               if (sql.includes("FROM app_groups g")) return {results:appGroups.filter(g=>args.slice(0,-1).includes(g.admin_user_id))};
               if (sql.includes("FROM app_card_group_mappings m")) {
                 const deviceId = args[0];
@@ -765,8 +765,7 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
 test("APP card redemption commits card, entitlement, free grant and catalog refresh in one batch",async()=>{
   const db=mockDb({appGroups:[{id:"group-1",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}]});
   const {res,json}=await call(db,{path:"/api/app/redeem",method:"POST",body:{code:"ABCD12345678",device_id:"device-12345678"}});
-  assert.equal(res.status,201,JSON.stringify({json,reads:db.reads.map(x=>x.sql),writes:db.writes.map(x=>x.sql),batches:db.batches}));
-  assert.equal(json.ok,true);
+  assert.equal(res.status,201,JSON.stringify(json));assert.equal(json.ok,true);
   const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_entitlements")));
   assert.ok(batch);
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET status='used'")));
