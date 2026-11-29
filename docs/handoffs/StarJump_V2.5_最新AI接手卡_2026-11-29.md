@@ -229,3 +229,13 @@
 - 更新后的兼容性审计：`docs/audits/StarJump_APP_6.00.50与Worker旧式接口及APPv2协议兼容性差距审计_2026-11-29.md`；更正 commit `2ad3cb935428fcb98db55f1f64026babf20f7c7b`。
 - 总进度更新 commit：`2a338738c23ed25f63e71b5731b7fcb0b9fdccfa`。
 - 仍需核对 Staging Worker 是否为该候选代码、Secret 与真实 D1；APP 对 groups 的实际调用/界面；Gate SQL UTC 时间解析、expired token 本地过滤、legacy token migration 状态。未部署、未改 Secrets、未执行 D1 操作、未合并 PR。
+
+
+### 11.1 新增 Worker49 links 回归测试结果（最终）
+- RC1 convergence Run `46208889726` / Job `141177868093`：**success**，head `6cee41626fcb48135e4f6e76880a222df3fedba7`。
+- Worker handler integration suite：92/92 PASS；新增多 token 多管理员 links 聚合、单 token 不跨管理员两项均 PASS。
+- 其余 suites：15/15、19/19、23/23、26/26、22/22、9/9、17/17、12/12 PASS；Worker bundle 和 candidate artifact upload 成功。
+- Candidate Artifact ID `15288609077`，SHA-256 `b06c18e320fdb2e5ed7bdcecd7b91052262a3abc4509fa9666e7f622dc7d65a1`。
+- 以上不等于 Cloudflare runtime、真实 D1、Staging Secrets 或生产部署验证。
+- 审计报告新增 CI 结果 commit：`5cf784215900dc11268669b1dad5e596beb1125e`。
+- 总进度更新 commit：`a4ec75761c1f37a7651f077c656c7564551d4186`。
