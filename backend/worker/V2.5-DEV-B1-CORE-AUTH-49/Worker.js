@@ -5639,7 +5639,7 @@ async function appLinksForDevice(req, env, url) {
  * - free     : 激活过该管理员卡密的设备永久可见（卡密过期仍可用）
  */
 
-const APP_GROUP_MODES = new Set(["public", "assigned", "free"]);
+const APP_GROUP_MODES = new Set(["public", "assigned", "free", "card"]);
 
 async function groupNodeList(db, groupId) {
   const rows = await db.prepare(
@@ -5673,7 +5673,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const mode = s(body.mode, 20) || "assigned";
     if (!validId(adminId)) return fail("管理员 ID 无效", 400);
     if (!name) return fail("分组名不能为空", 400);
-    if (!APP_GROUP_MODES.has(mode)) return fail("mode 只能是 public/assigned/free", 400);
+    if (!APP_GROUP_MODES.has(mode)) return fail("mode 只能是 public/assigned/free/card", 400);
     if (mode === "free" && await appFreeGroupAlreadyExists(db, adminId)) {
       return fail("每位 VIP 管理员只能设置一个免费分组", 409, { code: "FREE_GROUP_ALREADY_EXISTS" });
     }
