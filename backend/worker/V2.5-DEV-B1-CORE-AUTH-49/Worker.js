@@ -5795,6 +5795,14 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
            ON a.device_id = s.device_id AND a.event_id = e.event_id
         WHERE e.admin_user_id IN (${ids.map(() => "?").join(",")})
           AND e.event_kind = 'tombstone' AND a.event_id IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM app_admin_catalog_events newer
+             WHERE newer.admin_user_id = e.admin_user_id
+               AND newer.resource_type = e.resource_type
+               AND newer.group_id = e.group_id
+               AND (e.resource_type = 'group' OR newer.node_id = e.node_id)
+               AND newer.generation > e.generation
+          )
         ORDER BY e.admin_user_id, e.generation`,
     ).bind(deviceId, ...ids).all();
     tombstones = rows.results || [];
