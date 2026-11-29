@@ -621,3 +621,15 @@
 - 候选 API protocol 文档 commit `cbda40722c6c10bcd231815a53461f638eaafa14`；CARD adapter plan commit `b4c2c81377cd18bd03b7ca5c450d1837291c3939`。
 - 历史保留/归档策略仍未冻结；超管 read 与 audit 目前分开执行，未来可进一步评估原子审计。APP DEV1 ZIP 与 APP V2 客户端闭环仍待处理。
 - 真实 D1、Worker runtime、Cloudflare Secrets/bindings、部署、Staging/生产、PR merge 均未执行。
+
+## 2026-11-29｜CARD history 跨管理员读取与分页最新状态
+
+- 最新独立会话归档：`docs/handoffs/sessions/2026-11-29-651-super-admin-card-history.md`，main commit `6b75c6d6c08baa990ac96387135c06ba0c0d0601`。
+- 用户确认 CARD 关系按 VIP 管理员作用域多对多：一卡多组、一组多卡；FREE 独立。
+- 候选 Worker 已有独立超管 history 路由；本人有效 super_admin session 可跨管理员只读，拒绝普通用户、legacy ADMIN_TOKEN 和 acting-as。每页先写 `app_card_groups.history.super_read` 审计，失败则不返回数据。
+- 修复 former-owner history：卡密归属变更后，超管按 card ID 核对当前卡密，再按历史原始 admin/card scope 读取旧记录；VIP adapter 仍不能跨 owner。
+- History 使用稳定 keyset cursor（created_at DESC + event_id DESC），opaque base64url cursor 严格校验；limit 默认 50、最大 100，响应 next_cursor。
+- 候选代码 commit `d02eea8a329ccad3a9d5a8304ef351848f867630`；Run `46231327017` success：**225 项** SQLite/mock-D1/Node tests 通过，Worker syntax PASS。非真实 D1/Worker runtime/APP 真机/生产证据。
+- 候选协议 commit `dbb11b70a70fa635356d0f2bd16cdef19a10d29a`；主设计 commit `24b297d2579bd73a1907590708b2193ba06a78de`。
+- 未完成：超管 owner-transfer 原子 service/API、历史保留策略、APP DEV1/Room 同步闭环；真实 D1、部署、Staging/生产、PR merge 未执行。
+
