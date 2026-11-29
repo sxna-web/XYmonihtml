@@ -952,3 +952,19 @@
 - DEV-A2 ZIP/patch 本地 SHA 与 README 一致、ZIP integrity PASS；GitHub 目录 `app/versions/6.00.50/DEV-A2/` 目前仅有 README，等待用户上传两个文件。
 - 下一步：用户上传后核验文件大小、SHA-256、GitHub blob SHA，再运行 Android build。不要覆盖 DEV-A1 或原始 6.00.50。
 - 真实 D1、Worker 部署、Secrets/bindings、PR merge、Staging/生产均未执行；完整 Android Gradle、Room 真机和安装测试未完成。
+
+
+## 第666批续接｜DEV-A2 清洁归档与 Worker V2 到期清理
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-666-dev-a2-clean-archive-worker-v2-expiry.md`。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`e37707aace95ba7104f4f3896fe5238e03925e25`；Actions #280 / run `46261156761` SUCCESS，Worker handler 144/144 PASS。
+- APP V2 parser 已严格校验数据类型、active admin scope 和 expired entitlement metadata；过期 token 只允许清理/ACK，不恢复 CARD 节点读取。
+- 服务端 purge_at 是最终清理期限；卡片提前到期/人工禁用时按实际生效失效点计算；APP 根据 entitlement 映射和服务端 purge_at 清理。
+- ACK 每批最多 100 条，服务端成功后才标记本地 ACK，并仅提交当前授权管理员范围；generation 回退或同 generation 内容变化拒绝覆盖 LKG。
+- 最终 DEV-A2 ZIP：2,432,258 bytes，SHA-256 `5c3decb10525091c634d3fc6a6c677c708e4c7e34f8e1e674ce97cbb78735d13`。
+- 最终 DEV-A1→DEV-A2 PATCH：136,676 bytes，SHA-256 `eb8f95a1919c1815347ae808d207153a5a37800635bd7466f51686801a185868`。
+- ZIP integrity PASS；patch 在 DEV-A1 ZIP 上 apply check/apply PASS，应用后与 DEV-A2 ZIP 逐文件一致；APP Python 12/12 和相关静态回归脚本 PASS。
+- DEV-A2 上传目录 `app/versions/6.00.50/DEV-A2/` 的 README 已更新最终校验值，等待用户上传 ZIP/PATCH。
+- Android 完整 Gradle/Kotlin 编译、Room 真机、APK 安装、真实 APP↔Worker 联调尚未完成；没有真实 D1、Worker 部署、Secrets/bindings、生产迁移或 PR merge。
+- `StarJumpApi.DEFAULT_BASE` 仍为 staging 域名；生产 API 域名必须确认后另行配置。
+- 下一步：用户上传两个文件后核验 SHA/blob，再运行 Android GitHub Actions 构建。
