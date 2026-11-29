@@ -1324,3 +1324,18 @@
 - H1候选单管理员catalog内容字段、H2 Room commit后代次回执、H3精确event清理结果摘要已形成输入账本，但都未冻结。V01–V24保留，建议扩展V25–V32。Worker仅校验64位hex，不重算；ack_count不是新增ACK行数。
 - 下一批：DEV-A2源码可读后核对DTO/nullability、canonicalizer、Room排序、ACK-after-commit与H3持久化重试；无源码则不单边修改算法/全局排序。
 - 本批只更新文档；无新测试/CI、无真实D1/APP Gradle/Room/真机、无部署/merge。
+
+
+---
+
+## 2026-11-30｜第694批 A+B Worker ACK逐事件幂等审计（最新）
+
+- 报告：`docs/audits/StarJump_Worker49_V2_ACK逐事件回执幂等与摘要冲突审计_第694批_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-694-worker-ack-event-idempotency-and-hash-conflict-audit.md`。
+- Worker候选HEAD：`45fab8d9034f32651a862c93569e14db6b943c69`；APP候选HEAD：`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- Worker ACK同device/event同hash重放幂等；异hash重放被INSERT OR IGNORE静默忽略，保留首次hash但仍返回成功。当前mock不保存hash，测试只覆盖同hash。
+- ack_count是请求acks数组长度，不是新增ACK数/逐事件成功数。候选ACK表主键(device,event)，复合FK绑定admin/generation，append-only trigger禁止update/delete。
+- H2另有同generation snapshot_hash可覆盖问题；与H3分开处理。
+- applied progress与多event ACK被放入单一db.batch，设计为整批提交/回滚；当前mock仅模拟有限回滚，不能当作真实D1证明。
+- APP DEV-A2 H3持久化/重试实现仍不可读。**不得现在启用异hash409**，避免旧客户端重试不兼容。先核实APP重启后是否复用同一持久化result hash。
+- 下一批：核对DEV-A2实施记录中pending tombstone/H3持久化语义；若无源码，则设计hash-aware SQLite mock与A1–A14回归用例。H2另立任务。
+- 本批只更新文档；无代码/测试/DDL/DML、无真实D1/部署/merge。
