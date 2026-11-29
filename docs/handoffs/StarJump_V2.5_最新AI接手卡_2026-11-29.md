@@ -1049,3 +1049,14 @@
 - Worker 候选 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`；Run #284 / `46263415153` SUCCESS（146/146 integration、syntax PASS）。本批无业务代码改动、无新 CI。
 - 未执行 APP/Worker 代码修改、Android Gradle、Room instrumentation、真实 D1、Worker runtime、Cloudflare 日志、APP 真机、Staging/生产 E2E；未执行 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
 - **下一步：**继续按 GitHub 当前状态核验 DEV-A2 ZIP/PATCH；一旦存在，先核验大小/SHA/blob，再审查 APP groups/ACK/links 的真实网络调用和日志。随后冻结双端 POST Body 规范与兼容期，才进行同步改造和测试。
+
+
+## 第673批续接｜Links token scope 与 POST Body 兼容语义复核
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-673-app-links-token-scope-review.md`，commit `fc53fa91cb637ccf0d0d791e28249ed3ba7d0e01`。
+- 新审计报告：`docs/audits/StarJump_Worker49_APPLinksTokenScope与POSTBody兼容语义复核_第673批_2026-11-29.md`，commit `16ebad42583fdcfe34bdc9c85b6ca79b042f5b9a`。
+- main HEAD（第673批开始时）`8a14d5777d95ef2cab45f44c4b784cacf097a138`；Worker 候选 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`。
+- Links 当前按至少一个有效 entitlement token 匹配返回对应管理员 links；不同于 Groups V2 的完整 token-set 要求。现有测试保护单 token 不得访问其他管理员链接。Links 不读取 FREE grants，FREE-only 是否应看到购买链接待产品确认。
+- 新 POST Links 不得未经确认强制 Groups V2 的完整 token-set 语义；也不得将 FREE grant 自动扩权。新 POST 不得 query token fallback；旧 GET 兼容期需等 APP 实际调用链核实。
+- 本批只读静态审计，无新 CI/代码变更。最近 Worker CI #284 / `46263415153` SUCCESS 仍是历史候选 runner 证据；真实 D1、Worker runtime、APP 真机、Staging/生产均未验证。
+- **下一批唯一优先任务：**DEV-A2 ZIP/PATCH 一旦出现新路径或附件线索，先核验 size/SHA/blob，再审查 APP 实际 Groups/ACK/Links 调用和同步闭环；未核验前不单边修改 Worker transport。
