@@ -1071,3 +1071,15 @@
 - Worker 最新可核验 CI 仍为 #284 / `46263415153` SUCCESS；无更新 run。PR #2 open/draft/未合并；PR #3 closed/未合并。
 - 本批只读核验，无新 CI、无代码修改；未执行 ZIP 解压/SHA复算、Android Gradle/Room/真机、真实 D1/Worker runtime、Staging/生产；未部署/merge。
 - **下一批唯一优先：**如有 DEV-A2 新附件/路径线索，先验 size/blob/SHA-256，再审 APP Groups/ACK/Links、Room/LKG/hash/ACK-after-commit；APP 源码不可读前不单边修改 Worker POST Body 协议。
+
+
+## 第675批续接｜Worker49 POST Body 路由分发缺口审计
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-675-worker-post-body-router-gap-audit.md`，commit `e7359eda663f45ffd40ef37e074841a9ffdc5736`。
+- 审计报告：`docs/audits/StarJump_Worker49_APPPOSTBody路由分发与Handler接线缺口审计_第675批_2026-11-29.md`，commit `bd4162d3433fbdaf058ff15f238de30671b33935`。
+- 开发进度已追加第675批，commit `84cfc75905cf3a3f01022accd1a95d337a0b39a2`。
+- 本批静态读取 Worker49 router/Handler：groups 当前仅 GET，links 当前仅 GET，ACK 当前 POST；三个 Handler 的 device_id/token 仍从 URL query 读取。POST Body 迁移必须修改 router + Handler + tests；ACK 将 device_id/token 移入现有 JSON body。仅修改 Handler 不足以支持 POST groups/links。
+- 授权语义不可混同：Groups V2 要求完整 token set；ACK 允许过期 token 在既有墓碑 ACK scope 内使用；Links 至少一个有效 token 匹配且不读取 FREE grants。FREE-only Links 可见性仍待产品确认。
+- Worker 候选 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`，本批未修改代码、未运行新 CI。main 开始 HEAD `66ad27510cb1ddf8904935b68c1f55263f34b554`。
+- DEV-A2 ZIP/PATCH 本体仍未在可访问目标路径取得；不要求重复上传，不推断用户从未上传。
+- **下一步唯一优先：**DEV-A2 本体可读后，先验 ZIP/PATCH 身份，再检查 APP Groups/ACK/Links DTO、请求方法、日志、Room LKG/原子提交、hash canonicalization 与 ACK-after-commit；随后双端冻结 POST Body 与旧 GET 兼容窗口。未完成前不单边改 Worker。
