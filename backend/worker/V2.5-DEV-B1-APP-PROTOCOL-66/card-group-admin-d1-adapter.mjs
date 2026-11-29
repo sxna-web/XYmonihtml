@@ -43,7 +43,9 @@ async function sha256Hex(value) {
 }
 
 /**
- * Isolated D1 adapter harness. It is not wired into the production Worker.
+ * Candidate D1 adapter used by the Batch 49 candidate Worker's fail-closed
+ * card-group route. Its presence in source does not prove deployed/runtime
+ * integration or that the candidate mapping tables exist in real D1.
  * resolveAccess must implement the existing VIP/experience read/write policy.
  */
 export function createCardGroupD1Adapter({ db, resolveAccess }) {
