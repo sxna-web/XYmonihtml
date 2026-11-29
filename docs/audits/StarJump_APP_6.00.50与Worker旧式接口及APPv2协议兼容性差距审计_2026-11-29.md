@@ -185,3 +185,16 @@
 - 其他本次 workflow test suites 日志分别报告 15/15、19/19、23/23、26/26、22/22、9/9、17/17、12/12 均通过。
 - 候选 Artifact：`StarJump-V2.5.0-RC1-candidate`，Artifact ID `15288609077`，size 148,280 bytes，SHA-256 `b06c18e320fdb2e5ed7bdcecd7b91052262a3abc4509fa9666e7f622dc7d65a1`。
 - 这些结果仅证明 GitHub Actions 上的 Worker49 bundle 与 Node/mock-D1/离线测试通过；不证明 Cloudflare Worker runtime、真实 D1、Staging Secrets 或生产环境已验证/部署。
+
+
+### 8.5 6.00.50 APP API 调用点扫描（实际 ZIP 全量 Kotlin/Java 搜索）
+
+- 新增只读扫描步骤后，Source Audit Run `46208984311` / Job `141178164773` success。
+- 全量 Kotlin/Java 调用点结果：
+  - `ActivationActivity.kt:69` 调用 `StarJumpApi.links(base(), deviceId(), tokens)`；
+  - `ActivationActivity.kt:94` 调用 `StarJumpApi.redeem(base(), code, deviceId())`；
+  - `ActivationActivity.kt:132` 调用 `StarJumpApi.resolve(base(), code)`；
+  - `ActivationActivity.kt:149` 调用 `StarJumpApi.version(base(), 60047)`。
+- 没有发现 APP Kotlin/Java 调用 `/api/app/groups` 或 `/api/app/nodes`，也没有发现 `StarJumpApi.groups()` 方法。
+- 因此当前 6.00.50 已有的多 token 客户端调用实际用于 APP links；候选 Worker49 的多 token groups 能力虽然已存在，但 6.00.50 目前尚无对应 groups API 客户端调用/页面同步路径。不能声称 APP 端已经完成多卡分组同步。
+- 6.00.50 的默认 API host 是 `https://starjump-api-staging.synahcoo.workers.dev`；用户可通过 activation prefs 的 `api_base` 覆盖。候选 Worker49 是否运行在该 Staging hostname 尚未核验。
