@@ -102,12 +102,28 @@ class AppCardGroupMappingCandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "GROUP_HAS_ACTIVE_CARD_MAPPING"):
             self.db.execute("UPDATE app_groups SET mode='free' WHERE id='g1'")
 
-    def test_08_mapping_history_blocks_owner_reassignment(self):
+    def test_08_active_mapping_blocks_owner_reassignment(self):
         self.insert()
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_HAS_GROUP_MAPPING_HISTORY"):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_HAS_ACTIVE_GROUP_MAPPINGS"):
             self.db.execute("UPDATE app_cards SET admin_user_id='a2' WHERE id='c1'")
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "GROUP_HAS_CARD_MAPPING_HISTORY"):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "GROUP_HAS_ACTIVE_CARD_MAPPINGS"):
             self.db.execute("UPDATE app_groups SET admin_user_id='a2' WHERE id='g1'")
+
+    def test_09_owner_transfer_after_soft_revoke_preserves_old_mapping_and_allows_new_scope(self):
+        self.insert(mapping_id="old-map")
+        self.db.execute(
+            "UPDATE app_card_group_mappings SET status='removed', removed_at=CURRENT_TIMESTAMP WHERE id='old-map'"
+        )
+        self.db.execute("UPDATE app_cards SET admin_user_id='a2' WHERE id='c1'")
+        self.db.execute("UPDATE app_groups SET admin_user_id='a2' WHERE id='g1'")
+        self.db.execute(
+            """INSERT INTO app_card_group_mappings(id,card_id,admin_user_id,group_id)
+               VALUES('new-map','c1','a2','g1')"""
+        )
+        rows = self.db.execute(
+            "SELECT admin_user_id,status FROM app_card_group_mappings ORDER BY id"
+        ).fetchall()
+        self.assertEqual(rows, [("a1","removed"),("a2","active")])
 
     def test_09_parent_delete_is_restricted_by_history_guard_not_foreign_key(self):
         self.insert()

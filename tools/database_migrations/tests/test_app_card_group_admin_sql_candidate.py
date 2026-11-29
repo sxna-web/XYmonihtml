@@ -147,12 +147,17 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
             0,
         )
 
-    def test_mapping_history_blocks_parent_owner_transfer(self):
-        self.insert_mapping(status="removed")
+    def test_parent_owner_transfer_is_blocked_while_mapping_active_but_allowed_after_soft_revoke(self):
+        self.insert_mapping()
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE app_cards SET admin_user_id='a9' WHERE id='c1'")
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("UPDATE app_groups SET admin_user_id='a9' WHERE id='g1'")
+        self.db.execute("UPDATE app_card_group_mappings SET status='removed', removed_at=CURRENT_TIMESTAMP")
+        self.db.execute("UPDATE app_cards SET admin_user_id='a9' WHERE id='c1'")
+        self.db.execute("UPDATE app_groups SET admin_user_id='a9' WHERE id='g1'")
+        self.assertEqual(
+            self.db.execute("SELECT admin_user_id,status FROM app_card_group_mappings").fetchone(),
+            ("a1","removed"),
+        )
 
     def test_active_mapping_blocks_group_mode_downgrade(self):
         self.insert_mapping()

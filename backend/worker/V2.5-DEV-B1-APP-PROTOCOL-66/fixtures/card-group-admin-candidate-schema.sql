@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS app_card_group_mappings (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   removed_at TEXT,
-  UNIQUE(card_id, group_id),
+  UNIQUE(admin_user_id, card_id, group_id),
   CHECK (
     (status = 'active' AND removed_at IS NULL) OR
     (status = 'removed' AND removed_at IS NOT NULL)
@@ -152,17 +152,19 @@ END;
 CREATE TRIGGER IF NOT EXISTS app_cards_owner_transfer_guard
 BEFORE UPDATE OF admin_user_id ON app_cards
 WHEN OLD.admin_user_id <> NEW.admin_user_id
- AND EXISTS (SELECT 1 FROM app_card_group_mappings m WHERE m.card_id = OLD.id)
+ AND EXISTS (SELECT 1 FROM app_card_group_mappings m
+             WHERE m.card_id = OLD.id AND m.status = 'active')
 BEGIN
-  SELECT RAISE(ABORT, 'CARD_HAS_GROUP_MAPPING_HISTORY');
+  SELECT RAISE(ABORT, 'CARD_HAS_ACTIVE_GROUP_MAPPINGS');
 END;
 
 CREATE TRIGGER IF NOT EXISTS app_groups_owner_transfer_guard
 BEFORE UPDATE OF admin_user_id ON app_groups
 WHEN OLD.admin_user_id <> NEW.admin_user_id
- AND EXISTS (SELECT 1 FROM app_card_group_mappings m WHERE m.group_id = OLD.id)
+ AND EXISTS (SELECT 1 FROM app_card_group_mappings m
+             WHERE m.group_id = OLD.id AND m.status = 'active')
 BEGIN
-  SELECT RAISE(ABORT, 'GROUP_HAS_CARD_MAPPING_HISTORY');
+  SELECT RAISE(ABORT, 'GROUP_HAS_ACTIVE_CARD_MAPPINGS');
 END;
 
 CREATE TRIGGER IF NOT EXISTS app_groups_card_mode_guard

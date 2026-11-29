@@ -189,7 +189,7 @@ export function buildCardGroupReplaceStatements(db, input) {
     ...desired.map(groupId => db.prepare(`INSERT INTO app_card_group_mappings
         (id, card_id, admin_user_id, group_id, status, created_at, updated_at, removed_at)
       VALUES (?, ?, ?, ?, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
-      ON CONFLICT(card_id, group_id) DO UPDATE SET
+      ON CONFLICT(admin_user_id, card_id, group_id) DO UPDATE SET
         admin_user_id = excluded.admin_user_id,
         status = 'active', updated_at = CURRENT_TIMESTAMP, removed_at = NULL
       WHERE app_card_group_mappings.admin_user_id = excluded.admin_user_id`)

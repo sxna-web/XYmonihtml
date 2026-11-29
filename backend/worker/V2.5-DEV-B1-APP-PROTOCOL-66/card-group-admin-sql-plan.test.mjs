@@ -70,7 +70,7 @@ test("replace plan uses soft removal, upsert restore and audit in one batch",()=
   });
   const sql=db.calls.map(x=>x.sql).join("\n");
   assert.match(sql,/status = 'removed'/);
-  assert.match(sql,/ON CONFLICT\(card_id, group_id\) DO UPDATE/);
+  assert.match(sql,/ON CONFLICT\(admin_user_id, card_id, group_id\) DO UPDATE/);
   assert.match(sql,/removed_at = NULL/);
   assert.match(sql,/INSERT INTO admin_audit_events/);
   assert.match(sql,/INSERT INTO app_card_group_admin_requests/);
