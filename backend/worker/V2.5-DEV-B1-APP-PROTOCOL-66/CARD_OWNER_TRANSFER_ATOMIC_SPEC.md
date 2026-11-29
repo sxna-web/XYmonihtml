@@ -86,3 +86,18 @@ old owner 必须从数据库读取，不接受客户端指定。target 必须从
 - 成功后旧 mapping/history 仍保留旧 owner，新 owner无自动 mapping。
 
 本规格不构成生产 migration 或部署授权。CI SQLite/mock-D1 通过也不代表真实 D1/Worker runtime 验证。
+
+
+## 8. 2026-11-29｜第656批恢复为待确认状态
+
+第656批曾在候选分支短暂创建 SQL plan、D1 adapter、SQLite fixture/migration、Worker route 与 Node/SQLite 测试。复核 main 上第655批交接记录后，发现业务阻断仍未由用户回答：已激活/已使用卡密是否允许转移，以及若允许如何处理旧 entitlement/device continuity/FREE grant。
+
+因此本批已撤下所有 owner mutation 代码和候选迁移文件：
+- Worker49 不再导入或路由 transfer-owner；
+- 删除 card-owner-transfer-sql-plan、D1 adapter、owner-transfer migration、对应 tests；
+- CI 不再引用 owner-transfer migration/实现测试；
+- 仅保留本文件作为未批准草案。
+
+曾运行的 Run 46236666899（258项）只验证了当时短暂存在的候选实现，不代表功能批准、生产可用或当前分支仍含该实现。该候选代码现已撤下，不得将该 CI 结果用于交付/部署验收。
+
+当前状态仍为 BLOCKED / DRAFT ONLY。在用户明确回答前，不得重新加入任何 owner mutation route/service/SQL migration，也不得执行真实 D1、部署或合并。
