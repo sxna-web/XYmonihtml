@@ -5474,8 +5474,67 @@ async function userAppGroupsRoute(req, env, url, ctx) {
 }
 
 /** APP：按可见性返回分组与节点 */
-async function appGroupsForDevice(req, env, url) {
+async function readAppCatalogGenerations(db, adminIds) {
+  const ids = [...new Set((adminIds || []).filter(validId))].sort();
+  if (!ids.length) return new Map();
+  await db.batch(ids.map(adminId => db.prepare(`INSERT INTO app_admin_catalog_state
+    (admin_user_id, current_generation, updated_at)
+    VALUES (?, 0, unixepoch())
+    ON CONFLICT(admin_user_id) DO NOTHING`).bind(adminId)));
+  const rows = await db.prepare(
+    `SELECT admin_user_id, current_generation
+       FROM app_admin_catalog_state
+      WHERE admin_user_id IN (${ids.map(() => "?").join(",")})
+      ORDER BY admin_user_id`,
+  ).bind(...ids).all();
+  return new Map((rows.results || []).map(row => [row.admin_user_id, Number(row.current_generation || 0)]));
+}
+
+async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenerations, metadata, attempt, retry) {
+  const ids = [...new Set((adminIds || []).filter(validId))].sort();
+  const afterGenerations = await readAppCatalogGenerations(db, ids);
+  const stable = ids.every(id => beforeGenerations.get(id) === afterGenerations.get(id));
+  if (!stable) {
+    if (attempt < 2) return retry(attempt + 1);
+    return fail("目录正在更新，请稍后重试", 503, { code: "APP_CATALOG_SNAPSHOT_UNSTABLE" });
+  }
+  let tombstones = [];
+  if (ids.length) {
+    const rows = await db.prepare(
+      `SELECT e.event_id, e.admin_user_id, e.generation, e.resource_type,
+              e.group_id, e.node_id, e.created_at, e.delete_after
+         FROM app_admin_catalog_events e
+         JOIN app_device_admin_sync_state s
+           ON s.device_id = ? AND s.admin_user_id = e.admin_user_id
+         LEFT JOIN app_device_catalog_event_acks a
+           ON a.device_id = s.device_id AND a.event_id = e.event_id
+        WHERE e.admin_user_id IN (${ids.map(() => "?").join(",")})
+          AND e.event_kind = 'tombstone' AND a.event_id IS NULL
+        ORDER BY e.admin_user_id, e.generation`,
+    ).bind(deviceId, ...ids).all();
+    tombstones = rows.results || [];
+  }
+  const clock = await db.prepare("SELECT unixepoch() AS server_time").first();
+  const catalogs = ids.map(adminId => ({
+    admin_user_id: adminId,
+    generation: afterGenerations.get(adminId) || 0,
+    groups: groups.filter(group => group.admin_user_id === adminId),
+  }));
+  return json({ ok: true, data: {
+    schema_version: 2,
+    server_time: Number(clock?.server_time || 0),
+    catalogs,
+    tombstones,
+    ...metadata,
+  } });
+}
+
+async function appGroupsForDevice(req, env, url, attempt = 0) {
   const db = env.DB;
+  const wantsV2 = url.searchParams.get("schema_version") === "2";
+  if (url.searchParams.has("schema_version") && !wantsV2) {
+    return fail("不支持的分组目录版本", 400, { code: "UNSUPPORTED_GROUP_SCHEMA" });
+  }
   const deviceId = s(url.searchParams.get("device_id"), 80);
   const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
@@ -5497,6 +5556,8 @@ async function appGroupsForDevice(req, env, url) {
     // No active card entitlement: keep the existing per-admin free-grant path.
     const grants = await db.prepare("SELECT admin_user_id FROM app_free_grants WHERE device_id = ? ORDER BY admin_user_id").bind(deviceId).all();
     if (!(grants.results || []).length) return fail("授权已过期或不存在", 403, { code: "ENTITLEMENT_EXPIRED" });
+    const adminIds = [...new Set((grants.results || []).map(x => x.admin_user_id).filter(Boolean))];
+    const beforeGenerations = wantsV2 ? await readAppCatalogGenerations(db, adminIds) : null;
     const out = [];
     const seen = new Set();
     for (const grant of grants.results || []) {
@@ -5513,7 +5574,11 @@ async function appGroupsForDevice(req, env, url) {
         });
       }
     }
-    return json({ ok: true, data: { entitled: false, admin_user_ids: [...new Set((grants.results || []).map(x => x.admin_user_id))], card_groups_ready: false, groups: out } });
+    const metadata = { entitled: false, admin_user_ids: adminIds, free_admin_user_ids: adminIds, card_groups_ready: false };
+    return wantsV2
+      ? appCatalogV2Response(db, deviceId, adminIds, out, beforeGenerations, metadata, attempt,
+          next => appGroupsForDevice(req, env, url, next))
+      : json({ ok: true, data: { ...metadata, groups: out } });
   }
 
   // Each token authorizes only its matching card entitlement. New clients
@@ -5532,6 +5597,12 @@ async function appGroupsForDevice(req, env, url) {
 
   const adminIds = [...new Set(authorizedEntitlements.map(x => x.admin_user_id).filter(Boolean))];
   if (!adminIds.length) return fail("授权数据无效", 403, { code: "ENTITLEMENT_INVALID" });
+  const freeGrants = await db.prepare(
+    "SELECT admin_user_id FROM app_free_grants WHERE device_id = ? ORDER BY admin_user_id",
+  ).bind(deviceId).all();
+  const freeAdminIds = [...new Set((freeGrants.results || []).map(x => x.admin_user_id).filter(Boolean))];
+  const catalogAdminIds = [...new Set([...adminIds, ...freeAdminIds])];
+  const beforeGenerations = wantsV2 ? await readAppCatalogGenerations(db, catalogAdminIds) : null;
   const adminPlaceholders = adminIds.map(() => "?").join(",");
   const legacyGroups = await db.prepare(
     `SELECT g.* FROM app_groups g
@@ -5569,10 +5640,6 @@ async function appGroupsForDevice(req, env, url) {
   // A device keeps each admin's one-time free grant even after that admin's
   // card entitlement expires; merge these grants once per admin, independently
   // of which other admin currently has an active card.
-  const freeGrants = await db.prepare(
-    "SELECT admin_user_id FROM app_free_grants WHERE device_id = ? ORDER BY admin_user_id",
-  ).bind(deviceId).all();
-  const freeAdminIds = [...new Set((freeGrants.results || []).map(x => x.admin_user_id).filter(Boolean))];
   if (freeAdminIds.length) {
     const freePlaceholders = freeAdminIds.map(() => "?").join(",");
     const freeGroups = await db.prepare(
@@ -5621,23 +5688,22 @@ async function appGroupsForDevice(req, env, url) {
 
   const groups = [...groupMap.values()];
   for (const group of groups) group.card_ids.sort();
-  return json({
-    ok: true,
-    data: {
-      entitled: true,
-      // Preserve the old singular field for clients that only understand one admin.
-      admin_user_id: entitlements[0].admin_user_id,
-      admin_user_ids: adminIds,
-      free_admin_user_ids: freeAdminIds,
-      entitlements: authorizedEntitlements.map(x => ({
-        id: x.id, admin_user_id: x.admin_user_id, card_id: x.card_id,
-        expires_at: x.expires_at, purge_at: x.purge_at, status: x.status,
-      })),
-      card_groups_ready: cardGroupsReady,
-      ...(cardGroupsError ? { card_groups_error: true } : {}),
-      groups,
-    },
-  });
+  const metadata = {
+    entitled: true,
+    admin_user_id: entitlements[0].admin_user_id,
+    admin_user_ids: adminIds,
+    free_admin_user_ids: freeAdminIds,
+    entitlements: authorizedEntitlements.map(x => ({
+      id: x.id, admin_user_id: x.admin_user_id, card_id: x.card_id,
+      expires_at: x.expires_at, purge_at: x.purge_at, status: x.status,
+    })),
+    card_groups_ready: cardGroupsReady,
+    ...(cardGroupsError ? { card_groups_error: true } : {}),
+  };
+  return wantsV2
+    ? appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations, metadata, attempt,
+        next => appGroupsForDevice(req, env, url, next))
+    : json({ ok: true, data: { ...metadata, groups } });
 }
 
 /* ────────────────────────────── 管理员分享编号 ────────────────────────────── */
