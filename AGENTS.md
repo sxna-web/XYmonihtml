@@ -273,3 +273,14 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 候选分支 HEAD `c10f6cb915494958800ca64159f6a8690c956738`，第654批 CI Run `46234564286` success，235 项通过。
 - 当前无 super CARD owner-transfer route/service；已激活卡 entitlement 与 card owner 必须一致。转移已激活卡会影响设备 CARD 访问，FREE grant 又是独立 admin scope。用户未确认已激活/已使用卡密是否允许转移；确认前禁止实施 owner-transfer mutation。
 - 最新 AI 接手卡已同步更新；本批为只读审计，无代码、DDL、真实 D1、部署或生产操作。
+
+
+
+
+## 2026-11-29｜动态分组/CARD 第656批最新阻断指针
+
+- 最新独立会话记录：docs/handoffs/sessions/2026-11-29-656-card-owner-transfer-policy-block.md（main commit 88562317043cee0a5f84373121f55f09955271f0）。
+- 第655批业务阻断仍有效：用户未确认已激活/已使用卡密是否允许转移；已激活 entitlement 与 card owner 必须一致，FREE grant 独立 admin scope。
+- 第656批曾短暂建立 owner-transfer 候选实现，随后因未获业务确认已全部撤回。当前候选分支无 owner-transfer route/service/DDL/migration/tests；只保留 BLOCKED/DRAFT ONLY 规格草案。
+- 临时实现 Run 46236666899 的 258 项通过不可作为当前功能验收。撤回后 HEAD 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f，Run 46236974945 success，235 项当前候选基线测试通过。
+- 任何 AI 不得在用户明确确认前重新实施 owner mutation，不得部署/合并。
