@@ -474,6 +474,17 @@ test("APP FREE grant claim is device/admin scoped and idempotently returns the o
   assert.equal(secondDevice.json.data.already_granted,false);
 });
 
+test("APP FREE grant invalid share-code attempts use an isolated rate-limit bucket",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/free-grant",method:"POST",
+    body:{code:"BADCODE1",device_id:"device-free-0001"}});
+  assert.equal(res.status,404);
+  assert.equal(json.code,"ADMIN_SHARE_CODE_NOT_FOUND");
+  const rateWrites=db.writes.filter(x=>x.sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)"));
+  assert.ok(rateWrites.length>=1);
+  assert.ok(rateWrites.every(x=>String(x.args[0]).startsWith("app:free-grant:failed:v1:")));
+});
+
 test("APP FREE grant claim refuses admins that have disabled FREE sharing",async()=>{
   const db=mockDb({
     shareCodes:[{code:"ABCD1234",admin_user_id:"admin-free-1",username:"Free Admin"}],
