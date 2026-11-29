@@ -85,3 +85,41 @@ GitHub 归档目录已创建：
 - #271–#274 的失败均已在修复后由 #275 同树成功结果覆盖；失败原因与修复见第665批会话记录。
 - 该 CI 是 GitHub Runner 的 SQLite/mock-D1/Node 测试，不代表真实 Cloudflare D1、Worker runtime、APP 真机或生产验证。
 - DEV-A2 ZIP/patch 本体未修改；归档目录 `app/versions/6.00.50/DEV-A2/` 目前只有 README，等待用户上传。两个本地文件大小与 SHA-256 已复核，ZIP integrity PASS。
+
+
+## 第666批补充｜DEV-A2 清洁归档、严格到期 scope 与 ACK 分批
+
+### APP 端新增修正
+- V2 parser 严格验证 Boolean/Integer/Long，不宽松接受字符串和小数代次/时间/端口。
+- 增加 `active_admin_user_ids` 与 `expired_entitlements`；过期授权 scope 只用于 24h 本地清理和已应用墓碑 ACK，不恢复过期 CARD 节点读取。
+- 以服务端 `purge_at` 为最终清理期限；卡片提前到期/人工禁用的清理期限可以早于 entitlement 原始 expires_at，APP 不再错误要求固定等于 expires_at+86400。
+- CARD 分组根据映射中的 entitlement IDs 计算最后一个授权失效的 purge deadline；PUBLIC/ASSIGNED 在管理员没有有效卡密时按该管理员最晚 purge_at 清理。
+- ACK 按最多 100 条分批；每批服务端成功后才标记本地 ACK；只提交当前快照管理员范围内的墓碑，避免无权 scope 阻塞其他管理员。
+- 同一 generation 的目录内容变化和 generation 回退均拒绝覆盖，保留 last-known-good。
+
+### Worker 候选验证
+- Worker V2 GET 保留 device-bound expired/purged entitlement scope；过期 token 不能读取/恢复 CARD 节点，仅用于过期目录清理和 ACK。
+- expiry maintenance 未先推进 generation 时返回 `ENTITLEMENT_EXPIRY_PENDING`；token 集不完整时拒绝快照。
+- purge_at 以实际生效失效时间为基准；卡片提前到期、人工禁用、卡片失效和卡片行缺失均进入维护清理。
+- Worker 分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`e37707aace95ba7104f4f3896fe5238e03925e25`。
+- GitHub Actions #280 / run `46261156761` SUCCESS；Worker handler 144/144 PASS，其他相关测试组及 `node --check` PASS。
+
+### DEV-A2 最终清洁归档
+- ZIP：`StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip`，2,432,258 bytes，SHA-256 `5c3decb10525091c634d3fc6a6c677c708e4c7e34f8e1e674ce97cbb78735d13`。
+- PATCH：`StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch`，136,676 bytes，SHA-256 `eb8f95a1919c1815347ae808d207153a5a37800635bd7466f51686801a185868`。
+- ZIP integrity PASS；已去除 `__pycache__`/`.pyc`/`.git`/`.gradle`/build 输出。
+- 在 DEV-A1 ZIP 上 `git apply --check`、实际 apply PASS；应用后与 DEV-A2 ZIP 逐文件比对一致。
+- APP Python 12/12 PASS；五固定槽位、Room migration、后台同步和 UI 静态回归脚本通过。
+- GitHub 上传 README 已更新最终大小/SHA：`app/versions/6.00.50/DEV-A2/README.md`；目录仍待用户上传 ZIP/PATCH。
+
+### 未验证边界
+- 本轮没有完成完整 Android Gradle/Kotlin 编译、Room 真机迁移、APK 安装或 APP↔Worker 真实端到端测试。此前定向桩编译不代表本轮新增 parser/ACK/expiry 改动已重新编译。
+- 没有真实 D1、Worker 部署、Cloudflare secrets/bindings、生产迁移或 PR merge。
+- `StarJumpApi.DEFAULT_BASE` 仍是候选 staging 域名，生产 API 域名尚未确认；正式使用前必须确认并配置。
+- DEV-A2 是内部开发源码包，不是发布 APK。
+
+### 下一步
+1. 用户上传上述两个文件到 `app/versions/6.00.50/DEV-A2/`。
+2. 核对大小、SHA-256、GitHub blob SHA 后再跑 Android GitHub Actions 构建。
+3. 编译通过后做 Room migration 与真机多管理员/多卡密/FREE/24h 到期/ACK/手动节点隔离测试。
+4. 生产 API 域名、真实 D1、Worker 部署和合并需单独授权。
