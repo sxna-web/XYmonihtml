@@ -617,7 +617,7 @@ function corsHeaders(req, env) {
   if (origin && list.includes(origin)) {
     h["access-control-allow-origin"] = origin;
     h["access-control-allow-methods"] = "GET,POST,PUT,PATCH,DELETE,OPTIONS";
-    h["access-control-allow-headers"] = "Content-Type,Authorization,X-Request-Id,X-Effective-User";
+    h["access-control-allow-headers"] = "Content-Type,Authorization,X-Request-Id,X-Effective-User,Idempotency-Key";
     h["access-control-max-age"] = "86400";
   }
   return h;
