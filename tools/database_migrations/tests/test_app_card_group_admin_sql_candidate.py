@@ -12,6 +12,7 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA.read_text(encoding="utf-8"))
         self.db.execute("INSERT INTO app_cards(id,admin_user_id,status) VALUES('c1','a1','used')")
+        self.db.execute("INSERT INTO app_cards(id,admin_user_id,status) VALUES('c3','a1','used')")
         self.db.execute("INSERT INTO app_groups(id,admin_user_id,name,mode,enabled) VALUES('g1','a1','Group 1','card',1)")
         self.db.execute("INSERT INTO app_groups(id,admin_user_id,name,mode,enabled) VALUES('g2','a1','Group 2','card',1)")
         self.db.execute("INSERT INTO app_groups(id,admin_user_id,name,mode,enabled) VALUES('free','a1','Free','free',1)")
@@ -34,6 +35,31 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
     def test_same_owner_card_mode_mapping_is_allowed(self):
         self.insert_mapping()
         self.assertEqual(self.db.execute("SELECT count(*) FROM app_card_group_mappings").fetchone()[0], 1)
+
+    def test_card_group_mapping_is_many_to_many_and_removal_is_card_scoped(self):
+        # One card may own several groups, and one group may be shared by
+        # several cards belonging to the same VIP administrator.
+        self.insert_mapping(card="c1", group="g1")
+        self.insert_mapping(card="c1", group="g2")
+        self.insert_mapping(card="c3", group="g1")
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM app_card_group_mappings WHERE status='active'"
+            ).fetchone()[0],
+            3,
+        )
+
+        # Removing c1 -> g1 must not remove c3 -> g1.
+        self.db.execute(
+            """UPDATE app_card_group_mappings
+               SET status='removed', removed_at=CURRENT_TIMESTAMP
+               WHERE card_id='c1' AND admin_user_id='a1' AND group_id='g1'"""
+        )
+        remaining = self.db.execute(
+            """SELECT card_id FROM app_card_group_mappings
+               WHERE admin_user_id='a1' AND group_id='g1' AND status='active'"""
+        ).fetchall()
+        self.assertEqual(remaining, [("c3",)])
 
     def test_cross_owner_card_or_group_is_rejected_by_trigger(self):
         with self.assertRaises(sqlite3.IntegrityError):
