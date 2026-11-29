@@ -82,7 +82,7 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
             """INSERT INTO app_card_group_mappings
                (id,card_id,admin_user_id,group_id,status)
                VALUES('map-restored','c1','a1','g1','active')
-               ON CONFLICT(card_id,group_id) DO UPDATE SET
+               ON CONFLICT(admin_user_id,card_id,group_id) DO UPDATE SET
                  status='active', removed_at=NULL"""
         )
         rows = self.db.execute(

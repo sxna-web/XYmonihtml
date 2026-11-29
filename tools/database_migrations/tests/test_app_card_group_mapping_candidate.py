@@ -121,7 +121,7 @@ class AppCardGroupMappingCandidateTests(unittest.TestCase):
                VALUES('new-map','c1','a2','g1')"""
         )
         rows = self.db.execute(
-            "SELECT admin_user_id,status FROM app_card_group_mappings ORDER BY id"
+            "SELECT admin_user_id,status FROM app_card_group_mappings ORDER BY admin_user_id"
         ).fetchall()
         self.assertEqual(rows, [("a1","removed"),("a2","active")])
 
