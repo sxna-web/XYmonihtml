@@ -385,6 +385,9 @@ test("APP groups schema v2 includes only supplied unacknowledged tombstone rows"
   const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2",method:"GET"});
   assert.equal(res.status,200);
   assert.deepEqual(json.data.tombstones,[tombstone]);
+  const tombstoneQuery=db.reads.find(read=>read.sql.includes("FROM app_admin_catalog_events e"));
+  assert.ok(tombstoneQuery);
+  assert.match(tombstoneQuery.sql,/newer\.generation > e\.generation/);
 });
 
 test("APP groups schema version rejects unsupported explicit versions",async()=>{
