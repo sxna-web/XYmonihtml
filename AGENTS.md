@@ -163,3 +163,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - Worker 候选现已覆盖 source sync per-node upsert/tombstone、source visibility transition、card activation/manual disable、entitlement rebind/expiry、CARD mapping replace 和 GET V2 tombstone supersession；仍需最后独立审计边缘 APP-visible mutation paths。
 - APP 端 V2 parser/Room atomic snapshot/WorkManager cleanup/ACK-after-commit 未完成；APP DEV1 ZIP 本体待取得。
 - V2 DDL 未在真实 D1 执行；Worker 未部署；Staging/生产未验证；PR 未合并。不得混淆候选 CI 与真实环境验证，未经用户明确授权不得执行 D1/Cloudflare/部署/合并操作。
+
+
+## 2026-11-29｜A+B group source attach/detach coverage update
+
+- 最新候选代码验证 HEAD：`b6d3839698a1c62bc0187282c348fd25a13291ba`。
+- 最新 clean CI Run：`46222520668` success，共 145 项 SQLite/mock-D1/Node 自动化测试通过。
+- group source attach/detach 已有 group-scoped node upsert/tombstone，与 app_group_sources mutation 同批；不得误删同 source 在其他 group 的节点。
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`（已追加本次补充）。继续前必须读取。
+- 真实 D1/Cloudflare/部署/合并仍未执行；APP 客户端同步闭环仍未完成。
