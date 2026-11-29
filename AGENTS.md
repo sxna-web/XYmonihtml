@@ -113,3 +113,10 @@
 - 下一步必须先确认用户是否已有长期发布 keystore；没有则需用户明确同意生成新的发布密钥。私钥不得提交公开仓库。随后配置 Actions Secrets、Gradle 签名，并增加 `apksigner verify` 门禁，再重新构建。
 - 未生成/修改密钥；未部署、未改 Worker/D1/Cloudflare、未执行 DDL/DML、未合并 PR；真机测试未执行。
 - 独立会话审计记录：`docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md`，commit `0344ad626df626179935082546fe4a32a7d1d52e`。
+
+
+## 2026-11-29｜动态分组 A+B 专项读取要求
+
+凡继续 StarJump APP 6.00.50 动态分组任务，除本文件原有必读资料外，必须读取最新 AI 接手卡中的动态分组 A+B 补充，以及该补充指向的主设计、DEV1 源码补丁报告、Worker B DDL 候选报告和最近会话记录。必须重新核对 GitHub main 与候选分支当前 head、DEV1 ZIP 本体及 SHA；不能仅依赖报告或聊天摘要。
+
+用户明确废弃五个固定槽位和 APK 固定静态订阅 URL。新实现不得恢复这些机制；历史本地分组、节点和规则不得擅自覆盖/删除，但也不得自动认领为新远端动态组。A（APP 动态目录/原子同步）与 B（Worker generation/tombstone/24h cleanup/ACK）必须使用同一身份与版本契约。DEV1 基础补丁、SQLite-only 候选 DDL、Worker handler、真实 D1、Room instrumentation、真机和部署必须分别标记，不得混为一谈。
