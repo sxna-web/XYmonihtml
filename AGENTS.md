@@ -262,3 +262,14 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`c10f6cb915494958800ca64159f6a8690c956738`；Run `46234564286` success，235 项 GitHub runner SQLite/Node/mock-D1 tests 通过，Worker syntax PASS。
 - 超管 group delete CARD mapping-history guard 与 CARD mode whitelist 已补齐；APP 本地 24h cleanup/Room/WorkManager/ACK 未实现，真实 D1/Worker deploy/生产未验证。
 - 最新接手卡仍为 `docs/handoffs/StarJump_V2.5_最新AI接手卡_2026-11-29.md`；最新开发进度、A+B 实施记录均已更新。下一批优先 CARD owner-transfer 原子 service/API。
+
+
+
+
+## 2026-11-29｜动态分组/CARD 第655批最新会话指针
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-655-super-admin-card-owner-transfer-audit.md`（main commit `24dee004308392452da87500081326400dacf8cf`）；继续前必须读取。
+- CARD owner-transfer 影响分析：`docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md`（main commit `24320931fe1633f910aa8c8096901d3d70bd4c2c`）。
+- 候选分支 HEAD `c10f6cb915494958800ca64159f6a8690c956738`，第654批 CI Run `46234564286` success，235 项通过。
+- 当前无 super CARD owner-transfer route/service；已激活卡 entitlement 与 card owner 必须一致。转移已激活卡会影响设备 CARD 访问，FREE grant 又是独立 admin scope。用户未确认已激活/已使用卡密是否允许转移；确认前禁止实施 owner-transfer mutation。
+- 最新 AI 接手卡已同步更新；本批为只读审计，无代码、DDL、真实 D1、部署或生产操作。
