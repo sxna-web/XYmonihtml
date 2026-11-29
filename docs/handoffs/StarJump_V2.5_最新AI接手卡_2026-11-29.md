@@ -469,5 +469,5 @@
 - commitTask 现在只对新增/恢复/APP 可见字段变化的 staged nodes 写 upsert events；未变化节点不重复推进 generation。
 - Worker.js blob：ca789998e925a52baa94c73139c510a52136016b；Worker bulk/selection SQLite test blob：3c5bc784f433c7e4173548efa579edc56bf4c976。
 - CI Run 46223726077 success：SQLite 8/8、bulk/selection SQL 5/5、CARD SQL 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 149 项。
-- 最新独立会话归档 commit：ba391f444f1bdd948ed63a0127cef497197afa7d。
+- 最新独立会话归档 commit：c3b3a0f5c4afdce495aa183f3a03b33c22b7fe20。
 - 下一步继续核查 permission/free-group/CARD mapping/node status 等 APP-visible mutation paths；随后取得 APP DEV1 ZIP 本体，推进 APP V2 parser/Room/WorkManager/ACK-after-commit。真实 D1、部署、PR merge 均需另行明确授权。
