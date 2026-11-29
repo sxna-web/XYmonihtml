@@ -72,7 +72,8 @@ test("replace plan uses soft removal, upsert restore and audit in one batch",()=
   assert.match(sql,/removed_at = NULL/);
   assert.match(sql,/INSERT INTO admin_audit_events/);
   assert.match(sql,/INSERT INTO app_card_group_admin_requests/);
-  assert.equal(plan.length,8);
+  assert.equal(plan.length,11);
+  assert.equal(db.calls.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
 });
 
 test("empty replacement soft-removes every active mapping without empty IN()",()=>{
@@ -99,6 +100,33 @@ test("duplicate request is guarded by unique insert and changes assertion",()=>{
   assert.equal(db.calls[1].binds[1], "idem-key-32345678");
   const audit = db.calls.find(x => x.sql.startsWith("INSERT INTO admin_audit_events"));
   assert.equal(audit.binds[3], "trace-req-3");
+});
+
+
+test("CARD mapping replacement appends admin-scoped catalog events in the same batch",()=>{
+  const db=dbCapture();
+  const plan=buildCardGroupReplaceStatements(db,{
+    adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-event-12345678",requestId:"trace-event",cardId:"card1",
+    groupIds:["g2"],expectedGroupIds:["g1"],mappingIds:["map-g2"],
+    catalogEventIds:["evt-g1","evt-g2"],payloadSha256:"f".repeat(64),
+  });
+  const events=db.calls.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.equal(events.length,2);
+  assert.match(events[0].sql,/current_generation \+ 1/);
+  assert.match(events[0].sql,/'upsert', 'group'/);
+  assert.deepEqual(events[0].binds,["evt-g1","g1",JSON.stringify({reason:"card_group_mapping_changed",card_id:"card1",mapped:false}),"admin1"]);
+  assert.deepEqual(events[1].binds,["evt-g2","g2",JSON.stringify({reason:"card_group_mapping_changed",card_id:"card1",mapped:true}),"admin1"]);
+  assert.ok(plan.indexOf(events[0]) < db.calls.findIndex(x=>x.sql.startsWith("INSERT INTO admin_audit_events")));
+});
+
+test("unchanged CARD mapping snapshot emits no catalog generation event",()=>{
+  const db=dbCapture();
+  buildCardGroupReplaceStatements(db,{
+    adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-same-12345678",requestId:"trace-same",cardId:"card1",
+    groupIds:["g1"],expectedGroupIds:["g1"],mappingIds:["map-g1"],
+    catalogEventIds:[],payloadSha256:"1".repeat(64),
+  });
+  assert.equal(db.calls.some(x=>x.sql.includes("app_admin_catalog_events")),false);
 });
 
 test("canonical payload is stable independent of selection order",()=>{
