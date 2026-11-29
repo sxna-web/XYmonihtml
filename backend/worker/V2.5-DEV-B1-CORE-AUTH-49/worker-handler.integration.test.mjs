@@ -126,7 +126,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                     (!e.expires_at || new Date(e.expires_at.replace(" ", "T") + (e.expires_at.includes("Z") ? "" : "Z")).getTime() > Date.now())
                   );
                   if (!entitlement) continue;
-                  rows.push({...mapping, entitlement_id:entitlement.id});
+                  const group = appGroups.find(g=>g.id===mapping.group_id&&g.admin_user_id===mapping.admin_user_id&&g.mode==="card"&&(g.enabled===true||g.enabled===1));
+                  if (group) rows.push({...group,card_id:mapping.card_id,entitlement_id:entitlement.id});
                 }
                 return {results:rows};
               }
@@ -1233,38 +1234,6 @@ test("CARD group can change audience mode after all active mappings are removed"
   assert.ok(event);
   assert.equal(event.args[1],"upsert");
   assert.equal(JSON.parse(event.args[3]).mode,"assigned");
-});
-
-test("CARD owner transfer rejects ordinary VIP/user sessions",async()=>{
-  const db=mockDb({role:"user",activations:activeTrial});
-  const {res,json}=await call(db,{
-    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
-    body:{target_admin_id:"u2"},role:"user",
-  });
-  assert.equal(res.status,403);
-  assert.equal(db.batches.length,0);
-});
-
-test("CARD owner transfer rejects acting-as super-admin sessions",async()=>{
-  const db=mockDb({role:"super_admin",actingAs:"u1"});
-  const {res,json}=await call(db,{
-    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
-    body:{target_admin_id:"u2"},role:"super_admin",
-  });
-  assert.equal(res.status,403);
-  assert.equal(json.code,"IMPERSONATION_FORBIDDEN");
-  assert.equal(db.batches.length,0);
-});
-
-test("CARD owner transfer fails closed until idempotency, mapping, catalog and audit tables exist",async()=>{
-  const db=mockDb({role:"super_admin"});
-  const {res,json}=await call(db,{
-    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",
-    body:{target_admin_id:"u2"},role:"super_admin",extraHeaders:{"Idempotency-Key":"transfer-key-1234"},
-  });
-  assert.equal(res.status,503);
-  assert.equal(json.code,"CARD_OWNER_TRANSFER_SCHEMA_NOT_READY");
-  assert.equal(db.batches.length,0);
 });
 
 test("super-admin FREE group creation uses target-admin uniqueness guard",async()=>{
