@@ -55,7 +55,7 @@ test("final guard pins source owner, active destination VIP, exact mapping snaps
   assert.match(guard.sql,/u\.role = 'user' AND u\.status = 'active'/);
   assert.match(guard.sql,/m\.admin_user_id = \? AND m\.card_id = \? AND m\.group_id = \? AND m\.status = 'active'/);
   assert.match(guard.sql,/m\.admin_user_id <> \?/);
-  assert.deepEqual(guard.binds.slice(0,5),["card1","old1","new1","old1","card1"]);
+  assert.deepEqual(guard.binds.slice(0,5),["card1","old1","new1","old1","card1","old1"]);
 });
 
 test("history events retain original admin owner and exact before/after mapping provenance",()=>{
