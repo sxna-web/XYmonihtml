@@ -7,7 +7,7 @@ const activeTrial = [{kind:"trial",starts_at:"2020-01-01T00:00:00Z",ends_at:"209
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
-function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
+function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
   const batches=[];
@@ -74,6 +74,9 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:activations};
               }
               if (sql.includes("FROM app_card_group_mappings WHERE admin_user_id = ? AND group_id = ?")) return {results:cardGroupMappings};
+              if (sql.includes("FROM app_links WHERE admin_user_id = ? AND enabled = 1")) {
+                return {results:appLinks.filter(link=>link.admin_user_id===args[0])};
+              }
               if (sql.includes("FROM app_entitlements e") && sql.includes("JOIN app_cards c")) {
                 const rows = !appCards.length ? appEntitlements : appEntitlements.filter(ent => {
                   const card = appCards.find(c => c.id === ent.card_id && c.admin_user_id === ent.admin_user_id);
@@ -490,6 +493,46 @@ test("APP groups merge all active card entitlements and deduplicate free grants 
   assert.deepEqual(cardA.card_ids,["card-1","card-2"]);
   assert.equal(groups.filter(g=>g.id==="free-a"&&g.admin_user_id==="admin-a").length,1);
 });
+test("APP links merge every matching active entitlement across administrators",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const qs=new URLSearchParams({device_id:deviceId});
+  qs.append("token",await appEntitlementToken(secret,"ent-link-a",deviceId));
+  qs.append("token",await appEntitlementToken(secret,"ent-link-b",deviceId));
+  const db=mockDb({
+    appEntitlements:[
+      {id:"ent-link-a",admin_user_id:"admin-a",card_id:"card-a",expires_at:"2099-01-01 00:00:00",status:"active"},
+      {id:"ent-link-b",admin_user_id:"admin-b",card_id:"card-b",expires_at:"2099-02-01 00:00:00",status:"active"},
+    ],
+    appLinks:[
+      {id:"link-a",admin_user_id:"admin-a",title:"A support",url:"https://a.example.test"},
+      {id:"link-b",admin_user_id:"admin-b",title:"B support",url:"https://b.example.test"},
+    ],
+  });
+  const {res,json}=await call(db,{path:"/api/app/links?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200);
+  assert.deepEqual(json.data.map(x=>x.admin_user_id).sort(),["admin-a","admin-b"]);
+  assert.deepEqual(json.data.map(x=>x.id).sort(),["link-a","link-b"]);
+});
+
+test("one APP link token cannot expose another administrator's links",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-link-a",deviceId);
+  const db=mockDb({
+    appEntitlements:[
+      {id:"ent-link-a",admin_user_id:"admin-a",card_id:"card-a",expires_at:"2099-01-01 00:00:00",status:"active"},
+      {id:"ent-link-b",admin_user_id:"admin-b",card_id:"card-b",expires_at:"2099-02-01 00:00:00",status:"active"},
+    ],
+    appLinks:[
+      {id:"link-a",admin_user_id:"admin-a",title:"A support",url:"https://a.example.test"},
+      {id:"link-b",admin_user_id:"admin-b",title:"B support",url:"https://b.example.test"},
+    ],
+  });
+  const {res,json}=await call(db,{path:"/api/app/links?"+new URLSearchParams({device_id:deviceId,token}),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200);
+  assert.deepEqual(json.data.map(x=>x.id),["link-a"]);
+  assert.equal(json.data.some(x=>x.admin_user_id==="admin-b"),false);
+});
+
 test("one card token cannot read another admin's card groups",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-a",deviceId);
