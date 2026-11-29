@@ -218,3 +218,13 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 清理后最新 Actions Run：`46219341575`，HEAD `ecf812851357f8fd1da22fee6c158caffb225158`，结论 success。
 - SQLite schema：8/8；CARD SQL plan：11/11；CARD adapter：17/17；Worker handler integration：104/104；Worker.js syntax PASS。合计 140 项通过。
 - 该 clean run 才是本轮最终候选代码测试证据；仍属于 GitHub runner SQLite/mock-D1/Node tests，非真实 D1、Staging 或生产验证。
+
+
+## Worker 候选实现补充：逐节点事件与恢复语义（2026-11-29）
+
+1. 订阅源同步提交按每个受影响的管理员目录写入 node-level upsert events；当同步策略明确启用“缺失节点停用”时，为缺失节点写入 node-level tombstone，业务节点 upsert/disableMissing 与事件写入处于同一 D1 batch。
+2. Worker 使用单条有序 INSERT-SELECT + json_each(?) 为每个管理员批量写入节点事件；generation 从该管理员当前值开始严格连续递增。SQLite-only 测试直接执行 Worker 源码中的同一 SQL，验证多事件顺序、管理员隔离与 24 小时 deadline。
+3. 来源被停用、拒绝审核、归档或解除归属时，为每个关联 group/node 写 tombstone；来源恢复可见时，仅对当前 node_records.enabled=1 的节点写 upsert。已停用节点不得因来源恢复事件被错误恢复。
+4. 卡密激活、已激活卡密手动停用、授权换绑和 entitlement 到期会为对应管理员的分组目录追加 refresh upsert events；FREE grant 仍是永久授权 scope，不因卡密到期自动撤销。
+5. GET V2 只返回尚未 ACK 且没有被更高 generation 的同资源 upsert 取代的 tombstone。节点恢复后，旧 tombstone 不再被重放；同一资源后续再次删除会生成新的历史 tombstone。
+6. 这些是 Worker 候选代码与 SQLite/mock-D1 自动化验证，不等于真实 D1、Staging、APP 设备或生产验收。V2 DDL 仍未执行，Worker 仍未部署。
