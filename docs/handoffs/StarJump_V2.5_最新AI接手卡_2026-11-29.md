@@ -812,3 +812,12 @@
 - 最新候选 route 修复提交：`c28f7d3d4f245eb867137c5b37756331dbb099b0`；候选分支相对 main ahead 801 / behind 312，不能整体合入 main。
 - 临时 draft PR #3（base为候选分支）已关闭、未合并，仅用于触发 CI。
 - 真实 D1/Worker runtime/Staging/生产、APP Room/真机仍未验证；候选 migration 未执行。下一步先只读核验真实 schema/trigger、batch语义、审计字段、session与幂等保留策略；不得擅自部署或迁移。
+
+
+### 第658批最新补充｜session guard / Run #234 / schema gap
+
+- 第658批独立记录最新 main commit：`2d0c76d2bddf8a73c4e1c5d2019df8b761bc684e`。
+- owner-transfer 事务内复核本人有效超管 session（user_sessions、非 acting-as、未撤销、未过期，actor仍为active super_admin）；最新 Run `46245168557`（#234）SUCCESS，255项自动化测试0失败，Worker syntax PASS。
+- 历史 `starjump-staging` 2026-11-28 schema snapshot 缺少候选 CARD mapping/history/catalog/owner-transfer request tables；候选 adapter 会 fail closed，候选迁移未执行。
+- 候选分支与 main 最新差异 ahead 821 / behind 316、128 files；不得整体合并。临时 PR #3 已关闭且未合并。
+- 下一步只读制作逐表 schema gap/依赖顺序/rollback plan；真实 D1、Worker runtime、Staging/生产仍未验证。
