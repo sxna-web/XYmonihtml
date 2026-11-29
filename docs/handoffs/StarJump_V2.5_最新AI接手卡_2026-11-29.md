@@ -1411,3 +1411,18 @@
 - 新增向量规范：`docs/protocols/app-groups-v2/hash-vectors/README.md`和`vector.schema.json`；verified fixture必须有APP与Worker双端证据；pending不得填猜测hash。
 - H1/H2/H3未冻结，APP DEV-A2真实源码证据仍待核验；ACK receipt、异hash409、H2同代异hash拒绝均未实施。PR #2未合并、Worker未部署；未改真实D1。
 - **第700批：**无新DEV-A2源码线索时不重复旧搜索；分析ACK异hash/同代H2冲突在D1事务内原子实现的SQL与并发可行性，先做隔离方案/测试，不改handler业务行为，不实施冲突拒绝，不merge/deploy。
+
+
+---
+
+## 第700批续接｜ACK/H2摘要冲突原子SQL与并发语义（2026-11-30）
+
+- 第700批报告：`docs/audits/StarJump_Worker49_ACK与H2摘要冲突原子SQL可行性与并发语义审计_第700批_2026-11-30.md`。
+- 第700批会话：`docs/handoffs/sessions/2026-11-30-700-ack-conflict-sql-atomicity-and-concurrency.md`。
+- 报告归档commit：`1f9674326a1094c5b5f1b22475a14def33b3f84e`；会话归档commit：`24b773b784a18a3ee3fc0188f32b59538db2e8c7`。
+- main起始HEAD：`946a962a340891c0dbc2dbd0f7aa0be4bf8df30f`；Worker候选HEAD：`5352cacd0018ec6e569463719392cbb408dbb5c3`；APP候选HEAD：`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- H3冲突trigger候选已设计，SQLite 3.46.1最小模型验证12/12；同hash幂等、异hashRAISE(ABORT)、首次hash保留、混合H2/H3事务回滚及device scope隔离均通过。没有改候选DDL/Worker。
+- H2同代异hashtrigger单独设计但不启用；H1/H2/H3未冻结，APP DEV-A2 H3跨重启hash持久化证据仍不足。
+- Cloudflare官方D1文档支持batch事务回滚和单库单线程顺序执行；本项目真实D1、Worker runtime、并发和错误包装尚未测试。
+- 未执行真实D1 DDL/DML、未部署、未merge、未改Secrets/bindings；没有新的CI run。
+- **第701批唯一接手：**建立Cloudflare D1本地Worker集成测试入口，核验trigger错误marker/409映射、并发相同/不同hash、混合batch整批回滚；仍不操作真实D1、不部署、不merge。
