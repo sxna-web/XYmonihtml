@@ -129,6 +129,15 @@ function newId() {
  * so concurrent requests cannot create a second FREE group.
  * Existing historical duplicates are not deleted or rewritten.
  */
+async function appFreeGroupAlreadyExists(db, adminId, exceptGroupId = null) {
+  const row = exceptGroupId
+    ? await db.prepare("SELECT id FROM app_groups WHERE admin_user_id = ? AND mode = 'free' AND id <> ? LIMIT 1")
+        .bind(adminId, exceptGroupId).first()
+    : await db.prepare("SELECT id FROM app_groups WHERE admin_user_id = ? AND mode = 'free' LIMIT 1")
+        .bind(adminId).first();
+  return !!row;
+}
+
 function appFreeGroupUniquenessGuard(db, adminId, exceptGroupId = null) {
   return exceptGroupId
     ? assertStmt(db,
@@ -5603,6 +5612,9 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     if (!validId(adminId)) return fail("管理员 ID 无效", 400);
     if (!name) return fail("分组名不能为空", 400);
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 只能是 public/assigned/free", 400);
+    if (mode === "free" && await appFreeGroupAlreadyExists(db, adminId)) {
+      return fail("每位 VIP 管理员只能设置一个免费分组", 409, { code: "FREE_GROUP_ALREADY_EXISTS" });
+    }
     const gid = newId();
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ?)", [adminId]),
@@ -5624,6 +5636,10 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const sort = body.sort === undefined ? row.sort : num(body.sort, row.sort);
     if (!name) return fail("分组名不能为空", 400);
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 不合法", 400);
+    if (mode === "free" && row.mode !== "free" &&
+        await appFreeGroupAlreadyExists(db, row.admin_user_id, id)) {
+      return fail("每位 VIP 管理员只能设置一个免费分组", 409, { code: "FREE_GROUP_ALREADY_EXISTS" });
+    }
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       ...(mode === "free" && row.mode !== "free" ? [appFreeGroupUniquenessGuard(db, row.admin_user_id, id)] : []),
@@ -5751,6 +5767,9 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     const mode = s(body.mode, 20) || "assigned";
     if (!name) return fail("分组名不能为空", 400);
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 不合法", 400);
+    if (mode === "free" && await appFreeGroupAlreadyExists(db, ctx.effectiveId)) {
+      return fail("每位 VIP 管理员只能设置一个免费分组", 409, { code: "FREE_GROUP_ALREADY_EXISTS" });
+    }
     const gid = newId();
     await userBatch(db, ctx, [
       ...(mode === "free" ? [appFreeGroupUniquenessGuard(db, ctx.effectiveId)] : []),
@@ -5768,6 +5787,10 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     const name = body.name === undefined ? row.name : s(body.name, 40);
     const mode = body.mode === undefined ? row.mode : s(body.mode, 20);
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 不合法", 400);
+    if (mode === "free" && row.mode !== "free" &&
+        await appFreeGroupAlreadyExists(db, ctx.effectiveId, id)) {
+      return fail("每位 VIP 管理员只能设置一个免费分组", 409, { code: "FREE_GROUP_ALREADY_EXISTS" });
+    }
     if (row.mode === "card" && mode !== "card") {
       const mappings = await cardGroupMappingHistory(db, ctx.effectiveId, id);
       if (mappings.unavailable) return fail("无法确认卡密分组关联状态，请稍后重试", 503, { code: "APP_GROUP_MAPPING_CHECK_UNAVAILABLE" });
