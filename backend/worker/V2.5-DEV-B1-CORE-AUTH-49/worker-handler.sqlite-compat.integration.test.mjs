@@ -8,6 +8,8 @@ import worker from "./Worker.js";
 
 // Offline-only: one in-memory SQLite database per test; no network, credentials,
 // Wrangler configuration, Cloudflare account, or persistent D1 target is read.
+// Promise.all cases below overlap handler promises, but this single synchronous
+// SQLite connection serializes DB work; they are not true parallel D1 races.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATION_PATH = resolve(
   HERE,
@@ -272,7 +274,7 @@ test("SQLite-backed Worker fetch: late H3 conflict rolls back earlier H3 insert 
   );
 });
 
-test("SQLite-backed Worker fetch: concurrent same-hash ACKs produce one row and two successes", async t => {
+test("SQLite-backed Worker fetch: Promise.all same-hash requests serialize and remain idempotent", async t => {
   const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
@@ -295,7 +297,7 @@ test("SQLite-backed Worker fetch: concurrent same-hash ACKs produce one row and 
   assert.equal(ackRow(fixture.sqlite, event.event_id)?.result_hash, HASH_A);
 });
 
-test("SQLite-backed Worker fetch: concurrent different-hash conflict returns generic 500 and retains first write", async t => {
+test("SQLite-backed Worker fetch: Promise.all different-hash requests serialize; the later conflict is generic 500", async t => {
   const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
