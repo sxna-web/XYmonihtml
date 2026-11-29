@@ -153,6 +153,9 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertIn("app_admin_catalog_events",source)
         self.assertIn("UPDATE app_cards SET admin_user_id",source)
         self.assertIn("UPDATE app_entitlements SET admin_user_id",source)
+        self.assertIn("expectedCardExpiresAt",source)
+        self.assertIn("c.status = ?",source)
+        self.assertIn("c.expires_at IS ?",source)
         self.assertIn("app_users u WHERE u.id = ? AND u.status='active'",source)
         self.assertNotIn("app_free_grants",source)
 
