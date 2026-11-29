@@ -560,3 +560,6 @@
 - 候选 Worker route 已导入 CARD adapter；已更正旧文档“未接线”表述。真实 Worker runtime、D1、Staging/生产未验证。
 - 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，commit `3c13e61ac35734bcfe35f9caf8c7908ac63cc8ba`。
 
+- 新增 Worker integration regression test：移除一张卡的共享组 mapping 后，另一张有效卡仍授权该组时，APP groups 必须继续返回该组。候选分支 commit：`b9a07cc0d89ee8d2b57830a8ad0a200bbbb86960`；尚未运行，不能标记通过。
+- 最新会话记录追加 commit：`a9dead4fc099e5429fae8a0d693db775af75bb3e`。
+
