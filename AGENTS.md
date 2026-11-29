@@ -180,3 +180,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - GET V2 有 `snapshot_complete`；若卡密分组查询错误，APP 必须保留 last-known-good，不得将缺失组误判为删除。
 - assigned member/card mapping/entitlement 的设备级权限变化不得使用全局 node tombstone；APP 在完整 snapshot 下做 per-admin snapshot diff，并仅对本设备远端映射执行 server_time + 86400 的本地待清理逻辑。手动节点、其他订阅来源、历史本地组禁止纳入。
 - APP 端 snapshot diff / Room atomic snapshot / WorkManager cleanup 仍未实现；继续前读取最新独立会话记录。
+
+
+## 2026-11-29｜Entitlement/card expiry 最新规则
+
+- 最新候选代码验证 HEAD：`dd878150e66570bed90682accd8de113bb91cff2`；Run `46223417470` success，148 项自动化测试通过。
+- Worker entitlement expiry predicate 必须同时检查 entitlement expiry、card status、manual_disabled、card expiry；卡密自身到期/禁用不能留下 APP 不可见但数据库仍 active 的 entitlement。
+- FREE grant 永久保留，不随卡密到期自动撤销。
+- 最新独立会话记录已追加该实现和证据；继续前必须读取。
