@@ -358,3 +358,6 @@
 - 最终本地 SQLite in-memory 8/8 PASS；GitHub combined status 无状态项，Actions V2 是否运行待核验。不能标为 CI PASS。
 - 下一步先完成 Worker49 所有影响 APP 可见目录的写路径清单与 generation event helper，再接 GET groups V2 / ACK route 和 mock-D1 integration tests。FREE grant scope 必须纳入 ACK 授权推导。
 - APP DEV1 ZIP 本体尚未上传 GitHub；不凭报告重造源码。旧五固定槽/静态 URL 永不恢复；历史本地数据不覆盖/删除/认领。
+
+
+- 本轮独立会话归档：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-protocol-v2.md`，blob `005a1f909549ddfa86605ce66724212bc0d604c5`。下一会话必须读取该记录及 V2 实施记录，不能只依据本接手卡摘要。
