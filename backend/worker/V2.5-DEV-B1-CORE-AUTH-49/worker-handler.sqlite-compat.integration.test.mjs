@@ -220,7 +220,7 @@ test("SQLite-backed Worker fetch: first ACK and same-hash replay remain idempote
 });
 
 test("SQLite-backed Worker fetch: trigger marker is hidden by current generic 500 handling", async t => {
-  const fixture = createD1SqliteAdapter();
+  const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
   grant(fixture, ADMIN_A);
@@ -243,7 +243,7 @@ test("SQLite-backed Worker fetch: trigger marker is hidden by current generic 50
 });
 
 test("SQLite-backed Worker fetch: late H3 conflict rolls back earlier H3 insert and H2 progress", async t => {
-  const fixture = createD1SqliteAdapter();
+  const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const eventsA = seedAdmin(fixture, ADMIN_A, 2);
   seedAdmin(fixture, ADMIN_B, 2);
@@ -273,7 +273,7 @@ test("SQLite-backed Worker fetch: late H3 conflict rolls back earlier H3 insert 
 });
 
 test("SQLite-backed Worker fetch: concurrent same-hash ACKs produce one row and two successes", async t => {
-  const fixture = createD1SqliteAdapter();
+  const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
   grant(fixture, ADMIN_A);
@@ -296,7 +296,7 @@ test("SQLite-backed Worker fetch: concurrent same-hash ACKs produce one row and 
 });
 
 test("SQLite-backed Worker fetch: concurrent different-hash conflict returns generic 500 and retains first write", async t => {
-  const fixture = createD1SqliteAdapter();
+  const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
   grant(fixture, ADMIN_A);
