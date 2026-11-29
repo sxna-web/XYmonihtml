@@ -5539,23 +5539,47 @@ async function superAppLinksRoute(req, env, url, ctx) {
     if (!Number.isInteger(maxLinks) || maxLinks < 0 || maxLinks > 10) return fail("max_links 需为 0-10", 400);
     const hasFreeGroup = body.free_group_enabled === undefined ? 0 : 1;
     const cur = await db.prepare("SELECT free_group_enabled FROM admin_app_perms WHERE admin_user_id = ?").bind(adminId).first();
+    const previousFreeGroup = Number(cur?.free_group_enabled || 0);
     const freeGroup = body.free_group_enabled === undefined
-      ? (cur ? Number(cur.free_group_enabled) : 0)
+      ? previousFreeGroup
       : (body.free_group_enabled ? 1 : 0);
-    await db.batch([
+    // FREE visibility is part of the APP catalog contract. Advance this
+    // administrator's generation in the same batch as the permission change,
+    // but only when the effective switch actually changes.
+    const freeGroupChanged = hasFreeGroup === 1 && previousFreeGroup !== freeGroup;
+    const catalogPlan = freeGroupChanged
+      ? await appCatalogAdminGroupsEventPlan(db, adminId, { free_group_enabled: freeGroup })
+      : null;
+    const statements = [
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ?)", [adminId]),
+      ...(freeGroupChanged ? [
+        // Prevent a stale pre-read from publishing duplicate/stale generations.
+        assertStmt(db,
+          "COALESCE((SELECT free_group_enabled FROM admin_app_perms WHERE admin_user_id = ?), 0) = ?",
+          [adminId, previousFreeGroup]),
+        catalogPlan.guard,
+      ] : []),
       db.prepare(
         `INSERT INTO admin_app_perms(admin_user_id, links_enabled, max_links, free_group_enabled) VALUES(?,?,?,?)
          ON CONFLICT(admin_user_id) DO UPDATE SET links_enabled=excluded.links_enabled, max_links=excluded.max_links,
            free_group_enabled=CASE WHEN ? = 1 THEN excluded.free_group_enabled ELSE admin_app_perms.free_group_enabled END,
            updated_at=CURRENT_TIMESTAMP`,
       ).bind(adminId, enabled, maxLinks, freeGroup, hasFreeGroup),
+      ...(catalogPlan?.statements || []),
       auditStmt(db, ctx, {
         action: "app_perm.update", targetType: "user", targetId: adminId,
         before: cur ? { free_group_enabled: cur.free_group_enabled } : null,
         after: { links_enabled: enabled, max_links: maxLinks, free_group_enabled: freeGroup },
       }),
-    ]);
+    ];
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      if (/assert-failed/i.test(String(error?.message || ""))) {
+        return fail("管理员免费分组配置已变化，请刷新后重试", 409, { code: "APP_FREE_GROUP_STATE_CHANGED" });
+      }
+      throw error;
+    }
     return json({ ok: true, data: { admin_user_id: adminId, links_enabled: enabled, max_links: maxLinks, free_group_enabled: freeGroup } });
   }
   if (seg[2] === "app-entitlements" && seg.length === 5 && seg[4] === "rebind" && req.method === "POST") {
