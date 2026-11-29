@@ -992,3 +992,15 @@
 - 测试仅为 GitHub runner SQLite/mock-D1/Node；真实 D1、Worker runtime、Staging/生产、APP 真机均未验证。未执行 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
 - **下一批唯一优先：**审计 CARD mapping replace/remove、membership、entitlement expiry/rebind、source/node sync 等剩余 APP-visible mutation paths 的 generation/event 原子覆盖，完成矩阵后再继续 APP 联调。DEV-A2 ZIP/PATCH 出现时先核验，不重复要求用户上传已核实文件。
 - 回滚点：第668批候选提交 `eefb48d9f43fc362904f6b7e3422aa0a1d536f8d` / `548c250f826c6bf371304a006e1fc87a6ee341af`；第667批修复仍为独立提交，可单独回滚。
+
+
+## 第669批续接｜APP-visible generation/event 覆盖矩阵（2026-11-29）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-669-app-visible-generation-coverage-matrix.md`。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`548c250f826c6bf371304a006e1fc87a6ee341af`；本批没有 Worker 业务代码修改。
+- 已完成 APP-visible mutation paths 静态覆盖矩阵：FREE 开关/grant、redeem、expiry/purge/rebind、CARD mapping、owner transfer、group/member/source CRUD、source sync、node lifecycle。
+- 未发现新的阻断性 generation/event 漏洞。第667/668批 FREE generation 修复继续有效；rebind 同设备 no-op 可能产生无效 refresh，暂列优化项。
+- Actions #284 / run `46263415153` SUCCESS：146/146 Worker integration、Worker syntax PASS、总计293项隔离自动化测试通过；第669批仅静态审计，无新 CI。
+- DEV-A2 ZIP/PATCH 对当前8个分支 recursive tree 全量检索后仍未核实存在；main DEV-A2 目录只有 README。不要据此断言用户未上传；后续按上传提交记录/文件名继续定位，避免要求重复上传。
+- 本批没有真实 D1、Worker runtime、APP 真机或生产验证；无 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
+- **下一步：**核对 APP DEV-A2 与 Worker V2 的 generation/event/tombstone/ACK 协议以及“无分组时默认空分组、来节点分组后自动更新”行为；继续保持 Worker 候选分支独立。
