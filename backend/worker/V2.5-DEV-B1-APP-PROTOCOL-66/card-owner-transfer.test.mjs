@@ -91,7 +91,7 @@ const base={
 test("adapter requires a direct session identifier", async () => {
   const db=fakeDb(base);
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"INVALID_CARD_OWNER_TRANSFER");
   assert.equal(db.calls.some(x=>x[0]==="batch"),false);
@@ -100,7 +100,7 @@ test("adapter requires a direct session identifier", async () => {
 test("adapter accepts used card and returns committed transfer result", async () => {
   const db=fakeDb(base);
   const adapter=createCardOwnerTransferAdapter({db});
-  const result=await adapter.transfer({actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1"});
+  const result=await adapter.transfer({actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1"});
   assert.equal(result.ok,true);
   assert.equal(result.oldAdminId,"old1");
   assert.equal(result.newAdminId,"new1");
@@ -145,7 +145,7 @@ test("same idempotency payload replays without a second batch", async () => {
 test("same key with a different target is rejected", async () => {
   const db=fakeDb({...base,request:{payload_sha256:"b".repeat(64),response_json:"{}"}});
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"IDEMPOTENCY_CONFLICT");
 });
@@ -159,7 +159,7 @@ test("adapter rejects disabled or expired cards before batch", async()=>{
   ]) {
     const db=fakeDb({...base,card});
     const result=await createCardOwnerTransferAdapter({db}).transfer({
-      actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+      actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
     });
     assert.equal(result.code,"CARD_NOT_TRANSFERABLE");
     assert.equal(db.calls.some(x=>x[0]==="batch"),false);
@@ -169,7 +169,7 @@ test("adapter rejects disabled or expired cards before batch", async()=>{
 test("batch failure without a committed idempotency row fails closed", async()=>{
   const db=fakeDb({...base,batchError:true});
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"OWNER_TRANSFER_ROLLED_BACK_OR_CONFLICT");
   assert.equal(result.status,503);
