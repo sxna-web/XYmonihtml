@@ -193,3 +193,13 @@ GitHub Actions Run：`46222099456`
 - 协议文档最新 blob：`ca338693f39223ce5b6e50665870284ca4a83eae`。
 - 已复核并记录 `free_group_enabled` 只影响 legacy free-group 获取/resolve，既有 FREE grant 永久保留，当前无 revoke/delete route。
 - Worker 代码验证 HEAD 仍为 `dd878150e66570bed90682accd8de113bb91cff2`，Run `46223417470` success（148 项）。
+
+## 12. 续批补充：commitTask 仅为实际变化节点写 upsert
+
+- 候选分支代码 HEAD：04bac2717f488fafe56823ff3b5bffdf5dc49365；Worker.js blob：ca789998e925a52baa94c73139c510a52136016b。
+- 原 commitTask 事件选择查询在任一节点有变化时会为该 source 的全部 staged nodes 写 upsert，可能造成未变化节点重复推进 generation 和放大事件批次。
+- 已改为在提交前按 fingerprint LEFT JOIN 当前 node_records，只选择新节点、当前 disabled 节点、或 source_name/name/protocol/server/port/uri/tier 等 APP 可见字段实际变化的节点；last_seen 单独刷新不产生目录 upsert。
+- 新增 SQLite 实际执行 Worker staged-node selection SQL 测试：unchanged node 不入选，changed/new node 精确入选。Worker bulk SQL SQLite 测试现为 5/5。
+- 最新 CI Run：46223726077，HEAD 04bac2717f488fafe56823ff3b5bffdf5dc49365，success：SQLite schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 **149 项**。
+- 该优化只减少无变化事件，不改变 generation/tombstone 协议、远端资源身份、历史本地数据保护或 24h cleanup 语义。
+- 当前仍未执行真实 D1/Worker/Staging/生产验证；APP DEV1 ZIP 与 APP V2 客户端闭环仍缺；PR #2 未合并。
