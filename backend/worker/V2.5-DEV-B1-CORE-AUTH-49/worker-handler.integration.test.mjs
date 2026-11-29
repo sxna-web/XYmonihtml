@@ -1110,6 +1110,23 @@ test("source disable appends group refresh and per-node tombstone events in the 
   assert.equal(rows[0].group_id,"g1");assert.equal(rows[0].node_id,"node-1");
 });
 
+test("source re-enable emits per-node upserts to restore visible nodes",async()=>{
+  const db=mockDb({
+    catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}],
+    catalogNodes:[{node_id:"node-1",fingerprint:"fp-1"}],
+    sourceEnabled:0,sourceApprovalStatus:"approved",
+  });
+  const {res}=await call(db,{path:"/api/user/sources/src1/enabled",method:"PATCH",body:{enabled:true}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
+  assert.ok(batch);
+  const nodeEvent=db.writes.find(x=>x.sql.includes("WITH base AS") && x.sql.includes("json_each(?)"));
+  assert.ok(nodeEvent);
+  const rows=JSON.parse(nodeEvent.args[1]);
+  assert.equal(rows.length,1);assert.equal(rows[0].kind,"upsert");
+  assert.equal(rows[0].group_id,"g1");assert.equal(rows[0].node_id,"node-1");
+});
+
 test("source edit appends catalog refresh for all attached groups after URL and approval mutation",async()=>{
   const db=mockDb({catalogGroupsForSource:[
     {group_id:"g1",admin_user_id:"u1"},{group_id:"g2",admin_user_id:"u2"}
