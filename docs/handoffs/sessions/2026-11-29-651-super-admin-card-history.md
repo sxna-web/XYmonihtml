@@ -93,3 +93,5 @@
 - 对应 workflow Run `46231719025` success，job `141248765436`；仍为 SQLite/mock-D1/Node 候选验证，覆盖同一 225 项，Worker syntax PASS。
 - 该补充仅为候选计划文档；候选代码验证仍以 `d02eea8a329ccad3a9d5a8304ef351848f867630` / Run `46231327017` 为准。候选 API 协议后续修正 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。
 
+- 协议文档最后一处 audit 字段更正 commit：`03cbe981b07ca7f2867f1cb489144404012fe504`，明确 audit-before-read 只记录目标 admin/card、limit 与 cursor_present，不再记录读取后才知道的 event_count/has_more。
+
