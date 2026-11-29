@@ -28,6 +28,7 @@ on:
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_OWNER_TRANSFER_ATOMIC_SPEC.md'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs'
+      - 'tools/database_migrations/tests/test_worker_dynamic_group_ordering.py'
       - '.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml'
   pull_request:
     branches:
@@ -69,3 +70,5 @@ jobs:
         run: node --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js
       - name: Run Batch49 Worker handler integration tests
         run: node --test backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs
+      - name: Verify dynamic group ordering against isolated staging-schema SQLite fixture
+        run: python -m unittest tools.database_migrations.tests.test_worker_dynamic_group_ordering -v
