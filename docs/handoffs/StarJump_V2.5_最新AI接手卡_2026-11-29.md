@@ -521,3 +521,12 @@
 - 最新 CI Run 46224548244 success：SQLite 8/8、bulk/selection/FREE-grant SQL 6/6、CARD SQL 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 157 项。
 - 最新独立会话记录 commit：4b0866a44398863dacf7c8a8dcab60b39b6029ea。
 - 真实 D1 schema 仍未读取；未执行真实 D1/Worker/Staging/生产操作。APP DEV1 ZIP 仍缺，下一步需要用户提供 ZIP 本体后继续 APP V2 parser/Room/WorkManager/ACK-after-commit。
+
+### 2026-11-29｜157 项 Worker CI、FREE grant 幂等与 APP DEV1 ZIP 阻塞
+
+- Worker 代码 HEAD：3a72a3cf9ebc32d053eaad7794fa6c845829cec8；CI Run 46224548244 success：157 项。
+- FREE group 每管理员唯一：超管/VIP 创建与 mode 转换已有预检查+同批原子 guard；历史重复不自动清理。FREE grant 使用 INSERT ... SELECT ... WHERE NOT EXISTS，按 device/admin 幂等。
+- 旧五槽和 APK 固定订阅 URL/Paste.gg 方法彻底废弃，不恢复、不复用、不作为 fallback；历史本地组/节点/规则只保留，不自动认领。
+- DEV1 ZIP 名称 StarJump-6.00.50-DynamicGroups-AB-DEV1-source.zip，报告 SHA-256 e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c，2,389,676 bytes。Library/GitHub 未找到 ZIP 本体；不得重造或用原始 6.00.50 ZIP 替代。
+- 下一步需要用户上传 DEV1 ZIP 到当前对话，核验本体后继续 APP V2 parser/Room v9/atomic snapshot/WorkManager cleanup/ACK-after-commit。真实 D1/部署/Secrets/PR merge 均未执行。
+- 最新独立会话记录 commit：5db963fa9e83a7df81cfdcfa6d5f1782848b2b3f。
