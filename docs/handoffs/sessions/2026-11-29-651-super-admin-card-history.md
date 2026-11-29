@@ -78,3 +78,12 @@
 
 - 回滚候选代码时，仅在确认需要回退后 revert commit `d02eea8a329ccad3a9d5a8304ef351848f867630`；不得 force-push，不得触碰 main/真实环境。
 - 下一批先核对 owner-transfer 管理服务/API 是否能原子撤销旧 scope active mappings 并保留历史，再审计 history 分页边界/保留策略与 super-admin 读取审计；随后回到 APP 6.00.50 DEV1 ZIP 和客户端闭环。
+
+## 7. 超管 owner-transfer 路由只读核查补充
+
+- 对候选 Worker49 的所有 `UPDATE app_cards` / `UPDATE app_groups` 路径做了只读搜索。
+- 当前命中仅为卡密状态/手动禁用/激活状态更新，以及分组名称、模式、启用状态、排序更新；没有 `UPDATE app_cards SET admin_user_id` 或 `UPDATE app_groups SET admin_user_id` 的超管归属转移 API。
+- 候选 DDL 的 owner-transfer trigger 仅阻止仍存在 active CARD mapping 时直接改 owner；它不会自动软撤销 mapping，也不会追加 history/catalog/audit，不等于完整转移服务。
+- 因此下一批不能直接把 trigger 放行视为转移完成；必须先实现并测试超管原子转移服务/API，保证旧 scope mapping 软撤销、history/catalog/audit 与 owner 更新同事务提交。组归属转移若要支持，需单独核对共享组下其他卡密影响，不能与单卡转移混为一谈。
+- 协议状态补充 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。该提交仅修正候选协议文档，不改变代码或测试状态。
+
