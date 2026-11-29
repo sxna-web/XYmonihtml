@@ -4452,11 +4452,11 @@ async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
   const requiredTables = [
     "app_card_group_mappings", "app_card_group_mapping_history",
     "app_card_owner_transfer_requests", "app_admin_catalog_state",
-    "app_admin_catalog_events",
+    "app_admin_catalog_events", "admin_audit_events",
   ];
   try {
     const result = await db.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?, ?)",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?, ?, ?)",
     ).bind(...requiredTables).all();
     const names = new Set((result?.results || []).map(row => row.name));
     if (requiredTables.some(name => !names.has(name))) {
