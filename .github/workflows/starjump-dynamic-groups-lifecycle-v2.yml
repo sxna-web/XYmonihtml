@@ -22,6 +22,8 @@ on:
       - 'tools/database_migrations/tests/test_app_card_owner_transfer_candidate.py'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.test.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.test.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_OWNER_TRANSFER_ATOMIC_SPEC.md'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs'
@@ -49,8 +51,8 @@ jobs:
           node-version: '22'
       - name: Run isolated CARD owner-transfer SQLite invariants
         run: python -m unittest tools.database_migrations.tests.test_app_card_owner_transfer_candidate -v
-      - name: Run Protocol66 CARD owner-transfer SQL plan tests
-        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.test.mjs
+      - name: Run Protocol66 CARD owner-transfer SQL plan and D1 adapter tests
+        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.test.mjs backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.test.mjs
       - name: Run Protocol66 CARD group SQL plan tests
         run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs
       - name: Run Protocol66 CARD group D1 adapter tests
