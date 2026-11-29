@@ -752,3 +752,14 @@
 - 临时实现 Run 46236666899 的 258 项通过不得作为交付/部署验收。撤回后当前 HEAD 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f，Run 46236974945 SUCCESS，235 项 GitHub runner SQLite/Node/mock-D1 tests、Worker syntax PASS。
 - 未执行真实 D1、Worker 部署、Staging/生产、PR merge 或 APK build/sign。
 - 等待用户回答：超级管理员是否允许转移已激活/已使用卡密？确认前禁止重新实施任何 owner mutation。
+
+
+
+
+## 用户确认更新｜允许转移已激活/已使用卡密（2026-11-29）
+
+- 用户已明确确认超级管理员**允许转移已激活/已使用卡密**；不再采用“已激活一律拒绝转移”的旧建议。
+- 该确认仅批准转移范围，不自动批准 entitlement/device binding、CARD mappings、FREE grants 的迁移方式。
+- 下一步必须先冻结：现有 entitlement 是否随卡密 owner 迁移并保留 device_id/原到期时间；旧 owner CARD mappings 是否撤销并由新 owner重新分配；旧 owner FREE grants 是否原样保留且不给新 owner 自动创建 grant。
+- 当前仍不得实施任何会更改 entitlement/device continuity/FREE grant 的 owner mutation，直到这些数据边界明确。
+- 详细记录：docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md。
