@@ -141,7 +141,6 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
                 const missing = new Set();
                 if (missingCardGroupTables) for (const name of ["app_card_group_mappings","app_card_group_admin_requests","app_card_group_mapping_history"]) missing.add(name);
-                if (missingCardOwnerTransferTables) for (const name of ["app_card_owner_transfer_requests","app_admin_catalog_state","app_admin_catalog_events"]) missing.add(name);
                 return {results:args.filter(name=>!missing.has(name)).map(name=>({name}))};
               }
               if (sql.startsWith("PRAGMA table_info(")) {
@@ -164,12 +163,6 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async run() {
               writes.push({sql,args});
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
-              if (sql.includes("INSERT INTO app_card_owner_transfer_requests")) {
-                cardTransferRequest={actor_user_id:args[0],from_admin_user_id:args[1],idempotency_key:args[2],card_id:args[3],to_admin_user_id:args[4],payload_sha256:args[5],response_json:args[6]};
-              }
-              if (sql.startsWith("UPDATE app_cards SET admin_user_id = ?")) {
-                cardOwnerOverride={id:args[1],admin_user_id:args[0]};
-              }
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 const current=rateBuckets.get(args[0]) || 0;
@@ -194,10 +187,6 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
       batches.push(statements.map(statement => statement.sql || ""));
       const results = [];
       for (const statement of statements) results.push(await statement.run());
-      const last=statements[statements.length-1];
-      if (last?.sql?.startsWith("SELECT id, admin_user_id, status FROM app_cards")) {
-        results[results.length-1]={success:true,results:[{id:last.args[0],admin_user_id:last.args[1],status:"used"}]};
-      }
       return results;
     },
   };
@@ -206,9 +195,9 @@ function businessWrites(db) {
   return db.writes.filter(x => /^(INSERT INTO app_groups|UPDATE app_groups|DELETE FROM app_groups|INSERT OR IGNORE INTO app_group_sources|DELETE FROM app_group_sources|INSERT OR IGNORE INTO app_group_members|DELETE FROM app_group_members|INSERT INTO app_links|DELETE FROM app_links|INSERT INTO app_cards|UPDATE app_cards|INSERT INTO download_links|DELETE FROM download_links|INSERT INTO releases|DELETE FROM releases|INSERT INTO announcements|UPDATE announcements|DELETE FROM announcements|INSERT INTO node_user_metadata|INSERT INTO node_overrides|DELETE FROM node_overrides)/i.test(x.sql.trim()));
 }
 async function call(db,{path="/api/user/app-groups",method="POST",role="user",body={name:"Test group",mode:"assigned"},
-  authorization="Bearer test-session",sessionPepper="test-pepper-test-pepper-test-pepper",extraHeaders={}}={}) {
+  authorization="Bearer test-session",sessionPepper="test-pepper-test-pepper-test-pepper"}={}) {
   const req=new Request("https://worker.test"+path,{
-    method,headers:{"Authorization":authorization,"Content-Type":"application/json",...extraHeaders},
+    method,headers:{"Authorization":authorization,"Content-Type":"application/json"},
     ...(method==="GET"||method==="DELETE"?{}:{body:JSON.stringify(body)}),
   });
   const res=await worker.fetch(req,{DB:db,SESSION_PEPPER:sessionPepper});
