@@ -120,7 +120,7 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 用户已正式批准业务规则，候选 Worker 新增：
 - `POST /api/super/app-cards/:cardId/transfer-owner`，仅本人有效 super_admin session；拒绝 legacy ADMIN_TOKEN 与 acting-as。
 - 实现文件：`card-owner-transfer-sql-plan.mjs`、`card-owner-transfer-d1-adapter.mjs`；Worker49 已接入路由。
-- 候选幂等表迁移：`tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql`；仅候选，不在生产 migration runner 执行。
+- 候选幂等表迁移：`tools/database_migrations/candidate_migrations/APP-CARD-OWNER-TRANSFER-001.sql`；仅候选，不在生产 migration runner 执行。
 - 只读预取 card/target/entitlement/mapping 快照；batch 内再次 CAS 检查 card 状态、manual_disabled、expiry、目标用户 active、entitlement 全字段快照、active mapping 集合。
 - 单一 batch 顺序：幂等请求 -> mapping 软撤销 -> 旧 owner append-only mapping history -> 旧 owner catalog state/event -> card owner CAS -> entitlement owner 同步 -> audit -> 最终 owner/count read-back。
 - entitlement 只更新 admin_user_id，保留 ID/device/start/expiry/purge/status；不碰 app_free_grants；不改历史 card activation events；新 owner 不自动继承旧 mapping。
@@ -133,3 +133,8 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 ### 第658批 owner-transfer session TOCTOU 加固（候选）
 
 owner-transfer route 现在把本人 session ID 传给 D1 adapter；SQL plan 的首条 CAS 断言在同一 batch 内复核 user_sessions 未撤销/未过期、acting_as_user_id 为空，并确认 actor 当前仍为 active super_admin。仅外层 Worker resolveSession 的预检不足以消除“鉴权后会话被撤销”的竞态。此改动尚待新一轮 CI；历史 staging schema snapshot 只能作为 2026-11-28 证据，不能代替当前实时 D1 schema 验证。
+
+
+### 候选迁移文件位置修正
+
+所有候选 DDL 已移至 `tools/database_migrations/candidate_migrations/`，避免本地 runner 自动加载。执行顺序和版本关系见 CARD_OWNER_TRANSFER_ATOMIC_SPEC 第10节；真实 D1 迁移仍需另行审批。
