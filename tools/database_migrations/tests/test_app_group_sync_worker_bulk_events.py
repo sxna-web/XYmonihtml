@@ -65,6 +65,47 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
             3,
         )
 
+    def test_worker_staged_node_query_emits_only_visible_content_changes(self):
+        source = WORKER.read_text(encoding="utf-8")
+        marker = "`SELECT s.seq, COALESCE(n.id, json_extract(s.payload, '$.id')) AS node_id,"
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker staged-node event selection query")
+        sql_start = start + 1
+        sql_end = source.find("ORDER BY s.seq`", sql_start)
+        if sql_end < 0:
+            self.fail("Could not find end of Worker staged-node event selection query")
+        sql = source[sql_start:sql_end + len("ORDER BY s.seq")]
+        self.db.executescript("""
+            CREATE TABLE node_records(
+              id TEXT, source_id TEXT, fingerprint TEXT, source_name TEXT, name TEXT,
+              protocol TEXT, server TEXT, port INTEGER, uri TEXT, tier TEXT, enabled INTEGER
+            );
+            CREATE TABLE sync_task_stage(task_id TEXT, seq INTEGER, payload TEXT);
+        """)
+        self.db.execute(
+            """INSERT INTO node_records VALUES
+               ('node-same','src-a','fp-same','Source','Same','vless','same.example',443,
+                'vless://same','free',1),
+               ('node-change','src-a','fp-change','Source','Old','vless','change.example',443,
+                'vless://change','free',1)"""
+        )
+        staged = [
+            {"id":"ignored-new-id","fp":"fp-same","sn":"Source","n":"Same","p":"vless",
+             "h":"same.example","o":443,"u":"vless://same","t":"free"},
+            {"id":"ignored-change-id","fp":"fp-change","sn":"Source","n":"New","p":"vless",
+             "h":"change.example","o":443,"u":"vless://change","t":"free"},
+            {"id":"node-new","fp":"fp-new","sn":"Source","n":"New node","p":"vless",
+             "h":"new.example","o":443,"u":"vless://new","t":"free"},
+        ]
+        self.db.executemany(
+            "INSERT INTO sync_task_stage(task_id,seq,payload) VALUES('task-a',?,?)",
+            [(i + 1, json.dumps(item)) for i,item in enumerate(staged)],
+        )
+        rows = self.db.execute(sql, ("src-a","task-a")).fetchall()
+        self.assertEqual([row[1] for row in rows], ["node-change","node-new"])
+        self.assertNotIn("node-same", [row[1] for row in rows])
+
     def test_worker_tombstone_query_suppresses_restored_resources(self):
         source = WORKER.read_text(encoding="utf-8")
         marker = "`SELECT e.event_id, e.admin_user_id, e.generation, e.resource_type,"
