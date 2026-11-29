@@ -163,6 +163,35 @@ jobs:
                           print(f"{name}:{number}: {line.strip()}")
           PY
 
+      - name: Map existing proxy-group UI and persistence entry points (read-only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          archive = "app/versions/6.00.50/StarJump-6.00.50-source.zip"
+          terms = ("proxy_groups", "ProxyGroupEntity", "ProxyGroupDao", "groupDao()",
+                   "SagerDatabase.instance", "groupList", "groupListAdapter",
+                   "GroupFragment", "GroupViewModel", "subscription group",
+                   "StarJumpEntitlementStore.readAll")
+          hits = []
+          with zipfile.ZipFile(archive) as zf:
+              for name in zf.namelist():
+                  if not name.lower().endswith((".kt", ".java", ".xml")):
+                      continue
+                  try:
+                      lines = zf.read(name).decode("utf-8").splitlines()
+                  except Exception:
+                      continue
+                  for number, line in enumerate(lines, 1):
+                      if any(term.lower() in line.lower() for term in terms):
+                          hits.append(f"{name}:{number}: {line.strip()}")
+          for line in hits[:300]:
+              print(line)
+          if len(hits) > 300:
+              print(f"... {len(hits)-300} additional hits omitted")
+          print(f"TOTAL_MATCHES={len(hits)}")
+          PY
+
       - name: Upload source audit report (not an APK)
         uses: actions/upload-artifact@v4
         with:
