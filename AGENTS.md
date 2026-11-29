@@ -132,3 +132,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 ## A+B V2 候选结构当前指针（2026-11-29）
 
 动态分组 A+B 最新候选分支 HEAD、DDL/test/workflow blob 和本地 SQLite 证据，以最新 AI 接手卡与 `docs/backend/StarJump_APP动态分组A+B生命周期协议V2与Worker候选DDL_实施记录_2026-11-29.md` 为准。当前 V2 DDL 仅通过本地 SQLite in-memory 8 项测试；GitHub Actions 状态尚无证据，真实 D1 未执行。继续开发必须先覆盖 Worker49 所有 APP 可见目录 mutation paths，再接入 generation events、GET snapshot V2 与 ACK route。不得把候选 DDL 应用于真实 D1。
+
+
+
+## 2026-11-29｜A+B Worker generation 首批接线与测试状态
+
+- 候选分支最新 HEAD：`1139ccac97234a6c6ffeb52988261a280f2355d6`。本批 Worker group CRUD/source/member 路由已开始写入 admin-scoped generation events，CARD mapping candidate adapter 也加入同 batch event statements。
+- 最新可核验 CI：Run `46218098813`，代码 HEAD `e2ea20758fb57f2b40e291714318a48205beba0e`，8 SQLite + 11 SQL plan + 17 adapter + 92 Worker integration 全部通过，Worker syntax PASS。注意其后只更新候选文档，没有再改代码。
+- generation coverage 尚不完整：source enable/edit/approval/ownership、node_records sync/update/delete、node lifecycle delete、entitlement/free-grant revoke 等尚未接线。GET groups V2 snapshot 与 ACK route 尚未实现。
+- 不得声称全目录 generation 已覆盖；不得部署依赖 V2 表的 Worker，除非真实 D1 已经按批准流程完成 schema migration。禁止未经明确批准执行真实 D1 DDL/DML、Staging 或生产部署。
