@@ -1506,3 +1506,21 @@
 - 本批未安装依赖、未运行workerd/Miniflare、未连接Cloudflare/D1、未执行SQL、未部署/merge。
 - **第706批第一优先：**核验Miniflare精确版本官方API与Worker import graph，形成最小文件清单、外网拦截配置依据和运行命令；若无权威依据，不猜API、不写代码。真实D1仍default-deny。
 - 第705批报告创建commit：`e5a102b0b3470bf617462ae228fc3a1f159399fa`；会话创建commit：`060b53633996e92f32462963da06ee01da2ba42b`。
+
+
+---
+
+## 2026-11-30｜第706批 Worker49 Miniflare稳定API与模块图核验
+
+- 最新独立会话：`docs/handoffs/sessions/2026-11-30-706-worker49-miniflare-api-module-network-review.md`。
+- 第706批报告：`docs/audits/StarJump_Worker49_Miniflare稳定版API模块图与网络隔离规格核验_第706批_2026-11-30.md`。
+- Worker候选HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`。
+- 固定建议：Miniflare稳定版`4.20260730.0`，不使用5.x beta（已移除fetchMock/createFetchMock并调整持久化API）。
+- 关键模块加载修正：Worker.js扩展名是.js但源码为ESModule；Miniflare默认.js识别CommonJS。实施时显式modules数组声明9个模块均为ESModule。
+- 已核验网络拦截API：v4 createFetchMock + disableNetConnect；cf:false关闭Miniflare默认CF对象外部读取；d1Persist:false和dispose用于临时D1清理。9模块扫描发现Worker.js两处fetch调用，其余依赖模块无fetch，全部模块无connect。
+- Miniflare不是强化安全沙箱；fetchMock不限制Node测试进程本身网络，仍需OS级无外网容器/VM。
+- 尚缺当前部署Worker compatibility_date可信证据。仓库没有Wrangler配置/部署workflow，不能猜。
+- 本批未安装依赖、未写测试/配置/workflow、未运行smoke test；未连接Cloudflare/真实D1、未执行SQL、未部署/merge、未改Secrets/bindings或业务代码。
+- **第707批第一优先：**只读查明compatibility_date；设计最小smoke test，核验模块加载、D1读写、fetchMock fail-closed、cf:false和OS级隔离；通过后才决定是否新增Harness。当前CI继续离线。
+- 第706批报告创建commit：`88df6269709db35e7295cea2ac2f8fe60dd56ea2`。
+- 第706批会话最终修正commit：`26fff95921de820af7e833af2d9a2a035452559f`；read-back blob：`ca1ab2172ad37b565a60487eee836384427cb821`。
