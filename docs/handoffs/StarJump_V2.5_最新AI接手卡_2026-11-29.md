@@ -1108,3 +1108,16 @@
 - 无业务代码修改；无真实D1/Worker runtime/APP Gradle/Room/真机/Staging/生产验证；未部署、merge、DDL/DML或改Secrets/bindings。
 - DEV-A2本体仍无可读证据；不推断用户从未上传，不要求重复上传。
 - **下一步：**审计 Worker49 的 `appGroupsForDevice`、`appGroupsForDeviceV2`、`appGroupsAckForDevice`、`appLinksForDevice` 输入校验、token query解析和日志脱敏，形成逐函数迁移清单。仍不得单边实施POST Body迁移。
+
+
+## 第678批续接｜Worker49 APP Handler 凭证输入校验与日志路径审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-678-worker-app-handler-credential-audit.md`，commit `969ef3f66b41d7b58cdc939f2b54cd68ef50be02`。
+- 审计报告：`docs/audits/StarJump_Worker49_APPHandler凭证输入校验与日志路径审计_第678批_2026-11-29.md`，commit `9f34cdac6296f68321a204ce57624d6ec7142ba7`。
+- 开发进度更新commit：`ad196887c0144276348ed3608e33be5aa236fd0d`。
+- Worker候选HEAD仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`。四个Handler均从query读取device_id/token。H1：device_id先截断/trim再校验；新POST须校验原始值。H2：token先Set去重再检查<=100；新POST须先限制原始数组数量。当前HMAC-SHA256 Base64URL token为43字符。
+- 授权边界：Groups legacy至少一个token匹配；Groups V2完整token set；ACK允许历史/过期token只用于墓碑ACK；Links至少一个当前有效token且不读取FREE grants。不可合并授权语义。
+- 可见Handler/入口日志未发现主动记录完整req.url/token原文，但query bearer凭证仍有客户端/代理/边缘日志风险。新POST只从body取凭证，严禁日志记录body/token/query，不得query fallback。
+- 本批只读静态审计，无业务代码修改、无Node tests/新CI。真实D1/Worker runtime/APP Gradle/Room/真机/Cloudflare访问日志/Staging/生产未验证；未部署、merge、DDL/DML。
+- DEV-A2本体仍不可读；不要求重复上传。
+- **下一步：**继续审计全局入口、错误处理与其他日志路径，并核对测试夹具/文档中的query token契约；DEV-A2可读后再冻结双端DTO与兼容窗口。当前不单边修改transport。
