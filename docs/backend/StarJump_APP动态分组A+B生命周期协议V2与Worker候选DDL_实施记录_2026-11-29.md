@@ -123,3 +123,12 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - assigned member/card mapping/entitlement 等设备级可见性变化不能用全局 node tombstone；APP 应在完整 snapshot 下按 admin scope 比较远端映射，对本设备消失的远端映射创建 server_time + 86400 的本地 cleanup deadline。
 - 手动节点、其他订阅来源和历史本地组不参与差异/清理。
 - APP 端 snapshot diff、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 仍未实现；真实 D1/APP 真机/部署未验证。
+
+
+### 2026-11-29｜entitlement/card expiry predicate 一致性
+
+- 候选代码验证 HEAD：`dd878150e66570bed90682accd8de113bb91cff2`；CI Run `46223417470` success，共 148 项自动化测试通过。
+- Worker entitlement maintenance 同时检查 entitlement expires_at、card.status、manual_disabled 和 card.expires_at；到期/禁用状态更新与 admin catalog refresh events 同一 D1 batch。
+- FREE grant 不随卡密到期自动撤销。
+- SQLite 直接执行 Worker expiry predicate 测试覆盖四类卡密/授权状态；Worker scheduled maintenance integration test 覆盖同批事件。
+- 真实 D1、Staging、APP 设备和生产仍未验证。
