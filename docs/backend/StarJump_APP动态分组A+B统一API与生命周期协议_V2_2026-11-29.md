@@ -377,3 +377,18 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - limit 默认 50，范围 1–100；服务端额外读取一条判断是否还有下一页。响应返回 `next_cursor`；末页返回 null。事件历史 append-only，不允许用分页清理或覆盖历史。
 - 超管每页查询均写入 `app_card_groups.history.super_read` 审计，包含目标管理员、卡密 ID、事件数、limit 和是否有下一页；审计失败时 fail closed，不向调用者返回历史数据。不得把 cursor 或卡密原文写入审计详情。
 - 本轮实现仍只位于候选分支；真实 D1、Worker runtime、Staging/生产均未验证。
+
+## 2.5 超管历史读取实现核验与前管理员历史兼容（2026-11-29）
+
+本节覆盖并修正 2.3/2.4 中“超管跨管理员历史尚未实现”及审计字段描述的旧状态：
+
+- 候选 Worker49 已增加独立只读路由：`GET /api/super/app-cards/:cardId/groups/history?admin_id=...&limit=50&cursor=...`。仅本人登录的有效 super_admin session 可访问；拒绝普通用户、legacy ADMIN_TOKEN 和 acting-as 会话。目标 `admin_id` 仅用于选择查询范围，不构成授权凭据。
+- VIP 自身历史仍走 `/api/user/app-cards/:cardId/groups/history`，管理员范围由 effective session 推导；不能通过参数选择其他管理员。
+- 卡密转移后，当前 `app_cards.admin_user_id` 可能已经变更。超管历史 adapter 必须先按 card ID 读取当前 owner，再在已验证 super-admin scope 下按原始 `admin_user_id + card_id` 读取旧历史；不能继续用 `card_id + 当前 owner` 限制旧历史。VIP adapter 不具备该跨 owner 读取能力，仍严格拒绝。
+- 超管每页请求先写入 `app_card_groups.history.super_read` 审计，再读取历史；审计失败即 fail closed，不返回历史。审计记录目标 admin/card、limit 与是否携带 cursor，不写 cursor 内容或卡密原文。
+- 历史分页使用固定 `created_at DESC, event_id DESC` keyset；cursor payload 仅含 createdAt/eventId。服务端对格式、长度、控制字符、event ID 和规范编码进行校验；limit 默认 50、最大 100，内部读取 limit+1，响应 snake_case `next_cursor`。
+- cursor 编码修复：候选 CI 曾发现 base64url 编码器的尾部 padding 正则在当前 Node 执行环境触发 `ReferenceError: g is not defined`。现改为无正则的 `replaceAll(...).split("=")[0]`，并保留 canonical re-encode 校验。
+- 最新候选代码提交：`d02eea8a329ccad3a9d5a8304ef351848f867630`；CI Run `46231327017` success。覆盖 SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 122；合计 **225 项**通过，Worker syntax PASS。
+- 后续候选文档提交/CI：Run `46231329491` success，覆盖同一 225 项；当前候选分支文档 HEAD 以 GitHub 最新分支状态为准。
+- 以上仅 GitHub runner SQLite/in-memory/mock-D1/Node 自动化验证；不代表真实 D1、Cloudflare Worker runtime、Staging/生产或 APP 真机验证。超管 owner-transfer 完整原子 service/API 仍未实现；真实 D1 migration、部署和 PR merge 未执行。
+
