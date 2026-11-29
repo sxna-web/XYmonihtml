@@ -1186,3 +1186,16 @@
 - DEV-A2源码及hash canonicalization仍不可读，不能确认APP同event重试hash稳定；建议未冻结、未实施。
 - 未运行Node tests/新CI、真实D1/Worker runtime、APP Gradle/Room/真机、Staging/生产；未部署、未merge。
 - **下一步：**源码可读后核验hash canonicalization和APP重试稳定性，再决定是否实施异hash409并增加并发与混合batch测试。
+
+
+## 第684批续接｜APP 动态目录哈希规范与 DEV-A2 源码证据边界审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-684-app-catalog-hash-canonicalization-audit.md`，提交 `c2571949ba78418ffa099b510d41f60d371c9c3b`。
+- 审计报告：`docs/audits/StarJump_APP动态目录哈希规范与DEV-A2源码证据边界审计_第684批_2026-11-29.md`，提交 `adaa5a160edd4f2ab4c340ff4f68cc81b7e80636`。
+- 本批开始时 main HEAD：`17259601124f0aec39c39394fa4d7b1297c07413`；Worker 候选 HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`。
+- DEV-A2 目录目前只有 README；ZIP/PATCH 本体没有可读 Git blob。README 登记 SHA/大小不是本次复算证据。不要推断用户从未上传，不要要求重复上传。
+- DEV-A2 报告只声明 Room commit 后 ACK、WorkManager 延迟清理、100条分批；未提供 hash canonicalization 实际源码或固定向量。
+- Worker49 只检查 snapshot_hash/result_hash 的64位hex格式，不重算内容；ACK 表主键(device_id,event_id)，INSERT OR IGNORE 不比较旧 hash。异 hash 重放当前也会被忽略并返回按请求长度计算的成功计数。
+- 不冻结 hash 算法；不在 APP 同 event 重试稳定性未核实前实施异 hash 409。未来若采用冲突409，需 batch 内原子断言旧 ACK 不存在或 hash 相同。
+- 本批静态审计，无新测试/CI、无业务代码/DDL/DML变更；无 APP Gradle/Room/真机、真实 D1/Worker runtime、Staging/生产验证；未部署/merge。
+- **第685批优先：**找到并读取 DEV-A2 Kotlin 实际 hash 生成与 ACK 调用代码；建立 canonicalization 固定向量，核对 snapshot_hash 与 result_hash 分别表示的对象、同 event 重试稳定性、HTTP响应后本地pending标记时序。若 ZIP/PATCH 仍不可读，明确记录阻塞，不猜测源码。
