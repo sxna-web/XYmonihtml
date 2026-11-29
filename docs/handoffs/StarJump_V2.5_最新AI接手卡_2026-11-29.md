@@ -1210,3 +1210,14 @@
 - Worker ACK只校验64位hex，不重算摘要。DEV-A2目录仍只有README，无ZIP/PATCH blob；不据此断言用户从未上传，不要求重复上传。
 - 本批只读静态审计，无测试/CI/业务代码/DDL/DML变更；未执行APP Gradle/Room/真机、真实D1/Worker runtime、Staging/生产；未部署/merge。
 - **第686批优先：**核对DEV-A2是否有新的源码上传路径/附件线索；若无新线索，不重复搜索相同分支/PR/Library。转向构建可独立验证的APP/Worker hash固定向量协议草案与测试矩阵，但不冻结算法、不修改业务代码，明确列出待双端确认字段。
+
+
+## 第686批续接｜APP/Worker哈希固定向量协议草案与测试矩阵
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-686-app-worker-hash-vector-matrix.md`，提交 `7d5961546f8aa2c4ebc5130cc34c0ae97d507ad0`。
+- 草案报告：`docs/audits/StarJump_APP_Worker哈希固定向量协议草案与测试矩阵_第686批_2026-11-29.md`，提交 `5270dc1eea98f0fb6e0a96ffcd96254fe6b207f2`。
+- 本批起始main HEAD：`296cca35c7c7c6b37ed28bdbd25d6df3b726b580`；Worker候选HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`。
+- 本批只建立草案：区分H1目录内容摘要、H2代次提交回执、H3墓碑事件结果摘要；形成V01-V24双端测试矩阵。没有伪造canonical bytes或SHA期望值，字段白名单/排序/Unicode/null/generation/provenance仍待双端确认。
+- DEV-A2实际Kotlin hash/ACK/Room源码仍未取得可读证据；不得推断算法，不要重复搜索已核对的同一批分支/PR/Library，也不要要求用户重复上传已存在材料。
+- 本批无业务代码、测试、DDL/DML修改；无Node/Android/Room/D1/Worker runtime测试和新CI；未部署/merge。
+- **第687批优先：**基于仓库现有6.00.50/DEV-A1归档与DEV-A2实施说明，确认是否存在新的可读源文件/可访问归档线索；若没有，转向只读盘点Worker排序查询的精确SQL位置及可回归测试方案，形成独立最小修复计划，不实施。DEV-A2源码可读后先核实实际哈希算法，再填充V01-V24黄金向量。
