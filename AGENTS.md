@@ -195,3 +195,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 当前 `free_group_enabled` 关闭只影响 legacy free-group 获取/resolve；既有 `app_free_grants` 永久保留，Worker 当前没有 revoke/delete 路由。
 - 不得把开关关闭直接映射为全局 node tombstone；未来若要撤销既有 FREE 授权，必须先确认产品规则并实现设备级撤销语义。
 - 该边界和代码引用已记录在最新独立会话归档。
+
+
+## 2026-11-29｜A+B 候选协议文档最终指针
+
+- 候选分支最新 HEAD：`ab9ec4bb43033e62e32874ebea953e615f695929`（文档提交）；已验证 Worker 代码 HEAD：`dd878150e66570bed90682accd8de113bb91cff2`。
+- 协议文档 blob：`ca338693f39223ce5b6e50665870284ca4a83eae`。
+- FREE grant permanence 与 `free_group_enabled` 的 legacy 获取开关边界已记录；不要把关闭开关解释为撤销已有 grant。
+- Clean CI Run `46223417470` success，148 项自动化测试通过。
