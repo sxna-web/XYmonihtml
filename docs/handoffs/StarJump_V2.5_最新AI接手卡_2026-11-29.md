@@ -1524,3 +1524,17 @@
 - **第707批第一优先：**只读查明compatibility_date；设计最小smoke test，核验模块加载、D1读写、fetchMock fail-closed、cf:false和OS级隔离；通过后才决定是否新增Harness。当前CI继续离线。
 - 第706批报告创建commit：`88df6269709db35e7295cea2ac2f8fe60dd56ea2`。
 - 第706批会话最终修正commit：`26fff95921de820af7e833af2d9a2a035452559f`；read-back blob：`ca1ab2172ad37b565a60487eee836384427cb821`。
+
+
+---
+
+## 第707批最新接手更新｜Worker49 Miniflare smoke 准入阻塞（2026-11-30）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-30-707-worker49-miniflare-smoke-admission-and-compatibility-date.md`；创建 commit `270e533f401aa9a959f2928ff838d146912eab65`。
+- 第707批报告：`docs/audits/StarJump_Worker49_MiniflareSmokeTest准入门槛与compatibility_date证据审计_第707批_2026-11-30.md`；创建 commit `72f3535b58f4c3a247fc7ec14cfff38902ececb0`。
+- 第707批进度记录已追加；commit `5d2fe8ceb621694e4e6ca10df19070b78e48d81f`。
+- 当前 main HEAD 在归档后会继续前进；Worker候选分支仍为 `feature/starjump-worker-dynamic-groups-ab`，核验HEAD `69e6d87861c065d03075be92b98b7bd32f7e8679`。
+- **阻塞：**未发现仓库Wrangler/Worker部署配置，GitHub代码搜索无compatibility_date命中，也未取得线上active deployment/version metadata；线上compatibility_date与flags保持UNKNOWN，不得猜测。当前执行环境没有Docker/Podman/bubblewrap，且无network namespace能力；不满足Miniflare官方要求的OS级隔离前置。
+- 当前不安装Miniflare、不启动workerd、不写Harness代码、不运行smoke。拟定方案与9模块ESModule清单沿用第706批，详见第707批报告。
+- Batch77 default-deny、无隐式凭据、无远端D1、独立读写清理授权要求继续有效。现有CI保持离线。
+- 下一批唯一优先：取得可信只读Worker active deployment/version metadata；准备OS级禁网独立VM/container。条件满足后再实施本地Miniflare smoke。不得连接真实D1、不得部署/merge。
