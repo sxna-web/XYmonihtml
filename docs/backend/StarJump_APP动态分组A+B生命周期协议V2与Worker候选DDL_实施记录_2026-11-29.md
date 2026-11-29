@@ -141,3 +141,16 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - CARD mapping query 新增 `app_cards` join，复核当前 owner、`status='used'`、`manual_disabled=0`、card expiry；同时校验 active/unexpired entitlement 和 device token 对应关系。
 - 候选代码 HEAD `dfe65887378e777049a3e040caa41530211703ad`；Run `46232372949` success，229 项自动化测试通过、Worker syntax PASS。候选 protocol/plan 文档 commit `1cd27010fec1871a851f0b1d1df9f2aafa92f927`。
 - 真实 D1、Worker runtime、部署、Staging/生产、APP 真机未验证；APP V2 客户端闭环与完整超管 owner-transfer service/API 仍待完成。
+
+
+
+
+## 2026-11-29｜第653批 source-sync missing-node tombstone SQL 回归补强
+
+- 候选分支最终测试提交：`9c7be559d4a563ca2f4d1aceb90bad4cb3247709`；Worker49 功能代码未修改，仍以 `dfe65887378e777049a3e040caa41530211703ad` 为已验证代码基线。
+- 在 `tools/database_migrations/tests/test_app_group_sync_worker_bulk_events.py` 新增真实源码 SQL 提取 + 隔离 SQLite 执行测试，覆盖 `disableMissing` 的缺失节点候选选择、stage 保留节点排除、最新 tombstone 去重、较新 upsert 恢复、group/admin scope 隔离。
+- CI Run `46233355715` SUCCESS：SQLite schema 8、Worker bulk catalog SQL 7、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 126；Worker syntax PASS，共 **230 项**。
+- 早期 Run `46233289106` 与 `46233323794` 失败均由新测试 fixture/预期错误导致，已修正；最终以 Run `46233355715` 为准。
+- 仅增加测试，不修改 Worker 业务代码、DDL 或 APP；仍为 GitHub runner SQLite/Node/mock-D1 测试，不等于真实 D1、Cloudflare Worker runtime、APP 真机或生产验证。
+- 真实 D1 migration、Worker 部署、Staging/生产、Secrets/bindings 修改和 PR merge 均未执行。
+- 独立记录：`docs/handoffs/sessions/2026-11-29-653-worker-missing-node-tombstone-regression.md`。
