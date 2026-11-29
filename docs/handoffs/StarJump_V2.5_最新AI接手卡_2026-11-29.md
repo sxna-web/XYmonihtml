@@ -1016,3 +1016,5 @@
 - DEV-A2 ZIP/PATCH 与实际 APP 动态同步 Kotlin 源码仍未在 GitHub branches 树中核实。不要把报告/分支名说成源码已上传或已完成。
 - 本批未改业务代码/DDL/Secrets/workflow；未运行新 CI、真实 D1、Android Gradle、Room 真机、APP↔Worker 端到端；未部署/merge。
 - **下一步：**优先核验 DEV-A2 二进制本体；源码可读后完成 hash canonicalization、默认空分组、Room atomic commit 和 ACK-after-commit 的双端测试，再处理 token 安全传输。
+
+- 第670批归档定位补充：GitHub commit search 对 DEV-A2 ZIP/PATCH 精确文件名与组合关键词均无命中；仍只记录“当前可检索仓库中未核实”，不推断用户从未上传。最新 Worker Run #284 / `46263415153` SUCCESS，候选 HEAD 未变化。
