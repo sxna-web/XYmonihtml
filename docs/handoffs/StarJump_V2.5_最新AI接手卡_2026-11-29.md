@@ -827,3 +827,13 @@
 
 - 最新会话记录 main commit：`3028d711bcba33185e5b358d31861e0bb2132df6`。
 - 最新候选分支差异：ahead 821 / behind 320，128 files diverged；Run #234 success，PR #3 closed且未合并。
+
+
+### D1 schema 历史证据 main 路径
+
+后续任何 D1/Worker SQL/APP 卡密/分组任务，先读取：
+- `docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.md`
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`
+
+以上是2026-11-28的历史 staging 结构证据，不是生产证明；快照缺少候选 CARD mapping/history/catalog/owner-transfer tables，禁止直接执行候选 migration。
