@@ -49,7 +49,7 @@ export function buildCardGroupReadStatements(db, { adminId, cardId }) {
 export function buildCardGroupReplaceStatements(db, input) {
   const {
     adminId, actorId, scopeId = null, isSuperAdmin = false, idempotencyKey, requestId, cardId, groupIds,
-    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds,
+    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds, catalogEventIds,
   } = input || {};
   if (!db || typeof db.prepare !== "function" ||
       !ID_RE.test(adminId || "") || !ID_RE.test(actorId || "") ||
@@ -62,6 +62,9 @@ export function buildCardGroupReplaceStatements(db, input) {
       !Array.isArray(mappingIds) || mappingIds.length !== groupIds.length ||
       mappingIds.some(id => !ID_RE.test(id || "")) ||
       new Set(mappingIds).size !== mappingIds.length ||
+      !Array.isArray(catalogEventIds) ||
+      catalogEventIds.some(id => !ID_RE.test(id || "")) ||
+      new Set(catalogEventIds).size !== catalogEventIds.length ||
       !HASH_RE.test(payloadSha256 || "") ||
       groupIds.length > 100 || expectedGroupIds.length > 100 ||
       [...groupIds, ...expectedGroupIds].some(id => !ID_RE.test(id || "")) ||
@@ -103,6 +106,35 @@ export function buildCardGroupReplaceStatements(db, input) {
     THEN 1 ELSE json_extract('assert-failed', '$') END`;
 
   const afterJson = JSON.stringify({ groupIds: desired });
+  const changed = expected.length !== desired.length ||
+    expected.some((id, index) => id !== desired[index]);
+  const affectedGroupIds = changed
+    ? [...new Set([...expected, ...desired])].sort()
+    : [];
+  if (catalogEventIds.length !== affectedGroupIds.length) {
+    throw new TypeError("INVALID_CATALOG_EVENT_IDS");
+  }
+  const catalogEvents = affectedGroupIds.length ? [
+    db.prepare(`INSERT INTO app_admin_catalog_state
+      (admin_user_id, current_generation, updated_at)
+      VALUES (?, 0, unixepoch())
+      ON CONFLICT(admin_user_id) DO NOTHING`).bind(adminId),
+    ...affectedGroupIds.map((groupId, index) => {
+      const payload = JSON.stringify({
+        reason: "card_group_mapping_changed",
+        card_id: cardId,
+        mapped: desired.includes(groupId),
+      });
+      return db.prepare(`INSERT INTO app_admin_catalog_events
+        (event_id, admin_user_id, generation, event_kind, resource_type,
+         group_id, node_id, payload_json, content_hash, created_at, delete_after)
+        SELECT ?, admin_user_id, current_generation + 1, 'upsert', 'group',
+               ?, NULL, ?, '', unixepoch(), NULL
+          FROM app_admin_catalog_state
+         WHERE admin_user_id = ?`)
+        .bind(catalogEventIds[index], groupId, payload, adminId);
+    }),
+  ] : [];
   const batch = [
     db.prepare(assertSql).bind(
       isSuperAdmin ? 1 : 0, adminId, cardId, adminId, adminId, cardId,
@@ -136,6 +168,7 @@ export function buildCardGroupReplaceStatements(db, input) {
         status = 'active', updated_at = CURRENT_TIMESTAMP, removed_at = NULL
       WHERE app_card_group_mappings.admin_user_id = excluded.admin_user_id`)
       .bind(mappingIds[groupIds.indexOf(groupId)], cardId, adminId, groupId)),
+    ...catalogEvents,
     db.prepare(`INSERT INTO admin_audit_events
       (actor_user_id, effective_user_id, action, target_type, target_id,
        request_id, before_json, after_json, result, reason, detail)
