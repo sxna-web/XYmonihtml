@@ -239,6 +239,17 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
           if (typeof globalThis.crypto?.randomUUID !== "function") throw new Error("WEB_CRYPTO_UNAVAILABLE");
           return `cgm_${globalThis.crypto.randomUUID().replace(/-/g, "")}`;
         });
+        const expectedSorted = [...expectedGroupIds].sort();
+        const desiredSorted = [...groupIds].sort();
+        const changed = expectedSorted.length !== desiredSorted.length ||
+          expectedSorted.some((id, index) => id !== desiredSorted[index]);
+        const affectedGroupIds = changed
+          ? [...new Set([...expectedGroupIds, ...groupIds])].sort()
+          : [];
+        const catalogEventIds = affectedGroupIds.map(() => {
+          if (typeof globalThis.crypto?.randomUUID !== "function") throw new Error("WEB_CRYPTO_UNAVAILABLE");
+          return `evt_${globalThis.crypto.randomUUID().replace(/-/g, "")}`;
+        });
         batch = buildCardGroupReplaceStatements(db, {
           ...inputWithDigest,
           scopeId,
@@ -246,6 +257,7 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
           expectedGroupIds,
           beforeJson,
           mappingIds,
+          catalogEventIds,
         });
         const results = await db.batch(batch);
         const last = Array.isArray(results) ? results[results.length - 1] : null;
