@@ -1310,3 +1310,17 @@
 - 既有CI #292 / run `46282341528`重新核验SUCCESS，head匹配Worker候选HEAD `45fab8d9034f32651a862c93569e14db6b943c69`；未重跑CI。
 - 下一批唯一优先：取得DEV-A2可读源码的新证据，核对Kotlin canonicalizer、Room DAO/UI排序、ACK DTO与pending/retry；源码仍不可读时，不改算法/不实施异hash409，继续维护响应排序契约与固定向量schema。
 - 本批未修改业务代码/测试/DDL/DML/Secrets；未执行真实D1、APP Gradle/Room/真机、Staging/生产；未merge/deploy。
+
+
+---
+
+## 2026-11-30｜第693批 A+B V2响应字段与哈希输入候选清单（最新）
+
+- 会话：`docs/handoffs/sessions/2026-11-30-693-worker-response-field-and-hash-input-inventory.md`。
+- 报告：`docs/audits/StarJump_Worker49_V2响应字段排序与H1H2H3输入候选清单_第693批_2026-11-30.md`。
+- 当前Worker候选HEAD仍为`45fab8d9034f32651a862c93569e14db6b943c69`；APP候选HEAD`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- main tree 474 entries、DEV-A2目录仍只有README；APP branch 376 entries无Kotlin源码目录。当前会话附件与Actions Artifact 15305393954为原始6.00.50基线，不是DEV-A2；没有取得DEV-A2新工件，没有要求用户重复上传。
+- Worker V2响应字段和数组顺序已盘点：catalog按admin ID；group arrays按public/assigned、CARD、FREE查询顺序插入Map，没有统一全局排序；nodes按name/id；来源IDs排序；tombstone按admin/generation（候选DDL唯一）；entitlement metadata created_at并列无ID tie-break。
+- H1候选单管理员catalog内容字段、H2 Room commit后代次回执、H3精确event清理结果摘要已形成输入账本，但都未冻结。V01–V24保留，建议扩展V25–V32。Worker仅校验64位hex，不重算；ack_count不是新增ACK行数。
+- 下一批：DEV-A2源码可读后核对DTO/nullability、canonicalizer、Room排序、ACK-after-commit与H3持久化重试；无源码则不单边修改算法/全局排序。
+- 本批只更新文档；无新测试/CI、无真实D1/APP Gradle/Room/真机、无部署/merge。
