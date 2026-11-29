@@ -2,6 +2,7 @@ import { authorizeAppManagementRequest } from "./worker-auth-adapter.mjs";
 import { createCardGroupAdminHandler } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-handler.mjs";
 import { createCardGroupAdminService } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-service.mjs";
 import { createCardGroupD1Adapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs";
+import { createCardOwnerTransferAdapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs";
 
 /* V2.5-DEV-B1-CORE-AUTH-49: owner-predicate hardened authorization revision; source base retained unchanged. */
 /**
@@ -4416,6 +4417,48 @@ async function userAppCardGroupsRoute(req, env, url, ctx) {
   }
 }
 
+async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
+  const match = url.pathname.match(/^\\/api\\/super\\/app-cards\\/([A-Za-z0-9_-]{1,80})\\/transfer-owner$/);
+  if (!match || req.method !== "POST") return fail("接口不存在", 404);
+  if (!ctx || ctx.isSuper !== true || ctx.legacy === true || ctx.actorId !== ctx.effectiveId ||
+      !validId(ctx.actorId) || !validId(ctx.effectiveId) || !validId(ctx.requestId)) {
+    return fail("需要本人登录的超级管理员会话", 403);
+  }
+  let body;
+  try {
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).byteLength > 8192) {
+      return fail("请求内容过大", 413, { code: "REQUEST_TOO_LARGE" });
+    }
+    body = JSON.parse(raw);
+  } catch {
+    return fail("请求格式无效", 400, { code: "INVALID_JSON" });
+  }
+  const targetAdminId = s(body?.target_admin_id, 128);
+  const idempotencyKey = req.headers.get("idempotency-key")?.trim() || "";
+  if (!validId(targetAdminId)) return fail("目标管理员无效", 400, { code: "INVALID_TARGET_ADMIN" });
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+    return fail("缺少有效幂等键", 400, { code: "IDEMPOTENCY_KEY_REQUIRED" });
+  }
+  try {
+    const adapter = createCardOwnerTransferAdapter({ db: env.DB });
+    const result = await adapter.transfer({
+      actorId: ctx.actorId,
+      requestId: ctx.requestId,
+      idempotencyKey,
+      cardId: match[1],
+      targetAdminId,
+    });
+    if (!result?.ok) {
+      const status = result?.status || 503;
+      return fail("卡密归属转移未完成", status, { code: result?.code || "OWNER_TRANSFER_FAILED", ...(result?.missing ? { missing: result.missing } : {}) });
+    }
+    return json({ ok: true, data: result });
+  } catch {
+    return fail("卡密归属转移服务暂不可用", 503, { code: "OWNER_TRANSFER_SERVICE_UNAVAILABLE" });
+  }
+}
+
 async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);
@@ -7334,6 +7377,12 @@ export default {
       if (url.pathname.startsWith("/api/super/downloads")) {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
         return withCors(await superDownloadsRoute(req, env, url, ctxWithReq));
+      }
+      if (/^\\/api\\/super\\/app-cards\\/[A-Za-z0-9_-]{1,80}\\/transfer-owner$/.test(url.pathname) && req.method === "POST") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+          return withCors(fail("需要本人登录的超级管理员会话", 403));
+        }
+        return withCors(await superAppCardOwnerTransferRoute(req, env, url, ctxWithReq));
       }
       if (url.pathname.startsWith("/api/super/app-cards/") && url.pathname.endsWith("/groups/history") && req.method === "GET") {
         if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
