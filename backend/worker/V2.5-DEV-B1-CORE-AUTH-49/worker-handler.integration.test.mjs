@@ -7,7 +7,7 @@ const activeTrial = [{kind:"trial",starts_at:"2020-01-01T00:00:00Z",ends_at:"209
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
-function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
+function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], shareCodes=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
   catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
@@ -38,6 +38,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return rateBuckets.has(args[0]) ? {count:rateBuckets.get(args[0]),updated_at:"2099-01-01 00:00:00"} : null;
               }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
+              if (sql.includes("FROM admin_share_codes c LEFT JOIN app_users u")) return shareCodes.find(row=>row.code===args[0]) || null;
+              if (sql.includes("FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?")) return appFreeGrants.find(row=>row.device_id===args[0]&&row.admin_user_id===args[1]) || null;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("SELECT * FROM admin_user_scopes WHERE id = ?")) return {id:args[0],target_user_id:"u1",scope:"manage",revoked_at:null};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -64,7 +66,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_entitlements") && sql.includes("card_id = ? AND device_id = ?")) { reads.push({sql,args}); return replayEntitlement; }
               if (sql.includes("FROM app_cards") && sql.includes("WHERE id = ? AND admin_user_id = ?")) return {id:args[0],admin_user_id:args[1],status:"normal",activated_at:null,used_at:null};
               if (sql.includes("FROM app_cards") && sql.includes("WHERE id = ?") && !sql.includes("admin_user_id = ?")) return cardOwnerOverride || {id:args[0],admin_user_id:"u1"};
-              if (sql.includes("FROM admin_app_perms WHERE admin_user_id = ?")) return {links_enabled:1,max_links:3,free_group_enabled:1};
+              if (sql.includes("FROM admin_app_perms WHERE admin_user_id = ?")) return {links_enabled:1,max_links:3,free_group_enabled:freeGroupDisabledAdminIds.includes(args[0])?0:1};
               if (sql.includes("COUNT(*) AS n FROM app_links WHERE admin_user_id = ?")) return {n:0};
               if (sql.includes("COUNT(*) AS n FROM download_links")) return {n:0};
               if (sql.includes("FROM download_links WHERE id = ?")) return {id:args[0],scope:"admin",admin_user_id:"u1",title:"Downloads",url:"https://example.test/file.apk"};
@@ -163,6 +165,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async run() {
               writes.push({sql,args});
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
+              if (sql.includes("INSERT OR IGNORE INTO app_free_grants")) { const [deviceId,adminId]=args; const existed=appFreeGrants.some(row=>row.device_id===deviceId&&row.admin_user_id===adminId); if(!existed) appFreeGrants.push({device_id:deviceId,admin_user_id:adminId,created_at:"2099-01-01 00:00:00"}); return {meta:{changes:existed?0:1}}; }
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 const current=rateBuckets.get(args[0]) || 0;
@@ -452,6 +455,36 @@ test("APP group source removal checks group ownership in the final SQL and scope
 });
 
 
+
+test("APP FREE grant claim is device/admin scoped and idempotently returns the original grant",async()=>{
+  const db=mockDb({shareCodes:[{code:"ABCD1234",admin_user_id:"admin-free-1",username:"Free Admin"}]});
+  const body={code:"abcd1234",device_id:"device-free-0001"};
+  const first=await call(db,{path:"/api/app/free-grant",method:"POST",body});
+  assert.equal(first.res.status,200,JSON.stringify(first.json));
+  assert.equal(first.json.data.admin_user_id,"admin-free-1");
+  assert.equal(first.json.data.already_granted,false);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,1);
+  const repeat=await call(db,{path:"/api/app/free-grant",method:"POST",body});
+  assert.equal(repeat.res.status,200,JSON.stringify(repeat.json));
+  assert.equal(repeat.json.data.already_granted,true);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,2);
+  const secondDevice=await call(db,{path:"/api/app/free-grant",method:"POST",
+    body:{code:"ABCD1234",device_id:"device-free-0002"}});
+  assert.equal(secondDevice.res.status,200,JSON.stringify(secondDevice.json));
+  assert.equal(secondDevice.json.data.already_granted,false);
+});
+
+test("APP FREE grant claim refuses admins that have disabled FREE sharing",async()=>{
+  const db=mockDb({
+    shareCodes:[{code:"ABCD1234",admin_user_id:"admin-free-1",username:"Free Admin"}],
+    freeGroupDisabledAdminIds:["admin-free-1"],
+  });
+  const {res,json}=await call(db,{path:"/api/app/free-grant",method:"POST",
+    body:{code:"ABCD1234",device_id:"device-free-0001"}});
+  assert.equal(res.status,403);
+  assert.equal(json.code,"FREE_GROUP_DISABLED");
+  assert.equal(db.writes.some(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")),false);
+});
 
 test("APP groups schema v2 returns separate admin catalogs and generation for FREE-only device",async()=>{
   const db=mockDb({
