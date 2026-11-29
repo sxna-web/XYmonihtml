@@ -5896,6 +5896,7 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
   }));
   return json({ ok: true, data: {
     schema_version: 2,
+    snapshot_complete: metadata?.card_groups_error !== true,
     server_time: Number(clock?.server_time || 0),
     catalogs,
     tombstones,
