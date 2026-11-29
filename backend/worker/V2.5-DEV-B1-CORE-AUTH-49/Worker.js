@@ -4356,12 +4356,17 @@ async function userAppCardsRoute(req, env, url, ctx) {
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const id = s(seg[3], 80);
     const body = await readJson(req, { allowEmpty: true });
-    const card = await db.prepare("SELECT id, status FROM app_cards WHERE id = ? AND admin_user_id = ?")
+    const card = await db.prepare("SELECT id, status, activated_at, used_at FROM app_cards WHERE id = ? AND admin_user_id = ?")
       .bind(id, ctx.effectiveId).first();
     if (!card) return fail("卡密不存在", 404);
+    const catalogPlan = (card.activated_at || card.used_at || card.status === "used")
+      ? await appCatalogAdminGroupsEventPlan(db, ctx.effectiveId, { card_disabled: true, card_id: id })
+      : null;
     await userBatch(db, ctx, [
+      ...(catalogPlan ? [catalogPlan.guard] : []),
       db.prepare("UPDATE app_cards SET manual_disabled = 1, status = CASE WHEN status='normal' THEN 'inactive' ELSE status END, inactive_reason = CASE WHEN status='normal' THEN 'manual' ELSE inactive_reason END WHERE id = ? AND admin_user_id = ?")
         .bind(id, ctx.effectiveId),
+      ...(catalogPlan?.statements || []),
       auditStmt(db, ctx, {
         action: "app_card.disable", targetType: "app_card", targetId: id,
         before: { status: card.status }, after: { manual_disabled: 1 },
