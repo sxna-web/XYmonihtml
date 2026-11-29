@@ -63,11 +63,11 @@ export function buildCardOwnerTransferStatements(db, input) {
         ...groupIds.flatMap(id => [fromAdminId, cardId, id]), cardId, fromAdminId),
 
     db.prepare(`INSERT INTO app_card_owner_transfer_requests
-      (from_admin_user_id, idempotency_key, card_id, to_admin_user_id,
+      (actor_user_id, from_admin_user_id, idempotency_key, card_id, to_admin_user_id,
        payload_sha256, response_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(from_admin_user_id, idempotency_key) DO NOTHING`)
-      .bind(fromAdminId, idempotencyKey, cardId, toAdminId, payloadSha256, responseJson),
+      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(actor_user_id, idempotency_key) DO NOTHING`)
+      .bind(actorId, fromAdminId, idempotencyKey, cardId, toAdminId, payloadSha256, responseJson),
 
     db.prepare(`SELECT CASE WHEN changes() = 1 THEN 1
       ELSE json_extract('duplicate-transfer-request', '$') END`),
@@ -95,13 +95,13 @@ export function buildCardOwnerTransferStatements(db, input) {
       ...groupIds.map((groupId, index) => db.prepare(`INSERT INTO app_admin_catalog_events
         (event_id, admin_user_id, generation, event_kind, resource_type,
          group_id, node_id, payload_json, content_hash, created_at, delete_after)
-        SELECT ?, s.admin_user_id, s.current_generation + 1, 'tombstone', 'group',
+        SELECT ?, s.admin_user_id, s.current_generation + 1, 'upsert', 'group',
                ?, NULL, ?, '', ts.now, ts.now + 86400
           FROM app_admin_catalog_state s
           CROSS JOIN (SELECT unixepoch() AS now) ts
          WHERE s.admin_user_id = ?`)
         .bind(catalogEventIds[index], groupId,
-          JSON.stringify({ deleted: true, reason: "card_owner_transferred", card_id: cardId }),
+          JSON.stringify({ reason: "card_owner_transferred", card_id: cardId, mapped: false, new_admin_user_id: toAdminId }),
           fromAdminId)),
     ] : []),
 
