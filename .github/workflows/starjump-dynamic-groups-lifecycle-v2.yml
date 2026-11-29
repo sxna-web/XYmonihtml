@@ -19,7 +19,7 @@ on:
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_GROUP_D1_ADAPTER_PLAN.md'
       - 'tools/database_migrations/tests/test_app_card_group_mapping_candidate.py'
       - 'tools/database_migrations/tests/test_app_card_group_admin_sql_candidate.py'
-      - 'tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql'
+      - 'tools/database_migrations/candidate_migrations/APP-CARD-OWNER-TRANSFER-001.sql'
       - 'tools/database_migrations/tests/test_app_card_owner_transfer_candidate.py'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs'
