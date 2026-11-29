@@ -1242,3 +1242,14 @@
 - 已归档精确SQL tie-break草案及T1-T4测试方案；未改业务代码/测试。mock断言不能代替SQLite执行排序测试。
 - 无Node/SQLite/CI/Android/Room/真机/D1/Worker runtime测试；未部署/merge。
 - **第689批优先：**继续定位DEV-A2真实源码工件的新路径/附件证据（不重复无新线索的旧检索）；若仍不可读，评估是否可以先独立实施纯Worker响应稳定排序且不影响APP hash/显示语义。任何实现前列出兼容影响与回滚，保持候选分支，不merge/deploy。
+
+
+## 第689批续接｜6.00.50基线源码工件恢复与Worker最新CI复核
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-689-app-source-artifact-and-ci-review.md`，提交 `5e09a49ecbb122df2ed920a6e1e530b94c287399`。
+- 报告：`docs/audits/StarJump_APP基线源码工件恢复与Worker最新CI复核_第689批_2026-11-29.md`，提交 `06b688d9a7d620809521cd88a9d1ed6ab2f673fd`。
+- 已从Actions run `46250684161`恢复Artifact `15305393954`，但workflow固定验证原始6.00.50 ZIP，故该工件是基线源码而非DEV-A2。
+- 基线源码确认Room groups/nodes DAO按本地userOrder排序，GroupAdapter依DAO顺序展示。**不可外推DEV-A2**；A2的动态映射、排序与hash canonicalization仍未知。
+- Worker run #286 / `46273082184`在当前候选HEAD `f5bf5c02b71c4dc381e72531da4ec3bf09573b40`通过，handler integration 150/150 PASS，syntax与SQLite/schema相关步骤PASS；没有本轮排序专项测试。
+- 第688批排序SQL tie-break补丁保持待实施；未改业务代码/测试、未部署/merge。
+- **第690批优先：**如DEV-A2仍无新可读工件，继续从Worker侧审计排序补丁的数据库字段/索引与响应消费边界，形成可执行候选patch前置清单；不重复扫相同旧路径，不要求用户重复上传。
