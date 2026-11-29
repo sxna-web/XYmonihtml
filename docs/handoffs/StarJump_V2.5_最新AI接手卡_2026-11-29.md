@@ -666,3 +666,11 @@
 - 最新补充 CI Run `46231719025` success，225 项 SQLite/mock-D1/Node tests 通过，Worker syntax PASS；不代表真实 D1/Worker runtime/APP 真机/生产。
 - owner-transfer API 缺口仍存在：trigger 仅保护，不负责原子转移。
 
+
+
+## 2026-11-29｜第 651 批协议字段与 owner-transfer 最终校准
+
+- 当前候选分支 HEAD：`03cbe981b07ca7f2867f1cb489144404012fe504`（后续为文档修正）；功能代码验证 HEAD：`d02eea8a329ccad3a9d5a8304ef351848f867630`，Run `46231327017` success，225 项通过。
+- 超管 history 审计先于查询写入，因此仅记录目标 admin/card、limit、cursor_present；event_count/has_more 不能在审计写入前取得，协议旧字段已修正。
+- 当前 Worker49 没有 card/group owner-transfer route；候选 trigger 不自动撤销 mapping，也不构成完整转移 workflow。超管原子 owner-transfer service/API 仍待实现。
+- 最新会话记录第 12 节包含审计字段修正和 owner-transfer 状态证据。
