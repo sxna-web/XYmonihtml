@@ -6438,14 +6438,12 @@ async function appGroupsAckForDevice(req, env, url) {
   if (!applied.length && !acks.length) return fail("没有可提交的同步进度或 ACK", 400, { code: "EMPTY_ACK_REQUEST" });
   if (applied.length > 100 || acks.length > 100) return fail("单次 ACK 数量过多", 400, { code: "ACK_BATCH_TOO_LARGE" });
 
+  // Expired/purged entitlements remain valid proof only for acknowledging
+  // tombstones already applied locally; they do not restore any group access.
   const entResult = await db.prepare(
     `SELECT e.id, e.admin_user_id
        FROM app_entitlements e
-       JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
-      WHERE e.device_id = ? AND e.status = 'active'
-        AND datetime(e.expires_at) > datetime('now')
-        AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
-        AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
+      WHERE e.device_id = ?
       ORDER BY e.created_at DESC`,
   ).bind(deviceId).all();
   const authorizedAdminIds = new Set();
