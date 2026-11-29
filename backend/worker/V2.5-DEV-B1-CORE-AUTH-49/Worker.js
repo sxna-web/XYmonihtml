@@ -6059,7 +6059,9 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     const out = [];
     const seen = new Set();
     for (const grant of grants.results || []) {
-      const rows = await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1 ORDER BY sort, created_at")
+      const rows = await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
+          AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
+          ORDER BY sort, created_at")
         .bind(grant.admin_user_id).all();
       for (const group of rows.results || []) {
         const key = String(group.admin_user_id) + ":" + String(group.id);
@@ -6143,6 +6145,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     const freeGroups = await db.prepare(
       `SELECT * FROM app_groups
         WHERE admin_user_id IN (${freePlaceholders}) AND mode = 'free' AND enabled = 1
+          AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
         ORDER BY admin_user_id, sort ASC, created_at ASC`,
     ).bind(...freeAdminIds).all();
     for (const group of freeGroups.results || []) await addGroup(group);

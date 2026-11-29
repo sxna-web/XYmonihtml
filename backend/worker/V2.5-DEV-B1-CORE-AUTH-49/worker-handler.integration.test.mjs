@@ -7,7 +7,7 @@ const activeTrial = [{kind:"trial",starts_at:"2020-01-01T00:00:00Z",ends_at:"209
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
-function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
+function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
   catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
@@ -128,7 +128,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_free_grants WHERE device_id = ?")) return {results:appFreeGrants};
               if (sql.includes("FROM app_admin_catalog_state") && sql.includes("current_generation")) return {results:catalogGenerations.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
-              if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
+              if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id) && !freeGroupDisabledAdminIds.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
               if (sql.includes("SELECT n.id AS node_id, n.fingerprint") && sql.includes("JOIN subscription_sources s")) return {results:catalogNodes};
               if (sql.includes("SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? AND enabled = 1 ORDER BY id")) return {results:catalogNodes};
@@ -796,6 +796,43 @@ test("APP groups merge all active card entitlements and deduplicate free grants 
   assert.deepEqual(cardB.entitlement_ids,["ent-3"]);
   assert.equal(groups.filter(g=>g.id==="free-a"&&g.admin_user_id==="admin-a").length,1);
 });
+test("disabled FREE switch hides a retained grant when no card entitlement exists",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"admin-a"}],
+    freeGroupDisabledAdminIds:["admin-a"],
+    appGroups:[{id:"free-a",admin_user_id:"admin-a",name:"Free A",mode:"free",enabled:1}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device-12345678",method:"GET"});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.entitled,false);
+  assert.deepEqual(json.data.groups,[]);
+  assert.deepEqual(json.data.free_admin_user_ids,["admin-a"]);
+  assert.equal(db.writes.some(x=>x.sql.includes("DELETE FROM app_free_grants")),false);
+});
+
+test("disabled FREE switch hides only FREE groups while CARD groups remain available",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-card-free-disabled",deviceId);
+  const db=mockDb({
+    cardGroupMappingTable:true,
+    appEntitlements:[{id:"ent-card-free-disabled",admin_user_id:"admin-a",card_id:"card-a",expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appFreeGrants:[{admin_user_id:"admin-a"}],
+    freeGroupDisabledAdminIds:["admin-a"],
+    appGroups:[
+      {id:"free-a",admin_user_id:"admin-a",name:"Free A",mode:"free",enabled:1},
+      {id:"card-a-group",admin_user_id:"admin-a",name:"Card A",mode:"card",enabled:1},
+    ],
+    cardGroupMappings:[
+      {id:"card-a-group",admin_user_id:"admin-a",card_id:"card-a",group_id:"card-a-group",name:"Card A",mode:"card",enabled:1},
+    ],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?"+new URLSearchParams({device_id:deviceId,token}),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.ok(json.data.groups.some(g=>g.id==="card-a-group"));
+  assert.equal(json.data.groups.some(g=>g.id==="free-a"),false);
+  assert.deepEqual(json.data.free_admin_user_ids,["admin-a"]);
+});
+
 test("APP card entitlement does not grant a FREE group without an explicit free grant",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-card-only",deviceId);
