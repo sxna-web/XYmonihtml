@@ -5689,8 +5689,8 @@ async function superAppGroupsRoute(req, env, url, ctx) {
   if (seg.length === 3 && req.method === "GET") {
     const adminId = s(url.searchParams.get("admin"), 80);
     const rows = adminId
-      ? await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? ORDER BY sort ASC, created_at ASC").bind(adminId).all()
-      : await db.prepare("SELECT * FROM app_groups ORDER BY admin_user_id, sort ASC LIMIT 500").all();
+      ? await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? ORDER BY sort ASC, created_at ASC, id ASC").bind(adminId).all()
+      : await db.prepare("SELECT * FROM app_groups ORDER BY admin_user_id, sort ASC, id ASC LIMIT 500").all();
     return json({ ok: true, data: rows.results || [] });
   }
   if (seg.length === 3 && req.method === "POST") {
@@ -5850,7 +5850,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     return row;
   };
   if (seg.length === 3 && req.method === "GET") {
-    const rows = await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? ORDER BY sort, created_at").bind(ctx.effectiveId).all();
+    const rows = await db.prepare("SELECT * FROM app_groups WHERE admin_user_id = ? ORDER BY sort, created_at, id").bind(ctx.effectiveId).all();
     return json({ ok: true, data: rows.results || [] });
   }
   if (seg.length === 3 && req.method === "POST") {
