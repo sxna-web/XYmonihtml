@@ -1569,3 +1569,18 @@
 - 状态：LIVE_COMPATIBILITY_DATE_OBSERVED / FLAGS_FIELD_EMPTY / OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN。
 - Miniflare/workerd未安装/启动；真实D1未连接/未执行SQL；未改Worker/APP/DDL/API/workflow/Secrets/bindings；未部署/merge。
 - **第710批唯一优先：**准备具备OS级禁网能力的独立Linux VM或Docker/Podman --network none容器；条件满足后固定Miniflare 4.20260730.0，先用合成内存D1跑最小smoke。现有CI继续离线。
+
+
+---
+
+## 第710批最新接手更新｜Worker49隔离准入仍受阻，候选分支大幅分叉（2026-11-30）
+
+- 第710批报告：docs/audits/StarJump_Worker49第710批隔离准入复核与候选分支漂移审计_第710批_2026-11-30.md；创建 commit d1664e43a343ea6ba5f10d7f0d3aed2316ed9f29。
+- 第710批会话：docs/handoffs/sessions/2026-11-30-710-worker49-isolation-gate-and-branch-drift.md；创建 commit a398c1192ac953b4a799250867dd2780a824be10。
+- main起始HEAD 95e523296a1c8221aab8695ace87f8ad6ee631fa；Worker候选HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679。
+- 当前容器仍无OS级网络隔离：Docker/Podman/bwrap/iptables/nft/firejail/nsjail均不可用，unshare -n失败Operation not permitted；Miniflare/workerd不安装/不启动。
+- 候选分支与main已diverged：ahead 894 / behind 580，merge base 665c978e4e8d847d6700217175187e3c5a5c7c52；Worker.js compare差异2,869 additions / 626 deletions。禁止整体merge候选分支。
+- 现有Worker Auth49 Actions Run 46295899846 / Job 141449684564，head_sha匹配候选HEAD，completed/success；步骤覆盖语法、mock、Worker handler integration、SQLite ACK兼容测试，不是Miniflare/真实D1证据。SQLite Promise.all在单同步连接串行执行。
+- 第709批Cloudflare截图证据继续有效：production Runtime compatibility_date=2026-11-22；flags区域截图为空；DB绑定显示名starjump-staging但页面环境是production，禁止作为disposable D1。
+- 状态：OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN / CANDIDATE_BRANCH_DIVERGED / SQLITE_CI_CONFIRMED_ONLY。
+- **第711批第一优先：**取得真正OS级禁网的独立Linux VM或Docker/Podman network=none容器；随后固定Miniflare 4.20260730.0，以合成内存D1执行最小smoke。若无隔离环境，不重复安装尝试，继续只读审计。真实D1、Secrets/bindings、部署和merge均保持禁止。
