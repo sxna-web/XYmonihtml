@@ -429,3 +429,12 @@
 - GET V2 新增 `snapshot_complete`；若 card group query error，APP 不得应用不完整 snapshot，也不得清除 last-known-good。
 - assigned member/card mapping/entitlement 是设备级可见性变化，不可写全局 node tombstone。APP 需在完整 snapshot 下按管理员 scope 做差异，把当前设备不再可见的远端映射标记为本地 24h cleanup（server_time + 86400）；手动节点、其他订阅来源、历史本地组绝不能参与。
 - APP 端该差异逻辑、Room 原子快照和 WorkManager cleanup 仍未实现；下一会话必须继续。
+
+
+### A+B 卡密/授权到期一致性补充（2026-11-29）
+
+- 最新候选代码验证 HEAD：`dd878150e66570bed90682accd8de113bb91cff2`；Run `46223417470` success，共 148 项自动化测试通过。
+- entitlement 到期维护现在同时检查 entitlement expires_at、card.status、manual_disabled、card.expires_at；卡密自身到期/禁用会让对应 entitlement 转 expired，并同批写目录 refresh event。
+- FREE grant 仍永久保留，不随卡密到期自动撤销。
+- APP DEV1 ZIP 本体仍缺；APP V2 parser、Room atomic snapshot、snapshot diff、WorkManager 24h cleanup、ACK-after-commit 未实现。
+- 详细证据和失败修复记录已追加到最新独立会话归档。
