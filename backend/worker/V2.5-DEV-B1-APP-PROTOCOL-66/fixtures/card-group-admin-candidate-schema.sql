@@ -11,7 +11,16 @@ CREATE TABLE IF NOT EXISTS app_cards (
 
 CREATE TABLE IF NOT EXISTS app_users (
   id TEXT PRIMARY KEY,
-  status TEXT NOT NULL DEFAULT 'active'
+  status TEXT NOT NULL DEFAULT 'active',
+  role TEXT NOT NULL DEFAULT 'user'
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  acting_as_user_id TEXT,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS app_entitlements (
