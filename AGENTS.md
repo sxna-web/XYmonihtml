@@ -188,3 +188,10 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - Worker entitlement expiry predicate 必须同时检查 entitlement expiry、card status、manual_disabled、card expiry；卡密自身到期/禁用不能留下 APP 不可见但数据库仍 active 的 entitlement。
 - FREE grant 永久保留，不随卡密到期自动撤销。
 - 最新独立会话记录已追加该实现和证据；继续前必须读取。
+
+
+## 2026-11-29｜FREE group 开关边界
+
+- 当前 `free_group_enabled` 关闭只影响 legacy free-group 获取/resolve；既有 `app_free_grants` 永久保留，Worker 当前没有 revoke/delete 路由。
+- 不得把开关关闭直接映射为全局 node tombstone；未来若要撤销既有 FREE 授权，必须先确认产品规则并实现设备级撤销语义。
+- 该边界和代码引用已记录在最新独立会话归档。
