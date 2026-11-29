@@ -1,0 +1,35 @@
+name: StarJump APP 6.00.50 Source Inspect
+
+on:
+  push:
+    paths:
+      - '.github/workflows/starjump-app-650-source-inspect.yml'
+      - 'app/versions/6.00.50/StarJump-6.00.50-source.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify locked source and extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP='app/versions/6.00.50/StarJump-6.00.50-source.zip'
+          echo '1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018  '"$ZIP" | sha256sum -c -
+          unzip -t "$ZIP"
+          mkdir -p "$RUNNER_TEMP/starjump-source"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/starjump-source"
+          test -d "$RUNNER_TEMP/starjump-source/starjump_work/app/src/main"
+      - name: Upload extracted locked source for local DEV work
+        uses: actions/upload-artifact@v4
+        with:
+          name: StarJump-6.00.50-Source-Extracted-ReadOnly
+          path: ${{ runner.temp }}/starjump-source/starjump_work/
+          if-no-files-found: error
+          retention-days: 3
