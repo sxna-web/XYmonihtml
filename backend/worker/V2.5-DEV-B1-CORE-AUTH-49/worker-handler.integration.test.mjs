@@ -156,6 +156,9 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             },
           };
         },
+        async first() { return this.bind().first(); },
+        async all() { return this.bind().all(); },
+        async run() { return this.bind().run(); },
       };
     },
     async batch(statements) {
