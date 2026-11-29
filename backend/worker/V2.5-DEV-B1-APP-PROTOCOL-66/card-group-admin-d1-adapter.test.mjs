@@ -15,7 +15,6 @@ function fakeDb() {
     groups:[
       {id:"g1",admin_user_id:"a1",name:"Group 1",mode:"card",enabled:1},
       {id:"g2",admin_user_id:"a1",name:"Group 2",mode:"card",enabled:1},
-      {id:"g3",admin_user_id:"a1",name:"Group 3",mode:"card",enabled:1},
       {id:"free",admin_user_id:"a1",name:"Free",mode:"free",enabled:1},
     ],
     mappings:[],
@@ -272,6 +271,7 @@ test("adapter emits history only for card-group pairs that actually changed",asy
     {id:"m1",card_id:"c1",admin_user_id:"a1",group_id:"g1",status:"active"},
     {id:"m2",card_id:"c1",admin_user_id:"a1",group_id:"g2",status:"active"},
   ];
+  db.state.groups.push({id:"g3",admin_user_id:"a1",name:"Group 3",mode:"card",enabled:1});
   const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:true})});
   const r=await adapter.replaceCardGroupsAtomically({...base,groupIds:["g2","g3"],expectedGroupIds:["g1","g2"]});
   assert.equal(r.ok,true);
