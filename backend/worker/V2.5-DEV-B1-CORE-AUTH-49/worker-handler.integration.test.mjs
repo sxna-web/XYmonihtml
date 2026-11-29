@@ -1021,6 +1021,50 @@ test("one card token cannot read another admin's card groups",async()=>{
   assert.equal(json.data.groups.some(g=>g.id==="public-b"),false);
 });
 
+test("APP groups V2 rejects a partial set of active entitlement tokens",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-v2-admin-a",deviceId);
+  const db=mockDb({
+    cardGroupMappingTable:true,
+    appEntitlements:[
+      {id:"ent-v2-admin-a",admin_user_id:"admin-a",card_id:"card-a",expires_at:"2099-01-01 00:00:00",status:"active"},
+      {id:"ent-v2-admin-b",admin_user_id:"admin-b",card_id:"card-b",expires_at:"2099-01-01 00:00:00",status:"active"},
+    ],
+    appGroups:[
+      {id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1},
+      {id:"public-b",admin_user_id:"admin-b",name:"Public B",mode:"public",enabled:1},
+    ],
+  });
+  const qs=new URLSearchParams({device_id:deviceId,schema_version:"2",token});
+  const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,403);
+  assert.equal(json.code,"INCOMPLETE_ENTITLEMENT_SET");
+  assert.equal(db.reads.some(x=>x.sql.includes("FROM app_groups g")),false);
+});
+
+test("APP groups V2 accepts all active entitlement tokens and returns each admin catalog",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const qs=new URLSearchParams({device_id:deviceId,schema_version:"2"});
+  qs.append("token",await appEntitlementToken(secret,"ent-v2-admin-a",deviceId));
+  qs.append("token",await appEntitlementToken(secret,"ent-v2-admin-b",deviceId));
+  const db=mockDb({
+    cardGroupMappingTable:true,
+    appEntitlements:[
+      {id:"ent-v2-admin-a",admin_user_id:"admin-a",card_id:"card-a",expires_at:"2099-01-01 00:00:00",status:"active"},
+      {id:"ent-v2-admin-b",admin_user_id:"admin-b",card_id:"card-b",expires_at:"2099-01-01 00:00:00",status:"active"},
+    ],
+    appGroups:[
+      {id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1},
+      {id:"public-b",admin_user_id:"admin-b",name:"Public B",mode:"public",enabled:1},
+    ],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
+  assert.deepEqual(json.data.catalogs.map(x=>x.admin_user_id),["admin-a","admin-b"]);
+  assert.ok(json.data.catalogs.every(x=>x.groups.length===1));
+});
+
 test("APP groups retain legacy response when Protocol66 mapping table is not installed",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-1",deviceId);
