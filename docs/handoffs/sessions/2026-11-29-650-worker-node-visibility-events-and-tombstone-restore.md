@@ -213,3 +213,11 @@ GitHub Actions Run：`46222099456`
 - 最新候选代码 HEAD：55fe3425f21bf291af0a6b71f7511dcaefbb6d1a；Worker.js blob：9544c25781302e7102846f2aa58013b14543a08c；Worker integration test blob：8b3dd61ff2d6bf5594a2091f4ad9ddc84efe43d8。
 - 最新 clean CI Run：46224288328 success：SQLite schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 **156 项**。
 - 以上仍为 GitHub runner SQLite/mock-D1/Node 自动化；未执行真实 D1/Worker/Staging/生产操作，APP DEV1 ZIP 和 APP V2 客户端闭环仍缺。
+## 15. 续批补充：永久 FREE grant 不依赖未核实 unique index
+
+- 卡密激活写入 FREE grant 的 SQL 从 INSERT OR IGNORE 改为 INSERT INTO app_free_grants(device_id,admin_user_id) SELECT ?,? WHERE NOT EXISTS(SELECT 1 ... WHERE device_id=? AND admin_user_id=?)。
+- 该写入仍与卡密更新、entitlement、激活事件、目录 refresh 位于同一 D1 batch；按 device_id + admin_user_id 幂等，重复激活不同卡密不会重复插入同一管理员 FREE grant，不同管理员/不同设备互不混淆。
+- 新增 SQLite 实际执行 SQL 测试，特意创建不带 unique index 的 app_free_grants 表，重复执行同一 device/admin 插入仍只产生一条 grant；不同 device 保留各自 grant。该验证不替代真实 D1 schema inspection，但消除了代码对唯一索引存在与否的完全依赖。
+- 最新候选 Worker 代码 HEAD：3a72a3cf9ebc32d053eaad7794fa6c845829cec8；Worker.js blob：6bf20fe48ab1cb650ada270b156571a1bb895da1；Worker handler test blob：432445cb8bee38a105c4fa52621b846c7bb48432；SQLite test blob：a09373e545ae7b573490c9c36423a2531673d194。
+- 最新 CI Run：46224548244 success：SQLite schema 8/8、Worker bulk/selection/FREE-grant SQL 6/6、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 **157 项**。
+- 该验证仍仅为 GitHub runner SQLite/mock-D1/Node 自动化；未读取真实 D1 schema 或数据，未执行真实 D1 migration/DDL/DML。
