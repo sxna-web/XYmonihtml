@@ -968,3 +968,14 @@
 - Android 完整 Gradle/Kotlin 编译、Room 真机、APK 安装、真实 APP↔Worker 联调尚未完成；没有真实 D1、Worker 部署、Secrets/bindings、生产迁移或 PR merge。
 - `StarJumpApi.DEFAULT_BASE` 仍为 staging 域名；生产 API 域名必须确认后另行配置。
 - 下一步：用户上传两个文件后核验 SHA/blob，再运行 Android GitHub Actions 构建。
+
+
+## 第667批续接｜FREE 可见性 generation 修复（2026-11-29）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-667-free-group-generation-refresh.md`；main commit `55653469b4319386e9942860c83ec6cc6da92fbd`。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` 最新验证 HEAD：`4740dad0646b4f949789a2bb5c0ede8dbef8c31c`；Worker.js blob `ec3584884eec03433c16d74bcb2389387bb23b74`；集成测试 blob `e50ba6a2beec31a099264fb10108e2b8705f4bbe`。
+- 修复 `PUT /api/super/app-perms/:adminId` 的 FREE visibility generation 漏更新：仅在 `free_group_enabled` 真正变化时，同一 D1 batch 更新权限并追加该管理员所有现存 APP group refresh events；加入旧值 CAS 和 group-set guard；no-op 不产生多余 generation。FREE grant 不删除/撤销，CARD 与其他管理员隔离。
+- Actions #282 / run `46263028519` SUCCESS：Worker integration 146/146、Worker syntax PASS；其他隔离测试组均通过，总计 293 项自动化测试通过。仅 GitHub runner SQLite/mock-D1/Node 验证，不代表真实 D1/Worker runtime/APP 设备/生产验证。
+- 本批未改 main 业务代码、未改 D1 schema、未执行 DDL/DML、未部署、未修改 Secrets/bindings、未合并 PR。
+- **下一批唯一优先：**对 Worker 候选所有 APP-visible mutation paths 做独立覆盖矩阵审计；按最小范围修复遗漏并增加回归测试。DEV-A2 ZIP/PATCH 出现在 GitHub 后，先核验 size/SHA/blob 再运行 Android build；不要求用户重复上传已经核实存在的文件。
+- 回滚点：候选分支开始 HEAD `e37707aace95ba7104f4f3896fe5238e03925e25`；本批代码/测试提交分别为 `fdec502c87b58586cc5b5c3f9c09fdc5f2ac0390` / `4740dad0646b4f949789a2bb5c0ede8dbef8c31c`。
