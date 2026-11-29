@@ -236,5 +236,78 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         )
 
 
+    def test_worker_missing_source_sync_tombstone_query_is_group_and_admin_scoped_and_restore_aware(self):
+        source = WORKER.read_text(encoding="utf-8")
+        marker = "`SELECT n.id AS node_id, n.fingerprint\n           FROM node_records n\n          WHERE n.source_id = ?\n            AND n.fingerprint NOT IN ("
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker missing-source tombstone selection query")
+        sql_start = start + 1
+        sql_end_marker = ").bind(sourceId, taskId, group.admin_user_id, group.group_id).all();"
+        sql_end = source.find(sql_end_marker, sql_start)
+        if sql_end < 0:
+            self.fail("Could not find end of Worker missing-source tombstone selection query")
+        sql = source[sql_start:sql_end].rstrip().rstrip("`,")
+
+        self.db.executescript("""
+            CREATE TABLE node_records(
+              id TEXT PRIMARY KEY, source_id TEXT, fingerprint TEXT
+            );
+            CREATE TABLE sync_task_stage(
+              task_id TEXT, seq INTEGER, payload TEXT
+            );
+        """)
+        self.db.executemany(
+            "INSERT INTO node_records(id,source_id,fingerprint) VALUES(?,?,?)",
+            [
+                ("node-restore", "src-a", "fp-restore"),
+                ("node-already-deleted", "src-a", "fp-deleted"),
+                ("node-still-present", "src-a", "fp-present"),
+                ("node-other-group", "src-a", "fp-other"),
+            ],
+        )
+        self.db.execute(
+            "INSERT INTO sync_task_stage(task_id,seq,payload) VALUES(?,?,?)",
+            ("task-a", 1, json.dumps({"fp": "fp-present"})),
+        )
+
+        def add_event(event_id, admin, generation, group, node, kind):
+            self.db.execute(
+                """INSERT INTO app_admin_catalog_events
+                   (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,
+                    payload_json,content_hash,created_at,delete_after)
+                   VALUES(?,?,?,?,'node',?,?, '{}','',?,?)""",
+                (event_id, admin, generation, kind, group, node, 1000 + generation,
+                 1000 + generation + 86400 if kind == "tombstone" else None),
+            )
+
+        # node-restore had a tombstone, but a newer upsert restored it.
+        add_event("evt-1", "admin-a", 1, "group-a", "node-restore", "upsert")
+        add_event("evt-2", "admin-a", 2, "group-a", "node-restore", "tombstone")
+        add_event("evt-3", "admin-a", 3, "group-a", "node-restore", "upsert")
+        # Latest tombstone suppresses duplicate tombstone creation for this group.
+        add_event("evt-4", "admin-a", 4, "group-a", "node-already-deleted", "tombstone")
+        # A tombstone in another group must not suppress this group's event.
+        add_event("evt-5", "admin-a", 5, "group-b", "node-other-group", "tombstone")
+        self.catalog("admin-b")
+        add_event("evt-b1", "admin-b", 1, "group-a", "node-restore", "tombstone")
+
+        group_a = self.db.execute(
+            sql, ("src-a", "task-a", "admin-a", "group-a")
+        ).fetchall()
+        self.assertEqual([row[0] for row in group_a], ["node-restore"])
+        group_b = self.db.execute(
+            sql, ("src-a", "task-a", "admin-a", "group-b")
+        ).fetchall()
+        self.assertEqual(
+            [row[0] for row in group_b],
+            ["node-restore", "node-already-deleted"],
+        )
+        # The other administrator's event must not alter admin-a's visibility history.
+        self.assertIn("e.admin_user_id = ?", sql)
+        self.assertIn("e.group_id = ?", sql)
+        self.assertIn("MAX(e2.generation)", sql)
+
+
 if __name__ == "__main__":
     unittest.main()
