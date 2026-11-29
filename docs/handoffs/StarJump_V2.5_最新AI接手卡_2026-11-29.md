@@ -1036,3 +1036,16 @@
 
 - 已进一步检查 PR #1（0 条评论）及 conversation + Library 搜索，仍未找到 DEV-A2 ZIP/PATCH；结果命中为无关模拟后台 HTML。
 - 该结果不证明用户从未上传，不得要求重复上传；出现新路径、SHA 或附件线索时继续核验。
+
+
+## 第672批续接｜Worker49 APP Token 查询入口全量盘点与 POST Body 可行性
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-672-worker-token-transport-scope-audit.md`，commit `98499f03a26033841cf36953fed8f7939724e578`。
+- 评估报告：`docs/audits/StarJump_Worker49_APP授权Token全入口盘点与POSTBody传输可行性评估_第672批_2026-11-29.md`，commit `6ac7a85c5a7cc72e9653e0b8cec06fa74d31854a`。
+- main 当前真实归档状态：原始 6.00.50 ZIP、DEV-A1 ZIP/PATCH 已存在；DEV-A2 目录只有 README，目标 ZIP/PATCH 两路径均 404。README 中大小/SHA 为待上传目标，不代表已归档。Releases 为空、Issues 搜索无目标命中。不得推断用户从未上传或要求重复上传。
+- Worker49 全部四个 token query consumer：`/api/app/links` GET、groups V2 GET、groups legacy GET、groups ACK POST。后续双端迁移要覆盖 links，不能只改 groups/ACK。
+- POST JSON body 可行：当前 HMAC-SHA256 Base64URL token 固定 43 字符、最多100枚；Worker `readJson` 已有32KiB流式上限，CORS 已允许 POST/Content-Type。建议不增加自定义 Header；该方向仍待 APP 本体可读后冻结。
+- 新 POST 不得 fallback 到 query；旧 GET query 只保留兼容窗口。FREE-only 空 token 数组按服务端 FREE grant 授权；多卡/多管理员完整 token set、过期 ACK scope、Room commit-before-ACK 等规则不能改变。
+- Worker 候选 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`；Run #284 / `46263415153` SUCCESS（146/146 integration、syntax PASS）。本批无业务代码改动、无新 CI。
+- 未执行 APP/Worker 代码修改、Android Gradle、Room instrumentation、真实 D1、Worker runtime、Cloudflare 日志、APP 真机、Staging/生产 E2E；未执行 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
+- **下一步：**继续按 GitHub 当前状态核验 DEV-A2 ZIP/PATCH；一旦存在，先核验大小/SHA/blob，再审查 APP groups/ACK/links 的真实网络调用和日志。随后冻结双端 POST Body 规范与兼容期，才进行同步改造和测试。
