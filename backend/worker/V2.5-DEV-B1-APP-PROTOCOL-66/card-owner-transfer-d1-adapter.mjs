@@ -109,6 +109,7 @@ export function createCardOwnerTransferAdapter({ db }) {
         }
         entitlements = rows(await db.prepare(`SELECT id,admin_user_id,device_id,starts_at,expires_at,purge_at,status
           FROM app_entitlements WHERE card_id=? ORDER BY id`).bind(cardId).all()).map(normalizeEntitlement);
+        if (entitlements.length > 1000) return { ok: false, status: 409, code: "CARD_ENTITLEMENT_LIMIT_EXCEEDED" };
         if (entitlements.some(e => e.admin_user_id !== card.admin_user_id)) {
           return { ok: false, status: 409, code: "CARD_ENTITLEMENT_OWNER_MISMATCH" };
         }
@@ -117,6 +118,7 @@ export function createCardOwnerTransferAdapter({ db }) {
           FROM app_card_group_mappings m LEFT JOIN app_groups g ON g.id=m.group_id
           WHERE m.card_id=? AND m.status='active'
           ORDER BY m.group_id,m.id`).bind(cardId).all());
+        if (mappings.length > 100) return { ok: false, status: 409, code: "CARD_MAPPING_LIMIT_EXCEEDED" };
         if (mappings.some(m => m.admin_user_id !== card.admin_user_id ||
             m.group_admin_user_id !== card.admin_user_id || m.mode !== "card")) {
           return { ok: false, status: 409, code: "CARD_MAPPING_OWNER_MISMATCH" };
@@ -155,6 +157,13 @@ export function createCardOwnerTransferAdapter({ db }) {
         const final = finalRows[0];
         if (!final || final.id !== cardId || final.admin_user_id !== targetAdminId ||
             Number(final.entitlement_count) !== entitlements.length) {
+          try {
+            const saved = await readRequest(actorId, idempotencyKey);
+            const recovered = replay(saved, payloadSha256);
+            if (recovered) return recovered;
+          } catch {
+            return { ok: false, status: 503, code: "OWNER_TRANSFER_OUTCOME_UNKNOWN" };
+          }
           return { ok: false, status: 503, code: "OWNER_TRANSFER_RESULT_UNCONFIRMED" };
         }
         return response;
@@ -166,7 +175,15 @@ export function createCardOwnerTransferAdapter({ db }) {
         } catch {
           return { ok: false, status: 503, code: "OWNER_TRANSFER_OUTCOME_UNKNOWN" };
         }
-        return { ok: false, status: 409, code: "OWNER_TRANSFER_CONFLICT_OR_ROLLED_BACK" };
+        try {
+          const current = await db.prepare("SELECT admin_user_id FROM app_cards WHERE id=?").bind(cardId).first();
+          if (current && current.admin_user_id !== oldAdminId) {
+            return { ok: false, status: 409, code: "CARD_OWNER_CONFLICT" };
+          }
+        } catch {
+          return { ok: false, status: 503, code: "OWNER_TRANSFER_OUTCOME_UNKNOWN" };
+        }
+        return { ok: false, status: 503, code: "OWNER_TRANSFER_ROLLED_BACK_OR_CONFLICT" };
       }
     },
   });
