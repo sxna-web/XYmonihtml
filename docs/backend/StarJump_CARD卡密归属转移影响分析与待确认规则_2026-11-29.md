@@ -101,3 +101,20 @@ CARD mapping 读取再次要求：
 - 转移后旧 owner与新 owner分别可见哪些卡密/激活历史，审计记录如何展示。
 
 当前状态：**TRANSFER ALLOWED / ENTITLEMENT & FREE-GRANT POLICY NOT YET FROZEN**。在下一项关键规则确认前，不得实现会改写 entitlement/device continuity/FREE grant 的 owner mutation。
+
+
+## 7. 2026-11-29｜用户确认完整 CARD owner-transfer 方案（第657批）
+
+用户明确回复“按你推荐”，正式确认以下实施语义，覆盖本文件第6节仍待确认的项目：
+- 已激活/已使用卡密允许超级管理员转移。
+- 对该卡密现有的全部 entitlement，同步更新 `admin_user_id` 为新 owner；保留 entitlement ID、device_id、starts_at、expires_at、purge_at、status，不重新激活、不重置有效期。由于 token HMAC 输入是 entitlement ID + device ID，保留这两个字段可保持既有 token 输入不变；仍需静态测试，不宣称已运行验证。
+- 只软撤销旧 owner + 该 card 的 active CARD mappings；逐条追加旧 owner scope 的 append-only history，并写旧 owner catalog generation/events。不得撤销同组其他卡密的 mapping。新 owner 不自动继承旧 CARD groups，需自行重新分配。
+- 既有 `app_free_grants(device_id, old_admin_id)` 原样保留，不转移、不删除、不自动创建新 owner grant。
+- 原始卡密激活事件和历史审计保留发生时 owner，不回写为新 owner。
+- 仅本人有效 super_admin session 可转移；拒绝 legacy ADMIN_TOKEN 和 acting-as；target 必须存在且 active。
+- 幂等、最终 CAS/快照断言、mapping/history/catalog/card owner/entitlement owner/audit 必须在一个 D1 batch 内原子完成；任一步失败全部回滚；重复请求不得重复产生历史、generation 或审计。
+- 不修改卡密原文、设备 ID、entitlement ID、授权期限、token、FREE grant 或密钥。
+
+第657批源码静态核对进一步确认：Worker APP groups 读取通过 card owner 与 entitlement owner JOIN，因此必须同步更新 card 与 entitlement owner；CARD history insert trigger 要求 card/group 仍属于旧 owner，owner-transfer guard 要求更新 card owner 前先撤销全部目标卡 active mappings；FREE grant 独立于 CARD mapping。
+
+**状态更正：**第6节中“entitlement/FREE grant 处理仍待确认”的旧描述仅保留为历史；以上第7节为当前正式业务规则。第657批独立记录：`docs/handoffs/sessions/2026-11-29-657-card-owner-transfer-policy-approved.md`，main commit `bdc54014aaad2331b9e7611fe92d019fd0eee974`。本次规则冻结不等于代码已实现、真实 D1 已迁移或 Worker 已部署。
