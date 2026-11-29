@@ -3,7 +3,7 @@
 - 日期：2026-11-30
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-699
 - 性质：候选分支测试模型修正、ACK失败路径回归测试、hash向量fixture规范；不改Worker业务实现/API/DDL
-- main最终HEAD：待本批文档归档后核验
+- main分支：本批所有文档写入后均已read-back核验；最终分支HEAD以仓库当前main为准（本报告元数据修订提交会继续推进HEAD）
 - Worker候选分支：`feature/starjump-worker-dynamic-groups-ab`
 - Worker候选最终HEAD：`5352cacd0018ec6e569463719392cbb408dbb5c3`
 - APP候选分支：`feature/starjump-app-650-dynamic-groups-ab`
