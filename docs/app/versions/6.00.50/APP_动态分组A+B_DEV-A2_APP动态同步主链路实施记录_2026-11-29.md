@@ -73,3 +73,15 @@ GitHub 归档目录已创建：
 2. 上传后核对大小、SHA-256、GitHub blob SHA，登记归档。
 3. 再用归档的 DEV-A2 源码跑 Android GitHub Actions 构建；先修复编译错误，再进行真机/Room 迁移验证。
 4. Worker 候选分支仍保持独立；未经明确授权不得合并 main、部署 Worker 或执行真实 D1 迁移。
+
+
+## 2026-11-29｜第665批 Worker V2 过期授权清理与 CI 补充
+
+- 候选 Worker 分支当前 HEAD：`c1869365292da4a2cf8b6b176bd24d58bcf9e1e5`。
+- Worker V2 GET 保留设备绑定的过期 entitlement scope 供 24h tombstone 清理；过期 scope 不恢复 CARD 组读取权限；过期 token 仅用于 ACK 已应用 tombstone。
+- expiry maintenance 尚未推进管理员目录 generation 时，V2 GET fail closed；设备所有 entitlement token 不完整时拒绝完整快照。
+- 修复 V2 SQL template literal 转义，并补 CARD disable-race 测试 fixture。
+- CI #275 / run `46260798963` success，head `e030e797894393c7bf9de73866a57775e40cb1d6`；Worker handler 143/143 PASS，workflow 所有步骤 success。当前 HEAD `c186936` 为无文件差异提交，与 #275 的 Git tree、Worker blob 和测试 blob 完全一致。
+- #271–#274 的失败均已在修复后由 #275 同树成功结果覆盖；失败原因与修复见第665批会话记录。
+- 该 CI 是 GitHub Runner 的 SQLite/mock-D1/Node 测试，不代表真实 Cloudflare D1、Worker runtime、APP 真机或生产验证。
+- DEV-A2 ZIP/patch 本体未修改；归档目录 `app/versions/6.00.50/DEV-A2/` 目前只有 README，等待用户上传。两个本地文件大小与 SHA-256 已复核，ZIP integrity PASS。
