@@ -49,7 +49,7 @@ export function buildCardGroupReadStatements(db, { adminId, cardId }) {
 export function buildCardGroupReplaceStatements(db, input) {
   const {
     adminId, actorId, scopeId = null, isSuperAdmin = false, idempotencyKey, requestId, cardId, groupIds,
-    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds, catalogEventIds,
+    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds, catalogEventIds = [],
   } = input || {};
   if (!db || typeof db.prepare !== "function" ||
       !ID_RE.test(adminId || "") || !ID_RE.test(actorId || "") ||
