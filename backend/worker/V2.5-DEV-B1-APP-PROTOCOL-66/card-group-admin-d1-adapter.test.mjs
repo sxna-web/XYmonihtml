@@ -15,6 +15,7 @@ function fakeDb() {
     groups:[
       {id:"g1",admin_user_id:"a1",name:"Group 1",mode:"card",enabled:1},
       {id:"g2",admin_user_id:"a1",name:"Group 2",mode:"card",enabled:1},
+      {id:"g3",admin_user_id:"a1",name:"Group 3",mode:"card",enabled:1},
       {id:"free",admin_user_id:"a1",name:"Free",mode:"free",enabled:1},
     ],
     mappings:[],
