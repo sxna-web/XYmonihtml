@@ -230,3 +230,5 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 6. 这些是 Worker 候选代码与 SQLite/mock-D1 自动化验证，不等于真实 D1、Staging、APP 设备或生产验收。V2 DDL 仍未执行，Worker 仍未部署。
 
 7. APP group source attach/detach 是 group-scoped node visibility change：attach 为该 group 写 enabled + approved nodes 的 upsert；detach 只为该 group 写关联 nodes 的 tombstone，不影响同一 source 在其他 groups 的节点。事件与 app_group_sources mutation 同一 D1 batch；重复 attach/detach 不推进 generation。
+
+8. 对按设备授权变化的可见性（assigned member、card mapping、entitlement 失效等），不能写全局 node tombstone，否则会误删其他设备仍可见的节点。Worker 写 admin group refresh upsert，GET V2 返回该设备的完整有效 catalogs/groups；APP 必须按 admin scope 对比 last-known-good 的远端映射快照，将本设备快照中消失的远端映射标为本地待清理 tombstone，并以响应 server_time + 86400 秒作为 cleanup deadline。只有 snapshot 完整且无 card_groups_error 时才能执行差异；若卡密分组查询错误，保留 last-known-good，不得把缺失组当删除。手动节点、其他订阅来源和历史本地组不参与该差异。
