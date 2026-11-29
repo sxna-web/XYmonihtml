@@ -118,3 +118,12 @@
 - 已创建只读保留用途的备份分支：backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29。
 - 备份分支固定指向第656批撤回后、owner-transfer实施前的候选基线 commit：8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f。
 - 当前候选实现仍保留在 feature/starjump-worker-dynamic-groups-ab；需要回滚时可对候选实现提交逐项 revert，或以该备份分支对照恢复。未对 main 或生产执行回滚/覆盖。
+
+
+### 7.3 回归测试补充与最新候选指针
+
+- Python SQLite tests 新增 owner-transfer migration 幂等与 actor-scoped idempotency key 唯一性覆盖。
+- Node adapter tests 新增 manual-disabled、expired、inactive card 拒绝，以及 batch失败且无已提交幂等记录时返回 503 fail-closed。
+- 最新候选分支代码/测试提交：826a5dd38fc8403799529ca242cd892885e57c29（Python migration/idempotency test）；c20c1f4203ff779297770c887fcce3583e577011（Node fail-closed tests）。
+- 当前最新已知候选分支 HEAD：c20c1f4203ff779297770c887fcce3583e577011。下一轮需重新 fetch 分支文件确认。
+- 最新 combined status 仍为空；没有可核验 workflow run/job/log。上述测试仍未执行，不能标记通过。
