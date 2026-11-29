@@ -87,10 +87,10 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             self.event(event_id="t-bad", generation=2, kind="tombstone",
                        created=1000, delete_after=87401)
         with self.assertRaises(sqlite3.IntegrityError):
-            self.event(event_id="t-missing", generation=3, kind="tombstone",
+            self.event(event_id="t-missing", generation=2, kind="tombstone",
                        created=1000, delete_after=None)
         with self.assertRaises(sqlite3.IntegrityError):
-            self.event(event_id="upsert-bad", generation=4, kind="upsert",
+            self.event(event_id="upsert-bad", generation=2, kind="upsert",
                        created=1000, delete_after=87400)
 
     def test_same_resource_can_have_multiple_historical_tombstones(self):
