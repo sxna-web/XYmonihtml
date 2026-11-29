@@ -46,6 +46,12 @@ export function createCardGroupAdminHandler({ service, resolveSession }) {
             cursor: url.searchParams.has("cursor") ? url.searchParams.get("cursor") : null,
           })
         : await service.get({ adminId: session.effectiveId, cardId });
+      if (match[2] && result.ok) {
+        return reply(200, {
+          ok: true, cardId: result.cardId, events: result.events,
+          next_cursor: result.nextCursor,
+        });
+      }
       return reply(result.ok ? 200 : result.status || 403, result);
     }
 
