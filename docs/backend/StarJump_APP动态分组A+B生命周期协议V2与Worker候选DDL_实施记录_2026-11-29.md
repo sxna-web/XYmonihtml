@@ -154,3 +154,17 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - 仅增加测试，不修改 Worker 业务代码、DDL 或 APP；仍为 GitHub runner SQLite/Node/mock-D1 测试，不等于真实 D1、Cloudflare Worker runtime、APP 真机或生产验证。
 - 真实 D1 migration、Worker 部署、Staging/生产、Secrets/bindings 修改和 PR merge 均未执行。
 - 独立记录：`docs/handoffs/sessions/2026-11-29-653-worker-missing-node-tombstone-regression.md`。
+
+
+
+
+## 2026-11-29｜第654批 group delete 保护与 CARD mode 接线
+
+- 候选 Worker HEAD：`c10f6cb915494958800ca64159f6a8690c956738`；CI Run `46234564286` SUCCESS，235 项自动化测试通过，Worker syntax PASS。
+- 超管 APP group DELETE 现在与 VIP 路径一致，先检查 `app_card_group_mappings` 历史：有历史返回 409 `APP_GROUP_HAS_CARD_MAPPING_HISTORY`，检查不可用返回 503 fail closed；避免候选 schema 的 group-delete history trigger 将正常业务操作变成数据库异常。并发新增关系仍需由 DB trigger 在最终删除边界保护。
+- Worker `APP_GROUP_MODES` 加入 `card`，使 VIP/超管 group create/update 与 CARD mapping schema 的 `mode='card'` 一致。active mapping 存在时禁止 CARD group 改型；active mapping 撤销后允许改型并追加 group upsert event，历史关系不改写。
+- group delete 同批删除目标 group source/member associations 与 group row，追加 `resource_type='group'` tombstone、server `delete_after=created_at+86400` 和 audit；不删除共享 `node_records`。APP 需在完整快照和本地 remote mapping scope 内完成到期清理与 ACK。
+- 新增/强化 Worker integration tests：VIP/超管 group tombstone payload/scope/deadline/atomic batch、CARD history guard、VIP/超管 CARD create、CARD mode transition。Worker integration 131/131，SQLite schema 8、bulk SQL 7、CARD mapping SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28，合计 235。
+- 早期失败 Run `46234267356`、`46234369095` 均是新测试 mock/断言问题，最终已修正；clean runs `46234381519`、`46234420850`、`46234540550`、`46234564286` 均成功。
+- 仅为 GitHub runner SQLite/Node/mock-D1/静态 SQL 验证；真实 D1、Worker runtime、APP Room/WorkManager、真机、Staging/生产未验证。APP DEV1 ZIP 仍缺；V2 DDL 未执行；未部署/合并。
+- 独立会话记录：`docs/handoffs/sessions/2026-11-29-654-app-group-delete-card-mode.md`。
