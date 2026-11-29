@@ -1,0 +1,30 @@
+name: StarJump Dynamic Group Lifecycle Schema Checks
+
+on:
+  push:
+    branches:
+      - feature/starjump-worker-dynamic-groups-ab
+    paths:
+      - "tools/database_migrations/migrations/APP-GROUP-SYNC-001.sql"
+      - "tools/database_migrations/tests/test_app_group_sync_lifecycle_schema.py"
+      - ".github/workflows/starjump-dynamic-groups-lifecycle-tests.yml"
+  pull_request:
+    paths:
+      - "tools/database_migrations/migrations/APP-GROUP-SYNC-001.sql"
+      - "tools/database_migrations/tests/test_app_group_sync_lifecycle_schema.py"
+
+permissions:
+  contents: read
+
+jobs:
+  local-sqlite-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify candidate lifecycle DDL with isolated SQLite only
+        run: |
+          python -m unittest tools.database_migrations.tests.test_app_group_sync_lifecycle_schema -v
