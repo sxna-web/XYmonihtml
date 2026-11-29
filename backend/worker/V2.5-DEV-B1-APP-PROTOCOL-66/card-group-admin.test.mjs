@@ -277,6 +277,29 @@ test("handler authenticates before calling service",async()=>{
   assert.equal(storage.events.length,0);
 });
 
+test("handler forwards an opaque history cursor and returns the next page cursor",async()=>{
+  const {service,storage}=fixture();
+  const base=storage.state.history[0];
+  storage.state.history=[
+    {...base,event_id:"evt_01",created_at:"2026-11-29 00:00:00"},
+    {...base,event_id:"evt_02",created_at:"2026-11-29 00:00:00"},
+  ];
+  const handler=createCardGroupAdminHandler({
+    service,
+    resolveSession:async()=>({effectiveId:"admin1",actorId:"admin1",requestId:"trace-history"}),
+  });
+  const firstResponse=await handler(new Request("https://example.test/api/user/app-cards/card1/groups/history?limit=1"));
+  const first=await firstResponse.json();
+  assert.equal(firstResponse.status,200);
+  assert.equal(first.events[0].eventId,"evt_02");
+  assert.equal(typeof first.nextCursor,"string");
+  const secondResponse=await handler(new Request("https://example.test/api/user/app-cards/card1/groups/history?limit=1&cursor="+encodeURIComponent(first.nextCursor)));
+  const second=await secondResponse.json();
+  assert.equal(secondResponse.status,200);
+  assert.deepEqual(second.events.map(e=>e.eventId),["evt_01"]);
+  assert.equal(second.nextCursor,null);
+});
+
 test("handler PUT rejects a missing idempotency key before calling service",async()=>{
   const {service,storage}=fixture();
   const handler=createCardGroupAdminHandler({
