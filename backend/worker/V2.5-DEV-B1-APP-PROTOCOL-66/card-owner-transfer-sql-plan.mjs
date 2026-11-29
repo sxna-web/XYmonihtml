@@ -95,10 +95,11 @@ export function buildCardOwnerTransferStatements(db, input) {
       ...groupIds.map((groupId, index) => db.prepare(`INSERT INTO app_admin_catalog_events
         (event_id, admin_user_id, generation, event_kind, resource_type,
          group_id, node_id, payload_json, content_hash, created_at, delete_after)
-        SELECT ?, admin_user_id, current_generation + 1, 'tombstone', 'group',
-               ?, NULL, ?, '', unixepoch(), unixepoch() + 86400
-          FROM app_admin_catalog_state
-         WHERE admin_user_id = ?`)
+        SELECT ?, s.admin_user_id, s.current_generation + 1, 'tombstone', 'group',
+               ?, NULL, ?, '', ts.now, ts.now + 86400
+          FROM app_admin_catalog_state s
+          CROSS JOIN (SELECT unixepoch() AS now) ts
+         WHERE s.admin_user_id = ?`)
         .bind(catalogEventIds[index], groupId,
           JSON.stringify({ deleted: true, reason: "card_owner_transferred", card_id: cardId }),
           fromAdminId)),
