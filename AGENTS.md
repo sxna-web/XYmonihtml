@@ -141,3 +141,15 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 最新可核验 CI：Run `46218098813`，代码 HEAD `e2ea20758fb57f2b40e291714318a48205beba0e`，8 SQLite + 11 SQL plan + 17 adapter + 92 Worker integration 全部通过，Worker syntax PASS。注意其后只更新候选文档，没有再改代码。
 - generation coverage 尚不完整：source enable/edit/approval/ownership、node_records sync/update/delete、node lifecycle delete、entitlement/free-grant revoke 等尚未接线。GET groups V2 snapshot 与 ACK route 尚未实现。
 - 不得声称全目录 generation 已覆盖；不得部署依赖 V2 表的 Worker，除非真实 D1 已经按批准流程完成 schema migration。禁止未经明确批准执行真实 D1 DDL/DML、Staging 或生产部署。
+
+
+
+## 2026-11-29｜A+B GET V2 / ACK 与来源事件接线最新状态
+
+- 最新 AI 接手卡仍为 `docs/handoffs/StarJump_V2.5_最新AI接手卡_2026-11-29.md`；本轮独立会话必须读取：`docs/handoffs/sessions/2026-11-29-650-worker-source-events-groups-v2-ack.md`。
+- Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`；候选分支最新 HEAD `007d68a23dc41ae012f22ac42ef1efd5c5f2fab8`。
+- 最终 clean CI 代码 HEAD `ecf812851357f8fd1da22fee6c158caffb225158`；Actions Run `46219341575` success：8 SQLite + 11 CARD SQL plan + 17 CARD adapter + 104 Worker handler tests，Worker syntax PASS，共 140 项。
+- 已候选接入 source visibility group events、commitTask group refresh event、node lifecycle per-node tombstone；已候选实现 GET groups schema_version=2 与 POST groups/ack。
+- 不得声称逐节点 source-sync upsert/tombstone 已完整：commitTask 目前只有 group refresh，disableMissing 的 per-node tombstone 仍缺；entitlement/card/FREE grant visibility events 仍缺。
+- APP DEV1 ZIP、APP V2 parser/Room atomic sync/WorkManager cleanup/ACK-after-commit 均未完成。真实 D1 未迁移，Worker 未部署，PR 未合并。
+- 下一会话优先实现受控批量 per-node generation events，随后接 entitlement/card/FREE grant visibility events。生产边界与用户授权要求不变。
