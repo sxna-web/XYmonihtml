@@ -301,3 +301,14 @@
 - Worker49 尚无 generation/tombstone/ACK，APP 当前严格拒绝旧式 groups response；完整动态同步、24h cleanup、ACK 仍未完成。
 - 下一步：用户可先下载 DEV1 ZIP 并上传到 GitHub 的独立版本路径（不要覆盖原始 ZIP）；之后继续 Worker49 生命周期协议和 APP snapshot 原子同步实现。
 - 不得声称 DEV1 已可安装；APK 未签名。无 D1/Cloudflare/Secrets 修改、无部署、无 PR 合并。
+
+
+## 10. Worker B 端动态分组生命周期候选 DDL（2026-11-29）
+- 分支：`feature/starjump-worker-dynamic-groups-ab`。
+- 候选提交：`06d12d2595744dae02fbdf813292640eae0b10fd`。
+- DDL：`tools/database_migrations/migrations/APP-GROUP-SYNC-001.sql`。
+- 测试：`tools/database_migrations/tests/test_app_group_sync_lifecycle_schema.py`。
+- CI：Run `46213859240` success，6 项 SQLite-only tests pass。
+- 目前只建立 per-device/per-admin generation/ACK state 与 per-resource tombstone persistence 表；Worker49 groups snapshot decorator、generation/tombstone runtime logic、ACK route 和 handler tests 仍未实现。
+- 真实 D1 未执行 DDL/DML；未部署；未改 Secrets/Cloudflare；未合并。
+- 详细记录：`docs/backend/StarJump_V2.5_APP动态分组生命周期同步表DDL候选与SQLite验收记录_2026-11-29.md`。
