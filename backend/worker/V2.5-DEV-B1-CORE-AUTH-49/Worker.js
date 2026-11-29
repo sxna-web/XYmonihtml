@@ -117,6 +117,39 @@ function timingSafeEqual(a, b) {
 function newId() {
   return crypto.randomUUID().replace(/-/g, "");
 }
+
+/**
+ * Build admin-scoped append-only APP catalog events.
+ * Must be appended to the same D1 batch as the business mutation.
+ * Requires APP-GROUP-SYNC-002 tables; absent schema intentionally aborts the batch.
+ */
+function appCatalogEventStatements(db, adminId, events) {
+  if (!validId(adminId) || !Array.isArray(events) || !events.length) return [];
+  const statements = [
+    db.prepare(`INSERT INTO app_admin_catalog_state
+      (admin_user_id, current_generation, updated_at)
+      VALUES (?, 0, unixepoch())
+      ON CONFLICT(admin_user_id) DO NOTHING`).bind(adminId),
+  ];
+  for (const event of events) {
+    if (!event || !validId(event.groupId) ||
+        !["upsert", "tombstone"].includes(event.kind)) {
+      throw new TypeError("INVALID_APP_CATALOG_EVENT");
+    }
+    const payload = jsonText(event.payload || {});
+    statements.push(db.prepare(`WITH clock(now) AS (SELECT unixepoch())
+      INSERT INTO app_admin_catalog_events
+        (event_id, admin_user_id, generation, event_kind, resource_type,
+         group_id, node_id, payload_json, content_hash, created_at, delete_after)
+      SELECT ?, c.admin_user_id, c.current_generation + 1, ?, 'group',
+             ?, NULL, ?, '', clock.now,
+             CASE WHEN ? = 'tombstone' THEN clock.now + 86400 ELSE NULL END
+        FROM app_admin_catalog_state c CROSS JOIN clock
+       WHERE c.admin_user_id = ?`)
+      .bind(newId(), adminId, event.kind, event.groupId, payload, event.kind, adminId));
+  }
+  return statements;
+}
 function requestId(req) {
   const given = s(req.headers.get("x-request-id"), 80);
   return validId(given) ? given : newId();
