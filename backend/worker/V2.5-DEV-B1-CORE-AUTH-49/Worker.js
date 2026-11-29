@@ -146,7 +146,7 @@ function appCatalogEventStatements(db, adminId, events) {
              CASE WHEN ? = 'tombstone' THEN clock.now + 86400 ELSE NULL END
         FROM app_admin_catalog_state c CROSS JOIN clock
        WHERE c.admin_user_id = ?`)
-      .bind(newId(), adminId, event.kind, event.groupId, payload, event.kind, adminId));
+      .bind(newId(), event.kind, event.groupId, payload, event.kind, adminId));
   }
   return statements;
 }
