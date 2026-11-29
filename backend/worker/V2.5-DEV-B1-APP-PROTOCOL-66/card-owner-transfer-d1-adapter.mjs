@@ -142,8 +142,11 @@ export function createCardOwnerTransferAdapter({ db }) {
         statements = buildCardOwnerTransferStatements(db, {
           actorId, requestId, idempotencyKey, payloadSha256,
           responseJson: JSON.stringify(response),
-          cardId, oldAdminId, targetAdminId, entitlements,
-          mappings: sortedMappings,
+          cardId, oldAdminId, targetAdminId,
+          expectedCardStatus: card.status,
+          expectedManualDisabled: card.manual_disabled === 1 || card.manual_disabled === true ? 1 : 0,
+          expectedCardExpiresAt: card.expires_at ?? null,
+          entitlements, mappings: sortedMappings,
           historyEventIds: sortedMappings.map(() => newId("cgh_")),
           catalogEventIds: groupIds.map(() => newId("evt_")),
         });
