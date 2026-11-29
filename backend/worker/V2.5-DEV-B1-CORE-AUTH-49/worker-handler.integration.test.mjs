@@ -90,6 +90,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:rows};
               }
               if (sql.includes("FROM app_entitlements") && sql.includes("device_id = ?") && sql.includes("status = 'active'")) return {results:appEntitlements};
+              if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0])};
               if (sql.includes("FROM app_groups g")) return {results:appGroups.filter(g=>args.slice(0,-1).includes(g.admin_user_id))};
               if (sql.includes("FROM app_card_group_mappings m")) {
                 const deviceId = args[0];
