@@ -141,6 +141,28 @@ jobs:
                   print(f"===== SOURCE END: {name} =====\n")
           PY
 
+      - name: Locate all APP API call sites in locked source (read-only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          archive = "app/versions/6.00.50/StarJump-6.00.50-source.zip"
+          terms = ("StarJumpApi.links", "StarJumpApi.redeem", "StarJumpApi.resolve",
+                   "StarJumpApi.groups", "/api/app/groups", "/api/app/nodes",
+                   "/api/app/links", "StarJumpApi.")
+          with zipfile.ZipFile(archive) as zf:
+              for name in zf.namelist():
+                  if not name.lower().endswith((".kt", ".java")):
+                      continue
+                  try:
+                      lines = zf.read(name).decode("utf-8").splitlines()
+                  except Exception:
+                      continue
+                  for number, line in enumerate(lines, 1):
+                      if any(term in line for term in terms):
+                          print(f"{name}:{number}: {line.strip()}")
+          PY
+
       - name: Upload source audit report (not an APK)
         uses: actions/upload-artifact@v4
         with:
