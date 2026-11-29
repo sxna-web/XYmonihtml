@@ -493,3 +493,13 @@
 - 最新 clean CI Run `46224076844` success：SQLite 8、Worker bulk/selection 5、CARD SQL plan 11、CARD adapter 17、Worker handler 109，Worker syntax PASS，共 **150 项**。
 - 真实 D1、Worker runtime、Staging、APP 真机、生产均未验证；V2 DDL 未执行；未部署/合并。
 - 下一步仍需取得 APP DEV1 ZIP 本体，核验 SHA/Room migration 后实现 APP V2 parser、原子快照、last-known-good、设备级差异、远端映射保护、24h cleanup 与 ACK-after-commit。
+
+### 2026-11-29｜A+B FREE 分组唯一性与 156 项 clean CI
+
+- 候选 Worker 代码 HEAD：55fe3425f21bf291af0a6b71f7511dcaefbb6d1a；Worker.js blob：9544c25781302e7102846f2aa58013b14543a08c。
+- 已在超管/VIP FREE group create 和非 FREE -> FREE mode transition 接入预检查 + 同 D1 batch uniqueness guard，确保每位 VIP 管理员全局仅一个 FREE APP group；既有 FREE group 改名不受影响。
+- 既有历史重复 FREE groups 不自动删除/合并/覆盖；生产前需只读审计后由用户确认数据处置。
+- FREE grant 在卡密激活时 INSERT OR IGNORE，按 device/admin 永久保留；free_group_enabled 只控制 legacy free-group endpoint/resolve，不撤销动态 FREE grant。
+- 最新 CI Run 46224288328 success：SQLite 8/8、bulk/selection SQL 5/5、CARD SQL 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 156 项。
+- 最新独立会话记录 commit：abe89e81319917cb03c5db9410eeb10ad424cadf。
+- 下一步继续最后审计 APP-visible mutation routes，再索取 APP DEV1 ZIP 本体推进 APP V2 parser/Room/WorkManager/ACK-after-commit。真实 D1、部署、Cloudflare Secrets、PR merge 均需用户另行明确授权。
