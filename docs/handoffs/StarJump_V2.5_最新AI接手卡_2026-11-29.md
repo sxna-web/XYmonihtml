@@ -573,3 +573,14 @@
 - 共享组撤销测试首次 fixture 失败 Run `46226034736`，已修正 fixture；修正后 Run `46226478939` success；失败与修复均已记录在独立会话文件。
 - 下一步只读审计 CARD mapping 历史审计、幂等、设备级 snapshot diff 和每卡 100 组技术上限；APP DEV1 ZIP 本体仍是 APP 端闭环前置条件。真实 D1、部署、Secrets、Staging/生产及 PR merge 仍需用户另行明确授权。
 
+## 2026-11-29｜CARD 关联历史接口最新续接
+
+- 最新独立会话：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `b64cdce298efc5a8839f9f6bec9171d7f4c23241`；续接前读取该文件末尾第 9 节。
+- CARD 卡密与分组在管理员 scope 内正式多对多；一张卡可多个组，同一组可由同管理员多张卡授权。
+- 候选 Worker 新增 append-only `app_card_group_mapping_history`，记录每次映射变化、actor、request、before/after 和 created_at；UPDATE/DELETE 被 trigger 拒绝，owner trigger 防跨管理员。
+- 新增 VIP 自身 scope 历史读取接口：`GET /api/user/app-cards/:cardId/groups/history`，默认 50、最多 100 条，不返回卡密原文。mapping/history/idempotency 任一候选表缺失时 fail closed。
+- 最新完整 CI Run `46229307523` success：SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 27、CARD SQL plan 11、CARD adapter 18、CARD service/handler 24、Worker integration 118；共 **212 项**通过，Worker syntax PASS。均为 GitHub runner SQLite/mock-D1/Node 验证，不是真实 D1/Worker runtime/APP 真机/生产。
+- 候选分支后续 commit：history implementation `c811f9786074c2542bb1f03d9ffc5423ba4e6cf0`；mock 修复 `5fab6b5e132fa80487994da2793406615efcdbeb`；workflow test coverage `7de70c37fca81b9bd7d83fc5202e643a276e6816`；Python fixture 修复 `07351c92fa93e00cdd909666b78706253dc696ad`；owner isolation test `e4acb5c8f29fbd651c1d726d96e34458141e8bf0`；Worker comment/plan cleanup `742cf7af653b52fae506bb6382c1b29994cce49d`、`ac518956aec51de2aaa74bea8713b2aa3d64520b`、`c9cc0596f2b9b49660f6c83d9413525e670ff794`；协议补充 `7ea7c5c1f0e9dd62c9411ee79fb7bbf51f2f2e88`。
+- 主设计历史 contract commit：`a0544425874f964901f23052e45df68b6dc19f07`。
+- 未执行真实 D1 migration、Cloudflare 修改、部署、Staging/生产或 PR merge。下一步核对每卡 100 组技术上限、历史分页/保留策略和超管跨管理员历史读取 scope；APP DEV1 ZIP/客户端闭环仍未完成。
+
