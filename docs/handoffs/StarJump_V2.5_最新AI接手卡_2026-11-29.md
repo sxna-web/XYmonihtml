@@ -941,3 +941,14 @@
 - 完整 Android Gradle 构建、Room 真机迁移、APK 安装/设备测试尚未完成。
 - 用户下一步上传 DEV-A2 ZIP 与 PATCH 到 `app/versions/6.00.50/DEV-A2/`；收到后核对 SHA-256，再运行 Android GitHub Actions 构建。
 - 不覆盖 DEV-A1 或原始 6.00.50 源码；不将 DEV-A2 说成发布 APK；真实 D1/Worker 部署和生产迁移仍需用户明确授权。
+
+
+## 第665批续接｜Worker V2 过期授权清理与 DEV-A2 上传
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-665-worker-expiry-scope-and-ci.md`。
+- Worker 候选分支当前 HEAD：`c1869365292da4a2cf8b6b176bd24d58bcf9e1e5`；与 CI #275 已测 head `e030e797894393c7bf9de73866a57775e40cb1d6` 的 Git tree 相同。
+- Worker V2 保留设备绑定的过期 entitlement scope 完成本地 24h tombstone 清理；过期 token 仅允许 ACK 已应用墓碑，不恢复 CARD 组读取权限。expiry maintenance 未推进 generation、或所有 entitlement token 不完整时，V2 GET fail closed。
+- Actions #275 / run `46260798963` success；Worker handler 143/143 PASS，所有 workflow steps success。#271–#274 的失败及修复见第665批会话记录。
+- DEV-A2 ZIP/patch 本地 SHA 与 README 一致、ZIP integrity PASS；GitHub 目录 `app/versions/6.00.50/DEV-A2/` 目前仅有 README，等待用户上传两个文件。
+- 下一步：用户上传后核验文件大小、SHA-256、GitHub blob SHA，再运行 Android build。不要覆盖 DEV-A1 或原始 6.00.50。
+- 真实 D1、Worker 部署、Secrets/bindings、PR merge、Staging/生产均未执行；完整 Android Gradle、Room 真机和安装测试未完成。
