@@ -176,12 +176,14 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
     def test_revoked_impersonating_or_expired_super_admin_session_blocks_transfer_atomically(self):
-        invalid_session_updates = [
+        invalid_auth_updates = [
             "UPDATE user_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id='session1'",
             "UPDATE user_sessions SET revoked_at=NULL, acting_as_user_id='old' WHERE id='session1'",
             "UPDATE user_sessions SET acting_as_user_id=NULL, expires_at='2000-01-01' WHERE id='session1'",
+            "UPDATE app_users SET role='user' WHERE id='root'",
+            "UPDATE app_users SET status='disabled' WHERE id='root'",
         ]
-        for update_sql in invalid_session_updates:
+        for update_sql in invalid_auth_updates:
             self.db.execute(update_sql)
             self.db.commit()
             with self.assertRaises(sqlite3.OperationalError):
