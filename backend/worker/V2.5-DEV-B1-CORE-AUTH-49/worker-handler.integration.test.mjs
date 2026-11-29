@@ -843,7 +843,7 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
 });
 
 test("APP admin can create only one FREE group and uniqueness guard shares the create batch",async()=>{
-  const db=mockDb();
+  const db=mockDb({activations:activeTrial});
   const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"唯一免费组",mode:"free"}});
   assert.equal(res.status,201,JSON.stringify(json));
   const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_groups")));
@@ -852,7 +852,7 @@ test("APP admin can create only one FREE group and uniqueness guard shares the c
 });
 
 test("APP admin cannot create a second FREE group",async()=>{
-  const db=mockDb({existingFreeGroupId:"free-existing"});
+  const db=mockDb({activations:activeTrial,existingFreeGroupId:"free-existing"});
   const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"重复免费组",mode:"free"}});
   assert.equal(res.status,409);assert.equal(json.code,"FREE_GROUP_ALREADY_EXISTS");
   assert.equal(db.batches.length,0);
@@ -860,6 +860,7 @@ test("APP admin cannot create a second FREE group",async()=>{
 
 test("APP admin cannot convert another group into a second FREE group",async()=>{
   const db=mockDb({
+    activations:activeTrial,
     existingFreeGroupId:"free-existing",
     resource:{id:"g1",admin_user_id:"u1",name:"Assigned",mode:"assigned",enabled:1,sort:100},
   });
@@ -870,6 +871,7 @@ test("APP admin cannot convert another group into a second FREE group",async()=>
 
 test("renaming the existing FREE group does not require a second FREE slot",async()=>{
   const db=mockDb({
+    activations:activeTrial,
     resource:{id:"g1",admin_user_id:"u1",name:"Old free",mode:"free",enabled:1,sort:100},
   });
   const {res}=await call(db,{path:"/api/user/app-groups/g1",method:"PUT",body:{name:"Renamed free"}});
