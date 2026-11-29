@@ -790,3 +790,9 @@
 - 第657批独立记录追加 requestId、FREE grant可见性、Idempotency-Key CORS和migration fixture分离核对；最新 main commit 040cab8089210a811e15061afb71f289dfeecda5。
 - 候选 Worker CORS allow-headers 已允许 Idempotency-Key，并增加 preflight test；owner-transfer request table 由 APP-CARD-OWNER-TRANSFER-001.sql 创建，不再预先放入基础 fixture。
 - 最新已知候选提交 49671f9437c294e6212d2bc71b382a146a6fdcab；CI仍无可核验 run/job/log，不能标记 PASS。
+
+
+### 第657批回滚备份分支
+
+- 已创建备份分支 backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29，固定在实施前基线 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f；当前实现仍在 feature/starjump-worker-dynamic-groups-ab。
+- 详细记录 main commit 84376d9dc92ca670de4f645629076d8703551404。
