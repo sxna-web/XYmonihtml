@@ -127,7 +127,7 @@ class AppCardGroupMappingCandidateTests(unittest.TestCase):
         self.assertEqual((before, after), (1, 1))
 
     def test_11_history_events_are_timestamped_and_append_only(self):
-        self.insert_mapping()
+        self.insert()
         self.db.execute(
             """INSERT INTO app_card_group_mapping_history
                (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
