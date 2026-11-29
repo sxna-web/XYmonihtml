@@ -100,6 +100,10 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT COUNT(*) FROM app_admin_catalog_events WHERE group_id='g-1'"
         ).fetchone()[0], 3)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE app_admin_catalog_events SET content_hash='x'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM app_admin_catalog_events")
 
     def test_ack_is_scoped_to_exact_event_admin_and_generation(self):
         self.catalog("admin-a")
@@ -136,6 +140,12 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
         self.catalog("admin-a")
         self.event(event_id="t-1", generation=1, kind="tombstone",
                    created=1000, delete_after=87400)
+        self.db.execute(
+            """INSERT INTO app_device_admin_sync_state
+               (device_id,admin_user_id,applied_generation,last_seen_at)
+               VALUES(?,?,?,?)""",
+            ("device-1", "admin-a", 1, 87400),
+        )
         row = ("device-1", "t-1", "admin-a", 1, 87400, "b" * 64)
         self.db.execute(
             """INSERT INTO app_device_catalog_event_acks
@@ -174,6 +184,15 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             "ix_app_catalog_events_admin_generation",
             "ix_app_catalog_events_admin_tombstone",
             "ix_app_device_sync_admin_seen", "ix_app_device_event_acks_event",
+            "trg_app_catalog_event_generation_guard",
+            "trg_app_catalog_event_advance_generation",
+            "trg_app_catalog_events_no_update",
+            "trg_app_catalog_events_no_delete",
+            "trg_app_device_event_ack_validate",
+            "trg_app_device_event_acks_no_update",
+            "trg_app_device_event_acks_no_delete",
+            "trg_app_device_sync_generation_guard_insert",
+            "trg_app_device_sync_generation_guard_update",
         } <= names)
 
 
