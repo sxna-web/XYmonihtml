@@ -187,6 +187,29 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         self.assertEqual(rows["ent-expired"], "expired")
         self.assertEqual(rows["ent-valid"], "active")
 
+    def test_worker_free_grant_insert_is_idempotent_without_unique_index(self):
+        source = WORKER.read_text(encoding="utf-8")
+        marker = "`INSERT INTO app_free_grants(device_id, admin_user_id)"
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker permanent FREE grant INSERT")
+        sql_start = start + 1
+        sql_end = source.find("`).bind(deviceId, card.admin_user_id, deviceId, card.admin_user_id)", sql_start)
+        if sql_end < 0:
+            self.fail("Could not find end of Worker FREE grant INSERT")
+        sql = source[sql_start:sql_end]
+        self.db.execute(
+            "CREATE TABLE app_free_grants(device_id TEXT NOT NULL, admin_user_id TEXT NOT NULL)"
+        )
+        self.db.execute(sql, ("device-a","admin-a","device-a","admin-a"))
+        self.db.execute(sql, ("device-a","admin-a","device-a","admin-a"))
+        self.db.execute(sql, ("device-b","admin-a","device-b","admin-a"))
+        rows = self.db.execute(
+            "SELECT device_id,admin_user_id FROM app_free_grants ORDER BY device_id"
+        ).fetchall()
+        self.assertEqual(rows, [("device-a","admin-a"),("device-b","admin-a")])
+        self.assertIn("NOT EXISTS", sql)
+
     def test_worker_bulk_insert_keeps_admin_generations_isolated(self):
         self.db.execute(
             """INSERT INTO app_admin_catalog_state
