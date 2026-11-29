@@ -651,3 +651,10 @@
 - 超管完整 owner-transfer 原子 service/API 仍待实现；组归属转移必须单独评估共享组下其他卡密影响。
 - 候选协议修正 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。本次仅只读审计和文档更新，没有新增代码/测试或真实环境操作。
 
+
+
+## 2026-11-29｜第 651 批最终候选分支指针
+
+- 当前候选分支 HEAD：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`（最新为文档提交）；功能代码验证 HEAD：`d02eea8a329ccad3a9d5a8304ef351848f867630`。
+- 最新文档 Run `46231719025` success，225 项测试通过、Worker syntax PASS；功能代码 Run `46231327017` success。
+- 最新独立会话记录第 11 节已记录最终指针：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`。
