@@ -1367,3 +1367,18 @@
 - **当前Worker行为被测试明确固定为“观察事实”而非认可的最终协议：**同device/event异hash重放仍被INSERT OR IGNORE静默忽略，保留首次hash，HTTP仍可返回成功；混合批次新event仍可插入；ack_count等于请求条数而非新增行数。
 - 本批没有修改Worker.js/APP/DDL/DML，没有执行真实D1、Worker runtime、Android/Room/真机、Staging/生产；未merge/deploy。
 - **第697批唯一优先：**审计ACK逐事件确认/响应契约与H2同generation snapshot_hash覆盖问题，形成最小兼容修复计划及测试矩阵；APP DEV-A2 H3 hash跨重启持久化未有新证据前，不实施异hash409，不重复旧DEV-A2路径扫描，不要求用户重传。
+
+
+---
+
+## 第697批续接｜Worker49 H2同代摘要与ACK逐事件响应契约（2026-11-30）
+
+- 第697批报告：`docs/audits/StarJump_Worker49_H2同代快照摘要与ACK逐事件响应契约审计_第697批_2026-11-30.md`。
+- 第697批会话：`docs/handoffs/sessions/2026-11-30-697-worker-h2-and-ack-response-contract.md`。
+- 报告归档commit：`e0901622c75e16922d5c6a684df91a42d614dd72`；会话归档commit：`769b8d0e12e3bd34d61461169932f57f940ed982`。
+- Worker候选最终HEAD：`537a2fa4108f815b9b654bf776d010b085b34edf`；APP候选HEAD仍为`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- H2当前源码允许相同generation覆盖snapshot_hash；是否冲突需先冻结H1/H2摘要定义与APP同代重试稳定性。ACK重复event_id输入返回400；ACK响应只给聚合计数，ack_count为请求数组长度，无逐event receipt；异hash重放仍保留首次hash但可能返回成功。
+- 候选integration mock新增H2 upsert Map与3项测试（H2同代异hash覆盖、重复event输入拒绝、ACK response字段形状）；Worker handler integration 156/156 PASS，adapter tests 15/15 PASS，syntax PASS。
+- 初次CI失败原因与修复见第697批报告；最终Worker Run `46289101899` / Job `141428370763` SUCCESS；Lifecycle V2 Run `46289101910` / Job `141428370528` SUCCESS；均对应最终HEAD。
+- 无Worker.js/APP/DDL/D1变更、无真实D1/Worker runtime/Android/Room/真机/Staging/生产验证；未merge/deploy。
+- **第698批优先：**形成H1/H2/H3双端冻结最小证据清单、ACK逐event receipt向后兼容协议草案及测试矩阵；列明APP DEV-A2必须提供/核验的DTO、Room实体/DAO、pending ACK字段、重启重试行为、canonicalization版本与固定向量。无新源码证据不重复旧扫描、不要求用户重传，不实施异hash409。
