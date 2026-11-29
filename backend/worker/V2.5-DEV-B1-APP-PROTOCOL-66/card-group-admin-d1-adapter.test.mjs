@@ -102,6 +102,25 @@ test("history loader applies the composite created_at/event_id cursor in SQL",as
   assert.deepEqual(read.binds,["a1","c1","2026-11-29 00:00:00","2026-11-29 00:00:00","2026-11-29 00:00:00","evt_02",21]);
 });
 
+test("super admin can read former-owner history but VIP cannot cross owner boundary",async()=>{
+  const db=fakeDb();
+  db.state.card.admin_user_id="a2";
+  const superAdapter=createCardGroupD1Adapter({
+    db,
+    resolveAccess:async adminId=>({canRead:adminId==="a1",canWrite:false,isSuperAdmin:adminId==="a1"}),
+  });
+  const history=await superAdapter.loadCardGroupHistory("a1","c1",50);
+  assert.equal(history.length,1);
+  assert.equal(history[0].admin_user_id,"a1");
+  const ownerRead=db.calls.find(x=>x.sql.includes("SELECT id, admin_user_id FROM app_cards"));
+  assert.deepEqual(ownerRead.binds,["c1"]);
+  const vipAdapter=createCardGroupD1Adapter({
+    db,
+    resolveAccess:async()=>({canRead:true,canWrite:false,isSuperAdmin:false}),
+  });
+  assert.equal(await vipAdapter.loadCardGroupHistory("a1","c1",50),null);
+});
+
 test("replace executes prepared D1 batch and returns only safe mapping rows",async()=>{
   const db=fakeDb();
   const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:true})});

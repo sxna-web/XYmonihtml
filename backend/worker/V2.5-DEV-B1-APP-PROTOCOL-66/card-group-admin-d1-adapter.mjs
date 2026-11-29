@@ -60,9 +60,10 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
       return {
         canRead: access?.canRead === true,
         canWrite: access?.canWrite === true,
+        isSuperAdmin: access?.isSuperAdmin === true,
       };
     } catch {
-      return { canRead: false, canWrite: false };
+      return { canRead: false, canWrite: false, isSuperAdmin: false };
     }
   }
 
@@ -87,8 +88,11 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
         !Number.isInteger(limit) || limit < 1 || limit > 101 ||
         (cursor !== null && (!cursor || typeof cursor.createdAt !== "string" ||
           cursor.createdAt.length > 64 || !ID_RE.test(cursor.eventId || "")))) return null;
-    const card = await db.prepare(CARD_GROUP_READ_SQL.card).bind(cardId, adminId).first();
-    if (!card || card.id !== cardId || card.admin_user_id !== adminId) return null;
+    const access = await accessForAdmin(adminId);
+    if (access.canRead !== true) return null;
+    const card = await db.prepare(CARD_GROUP_READ_SQL.cardOwner).bind(cardId).first();
+    if (!card || card.id !== cardId ||
+        (card.admin_user_id !== adminId && access.isSuperAdmin !== true)) return null;
     const createdAt = cursor?.createdAt ?? null;
     const eventId = cursor?.eventId ?? null;
     const result = await db.prepare(CARD_GROUP_READ_SQL.history)

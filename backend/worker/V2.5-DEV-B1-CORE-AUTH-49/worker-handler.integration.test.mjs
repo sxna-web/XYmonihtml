@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -62,6 +62,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_cards WHERE code = ?")) return cardLookupMissing ? null : (cardOverride || {id:"card-1",admin_user_id:"u1",days:30,status:"normal",manual_disabled:0,activated_at:null,used_at:null,expires_at:"2099-01-01 00:00:00"});
               if (sql.includes("FROM app_entitlements") && sql.includes("card_id = ? AND device_id = ?")) { reads.push({sql,args}); return replayEntitlement; }
               if (sql.includes("FROM app_cards") && sql.includes("WHERE id = ? AND admin_user_id = ?")) return {id:args[0],admin_user_id:args[1],status:"normal",activated_at:null,used_at:null};
+              if (sql.includes("FROM app_cards") && sql.includes("WHERE id = ?") && !sql.includes("admin_user_id = ?")) return cardOwnerOverride || {id:args[0],admin_user_id:"u1"};
               if (sql.includes("FROM admin_app_perms WHERE admin_user_id = ?")) return {links_enabled:1,max_links:3,free_group_enabled:1};
               if (sql.includes("COUNT(*) AS n FROM app_links WHERE admin_user_id = ?")) return {n:0};
               if (sql.includes("COUNT(*) AS n FROM download_links")) return {n:0};
@@ -638,6 +639,7 @@ test("Protocol66 card-group route fails closed while mapping tables are absent",
 test("direct super-admin can read cross-admin CARD history with audit",async()=>{
   const db=mockDb({
     role:"super_admin",
+    cardOwnerOverride:{id:"card-1",admin_user_id:"u2"},
     cardGroupHistory:[{
       event_id:"cgh_super_01",admin_user_id:"u1",card_id:"card-1",group_id:"group-1",
       action:"mapping_added",actor_user_id:"u1",request_id:"trace-super-1",

@@ -4448,26 +4448,27 @@ async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
     return fail("卡密分组历史暂不可用", 503, { code: "CARD_GROUP_SCHEMA_CHECK_UNAVAILABLE" });
   }
 
-  const storage = createCardGroupD1Adapter({
-    db,
-    resolveAccess: async () => ({ canRead: true, canWrite: false }),
-  });
-  const service = createCardGroupAdminService({ storage });
-  const result = await service.getHistory({ adminId, cardId, limit, cursor });
-  if (!result.ok) return fail("卡密分组历史读取失败", result.status || 503, { code: result.code || "CARD_GROUP_HISTORY_UNAVAILABLE" });
-
-  // Cross-admin history reads are privileged operations and must be auditable.
+  // Record the privileged read intent before accessing historical rows. If the
+  // audit write fails, the route fails closed and no history is returned.
   try {
     await db.batch([auditStmt(db, ctx, {
       action: "app_card_groups.history.super_read",
       targetType: "app_card",
       targetId: cardId,
-      after: { admin_user_id: adminId, event_count: result.events.length, limit, has_more: !!result.nextCursor },
+      after: { admin_user_id: adminId, limit, cursor_present: cursor !== null },
       detail: "超级管理员跨管理员读取卡密分组关联历史",
     })]);
   } catch {
     return fail("历史查询审计暂不可用", 503, { code: "CARD_GROUP_HISTORY_AUDIT_UNAVAILABLE" });
   }
+
+  const storage = createCardGroupD1Adapter({
+    db,
+    resolveAccess: async () => ({ canRead: true, canWrite: false, isSuperAdmin: true }),
+  });
+  const service = createCardGroupAdminService({ storage });
+  const result = await service.getHistory({ adminId, cardId, limit, cursor });
+  if (!result.ok) return fail("卡密分组历史读取失败", result.status || 503, { code: result.code || "CARD_GROUP_HISTORY_UNAVAILABLE" });
   return json({ ok: true, data: {
     admin_user_id: adminId, card_id: cardId, events: result.events,
     next_cursor: result.nextCursor,

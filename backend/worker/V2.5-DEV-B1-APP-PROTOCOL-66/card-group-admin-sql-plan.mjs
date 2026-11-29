@@ -16,6 +16,7 @@ export const CARD_GROUP_READ_SQL = Object.freeze({
     FROM app_cards
     WHERE id = ? AND admin_user_id = ?
     LIMIT 1`,
+  cardOwner: `SELECT id, admin_user_id FROM app_cards WHERE id = ? LIMIT 1`,
   groups: `SELECT id, admin_user_id, name, mode, enabled
     FROM app_groups
     WHERE admin_user_id = ? AND mode = 'card'
