@@ -15,7 +15,7 @@ CANDIDATE_SCHEMA_PATH = (
 CANDIDATE_DDL = CANDIDATE_SCHEMA_PATH.read_text(encoding="utf-8")
 MAPPING_MIGRATION_PATH = (
     Path(__file__).resolve().parents[3]
-    / "tools/database_migrations/migrations/APP-CARD-GROUP-MAPPING-001.sql"
+    / "tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql"
 )
 MAPPING_MIGRATION_DDL = MAPPING_MIGRATION_PATH.read_text(encoding="utf-8")
 
