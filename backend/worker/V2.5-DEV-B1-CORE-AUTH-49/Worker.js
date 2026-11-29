@@ -196,6 +196,75 @@ async function appCatalogSourceEventPlan(db, sourceId, payload) {
   }
   return { guard, statements, groupCount: groups.length };
 }
+
+function appCatalogNodeEventStatements(db, adminId, events) {
+  if (!validId(adminId) || !Array.isArray(events) || !events.length) return [];
+  const statements = [
+    db.prepare(`INSERT INTO app_admin_catalog_state
+      (admin_user_id, current_generation, updated_at)
+      VALUES (?, 0, unixepoch())
+      ON CONFLICT(admin_user_id) DO NOTHING`).bind(adminId),
+  ];
+  for (const event of events) {
+    if (!event || !validId(event.groupId) || !validId(event.nodeId) ||
+        !["upsert", "tombstone"].includes(event.kind)) {
+      throw new TypeError("INVALID_APP_CATALOG_NODE_EVENT");
+    }
+    const payload = jsonText(event.payload || {});
+    statements.push(db.prepare(`WITH clock(now) AS (SELECT unixepoch())
+      INSERT INTO app_admin_catalog_events
+        (event_id, admin_user_id, generation, event_kind, resource_type,
+         group_id, node_id, payload_json, content_hash, created_at, delete_after)
+      SELECT ?, c.admin_user_id, c.current_generation + 1, ?, 'node',
+             ?, ?, ?, '', clock.now,
+             CASE WHEN ? = 'tombstone' THEN clock.now + 86400 ELSE NULL END
+        FROM app_admin_catalog_state c CROSS JOIN clock
+       WHERE c.admin_user_id = ?`)
+      .bind(newId(), event.kind, event.groupId, event.nodeId, payload, event.kind, adminId));
+  }
+  return statements;
+}
+
+async function appCatalogNodeEventPlan(db, sourceId, nodeId, payload, kind = "tombstone") {
+  const rows = await db.prepare(
+    `SELECT DISTINCT g.id AS group_id, g.admin_user_id
+       FROM app_group_sources gs
+       JOIN app_groups g ON g.id = gs.group_id
+      WHERE gs.source_id = ?
+      ORDER BY g.admin_user_id, g.id`,
+  ).bind(sourceId).all();
+  const groups = (rows.results || []).map(row => ({
+    group_id: row.group_id, admin_user_id: row.admin_user_id,
+  }));
+  const snapshot = JSON.stringify(groups);
+  const guard = assertStmt(db,
+    `(SELECT COUNT(*) FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id WHERE gs.source_id = ?) = ?
+     AND NOT EXISTS (
+       SELECT 1 FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id
+       WHERE gs.source_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(?) j
+            WHERE json_extract(j.value, '$.group_id') = g.id
+              AND json_extract(j.value, '$.admin_user_id') = g.admin_user_id
+         )
+     )`,
+    [sourceId, groups.length, sourceId, snapshot]);
+  const byAdmin = new Map();
+  for (const group of groups) {
+    if (!byAdmin.has(group.admin_user_id)) byAdmin.set(group.admin_user_id, []);
+    byAdmin.get(group.admin_user_id).push({
+      kind, groupId: group.group_id, nodeId,
+      payload: { ...(payload || {}), source_id: sourceId, node_id: nodeId },
+    });
+  }
+  const statements = [];
+  for (const [adminId, events] of byAdmin) {
+    statements.push(...appCatalogNodeEventStatements(db, adminId, events));
+  }
+  return { guard, statements, groupCount: groups.length };
+}
 function requestId(req) {
   const given = s(req.headers.get("x-request-id"), 80);
   return validId(given) ? given : newId();
@@ -1152,9 +1221,19 @@ async function commitTask(db, lease, source, meta) {
       AND n.fingerprint IN (SELECT json_extract(payload,'$.fp') FROM sync_task_stage WHERE task_id = ?))
     = (SELECT COUNT(*) FROM sync_task_stage WHERE task_id = ?))`;
 
+  const syncChanged = Number(meta.added || 0) + Number(meta.updated || 0) + Number(meta.missing || 0) > 0;
+  const catalogPlan = syncChanged
+    ? await appCatalogSourceEventPlan(db, source.id, {
+        source_sync_committed: true, added: Number(meta.added || 0),
+        updated: Number(meta.updated || 0), missing: Number(meta.missing || 0),
+        disable_missing: !!meta.disableMissing,
+      })
+    : null;
+
   await db.batch([
     fenceAssert(db, lease),
     assertStmt(db, taskStatusSql, stageStatusBinds),
+    ...(catalogPlan ? [catalogPlan.guard] : []),
     db.prepare(upsertFromStage).bind(source.id, lease.taskId, ...fenceBinds(lease)),
     db.prepare(aliasFromStage).bind(source.id, lease.taskId, ...fenceBinds(lease)),
     assertStmt(db, integritySql, [source.id, lease.taskId, lease.taskId]),
@@ -1167,6 +1246,7 @@ async function commitTask(db, lease, source, meta) {
             )`,
       ).bind(source.id, ...fenceBinds(lease), lease.taskId)
       : db.prepare("SELECT 1 WHERE 1")),
+    ...(catalogPlan?.statements || []),
     db.prepare(
       `INSERT INTO node_sync_logs(source_id, source_name, status, total_nodes, added_nodes, updated_nodes, error_message, trigger_kind, duration_ms, missing_nodes)
        SELECT ?,?, 'success', ?, ?, ?, '', ?, ?, ? WHERE ${FENCE_SQL}`,
@@ -4248,12 +4328,19 @@ async function runNodeLifecycle(db, ctx) {
   let purged = 0;
   try {
     const rows = await db.prepare(
-      `SELECT node_id FROM node_lifecycle
+      `SELECT node_id, source_id FROM node_lifecycle
         WHERE state='stale' AND stale_at IS NOT NULL AND datetime(stale_at) <= datetime('now','-30 days') LIMIT 200`,
     ).all();
     for (const r of rows.results || []) {
-      await db.prepare("DELETE FROM node_records WHERE id = ?").bind(r.node_id).run();
-      await db.prepare("DELETE FROM node_lifecycle WHERE node_id = ?").bind(r.node_id).run();
+      const catalogPlan = await appCatalogNodeEventPlan(db, r.source_id, r.node_id, {
+        node_lifecycle_purge: true, reason: "stale_over_30_days",
+      }, "tombstone");
+      await db.batch([
+        catalogPlan.guard,
+        ...catalogPlan.statements,
+        db.prepare("DELETE FROM node_records WHERE id = ? AND source_id = ?").bind(r.node_id, r.source_id),
+        db.prepare("DELETE FROM node_lifecycle WHERE node_id = ?").bind(r.node_id),
+      ]);
       purged++;
     }
     if (purged) {
