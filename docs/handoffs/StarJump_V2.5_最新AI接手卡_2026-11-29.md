@@ -1538,3 +1538,5 @@
 - 当前不安装Miniflare、不启动workerd、不写Harness代码、不运行smoke。拟定方案与9模块ESModule清单沿用第706批，详见第707批报告。
 - Batch77 default-deny、无隐式凭据、无远端D1、独立读写清理授权要求继续有效。现有CI保持离线。
 - 下一批唯一优先：取得可信只读Worker active deployment/version metadata；准备OS级禁网独立VM/container。条件满足后再实施本地Miniflare smoke。不得连接真实D1、不得部署/merge。
+
+- **第708批明确接手编号：**先取得可信只读Worker active deployment/version metadata（compatibility_date与flags），并准备OS级出站网络阻断的独立VM/container；满足前置后再实施Miniflare smoke。
