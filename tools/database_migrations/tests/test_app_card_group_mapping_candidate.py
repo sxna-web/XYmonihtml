@@ -145,7 +145,16 @@ class AppCardGroupMappingCandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_GROUP_HISTORY_APPEND_ONLY"):
             self.db.execute("DELETE FROM app_card_group_mapping_history WHERE event_id='h1'")
 
-    def test_12_mapping_schema_never_copies_redeem_code(self):
+    def test_12_history_event_cannot_cross_admin_scope(self):
+        self.insert()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_GROUP_HISTORY_OWNER_OR_MODE_MISMATCH"):
+            self.db.execute(
+                """INSERT INTO app_card_group_mapping_history
+                   (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
+                   VALUES('h-cross','a2','c1','g1','mapping_added','a2','req-cross','{}','{}')"""
+            )
+
+    def test_13_mapping_schema_never_copies_redeem_code(self):
         columns = {row[1] for row in self.db.execute(
             "PRAGMA table_info(app_card_group_mappings)"
         )}
