@@ -1121,3 +1121,16 @@
 - 本批只读静态审计，无业务代码修改、无Node tests/新CI。真实D1/Worker runtime/APP Gradle/Room/真机/Cloudflare访问日志/Staging/生产未验证；未部署、merge、DDL/DML。
 - DEV-A2本体仍不可读；不要求重复上传。
 - **下一步：**继续审计全局入口、错误处理与其他日志路径，并核对测试夹具/文档中的query token契约；DEV-A2可读后再冻结双端DTO与兼容窗口。当前不单边修改transport。
+
+
+## 第679批续接｜Worker49 全局入口日志与旧GET Token测试契约审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-679-worker-global-log-and-get-contract-audit.md`，commit `10dc6f4cdd50bd00d6346bdf67f5ba9313c836bf`。
+- 审计报告：`docs/audits/StarJump_Worker49_全局入口日志与旧GETToken测试契约审计_第679批_2026-11-29.md`，commit `d682e2b587f9b770d9f728daf7cbe34ed41608c3`。
+- 开发进度更新commit：`0b44b9c2f610e2127ecbd4dfc2baa522de336e0e`。
+- Worker候选HEAD仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`。静态检查Worker全局入口/日志：无console.log；三处console.error与一处console.warn均未记录完整URL/query或APP token；两处req.url用于短链origin与入口URL解析。该检查不能排除Cloudflare边缘、代理、客户端/APM日志风险。
+- integration test helper `call()` 对所有请求设置JSON Content-Type，无法覆盖缺失Content-Type；需要原生Request入口测试。现有APP测试明确依赖旧GET query token协议（Groups/Links/ACK）；迁移后保留旧GET兼容回归，另增POST用例。
+- 新POST只读body，不得query fallback/merge；query额外token不得扩大授权范围。四类授权语义保持独立。
+- DEV-A2 ZIP/PATCH本体仍不可读；不能从实施报告推断Retrofit/OkHttp实际网络层、日志拦截器或ACK/hash实现；不要求用户重复上传。
+- 本批只读静态审计，无Node tests/node --check/新CI；无真实Cloudflare日志、真实D1/Worker runtime/APP Gradle/Room/真机/Staging/生产验证；未改业务代码、DDL/DML、Secrets/bindings、部署/merge。
+- **下一步：**核验ACK body/query字段边界与测试分层；DEV-A2可读后检查网络层、token URL拼接、日志拦截器、ACK-after-commit和hash canonicalization。双端DTO冻结后再实施Worker路由/Handler/Content-Type/405/Allow及测试改造。
