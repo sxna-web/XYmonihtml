@@ -210,3 +210,11 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - SQLite V2 schema 8/8；Protocol66 CARD SQL plan 11/11；CARD adapter 17/17；Batch49 Worker handler integration 104/104；Worker.js `node --check` PASS。
 - 合计 140 项测试/断言通过。属于 GitHub runner SQLite/mock-D1/Node handler integration，不是真实 Cloudflare D1、Staging 或生产测试。
 - 该 run 使用临时 CI 诊断输出定位并修复两个实现问题：V2 GET/ACK 的 server clock 查询必须 bind；ACK handler 原先被嵌套在 groups 函数内。随后均已修复。临时调试日志与 DIAGNOSTICS 测试标记已移除，需以清理后 HEAD 的下一轮 CI 复核为最终证据。
+
+
+### 12.1 最终清理后 CI 复核（覆盖本节前述临时调试版本）
+
+- 临时调试日志和测试环境 `DIAGNOSTICS=1` 已移除。
+- 清理后最新 Actions Run：`46219341575`，HEAD `ecf812851357f8fd1da22fee6c158caffb225158`，结论 success。
+- SQLite schema：8/8；CARD SQL plan：11/11；CARD adapter：17/17；Worker handler integration：104/104；Worker.js syntax PASS。合计 140 项通过。
+- 该 clean run 才是本轮最终候选代码测试证据；仍属于 GitHub runner SQLite/mock-D1/Node tests，非真实 D1、Staging 或生产验证。
