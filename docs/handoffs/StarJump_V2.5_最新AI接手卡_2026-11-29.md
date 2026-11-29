@@ -1095,3 +1095,16 @@
 - 本批只读审计，无 Worker/APP 业务代码变更、无新 CI。真实 D1、Worker runtime、APP Gradle/Room/真机、Staging/生产均未验证；未部署/merge/DDL/DML。
 - DEV-A2 ZIP/PATCH 本体仍未取得可读证据，不推断用户从未上传，不要求重复上传。
 - **下一步：**继续检查 Worker49 APP route/error response 的测试覆盖矩阵；DEV-A2 可读后先核验 APP DTO/Room/hash/ACK，再冻结双端 POST Body。当前不单边修改 Worker transport。
+
+
+## 第677批续接｜Worker49 APP 路由错误响应与测试覆盖矩阵审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-677-worker-app-route-error-test-coverage-audit.md`，commit `94d2650e8760e674782b3fb376fe0d590d6cc5a3`。
+- 审计报告：`docs/audits/StarJump_Worker49_APP路由错误响应与测试覆盖矩阵审计_第677批_2026-11-29.md`，commit `b8003b547f7c61be8bc5e4ee8221bc84c04d77d2`。
+- 开发进度更新commit：`c1f1d5980ddfa43efd26b462eb07893562e302a4`。
+- Worker候选HEAD仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`；测试文件blob `b87490c30fde9a30f12a987f99346937de4ad839`。
+- 测试覆盖现状：Groups V2已有FREE-only/管理员目录/generation/tombstone/schema/token完整性；ACK已有FREE-only、跨管理员拒绝、提前ACK和applied generation边界；Links已有多管理员/单管理员token隔离。缺口：APP groups/links/ack错误method的405/Allow测试；三个APP路径缺失/错误Content-Type专测；测试helper默认给所有非GET/DELETE请求添加JSON Content-Type，需增加原生Request入口测试。
+- 最近可核验CI仍为Run #284 / `46263415153` SUCCESS，head与候选HEAD一致；本批仅静态盘点，未运行Node tests或新CI。
+- 无业务代码修改；无真实D1/Worker runtime/APP Gradle/Room/真机/Staging/生产验证；未部署、merge、DDL/DML或改Secrets/bindings。
+- DEV-A2本体仍无可读证据；不推断用户从未上传，不要求重复上传。
+- **下一步：**审计 Worker49 的 `appGroupsForDevice`、`appGroupsForDeviceV2`、`appGroupsAckForDevice`、`appLinksForDevice` 输入校验、token query解析和日志脱敏，形成逐函数迁移清单。仍不得单边实施POST Body迁移。
