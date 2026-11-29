@@ -1,8 +1,11 @@
-# Protocol 66｜超级管理员 CARD owner-transfer 原子事务规格（候选设计）
+# Protocol 66｜超级管理员 CARD owner-transfer 原子事务草案（待用户确认）
 
 - 日期：2026-11-29；批次：第655批；候选分支：`feature/starjump-worker-dynamic-groups-ab`
 - 基线：`c10f6cb915494958800ca64159f6a8690c956738`（实际分支已前进，实施时必须以最新 HEAD 为准）
-- 状态：只读源码核查 + 原子事务规格；未接路由、未执行 DDL、未连接真实 D1。
+- 状态：**BLOCKED / DRAFT ONLY**。本文件只是影响分析后的技术草案，不是已批准业务规则；当前不得实施 owner mutation、创建正式 API 或执行 DDL。
+- 当前硬阻断：用户尚未确认“已激活/已使用卡密是否允许转移”。仅更新 card owner 会使旧 entitlement 与 card owner JOIN 失配，可能中断设备 CARD 访问；FREE grant 又独立保留旧 admin scope。
+- 推荐默认：先仅允许未激活、未使用、正常、未手动停用、未过期的卡密转移；已激活/已使用卡密拒绝。此建议尚未冻结，不能擅自按此规则写代码。
+- 用户确认前，只允许只读审计和方案讨论；本草案不授权新增 route/service/SQL migration。
 
 ## 1. 目标与边界
 
