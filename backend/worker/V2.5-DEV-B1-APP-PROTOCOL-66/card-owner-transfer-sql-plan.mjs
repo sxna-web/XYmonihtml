@@ -112,7 +112,7 @@ export function buildCardOwnerTransferStatements(db, input) {
       (actor_user_id, effective_user_id, action, target_type, target_id,
        request_id, before_json, after_json, result, reason, detail)
       VALUES (?, ?, 'super.app_card.owner_transfer', 'app_card', ?, ?, ?, ?, 'ok', '', '')`)
-      .bind(actorId, actorId, cardId, requestId, beforeJson, afterJson),
+      .bind(actorId, fromAdminId, cardId, requestId, beforeJson, afterJson),
 
     db.prepare(`SELECT id, admin_user_id, status FROM app_cards WHERE id = ? AND admin_user_id = ?`)
       .bind(cardId, toAdminId),
