@@ -52,3 +52,9 @@
 ## 5. 下一批
 
 第708批唯一优先任务：取得只读、可信的当前Worker active deployment/version compatibility_date与flags证据；同时准备具备OS级出站网络阻断能力的独立VM/container。满足条件后再创建并运行Miniflare smoke Harness；不满足则继续保持阻塞，不连接真实D1、不接入CI、不部署。
+
+
+## 最终状态标记
+
+- `COMPATIBILITY_DATE_UNVERIFIED / OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN`。
+- 第708批唯一优先任务：取得可信只读Worker active deployment/version metadata，并准备OS级出站网络阻断的独立VM/container；门槛满足后再实施Miniflare smoke。
