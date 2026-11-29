@@ -1,0 +1,163 @@
+# StarJump APP 6.00.50｜动态分组 A+B 统一 API 与生命周期协议 V2
+
+- 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-PROTOCOL-V2
+- 日期：2026-11-29
+- 状态：**协议候选冻结稿；待 Worker handler 与 APP DEV1 源码逐项接线验证**
+- 唯一 APP 基线：6.00.50 DEV；APP DEV1 报告对应源码包尚未进入 GitHub。
+- Worker 基线：`feature/starjump-worker-dynamic-groups-ab` 上 Batch49 Worker49；本文件不代表已实现。
+- 配套候选 DDL：`tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql`（仅隔离 SQLite 测试，禁止直接执行真实 D1）。
+
+## 1. 必须遵守的边界
+
+1. 不再使用五个固定槽位、静态订阅 URL、固定槽 helper、显示名称匹配更新/删除。
+2. 历史本地分组、节点、规则保留原状；不覆盖、不删除、不自动转成动态远端组。
+3. 新动态组和节点必须建立独立远端映射；只有映射表明确归属 StarJump Remote 的资源才允许同步更新/清理。
+4. APP A 与 Worker B 共用 admin-scoped generation、稳定 group/node ID、tombstone event ID 和 ACK 语义。
+5. 所有时间戳为 Worker 服务器 Unix 秒；APP 本地时区不参与 deadline 计算。
+6. 服务端无法在设备完全离线且未收到 tombstone 时远程删除其本地数据；恢复联网后必须补拉并立即处理已过期 tombstone。不得宣称离线设备已在 24 小时内完成清理。
+
+## 2. 身份和 generation
+
+- Catalog scope：`admin_user_id`。
+- Group identity：`admin_user_id + server_group_id`。
+- Node identity：`admin_user_id + server_group_id + server_node_id`。
+- Generation：每个管理员目录单调递增；每条目录事件占用一个 generation（同一管理员不得重复或跳号）。
+- Device progress：`device_id + admin_user_id` 独立保存 `applied_generation`，不同设备 ACK 不互相覆盖。
+- 每个可见目录变化（创建/修改/启停/删除分组，节点增删/改型，FREE/CARD/分享关系变化）必须在同一原子写入中新增事件并推进 generation。事件日志只追加，不原地修改或删除；恢复后再次删除必须新增新的 tombstone event。
+
+## 3. 候选数据库表 V2
+
+`APP-GROUP-SYNC-002.sql` 包含：
+- `app_admin_catalog_state`：管理员全局 current_generation。
+- `app_admin_catalog_events`：append-only upsert/tombstone 事件；唯一键 admin + generation；tombstone delete_after 必须恰为 created_at + 86400。
+- `app_device_admin_sync_state`：设备/管理员独立 applied_generation 与快照 hash。
+- `app_device_catalog_event_acks`：设备对具体 event_id 的 ACK，复合外键绑定管理员和 generation。
+
+DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删除、阻止 ACK 早于 deadline 或未应用对应 generation、阻止设备 applied_generation 超过目录当前版本。Worker handler 仍必须执行授权检查、业务事件写入和幂等处理；数据库约束不是授权替代品。
+
+## 4. GET groups API 响应 V2
+
+沿用现有 `GET /api/app/groups` 路由和重复 `token=` 查询参数；`device_id` 必须与经验证的 entitlement 绑定。不能只用设备 ID 代替卡密 token。
+
+建议响应：
+```json
+{
+  "ok": true,
+  "data": {
+    "schema_version": 2,
+    "server_time": 1795910400,
+    "catalogs": [
+      {
+        "admin_user_id": "admin-id",
+        "generation": 12,
+        "groups": [
+          {
+            "id": "server-group-id",
+            "admin_user_id": "admin-id",
+            "name": "分组名称",
+            "mode": "free",
+            "locked": true,
+            "free": true,
+            "card_ids": [],
+            "nodes": [
+              {
+                "id": "server-node-id",
+                "name": "节点",
+                "protocol": "vless",
+                "server": "example.invalid",
+                "port": 443,
+                "uri": "..."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "tombstones": [
+      {
+        "event_id": "immutable-event-id",
+        "admin_user_id": "admin-id",
+        "generation": 13,
+        "resource_type": "node",
+        "group_id": "server-group-id",
+        "node_id": "server-node-id",
+        "created_at": 1795910400,
+        "delete_after": 1795996800
+      }
+    ]
+  }
+}
+```
+
+说明：
+- catalogs 必须按管理员分别携带 generation，不能把多管理员合成一个无归属 generation。
+- 每个管理员 groups 必须按 Worker 已验证的 token / free grant 可见范围过滤；客户端提交的 admin/card 字段不能扩权。
+- 保留 Worker49 已有 entitlement、FREE grant、CARD provenance 和 `card_groups_ready` 语义；Protocol66 映射缺失时不得伪造 CARD 数据就绪。
+- tombstones 只返回该 device 尚未 ACK 的 tombstone；已有 device/admin sync state 时，历史未 ACK 事件持续重发。全新 device 没有该 scope 的本地映射状态，不必重放其不存在的旧本地数据；完整当前 snapshot 作为初始状态。
+- 响应必须进行 generation 一致性保护：读取目录 generation 前后比对；若期间发生变化，重试有限次数，仍不一致则返回 503，不返回混合快照。
+- 对每个管理员的事件日志必须按 generation 顺序处理。目录 snapshot 与 tombstone 必须在同一 schema_version 契约下返回。
+
+## 5. ACK API V2
+
+建议新增 `POST /api/app/groups/ack`，仍携带 `device_id` 和重复 `token=` 查询参数。请求体：
+```json
+{
+  "schema_version": 2,
+  "acks": [
+    {
+      "event_id": "immutable-event-id",
+      "generation": 13,
+      "result_hash": "sha256-of-local-cleanup-result"
+    }
+  ]
+}
+```
+
+强制校验：
+1. Worker 从重复 token 验证结果及已存在的 FREE grant 中推导允许的 admin scopes；请求体不接受 admin_user_id 作为授权依据。
+2. device_id 必须通过 entitlement token 绑定校验；纯 FREE grant scope 只能确认该设备已有该管理员的 grant。
+3. event_id 必须存在且属于允许的管理员 scope，generation 必须精确匹配，事件必须是 tombstone。
+4. 当前 Worker server time 必须大于等于 delete_after；未到期 ACK 返回 409/明确错误码。
+5. `app_device_admin_sync_state.applied_generation` 必须大于等于该 tombstone generation；未完成 snapshot/tombstone 持久化的设备不能 ACK。
+6. APP 仅在本地事务完成精确清理（或确认对应映射不存在）后才调用 ACK；Worker 无法直接观察 APP 本地数据库，ACK 是经设备认证的客户端完成声明。
+7. 插入 `app_device_catalog_event_acks` 使用 `(device_id,event_id)` 幂等键；重复相同 ACK 返回成功，不得重复副作用；scope/generation 不匹配必须拒绝。
+8. ACK 只能确认当前 token/grant 授权范围，不得跨管理员确认。
+
+## 6. APP 原子同步与清理状态机
+
+- 收到完整 schema_version=2 响应后，先校验 catalogs、admin scopes、group/node ID 唯一性、generation 单调性、tombstone 字段和时间边界。
+- 在单个 Room transaction 内 upsert 新远端映射与节点、持久化所有 tombstone、更新各 admin 的 applied_generation 和 snapshot hash。任一校验/写入失败则整个事务回滚，last-known-good 不变。
+- 不触碰没有 StarJump Remote 映射的本地历史分组/节点/规则，不按名称、数组序号或相似 URI 认领。
+- 未到 delete_after 的 tombstone 持久化等待；WorkManager/启动恢复任务以服务器时间差计算剩余等待，到期后再次以数据库服务器时间/同步回传 server_time 校正。
+- 到期清理在单个 Room transaction 内仅删除映射表明确拥有的 node/group；用户手动节点、其他订阅源、普通本地组不受影响。
+- 清理事务成功后才调用 ACK；网络失败保留待 ACK 状态并安全重试。重复清理必须幂等。
+- 设备启动/恢复联网时先补拉所有未 ACK tombstone；若 delete_after 已过期，立即清理，不再等待 24 小时。
+
+## 7. 现有 Worker49 的兼容性事实
+
+已读取候选 Worker49 的 `appGroupsForDevice()`：
+- 当前 GET groups 已支持重复 token、逐 entitlement 验证、多管理员聚合、免费 grant 合并及 card provenance。
+- 当前响应只有旧式 `groups` 聚合结构，没有 schema_version、admin-scoped catalogs、generation、tombstones。
+- 当前 Worker route 只有 GET `/api/app/groups`，没有 ACK route/handler。
+- FREE grant 可在无有效卡密 entitlement 时独立返回；因此 B 端不能把 ACK 授权简单写成“必须有 active card token”，必须按已有 grant scope 处理。
+- Worker49 仍需核查所有影响 APP 可见目录的写路径：超级管理员组 create/update/delete、VIP 用户组 create/update/delete、CARD mapping 变更、节点/成员关系变更、授权撤销和分享启停。未覆盖的写路径不得宣称 generation 完整。
+
+## 8. 24 小时保证的准确表述
+
+- 服务端在事件创建时设置 `delete_after = created_at + 86400`。
+- 已收到 tombstone 的设备应在本地 deadline 到期时清理并 ACK。
+- 在 deadline 前持续离线且未收到 tombstone 的设备，无法被远程强制删除；重新联网后必须收到未 ACK 事件并立即补清理。
+- 服务端必须持久保留未 ACK tombstone；本候选事件表 append-only，尚未制定归档/清除政策。未经另行设计不得删除事件历史。
+
+## 9. 当前未完成
+
+- Worker49 generation 事件写入 helper 及所有目录变更写路径覆盖。
+- GET groups schema_version=2 snapshot decorator。
+- POST groups ACK handler 与认证、幂等、deadline 校验。
+- Worker mock-D1 handler integration tests。
+- APP DEV1 ZIP 上传/源码差异复核、Kotlin snapshot parser、Room 原子同步、WorkManager cleanup、ACK-after-commit。
+- Room instrumentation、真实 D1/Staging、真机测试。
+
+## 10. 安全边界
+
+本文件和配套 DDL 仅为候选协议与隔离测试设计。未执行真实 D1 DDL/DML、未修改 Cloudflare Secrets、未部署、未合并 PR。任何真实数据库迁移或环境发布必须另获用户明确批准。
