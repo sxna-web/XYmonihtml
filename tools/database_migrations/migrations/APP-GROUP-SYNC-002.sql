@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS app_admin_catalog_events (
     delete_after INTEGER,
     UNIQUE (admin_user_id, generation),
     UNIQUE (event_id, admin_user_id, generation),
+    FOREIGN KEY (admin_user_id) REFERENCES app_admin_catalog_state(admin_user_id),
     CHECK (
         (resource_type = 'group' AND node_id IS NULL)
         OR (resource_type = 'node' AND node_id IS NOT NULL)
@@ -43,7 +44,8 @@ CREATE TABLE IF NOT EXISTS app_device_admin_sync_state (
     snapshot_hash TEXT NOT NULL DEFAULT '',
     last_applied_at INTEGER,
     last_seen_at INTEGER NOT NULL,
-    PRIMARY KEY (device_id, admin_user_id)
+    PRIMARY KEY (device_id, admin_user_id),
+    FOREIGN KEY (admin_user_id) REFERENCES app_admin_catalog_state(admin_user_id)
 );
 
 -- ACK is per device and per tombstone event, not a single generation watermark.
@@ -164,4 +166,24 @@ BEGIN
                AND NEW.applied_generation <= c.current_generation
         ) THEN RAISE(ABORT, 'applied generation exceeds catalog')
     END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_state_generation_guard
+BEFORE UPDATE OF current_generation ON app_admin_catalog_state
+WHEN NEW.current_generation != OLD.current_generation + 1
+BEGIN
+    SELECT RAISE(ABORT, 'catalog state generation must advance by one');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_state_no_delete
+BEFORE DELETE ON app_admin_catalog_state
+BEGIN
+    SELECT RAISE(ABORT, 'catalog state is retained');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_device_sync_no_generation_rollback
+BEFORE UPDATE OF applied_generation ON app_device_admin_sync_state
+WHEN NEW.applied_generation < OLD.applied_generation
+BEGIN
+    SELECT RAISE(ABORT, 'device applied generation cannot move backwards');
 END;
