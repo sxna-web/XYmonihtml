@@ -9,11 +9,11 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], shareCodes=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,catalogAckEvents=[],cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
-  const eventAckRows=new Set();
+  const eventAckRows=new Map();
   const rateBuckets=new Map();
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
@@ -32,7 +32,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             sql, args,
             async first() {
               if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time:serverTime};
-              if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvent;
+              if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvents.find(row=>row.event_id===args[0]) || catalogAckEvent;
               if (sql.includes("SELECT enabled FROM subscription_sources WHERE id = ?")) return {enabled:sourceEnabled};
               if (sql.includes("SELECT 1 AS ok FROM app_group_sources WHERE group_id = ? AND source_id = ?")) return groupSourceAttached ? {ok:1} : null;
               if (sql.includes("FROM rate_limits WHERE bucket = ?")) {
@@ -182,7 +182,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             },
             async run() {
               writes.push({sql,args});
-              if (sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")) eventAckRows.add(`${args[0]}|${args[1]}`);
+              if (sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")) { const key=`${args[0]}|${args[1]}`; if(!eventAckRows.has(key)) eventAckRows.set(key,{device_id:args[0],event_id:args[1],admin_user_id:args[2],generation:args[3],result_hash:args[4]}); }
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
               if (sql.includes("INSERT OR IGNORE INTO app_free_grants")) { const [deviceId,adminId]=args; const existed=appFreeGrants.some(row=>row.device_id===deviceId&&row.admin_user_id===adminId); if(!existed) appFreeGrants.push({device_id:deviceId,admin_user_id:adminId,created_at:"2099-01-01 00:00:00"}); return {meta:{changes:existed?0:1}}; }
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
@@ -210,7 +210,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
       const isAckBatch = statements.some(statement =>
         String(statement.sql || "").includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"));
       const writesBefore = writes.length;
-      const ackRowsBefore = new Set(eventAckRows);
+      const ackRowsBefore = new Map(eventAckRows);
       const results = [];
       try {
         for (const statement of statements) results.push(await statement.run());
@@ -221,7 +221,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
         if (isAckBatch) {
           writes.splice(writesBefore);
           eventAckRows.clear();
-          for (const key of ackRowsBefore) eventAckRows.add(key);
+          for (const [key,row] of ackRowsBefore) eventAckRows.set(key,row);
         }
         throw error;
       }
@@ -655,6 +655,66 @@ test("ACK duplicate event replay is idempotent and returns the request count",as
   assert.equal(first.json.data.ack_count,1);assert.equal(second.json.data.ack_count,1);
   assert.equal(first.json.data.device_id,"device12345678");
   assert.equal(db.eventAckRows.size,1);
+});
+
+test("ACK different result_hash replay is currently silently ignored and keeps the first stored hash",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvents:[{event_id:"evt-hash-conflict",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500}],
+    serverTime:2000,
+  });
+  const path="/api/app/groups/ack?device_id=device12345678";
+  const first=await call(db,{path,method:"POST",body:{schema_version:2,acks:[{event_id:"evt-hash-conflict",generation:4,result_hash:"a".repeat(64)}]}});
+  const replay=await call(db,{path,method:"POST",body:{schema_version:2,acks:[{event_id:"evt-hash-conflict",generation:4,result_hash:"b".repeat(64)}]}});
+  assert.equal(first.res.status,200);assert.equal(replay.res.status,200);
+  assert.equal(replay.json.data.ack_count,1);
+  assert.equal(db.eventAckRows.size,1);
+  assert.equal(db.eventAckRows.get("device12345678|evt-hash-conflict").result_hash,"a".repeat(64));
+});
+
+test("ACK mixed replay with a new event stores the new row but ack_count remains request count",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvents:[
+      {event_id:"evt-existing",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500},
+      {event_id:"evt-new",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500},
+    ],
+    serverTime:2000,
+  });
+  const path="/api/app/groups/ack?device_id=device12345678";
+  const first=await call(db,{path,method:"POST",body:{schema_version:2,acks:[{event_id:"evt-existing",generation:4,result_hash:"a".repeat(64)}]}});
+  assert.equal(first.res.status,200);
+  const mixed=await call(db,{path,method:"POST",body:{schema_version:2,acks:[
+    {event_id:"evt-existing",generation:4,result_hash:"b".repeat(64)},
+    {event_id:"evt-new",generation:4,result_hash:"c".repeat(64)},
+  ]}});
+  assert.equal(mixed.res.status,200,JSON.stringify(mixed.json));
+  assert.equal(mixed.json.data.ack_count,2);
+  assert.equal(db.eventAckRows.size,2);
+  assert.equal(db.eventAckRows.get("device12345678|evt-existing").result_hash,"a".repeat(64));
+  assert.equal(db.eventAckRows.get("device12345678|evt-new").result_hash,"c".repeat(64));
+});
+
+test("ACK uniqueness is device/event scoped and stores independent hashes per device",async()=>{
+  const db=mockDb({
+    appFreeGrants:[
+      {device_id:"device12345678",admin_user_id:"u1"},
+      {device_id:"device87654321",admin_user_id:"u1"},
+    ],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvents:[{event_id:"evt-two-devices",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500}],
+    serverTime:2000,
+  });
+  for (const [deviceId,hash] of [["device12345678","a".repeat(64)],["device87654321","b".repeat(64)]]) {
+    const {res}=await call(db,{path:`/api/app/groups/ack?device_id=${deviceId}`,method:"POST",
+      body:{schema_version:2,acks:[{event_id:"evt-two-devices",generation:4,result_hash:hash}]}});
+    assert.equal(res.status,200);
+  }
+  assert.equal(db.eventAckRows.size,2);
+  assert.equal(db.eventAckRows.get("device12345678|evt-two-devices").result_hash,"a".repeat(64));
+  assert.equal(db.eventAckRows.get("device87654321|evt-two-devices").result_hash,"b".repeat(64));
 });
 
 test("ACK accepts exactly 100 events and rejects 101 before event lookup",async()=>{
