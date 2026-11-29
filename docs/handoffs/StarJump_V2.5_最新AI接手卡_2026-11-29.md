@@ -421,3 +421,11 @@
 - group source attach/detach 已接入 group-scoped node upsert/tombstone：attach 只影响目标 group；detach 不影响其他 group 中同一 source 的节点；重复操作不推进 generation。
 - 最新会话记录已追加上述实现与证据；下一会话必须读取。
 - 仍未执行真实 D1、Worker/Staging/生产部署、Cloudflare 修改或 PR merge；APP V2 parser/Room/WorkManager/ACK-after-commit 未完成。
+
+
+### A+B 设备级快照差异规则补充（2026-11-29）
+
+- 最新候选代码验证 HEAD：`8a8c76bf65fdb7b308ef7377ed0c5876d565811b`；clean CI Run `46222693351` success，共 145 项自动化测试通过。
+- GET V2 新增 `snapshot_complete`；若 card group query error，APP 不得应用不完整 snapshot，也不得清除 last-known-good。
+- assigned member/card mapping/entitlement 是设备级可见性变化，不可写全局 node tombstone。APP 需在完整 snapshot 下按管理员 scope 做差异，把当前设备不再可见的远端映射标记为本地 24h cleanup（server_time + 86400）；手动节点、其他订阅来源、历史本地组绝不能参与。
+- APP 端该差异逻辑、Room 原子快照和 WorkManager cleanup 仍未实现；下一会话必须继续。
