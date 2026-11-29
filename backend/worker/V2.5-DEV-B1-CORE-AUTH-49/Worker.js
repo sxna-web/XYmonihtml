@@ -4422,8 +4422,11 @@ async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
   const cardId = s(seg[3], 128);
   const adminId = s(url.searchParams.get("admin_id"), 128);
   const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : 50;
+  const cursorValues = url.searchParams.getAll("cursor");
+  const cursor = cursorValues.length === 1 ? cursorValues[0] : null;
   if (seg.length !== 6 || seg[2] !== "app-cards" || seg[4] !== "groups" || seg[5] !== "history" ||
-      !validId(cardId) || !validId(adminId) || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      !validId(cardId) || !validId(adminId) || !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      cursorValues.length > 1 || (cursor !== null && (!cursor || cursor.length > 512))) {
     return fail("卡密或管理员查询范围无效", 400, { code: "INVALID_CARD_GROUP_HISTORY_SCOPE" });
   }
   if (!ctx || ctx.isSuper !== true || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
@@ -4450,7 +4453,7 @@ async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
     resolveAccess: async () => ({ canRead: true, canWrite: false }),
   });
   const service = createCardGroupAdminService({ storage });
-  const result = await service.getHistory({ adminId, cardId, limit });
+  const result = await service.getHistory({ adminId, cardId, limit, cursor });
   if (!result.ok) return fail("卡密分组历史读取失败", result.status || 503, { code: result.code || "CARD_GROUP_HISTORY_UNAVAILABLE" });
 
   // Cross-admin history reads are privileged operations and must be auditable.
@@ -4459,13 +4462,16 @@ async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
       action: "app_card_groups.history.super_read",
       targetType: "app_card",
       targetId: cardId,
-      after: { admin_user_id: adminId, event_count: result.events.length, limit },
+      after: { admin_user_id: adminId, event_count: result.events.length, limit, has_more: !!result.nextCursor },
       detail: "超级管理员跨管理员读取卡密分组关联历史",
     })]);
   } catch {
     return fail("历史查询审计暂不可用", 503, { code: "CARD_GROUP_HISTORY_AUDIT_UNAVAILABLE" });
   }
-  return json({ ok: true, data: { admin_user_id: adminId, card_id: cardId, events: result.events } });
+  return json({ ok: true, data: {
+    admin_user_id: adminId, card_id: cardId, events: result.events,
+    next_cursor: result.nextCursor,
+  } });
 }
 
 async function userAppCardsRoute(req, env, url, ctx) {
