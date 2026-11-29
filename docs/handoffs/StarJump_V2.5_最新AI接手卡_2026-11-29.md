@@ -802,3 +802,13 @@
 
 - Python SQLite migration/idempotency test与Node fail-closed tests已增加；最新候选分支提交 c20c1f4203ff779297770c887fcce3583e577011。
 - CI尚无可核验run/job/log，测试未标记通过。最新独立记录 main commit 678bb9e41e98bc72132d9ec42f13217f8191b99e。
+
+
+## 最新会话入口｜第658批 CARD owner-transfer CI 验证
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-658-card-owner-transfer-ci-and-review.md`
+- 记录 main commit：`ccd8a146e83ca289f145724e4e7aa516cad00b15`
+- 第657批用户确认的 owner-transfer 业务规则不变；第658批 Run `46244565003`（#217）成功，job `141288662969`，253 项自动化测试 0 失败，Worker syntax PASS。
+- 最新候选 route 修复提交：`c28f7d3d4f245eb867137c5b37756331dbb099b0`；候选分支相对 main ahead 801 / behind 312，不能整体合入 main。
+- 临时 draft PR #3（base为候选分支）已关闭、未合并，仅用于触发 CI。
+- 真实 D1/Worker runtime/Staging/生产、APP Room/真机仍未验证；候选 migration 未执行。下一步先只读核验真实 schema/trigger、batch语义、审计字段、session与幂等保留策略；不得擅自部署或迁移。
