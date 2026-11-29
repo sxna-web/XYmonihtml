@@ -107,16 +107,17 @@
 5. 不能仅修改客户端日期提示，而忽略链接/分组服务端对授权的选择错误。
 6. 不能为了修复 Keystore 迁移而排除整个主配置数据库备份。
 
-## 6. 推荐的集成顺序（尚未执行）
+## 6. 修正后的集成顺序（尚未全部执行）
 
-1. Worker 侧先把 Protocol64 resolver、专用 APP_ENTITLEMENT_SECRET、显式 entitlement 路由与参数化 D1 loaders 接入候选 Worker；补充真实路由级 mock tests，验证同设备 A/B 两授权分别返回各自 admin 的 links/groups/nodes/status。
-2. 设计旧 query-token 接口 sunset/兼容策略：旧版客户端仅在兼容窗口内使用旧接口；新 APP 按每个 entitlementId 独立请求 v2 endpoint。不得把两种认证方式混用。
-3. 明确旧 token 与新专用 Secret 的迁移/轮换方式；不得在没有过渡验证时撤销 SESSION_PEPPER 派生的旧 token。
-4. APP 客户端实现按 entitlement 独立请求、结果按管理员来源隔离、失败只影响对应授权，并保留其他授权数据。
-5. 增加统一的 UTC 时间解析器：SQL datetime 文本按 UTC 解释；ISO-8601 Z/offset 保留原偏移；无效时间 fail-closed；null expiry 语义必须先由 API 契约确定。
-6. `readAll()` 仅返回未过期且可解密的 active entitlement；解析失败的授权应有明确错误状态，不得静默伪装成没有授权。
-7. 迁移状态要与新授权保存状态分开返回/上报，确保新授权成功不因旧 token 迁移失败而被误报失败，同时提供重试/告警状态。
-8. 最后补 Room instrumentation、Keystore 恢复、设备迁移与真机多管理员授权隔离测试。
+1. 当前 6.00.50 links 多 token 请求与候选 RC1 Batch49 Worker 的 query-token 处理方式源码兼容；优先以 Worker49 作为当前客户端兼容目标，不把 Protocol64 设为本次上线必需前置。
+2. 已在 Worker49 集成测试补充 links 多 token 多管理员聚合与单 token 不跨管理员两项测试，Run `46208889726` 全部通过。下一步需确认候选 Worker49 是否部署到目标 Staging hostname、目标 Secret 是否兼容、真实 D1 schema 是否匹配；在用户批准前不部署。
+3. 保留并核验 Worker49 HMAC 兼容约束：`APP_HMAC_SECRET` 若设置必须与现有 `SESSION_PEPPER` 一致；不得直接轮换 SESSION_PEPPER，也不得把 Protocol64 的 APP_ENTITLEMENT_SECRET 与旧 query-token HMAC 混用。
+4. APP 6.00.50 当前实际只调用 redeem、links、resolve、version；未调用 `/api/app/groups` 或 `/api/app/nodes`。需单独设计并实现 APP 分组同步/展示调用，不得声称 Worker 后端 groups 功能已形成端到端闭环。
+5. 修复 APP 日期处理：已知 Worker49 返回 SQL datetime 文本且语义 UTC；解析器必须将 SQL datetime 按 UTC 解释，严格校验无效值，并对未知/null expiry fail-closed 或按明确契约处理。
+6. `readAll()` 仅应向 links 请求提供未过期且可解密的 active entitlement；解析失败应产生明确可恢复状态，不能静默伪装成未激活。
+7. 旧 token migration 状态要与新授权保存状态分开上报，保证新授权保存成功不因旧 token 迁移失败被误报失败，同时提供重试/告警。
+8. 补 Room instrumentation、Keystore 恢复、设备迁移与真机多管理员 links/groups 隔离测试。
+9. Protocol64 可作为未来显式 entitlement Bearer API 方向单独评审；当前 helper 未接入 Worker，不是当前 6.00.50 links 的必要接口。
 
 ## 7. 本轮操作边界
 
