@@ -633,3 +633,13 @@
 - 候选协议 commit `dbb11b70a70fa635356d0f2bd16cdef19a10d29a`；主设计 commit `24b297d2579bd73a1907590708b2193ba06a78de`。
 - 未完成：超管 owner-transfer 原子 service/API、历史保留策略、APP DEV1/Room 同步闭环；真实 D1、部署、Staging/生产、PR merge 未执行。
 
+
+
+## 2026-11-29｜第 651 批后续修正：超管前 owner 历史与 225 项验证
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`（已追加后续补充核验）。
+- 最新候选代码验证 HEAD：`d02eea8a329ccad3a9d5a8304ef351848f867630`；Run `46231327017` success，**225 项**SQLite/mock-D1/Node 自动化测试通过，Worker syntax PASS。当前 feature branch HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a` 为后续文档提交；Run `46231329491` 文档批次 success。
+- 超管 CARD history adapter 先按 card ID 读取当前 owner；普通 VIP 必须匹配当前 owner，服务端专用 superAdmin adapter 才能按原始 admin/card scope 读取转移前历史。VIP 仍不能跨 owner。
+- 超管每页历史查询先写审计，再读取；审计失败时不读取历史并 fail closed。cursor 为严格校验的 base64url opaque token，keyset 顺序 created_at/event_id DESC，响应 next_cursor。
+- 旧 224 项 run 为早期分页批次，已由 225 项 run 覆盖；旧 cursor 正则问题和测试字段断言问题均已修复。
+- 真实 D1、Worker runtime、Cloudflare Secrets/bindings、部署、Staging/生产、APP 真机和 PR merge 均未执行；历史保留/归档政策仍待确认。
