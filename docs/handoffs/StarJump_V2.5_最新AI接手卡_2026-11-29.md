@@ -906,3 +906,38 @@
 - 下一批唯一优先：核对候选 Worker V2 groups/ACK 真实代码与协议字段，再实现 APP V2 parser、全 token 聚合、admin-scoped complete snapshot 和 Room 原子 upsert/diff；之后接 WorkManager 24h cleanup 与 ACK-after-commit。
 
 - 文件备份状态补充：本轮 Library 上传 DEV-A1 ZIP/patch 因存储空间达到上限失败；GitHub main 当前保存报告和会话记录，但没有 DEV-A1 ZIP/patch 二进制。完整 ZIP/patch 可从本会话下载；要跨会话续用，用户需将 DEV-A1 ZIP 上传至 `app/versions/6.00.50/DEV-A1/`。不得声称 Library/GitHub 已备份该 ZIP。
+
+
+---
+
+## 2026-11-29 第664批接续更新：DEV-A2
+
+### 当前最新状态
+- DEV-A1 用户上传已完成，GitHub blob SHA 与本地文件完全匹配；归档路径 `app/versions/6.00.50/DEV-A1/`。
+- DEV-A2 本地源码 ZIP 和增量补丁已完成；GitHub 上传目录 `app/versions/6.00.50/DEV-A2/` 已创建，两个二进制文件尚待用户上传。
+- DEV-A2 ZIP：2,436,928 bytes，SHA-256 `a9ddd6e003005b7a178b90131d2c596ffebab080082518401cbee85cae8cdbff`。
+- DEV-A1→DEV-A2 PATCH：180,549 bytes，SHA-256 `ccb09d7e8e384bb782e5524975f8f21199ecc735075b0d6dd3db2d16c001042b`。
+- 详细实施记录：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV-A2_APP动态同步主链路实施记录_2026-11-29.md`。
+- 本批会话记录：`docs/handoffs/sessions/2026-11-29-664-app-dev-a2-dynamic-sync.md`。
+
+### DEV-A2 已做
+- APP 动态目录 V2 严格完整性校验，包含每组 `nodes_complete`；截断快照拒绝覆盖 LKG。
+- Room v10 管理员隔离映射与原子事务、24h tombstone cleanup、提交后 ACK 与重试。
+- `POST /api/app/free-grant` 一次性 FREE 领取，按 device/admin 幂等；APP 领取后即时同步。
+- WorkManager 周期/前台同步；后台 Worker 通过应用内广播刷新主进程 UI。
+- 空占位组只在没有远端分组时显示；有手动节点的本地占位组保留。
+- 手动导入目标排除远端保留组；原五固定槽位/固定 URL 不恢复。
+
+### Worker 候选验证
+- 分支：`feature/starjump-worker-dynamic-groups-ab`
+- HEAD：`f24eafe9b55768cb525569bfa42822fe56d565c5`
+- Actions #270 / run `46257505312`：140 项集成测试通过。
+- 新增 FREE 领取幂等/独立限流、FREE 关闭拒绝、节点列表截断完整性测试。
+- 分支未合并 main、未部署 Worker、未写真实 D1。
+
+### 验证边界与下一步
+- Python：9 个 unittest 与静态/SQLite 脚本断言通过。
+- Kotlin：协议、同步核心、API、Room 实体、调度器、Worker 定向桩编译通过。
+- 完整 Android Gradle 构建、Room 真机迁移、APK 安装/设备测试尚未完成。
+- 用户下一步上传 DEV-A2 ZIP 与 PATCH 到 `app/versions/6.00.50/DEV-A2/`；收到后核对 SHA-256，再运行 Android GitHub Actions 构建。
+- 不覆盖 DEV-A1 或原始 6.00.50 源码；不将 DEV-A2 说成发布 APK；真实 D1/Worker 部署和生产迁移仍需用户明确授权。
