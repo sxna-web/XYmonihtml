@@ -698,3 +698,17 @@
 - 候选协议/adapter plan 文档提交：`1cd27010fec1871a851f0b1d1df9f2aafa92f927`；文档批次 Run `46232532482` success，同样 229 项通过，Worker syntax PASS。
 - main 本批归档 commit：`871708f008be5e03be4bafd104545921ec72f6a8`。
 - 本轮仍未操作真实 D1、Cloudflare Secrets/bindings、Worker 部署、Staging/生产或 PR merge。
+
+
+
+
+## 2026-11-29｜第653批最新接手状态（Worker missing-node tombstone 回归补强）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-653-worker-missing-node-tombstone-regression.md`。
+- 记录提交：`178f7302effcca8ea921d5aa9f28e908917766a3`；进度记录更新：`07deec224f03fc71902cb3fbf302ec91bfbeeff6`；A+B Worker 实施记录更新：`ede3105db315017dd5152e94641c1bfbd681ad9f`。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` 最新 HEAD：`9c7be559d4a563ca2f4d1aceb90bad4cb3247709`；Worker49 业务代码仍为 `dfe65887378e777049a3e040caa41530211703ad`，本批只增加测试。
+- CI Run `46233355715` SUCCESS，共 **230 项**自动化测试通过：SQLite schema 8、Worker bulk SQL 7、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 126；Worker syntax PASS。
+- 新增测试直接执行 Worker source-sync `disableMissing` 的 missing-node SQL，覆盖 stage 节点排除、latest tombstone 去重、upsert restore、admin/group scope 隔离。两次早期失败是测试 fixture/断言修正，最终 Run clean success。
+- APP DEV1 ZIP 本体仍未取得（用户明确表示手上没有）；本批没有修改 APP 源码，也未回退 47/48。
+- 未执行真实 D1 DDL/DML、Cloudflare Secrets/bindings、Worker 部署、Staging/生产、PR merge 或 APK 构建/签名。230 项仅为 GitHub runner SQLite/Node/mock-D1 自动化验证。
+- 下一批优先审计 group delete 的 group/node tombstone 与 APP 本地级联清理契约；随后继续核查完整超管卡密 owner-transfer 原子 service/API。APP ZIP 缺失期间继续做可独立验证的 Worker/协议工作，不得标记 APP 闭环完成。
