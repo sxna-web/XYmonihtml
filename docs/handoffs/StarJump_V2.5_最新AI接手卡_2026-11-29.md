@@ -979,3 +979,16 @@
 - 本批未改 main 业务代码、未改 D1 schema、未执行 DDL/DML、未部署、未修改 Secrets/bindings、未合并 PR。
 - **下一批唯一优先：**对 Worker 候选所有 APP-visible mutation paths 做独立覆盖矩阵审计；按最小范围修复遗漏并增加回归测试。DEV-A2 ZIP/PATCH 出现在 GitHub 后，先核验 size/SHA/blob 再运行 Android build；不要求用户重复上传已经核实存在的文件。
 - 回滚点：候选分支开始 HEAD `e37707aace95ba7104f4f3896fe5238e03925e25`；本批代码/测试提交分别为 `fdec502c87b58586cc5b5c3f9c09fdc5f2ac0390` / `4740dad0646b4f949789a2bb5c0ede8dbef8c31c`。
+
+
+## 第668批续接｜首次 FREE grant generation 原子更新（2026-11-29）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-668-free-grant-generation-atomic.md`；main commit `5a78dc6213b827959e0d0c51304488ede6167e7b`。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` 当前验证 HEAD：`548c250f826c6bf371304a006e1fc87a6ee341af`。
+- 第668批补齐首次 `POST /api/app/free-grant` 的目录同步：新 grant、目标管理员 group refresh events、grant-not-exists/share-code/FREE-enabled/group-set guards 同批原子提交；已有 grant 直接幂等返回，不重复生成事件；并发重复领取会回读已有授权。
+- Actions #284 / run `46263415153` SUCCESS：Worker integration 146/146、Worker syntax PASS，其他隔离测试组均通过，合计 293 项自动化测试通过。#283 因旧测试断言与新幂等语义不一致失败，已修正并由 #284 覆盖。
+- 最终 Worker.js blob `8b91ea34c185c80d855fb9670ed21b3e44ef8d2e`；integration test blob `b87490c30fde9a30f12a987f99346937de4ad839`。
+- 第667批 FREE 开关 generation 与第668批首次 FREE grant generation 均已在候选分支修复；不删除 FREE grant，不影响 CARD/其他管理员。
+- 测试仅为 GitHub runner SQLite/mock-D1/Node；真实 D1、Worker runtime、Staging/生产、APP 真机均未验证。未执行 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
+- **下一批唯一优先：**审计 CARD mapping replace/remove、membership、entitlement expiry/rebind、source/node sync 等剩余 APP-visible mutation paths 的 generation/event 原子覆盖，完成矩阵后再继续 APP 联调。DEV-A2 ZIP/PATCH 出现时先核验，不重复要求用户上传已核实文件。
+- 回滚点：第668批候选提交 `eefb48d9f43fc362904f6b7e3422aa0a1d536f8d` / `548c250f826c6bf371304a006e1fc87a6ee341af`；第667批修复仍为独立提交，可单独回滚。
