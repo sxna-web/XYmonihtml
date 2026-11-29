@@ -712,3 +712,19 @@
 - APP DEV1 ZIP 本体仍未取得（用户明确表示手上没有）；本批没有修改 APP 源码，也未回退 47/48。
 - 未执行真实 D1 DDL/DML、Cloudflare Secrets/bindings、Worker 部署、Staging/生产、PR merge 或 APK 构建/签名。230 项仅为 GitHub runner SQLite/Node/mock-D1 自动化验证。
 - 下一批优先审计 group delete 的 group/node tombstone 与 APP 本地级联清理契约；随后继续核查完整超管卡密 owner-transfer 原子 service/API。APP ZIP 缺失期间继续做可独立验证的 Worker/协议工作，不得标记 APP 闭环完成。
+
+
+
+
+## 2026-11-29｜第654批最新接手状态（APP group delete / CARD mode）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-654-app-group-delete-card-mode.md`；main 记录 commit `0b9e3552668ec0f326bea36f257972ee9f436ae0`。
+- 进度记录 commit：`67a76d1e55fac4729eb5615bed42d6b8088716db`；A+B Worker 实施记录 commit：`272e4c0e9e2b25d459ce7b212e41c7e9f2908f3b`。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` 最新 HEAD：`c10f6cb915494958800ca64159f6a8690c956738`。
+- Worker49 修复：超管 APP group DELETE 增加 CARD mapping history guard；`APP_GROUP_MODES` 加入 `card`，与 CARD mapping schema 一致；active CARD mapping 阻止改型，历史 mapping 保留。
+- group DELETE 回归验证：group/source/member 删除、admin-scoped group tombstone、服务器 +86400 deadline 和 audit 同批；Worker 不直接删除共享 `node_records`。
+- 最终 CI Run `46234564286` SUCCESS：SQLite schema 8、Worker bulk SQL 7、CARD mapping SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 131；Worker syntax PASS，合计 **235 项**。
+- 早期 Run `46234267356`、`46234369095` 是新测试 mock/SQL assertion 问题，已修正；最终 clean Run 为 `46234564286`。
+- APP 端 per-device snapshot diff、Room 原子删除、WorkManager 24h cleanup、ACK-after-commit、真机仍未完成；其他 share 类别间 APP integration group 转换路由仍待单独审计。DEV1 ZIP 本体仍未上传。
+- 未执行真实 D1、Cloudflare Secrets/bindings、Worker 部署、Staging/生产、PR merge 或 APK 构建/签名。
+- 下一批唯一优先任务：设计并实施超级管理员 CARD owner-transfer 原子 service/API，mapping 软撤销、append-only history、catalog generation/event、幂等和 audit 同一原子事务；先补失败回滚/并发/跨管理员测试。
