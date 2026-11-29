@@ -153,3 +153,13 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 不得声称逐节点 source-sync upsert/tombstone 已完整：commitTask 目前只有 group refresh，disableMissing 的 per-node tombstone 仍缺；entitlement/card/FREE grant visibility events 仍缺。
 - APP DEV1 ZIP、APP V2 parser/Room atomic sync/WorkManager cleanup/ACK-after-commit 均未完成。真实 D1 未迁移，Worker 未部署，PR 未合并。
 - 下一会话优先实现受控批量 per-node generation events，随后接 entitlement/card/FREE grant visibility events。生产边界与用户授权要求不变。
+
+
+## 2026-11-29｜A+B Worker 逐节点事件最新指针
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`。
+- 最新 AI 接手卡已更新；继续前必须同时读取该会话记录、A+B V2 协议、候选 Worker49 当前 HEAD 与 clean CI 证据。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab`；代码验证 HEAD `59486a3bedad5df9d56f4f6071e1ed0c676aba4c`；Run `46222099456` success，143 项 SQLite/mock-D1/Node 自动化测试通过。
+- Worker 候选现已覆盖 source sync per-node upsert/tombstone、source visibility transition、card activation/manual disable、entitlement rebind/expiry、CARD mapping replace 和 GET V2 tombstone supersession；仍需最后独立审计边缘 APP-visible mutation paths。
+- APP 端 V2 parser/Room atomic snapshot/WorkManager cleanup/ACK-after-commit 未完成；APP DEV1 ZIP 本体待取得。
+- V2 DDL 未在真实 D1 执行；Worker 未部署；Staging/生产未验证；PR 未合并。不得混淆候选 CI 与真实环境验证，未经用户明确授权不得执行 D1/Cloudflare/部署/合并操作。
