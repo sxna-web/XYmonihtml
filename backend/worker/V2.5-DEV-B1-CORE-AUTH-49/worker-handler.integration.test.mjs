@@ -1878,3 +1878,29 @@ test("module Worker migration endpoint rejects impersonation sessions before mig
   assert.equal(businessWrites(db).length,0);
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("UPDATE app_cards SET status='used'"))),false);
 });
+
+
+test("CARD owner transfer route requires direct super-admin session and idempotency key",async()=>{
+  const userDb=mockDb({role:"user"});
+  const deniedUser=await call(userDb,{
+    path:"/api/super/app-cards/card-1/transfer-owner",method:"POST",
+    body:{target_admin_id:"admin-new"},role:"user",
+  });
+  assert.equal(deniedUser.res.status,403);
+
+  const actingDb=mockDb({role:"super_admin",actingAs:"u1"});
+  const deniedActing=await call(actingDb,{
+    path:"/api/super/app-cards/card-1/transfer-owner",method:"POST",
+    body:{target_admin_id:"admin-new"},role:"super_admin",
+  });
+  assert.equal(deniedActing.res.status,403);
+
+  const directDb=mockDb({role:"super_admin"});
+  const missingKey=await call(directDb,{
+    path:"/api/super/app-cards/card-1/transfer-owner",method:"POST",
+    body:{target_admin_id:"admin-new"},role:"super_admin",
+  });
+  assert.equal(missingKey.res.status,400);
+  assert.equal(missingKey.json.code,"IDEMPOTENCY_KEY_REQUIRED");
+  assert.equal(directDb.batches.length,0);
+});
