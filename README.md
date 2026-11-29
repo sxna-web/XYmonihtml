@@ -53,3 +53,13 @@ GitHub Actions run 46184869195 已完成且结论 success，Artifact ID 15279088
 **重要：APK 未签名，不可作为可安装包交付。** APK 内无 v1 签名文件及 v2/v3 APK Signing Block；构建日志中 LOCAL_PROPERTIES 为空。需要用户先确认已有 keystore 或明确同意生成新发布密钥，再配置 GitHub Actions Secrets、Gradle 签名和 apksigner 验签门禁。没有完成签名与真机测试前，不称为可安装/可发布版。
 
 详细审计记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md。
+
+
+## 2026-11-29｜APP 动态分组 A+B DEV-A1 / DEV-A2 归档状态
+
+- DEV-A1 两个文件已由用户上传到 `app/versions/6.00.50/DEV-A1/`，大小与本地归档及 GitHub blob SHA 核验一致。
+- DEV-A2 上传目录已建立：`app/versions/6.00.50/DEV-A2/`；完整源码 ZIP 与 DEV-A1→DEV-A2 补丁已生成，等待用户上传。
+- DEV-A2 实施报告：[APP 动态同步主链路实施记录](docs/app/versions/6.00.50/APP_动态分组A+B_DEV-A2_APP动态同步主链路实施记录_2026-11-29.md)。
+- 最新会话记录：[第664批 DEV-A2](docs/handoffs/sessions/2026-11-29-664-app-dev-a2-dynamic-sync.md)。
+- Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` 的 Actions #270 有 140 项集成测试通过；未合并 main、未部署、未写真实 D1。
+- DEV-A2 尚未完成完整 Android Gradle 构建、真机迁移/安装测试，不是发布 APK。下一步先核验用户上传的 DEV-A2 文件，再运行 Android 构建。
