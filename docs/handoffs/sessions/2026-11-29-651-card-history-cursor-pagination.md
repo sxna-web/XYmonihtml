@@ -155,3 +155,11 @@
 - 当前候选分支 HEAD：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`；该提交及其父级后续差异为文档说明，功能代码验证 HEAD 仍为 `d02eea8a329ccad3a9d5a8304ef351848f867630`。
 - 最新 workflow Run `46231719025` success，对应文档 HEAD `0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`；重新执行 225 项测试（8 + 6 + 28 + 12 + 21 + 28 + 122），全部通过，Worker syntax PASS。
 - 该 Run 与代码 Run `46231327017` 均通过；代码功能证据仍由后者直接绑定到代码 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`，文档 HEAD Run 再次确认 225 项测试未受文档更新影响。
+
+
+## 12. 协议文档审计字段与 owner-transfer 状态校准（2026-11-29）
+
+- 候选 API protocol 后续文档提交 `44a2c6724b68f0016521452b5a5f018b194fa3fc` 修正了“审计先写入、后读取”与 event_count/has_more 不可能预先知道的矛盾；随后提交 `03cbe981b07ca7f2867f1cb489144404012fe504` 将 2.4 节旧描述同步改为仅记录目标 admin/card、limit 与 cursor_present。
+- 当前候选分支 HEAD：`03cbe981b07ca7f2867f1cb489144404012fe504`；相对代码验证 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630` 的后续提交均为协议/计划文档，不改功能代码。最近完整 225 项验证 Run `46231719025` 对应 plan 文档 HEAD `0151c2cd2ec07c9ea036d0f14e0d80387d9f89be` success；代码 Run `46231327017` 对应代码 HEAD success。
+- 最新只读源码审计确认 Worker49 没有 `UPDATE app_cards SET admin_user_id` 或 `UPDATE app_groups SET admin_user_id` 的管理路由。owner-transfer trigger 只是保护栏，不会自动撤销 mapping，也不构成完整转移流程；超管 owner-transfer 原子 service/API 仍未实现。
+- 由于 `03cbe...` 是文档修正，未另起功能代码测试；真实 D1/Worker runtime/部署仍未验证。
