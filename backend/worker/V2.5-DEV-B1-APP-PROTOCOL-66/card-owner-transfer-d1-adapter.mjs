@@ -50,8 +50,8 @@ export function createCardOwnerTransferAdapter({ db }) {
   }
 
   return Object.freeze({
-    async transfer({ actorId, requestId, idempotencyKey, cardId, targetAdminId }) {
-      if (![actorId, requestId, cardId, targetAdminId].every(v => ID_RE.test(v || "")) ||
+    async transfer({ actorId, sessionId, requestId, idempotencyKey, cardId, targetAdminId }) {
+      if (![actorId, sessionId, requestId, cardId, targetAdminId].every(v => ID_RE.test(v || "")) ||
           !KEY_RE.test(idempotencyKey || "")) {
         return { ok: false, status: 400, code: "INVALID_CARD_OWNER_TRANSFER" };
       }
@@ -71,7 +71,7 @@ export function createCardOwnerTransferAdapter({ db }) {
       }
 
       const requiredTables = [
-        "app_cards", "app_users", "app_entitlements",
+        "app_cards", "app_users", "user_sessions", "app_entitlements",
         "app_groups", "app_card_group_mappings", "app_card_group_mapping_history",
         "app_admin_catalog_state", "app_admin_catalog_events",
         "app_card_owner_transfer_requests", "admin_audit_events",
@@ -140,7 +140,7 @@ export function createCardOwnerTransferAdapter({ db }) {
           requestId,
         };
         statements = buildCardOwnerTransferStatements(db, {
-          actorId, requestId, idempotencyKey, payloadSha256,
+          actorId, sessionId, requestId, idempotencyKey, payloadSha256,
           responseJson: JSON.stringify(response),
           cardId, oldAdminId, targetAdminId,
           expectedCardStatus: card.status,
