@@ -8,7 +8,8 @@ const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"20
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
-  resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
+  resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
+  catalogGroupsForSource=[]}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -105,6 +106,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               }
               if (sql.includes("FROM app_free_grants WHERE device_id = ?")) return {results:appFreeGrants};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
+              if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id FROM app_group_sources gs")) return {results:catalogGroupsForSource};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
                 const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests"]) : new Set();
@@ -934,6 +936,61 @@ test("super source unassignment compare-and-swaps ownership and enabled state at
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO admin_audit_events")));
 });
 
+
+
+test("source disable appends admin-scoped group refresh event in the same ownership batch",async()=>{
+  const db=mockDb({catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}]});
+  const {res}=await call(db,{path:"/api/user/sources/src1/enabled",method:"PATCH",body:{enabled:false}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("json_each(?)")));
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(batch.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
+  const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(event);assert.ok(event.args.includes("upsert"));
+  assert.ok(event.args.includes(JSON.stringify({source_enabled:false,source_id:"src1"})));
+});
+
+test("source edit appends catalog refresh for all attached groups after URL and approval mutation",async()=>{
+  const db=mockDb({catalogGroupsForSource:[
+    {group_id:"g1",admin_user_id:"u1"},{group_id:"g2",admin_user_id:"u2"}
+  ]});
+  const {res}=await call(db,{path:"/api/user/sources/src1",method:"PUT",body:{name:"Source revised",url:"https://example.com/sub",tier:"free",priority:100,remark:"updated"}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE subscription_sources SET name=")));
+  assert.ok(batch);
+  assert.equal(batch.filter(sql=>sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
+  assert.ok(batch.some(sql=>sql.startsWith("INSERT INTO source_approvals")));
+});
+
+test("source approval transition appends group refresh event atomically",async()=>{
+  const db=mockDb({role:"super_admin",catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}]});
+  const {res}=await call(db,{path:"/api/super/sources/src123/approve",method:"POST",body:{reason:"checked"}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE source_approvals SET status")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+});
+
+test("source ownership reassignment emits catalog refresh for affected groups in same batch",async()=>{
+  const db=mockDb({role:"super_admin",catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}]});
+  const {res}=await call(db,{path:"/api/super/sources/src123/assign",method:"POST",body:{user_id:"u2"}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO source_ownership")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+});
+
+test("source archive/unassignment emits refresh while preserving source nodes",async()=>{
+  const db=mockDb({role:"super_admin",catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}]});
+  const {res}=await call(db,{path:"/api/super/sources/src123/assign",method:"DELETE"});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("DELETE FROM source_ownership WHERE source_id = ? AND user_id = ?")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.equal(batch.some(sql=>sql.startsWith("DELETE FROM node_records")),false);
+});
 
 test("manual node update rechecks ownership and checks final UPDATE changes",async()=>{
   const db=mockDb();
