@@ -139,3 +139,20 @@
 - 总进度更新 commit：`91d806cbb47cf4267a497bcc8e3c61ab205f10ba`。
 - 最新接手卡更新 commit：`49de07832f9a5340b610ce6a58229055395a7b19`。
 - 文档复读确认：报告、总进度、最新接手卡、会话记录和两个 workflow 路径均存在且内容与本轮记录一致。
+
+
+## 10. APP ↔ Worker 兼容性继续核查
+
+- 新增审计报告：`docs/audits/StarJump_APP_6.00.50与Worker旧式接口及APPv2协议兼容性差距审计_2026-11-29.md`，commit `48782003f849ef995ad4f37364425cee380d1eb4`。
+- 为读取真实 ZIP 源码，审计 workflow 增加只读源码到 job log 输出，commit `b83855ea42929f15f2aef40f0c51c7f4625272f6`；Run `46208599877` / Job `141176933967` success。
+- 已核验 6.00.50 实际客户端调用：
+  - redeem: `POST /api/app/redeem`，取回 entitlement.id/expires_at、admin_user_id、token。
+  - links: `GET /api/app/links?device_id=...&token=A&token=B`，通过重复 query token 发送多授权；尚未使用新 v2 API。
+  - Gate 使用 SimpleDateFormat SQL 时间但未设置 UTC。
+  - Store readAll 仅筛 active，不按 expiresAt 排除过期；迁移 Boolean 被忽略。
+- 原始 Worker `5da7aa3582558d9da2c2a0ad25a63c5e95e9fe63` 实际 appLinksForDevice/appGroupsForDevice 只取 `searchParams.get("token")` 第一个值，并按 device_id 选择最近一条 active 未过期授权，只验证这一条；nodes 同样只取最近一条。故重复 token 客户端不能实现管理员授权并行隔离。
+- 原始 Worker redeem 返回 expires_at 由 D1/SQLite `CURRENT_TIMESTAMP`/datetime 产生，SQL datetime 文本 `YYYY-MM-DD HH:MM:SS`，语义 UTC。日本时区设备若按本地时区解析，会产生偏差。
+- 候选分支 Protocol64 路由为 `/api/app/v2/entitlements/:entitlementId/{groups|nodes|links|status}`，Bearer + X-App-Device-ID + APP_ENTITLEMENT_SECRET，精确授权解析；但 README 明确未接入 Worker、不可部署。该 helper 目前仅隔离 DEV。
+- 发现正式阻断：旧 APP 多 token query 与旧 Worker 单 token/最近 entitlement 语义不兼容；必须先把 exact-entitlement API 集成候选 Worker 并测试，再逐 entitlement 改 APP 客户端。不得仅改 APP token query 或 Gate 日期逻辑就宣称多授权完成。
+- 未修改 APP Kotlin、Worker 业务代码、备份 XML/Gradle/ZIP；未配置 APP_ENTITLEMENT_SECRET/Secrets；未做真实 Worker/D1/Cloudflare 测试；未部署、未执行 DDL/DML、未合并 PR。
+- 总进度更新 commit：`0c4d6cbc6341b8c743fee3ab6abeea7515593731`；最新接手卡更新 commit：`71e84b4fbf1150942cb646e1ea7453cc29fa3a3c`。
