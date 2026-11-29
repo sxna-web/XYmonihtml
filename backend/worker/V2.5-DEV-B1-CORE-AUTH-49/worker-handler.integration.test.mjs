@@ -316,7 +316,7 @@ test("Worker handler associates APP member only through group-owner SQL predicat
   assert.equal(res.status,201);
   const write=businessWrites(db).find(x=>x.sql.includes("app_group_members"));
   assert.ok(write);assert.match(write.sql,/app_groups WHERE id = \? AND admin_user_id = \?/);
-  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events") && /'upsert', 'group'/.test(x.sql)));
+  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events") && x.args.includes("upsert") && /'group'/.test(x.sql)));
 });
 
 
