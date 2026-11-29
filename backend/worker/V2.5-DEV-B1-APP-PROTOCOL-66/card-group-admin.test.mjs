@@ -107,11 +107,11 @@ test("history cursor pages are stable across equal timestamps without duplicates
   const first=await service.getHistory({...scope,limit:2});
   assert.equal(first.ok,true);
   assert.deepEqual(first.events.map(e=>e.eventId),["evt_03","evt_02"]);
-  assert.equal(typeof first.next_cursor,"string");
-  const second=await service.getHistory({...scope,limit:2,cursor:first.next_cursor});
+  assert.equal(typeof first.nextCursor,"string");
+  const second=await service.getHistory({...scope,limit:2,cursor:first.nextCursor});
   assert.equal(second.ok,true);
   assert.deepEqual(second.events.map(e=>e.eventId),["evt_01"]);
-  assert.equal(second.next_cursor,null);
+  assert.equal(second.nextCursor,null);
 });
 
 test("history cursor rejects malformed and tampered values",async()=>{
