@@ -1597,3 +1597,17 @@
 - 177/177属于候选分支CI，不属于main；main workflow当前没有SQLite步骤。SQLite Promise.all在单同步SQLite连接串行执行，不是真实D1并发；hash guard仅测试fixture。
 - 状态：OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN / CANDIDATE_BRANCH_DIVERGED / SQLITE_CI_177_PASS_CONFIRMED。
 - 第712批第一优先：取得真正OS级禁网独立Linux VM或Docker/Podman network=none容器，再执行Miniflare 4.20260730.0合成内存D1最小smoke。禁止真实D1、Secrets/bindings、部署、merge与整体合并候选分支。
+
+---
+
+## 第712批最新接手更新｜Worker49候选分支范围已初步映射（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第712批候选分支最小变更范围与依赖边界审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-712-worker49-candidate-scope-and-dependency-audit.md`。
+- main核验基线：`7b8319c16398e889bda3f5e243ef7545a87284b5`；候选分支此前已知HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`。
+- 分支compare：diverged，ahead 894 / behind 588，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。禁止整体merge。
+- Worker.js直接依赖Protocol66 handler/service/D1 adapters；仅摘Worker.js不安全。下一步逐项追踪完整import闭包、DDL和协议契约，并核对main是否已吸收候选功能。
+- 第711批候选Actions 177/177不代表main或真实D1通过。SQLite测试不是真实D1并发。
+- 状态：`CANDIDATE_SCOPE_MAPPED / BRANCH_DIVERGED / NO_CHERRY_PICK / MINIFLARE_BLOCKED`。
+- 真实D1、Secrets/bindings、部署和整体merge继续禁止；OS级禁网环境满足前不运行Miniflare。
+- **第713批第一优先：**逐文件比对main与候选功能及完整模块依赖，形成最小可移植文件集合和风险清单；完成审查前不执行cherry-pick。
