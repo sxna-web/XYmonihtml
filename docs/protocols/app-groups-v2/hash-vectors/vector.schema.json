@@ -120,7 +120,37 @@
         ],
         "properties": {
           "evidence": {
-            "minItems": 2
+            "minItems": 2,
+            "allOf": [
+              {
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "implementation": {
+                      "const": "APP"
+                    }
+                  },
+                  "required": [
+                    "implementation"
+                  ]
+                },
+                "minContains": 1
+              },
+              {
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "implementation": {
+                      "const": "Worker"
+                    }
+                  },
+                  "required": [
+                    "implementation"
+                  ]
+                },
+                "minContains": 1
+              }
+            ]
           }
         }
       }
