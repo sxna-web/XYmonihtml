@@ -103,6 +103,13 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 ```json
 {
   "schema_version": 2,
+  "applied_generations": [
+    {
+      "admin_user_id": "authorized-admin-id",
+      "generation": 12,
+      "snapshot_hash": "sha256-of-applied-admin-catalog"
+    }
+  ],
   "acks": [
     {
       "event_id": "immutable-event-id",
@@ -172,3 +179,34 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - GET groups 尚未输出 schema_version=2 catalogs/generation/tombstones；ACK route 仍不存在。
 - Worker group routes 的 event SQL 依赖 V2 DDL 表；真实 D1 尚未执行迁移，部署前必须同批审核/部署 V2 schema，否则写批次会 fail-closed。
 - 最新 GitHub Actions V2 run：`46218098813`，HEAD `e2ea20758fb57f2b40e291714318a48205beba0e`，结论 success。实际通过：SQLite schema 8/8、Protocol66 SQL plan 11/11、Protocol66 adapter 17/17、Batch49 Worker handler integration 92/92，Worker.js node --check PASS。合计 128 项断言/测试通过。该证据仍是 GitHub runner SQLite/mock-D1/Node integration，不是真实 Cloudflare D1、Staging 或生产验证。
+
+## 12. 2026-11-29｜Worker V2 snapshot / ACK 与来源事件候选接线更新
+
+### 已实现的候选代码
+
+- `GET /api/app/groups?schema_version=2`：保留旧 GET 默认响应；显式 V2 请求返回 `schema_version=2`、Worker server_time、每管理员独立 `catalogs[]`（generation + groups）和该设备已有 sync state 下尚未 ACK 的 tombstones。
+- V2 GET 从有效 entitlement token 与设备已有 FREE grants 推导管理员范围；每管理员 generation 在读取目录前后及 tombstone 读取后复核，变化时有限重试，仍不稳定返回 503。
+- 首次 V2 GET 对授权范围内尚无 catalog state 的管理员初始化 generation=0 状态行。旧目录可作为 generation=0 初始快照；后续变更从 generation=1 开始。
+- `POST /api/app/groups/ack`：重复 token 验证与设备 FREE grant scope 合并；请求体新增 `applied_generations[]`（admin_user_id、generation、snapshot_hash）与 `acks[]`（event_id、generation、result_hash）。admin scope 由服务端验证结果推导，不能靠请求体扩权。
+- ACK handler 校验 generation 不超过服务端目录、不允许设备进度回退、event 必须是匹配 generation 的 tombstone、服务端时间必须到 delete_after；同步进度更新和 ACK insert 在同一个 D1 batch，ACK 使用 INSERT OR IGNORE 幂等。
+- FREE-only grant 可读取 V2 免费目录并确认其管理员范围的 tombstone；不能跨管理员 ACK。
+- subscription source enable/edit/approval/ownership/archive 变化追加关联 APP groups 的 group upsert refresh events；关联组集合通过 JSON snapshot CAS guard 防止并发变更漏事件。
+- commitTask 节点同步有真实 added/updated/missing 变化时，在节点 upsert/disableMissing 同一 D1 batch 追加相关 group refresh events。
+- node lifecycle 超过 30 天 stale 节点物理清理时，在同一 D1 batch 写入逐 group/node tombstone，再删除 node_records/node_lifecycle。
+
+### 仍未闭环的边界
+
+- commitTask 目前使用 group refresh event 通知客户端刷新完整组快照；尚未对每个同步新增/更新节点生成独立 node upsert event，也尚未对 disableMissing 的每个节点生成独立 node tombstone。不得将 source sync 的 node-level event coverage 标记为完整。
+- entitlement 过期/清理、卡密手动停用/撤销、FREE grant 变更尚未统一追加事件。
+- source create 若尚未关联任何 APP group，不产生目录事件；后续 source attach 会生成 group event。
+- 手动节点、node override 和其他不属于 APP group source 的节点不进入本协议清理范围。
+- Protocol66 CARD mapping adapter 仍为候选隔离模块，尚未导入 Batch49 Worker 路由；其映射事件仅在 adapter candidate 同批处理。
+- APP 6.00.50 DEV1 客户端尚未实现对应 V2 parser、Room atomic snapshot、last-known-good、WorkManager deadline cleanup 与 ACK-after-commit；APP DEV1 ZIP 本体待取得。
+- 所有新 Worker event/API 依赖 APP-GROUP-SYNC-002 V2 DDL。真实 D1 尚未执行迁移；缺表时相关操作 fail-closed。未部署、未改 Cloudflare、未合并 PR。
+
+### GitHub Actions 证据
+
+- Run `46219291763`，HEAD `67cc7699461813748927e4c46acb95312f0f5008`，结论 success。
+- SQLite V2 schema 8/8；Protocol66 CARD SQL plan 11/11；CARD adapter 17/17；Batch49 Worker handler integration 104/104；Worker.js `node --check` PASS。
+- 合计 140 项测试/断言通过。属于 GitHub runner SQLite/mock-D1/Node handler integration，不是真实 Cloudflare D1、Staging 或生产测试。
+- 该 run 使用临时 CI 诊断输出定位并修复两个实现问题：V2 GET/ACK 的 server clock 查询必须 bind；ACK handler 原先被嵌套在 groups 函数内。随后均已修复。临时调试日志与 DIAGNOSTICS 测试标记已移除，需以清理后 HEAD 的下一轮 CI 复核为最终证据。
