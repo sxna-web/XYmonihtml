@@ -1643,3 +1643,20 @@
 - 状态：`ACK_HANDLER_DECOUPLED_FROM_PROTOCOL66 / V2_READ_DEPENDENCIES_PARTIAL / H2_H3_GUARDS_MISSING / DDL_STATIC_REVIEW_ONLY / NO_CHERRY_PICK`。
 - 本批只读静态审计；未运行测试、未执行SQL/迁移、未连接真实D1、未运行Miniflare、未修改业务源码/test/workflow/Secrets/bindings、未部署/merge。
 - **第715批第一优先：**逐项审计APP可见mutation paths与generation event同batch覆盖；再设计H2/H3原子冲突修复及回归矩阵，拆分ACK、GET V2、event producers最小移植单元。真实D1继续Batch77 default-deny，Miniflare须等待OS级禁网环境。
+
+
+---
+
+## 第715批最新接手更新｜事件覆盖发现owner transfer与用户态竞态缺口（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第715批APP可见变更同批事件覆盖与H2H3原子修复提案_2026-11-30.md`；commit `ad31ac09e41efbcc3e05073dff96fdd266de4c94`。
+- 会话：`docs/handoffs/sessions/2026-11-30-715-worker49-mutation-coverage-and-h2-h3-repair.md`；commit `5235d893d1e49cfe11a6dfd5b3cdec891ca998d4`。
+- 开发进度更新commit：`5d6b661444fe4ef3316a08a3aff04bce651c6b7f`。
+- main核验HEAD：`59edf9ff904322c20b4e53eaa47e8bd2127d2fed`；候选HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`；compare diverged，candidate ahead 894 / behind 600，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- 大部分group/source/node/sync/entitlement/FREE grant/card mapping写路径均在同一batch写业务数据与目录事件；但覆盖不是完整。
+- **owner transfer缺口：**只为旧admin现有card mapping涉及的group写事件；没有新admin目录generation refresh；旧admin无mapping时也无事件。entitlement管理员scope变化会导致新旧admin目录可见性改变。
+- **用户态竞态缺口：**`userAppGroupsRoute` PUT group和POST member add缺少批内group/admin存在assert；并发删除可能业务条件写0行但仍写入group upsert event。
+- H2/H3只形成原子SQL修复提案，未实施：同generation异snapshot hash拒绝；同device/event异result hash拒绝；同hash允许幂等重放；ack_count需按实际新增行定义。
+- 状态：`MUTATION_COVERAGE_PARTIAL / OWNER_TRANSFER_GENERATION_GAP / USER_GROUP_RACE_GUARDS_MISSING / H2_H3_REPAIR_DESIGNED_NOT_IMPLEMENTED / NO_CHERRY_PICK`。
+- 本批未改业务源码/API/DDL/test/workflow；未运行测试/Miniflare；未执行SQL或连接真实D1；未改Secrets/bindings；未部署/merge。
+- **第716批第一优先：**设计owner transfer旧/新admin双边generation刷新；修复用户态group PUT/member POST竞态guard提案；继续扫描其它batch外预读、batch内条件写与无条件event组合。之后形成H2/H3独立补丁草案和SQLite fixture。Batch77真实D1 default-deny继续。
