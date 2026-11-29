@@ -48,7 +48,7 @@ test("zero active mappings transfers owner without fake history or catalog gener
   assert.equal(p.length,6);
 });
 
-test("final guard pins source owner, active destination VIP, exact mapping snapshot and cross-owner contamination",()=>{
+test("final guard pins source owner, active destination account, exact mapping snapshot and cross-owner contamination",()=>{
   const db=capture();buildCardOwnerTransferStatements(db,base);
   const guard=db.calls[0];
   assert.match(guard.sql,/c\.admin_user_id = \?/);
