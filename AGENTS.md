@@ -304,3 +304,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 仅本人有效 super_admin session，拒绝 legacy ADMIN_TOKEN/acting-as；target 必须 active。owner/card/entitlement/mapping/history/catalog/idempotency/audit 必须同一原子 D1 batch，CAS 和幂等冲突 fail closed。
 - 以上为已确认业务规则，不代表代码实现/真实 D1 migration/Worker 部署。候选分支实现必须先核对 schema triggers 和测试；不得未经单独授权触碰真实 D1、Secrets/bindings、部署、Staging/生产或 PR merge。
 - 每次继续先读取第657批独立记录与最新候选分支实际 HEAD。
+
+
+## 2026-11-29｜CARD owner-transfer 候选实施状态（第657批）
+
+- 用户已正式确认 owner-transfer entitlement/device continuity、CARD mapping撤销和FREE grant保留规则；以第657批独立会话记录为准。
+- 候选实现文件、migration、fixture、tests和Worker route详见 docs/handoffs/sessions/2026-11-29-657-card-owner-transfer-policy-approved.md（main commit 379baba379d356d3f13a17ea708e712ba09eacc9）。
+- 当前为候选实现、CI待核验；不得声称代码测试通过、真实 D1/Worker runtime验证或已部署。
+- 每次继续先重新核对 feature/starjump-worker-dynamic-groups-ab 的真实 HEAD、Actions run/job/log和候选 schema/trigger。
+- 未经单独明确授权不得执行真实 D1 DDL/DML、Secrets/bindings、Worker部署、Staging/生产或PR merge。
