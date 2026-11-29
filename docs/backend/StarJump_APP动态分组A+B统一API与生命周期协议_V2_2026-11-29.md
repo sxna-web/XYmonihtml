@@ -334,3 +334,23 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - APP DEV1 ZIP、APP V2 parser/Room atomic snapshot/snapshot diff/WorkManager cleanup/ACK-after-commit 仍未完成；真实 D1 migration、Worker deployment、Cloudflare changes、PR merge 均未执行。
 - FREE grant 写入已从 INSERT OR IGNORE 改为 INSERT ... SELECT ... WHERE NOT EXISTS，按 device_id + admin_user_id 幂等插入；同一激活 batch 中串行执行，避免把正确性完全寄托于尚未取得真实 D1 schema 证据的 unique index。
 - 新增 SQLite 实际执行 FREE grant insert SQL 的测试，特意使用没有 unique index 的表：同一 device/admin 重放两次仍只有一条 grant，不同 device 可分别拥有各自 grant。
+
+## 2.2 CARD mapping append-only 历史与读取 API（2026-11-29）
+
+### 历史写入
+
+- 候选表：`app_card_group_mapping_history`；主键为独立随机 `event_id`，不使用卡密原文。
+- 每个受影响的 card/group 关系变化各写一条事件，字段包括 `admin_user_id`、`card_id`、`group_id`、`action`、`actor_user_id`、`request_id`、`before_json`、`after_json`、`created_at`。
+- `action` 仅允许 `mapping_added` / `mapping_removed`；before/after JSON 保存当前卡密完整 active group IDs 和该 group 的 mapped 状态。
+- 历史表 append-only，数据库拒绝 UPDATE/DELETE。写历史事件与 mapping soft remove/upsert、catalog events、幂等记录、通用 audit 同批原子提交；任一失败整体回滚。
+- no-op mapping replace 不写 history event，不推进 generation。
+
+### 历史读取
+
+- `GET /api/user/app-cards/:cardId/groups/history`，可选 `limit`，默认 50，允许 1–100。
+- admin scope 从已验证会话 effective identity 获取；SQL 同时按 `admin_user_id + card_id` 过滤，先确认卡密归属，再读取事件。VIP 不得查询其他管理员卡密。
+- 返回事件 ID、分组 ID、动作、操作者、request ID、服务端时间、before/after 状态；绝不返回 `app_cards.code`、卡密原文或兑换 token。
+- VIP 过期只读时允许按现有只读权限查看历史，不得写入；超管跨管理员查询另走超管路由和审计。
+- history 表缺失时管理端点 fail closed；V2 snapshot 必须 `snapshot_complete=false` 并保留 APP last-known-good。
+- 当前实现仅在候选 Worker + SQLite/mock-D1 CI 验证，未部署真实 D1 或生产。
+
