@@ -284,3 +284,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 第656批曾短暂建立 owner-transfer 候选实现，随后因未获业务确认已全部撤回。当前候选分支无 owner-transfer route/service/DDL/migration/tests；只保留 BLOCKED/DRAFT ONLY 规格草案。
 - 临时实现 Run 46236666899 的 258 项通过不可作为当前功能验收。撤回后 HEAD 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f，Run 46236974945 success，235 项当前候选基线测试通过。
 - 任何 AI 不得在用户明确确认前重新实施 owner mutation，不得部署/合并。
+
+
+
+
+## 2026-11-29｜CARD owner-transfer 规则更新
+
+- 用户已明确允许超级管理员转移已激活/已使用卡密；此前建议“已激活一律拒绝”已被用户选择覆盖。
+- 但 entitlement/device continuity、CARD mapping 重新分配、FREE grant 是否保持旧 owner scope 尚未冻结。实施前必须读取影响分析并确认这些边界；不得仅改 card owner 导致 entitlement JOIN 失配。
+- 详细记录：docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md。
