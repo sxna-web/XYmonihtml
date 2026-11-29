@@ -551,3 +551,12 @@
 - 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `d58acfeb16258f4a6f7e49024144964ac209bd84`。
 - 当前只完成规则/文档归档，不代表 Worker/APP 业务代码已实现或测试。下一步先审计 Worker CARD mapping SQL/adapter/handler 对多对多与共享授权撤权的实际支持情况。
 
+## 2026-11-29｜CARD 多对多候选实现审计补充
+
+- 候选 mapping 表 `UNIQUE(card_id, group_id)` 可表达一张卡多个组、一个组多张卡；owner trigger 强制 card/group 同属一个管理员并限定 CARD mode。
+- Worker APP groups query 按 admin + group 聚合，汇总多张有效卡密的 card_ids；replace 仅软解绑当前 card 的 mapping，不影响共享组下其他卡密。
+- 当前候选每卡最多 100 组的防御性上限需容量验收复核，不是业务一对一限制。
+- 已补充 SQLite 候选测试覆盖共享组和卡密级解绑隔离：`4a1520ad6194d2bafc1df47b1e9bb33ba424fcc9`。独立 SQLite 最小复现 PASS；完整 unittest/Worker CI 未运行。
+- 候选 Worker route 已导入 CARD adapter；已更正旧文档“未接线”表述。真实 Worker runtime、D1、Staging/生产未验证。
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，commit `3c13e61ac35734bcfe35f9caf8c7908ac63cc8ba`。
+
