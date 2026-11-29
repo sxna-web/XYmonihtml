@@ -625,6 +625,37 @@ test("Protocol66 card-group route fails closed while mapping tables are absent",
   assert.equal(db.batches.length,0);
   assert.ok(db.writes.every(x => !x.sql.includes("app_card_group_mappings") && !x.sql.includes("app_card_group_admin_requests") && !x.sql.includes("app_card_group_mapping_history")));
 });
+test("direct super-admin can read cross-admin CARD history with audit",async()=>{
+  const db=mockDb({
+    role:"super_admin",
+    cardGroupHistory:[{
+      event_id:"cgh_super_01",admin_user_id:"u1",card_id:"card-1",group_id:"group-1",
+      action:"mapping_added",actor_user_id:"u1",request_id:"trace-super-1",
+      before_json:'{"active_group_ids":[],"group_id":"group-1","mapped":false}',
+      after_json:'{"active_group_ids":["group-1"],"group_id":"group-1","mapped":true}',
+      created_at:"2026-11-29 06:00:00",
+    }],
+  });
+  const {res,json}=await call(db,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1",method:"GET"});
+  assert.equal(res.status,200);
+  assert.equal(json.data.admin_user_id,"u1");
+  assert.equal(json.data.events.length,1);
+  assert.equal(json.data.events[0].groupId,"group-1");
+  assert.ok(db.batches.some(batch=>batch.some(sql=>sql.includes("app_card_groups.history.super_read"))));
+  assert.equal(JSON.stringify(json).includes("redeem"),false);
+});
+
+test("cross-admin CARD history rejects non-super and impersonated sessions before schema reads",async()=>{
+  const userDb=mockDb({role:"user"});
+  const denied=await call(userDb,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1",method:"GET"});
+  assert.equal(denied.res.status,403);
+  assert.equal(userDb.reads.some(x=>x.sql.includes("sqlite_master")),false);
+  const actingDb=mockDb({role:"super_admin",actingAs:"u1"});
+  const acting=await call(actingDb,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1",method:"GET"});
+  assert.equal(acting.res.status,403);
+  assert.equal(actingDb.reads.some(x=>x.sql.includes("sqlite_master")),false);
+});
+
 test("VIP admin can read its own card-group append-only history",async()=>{
   const db=mockDb({
     activations:activeTrial,cardGroupMappingTable:true,

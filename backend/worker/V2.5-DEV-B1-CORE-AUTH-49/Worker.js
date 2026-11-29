@@ -4416,6 +4416,58 @@ async function userAppCardGroupsRoute(req, env, url, ctx) {
   }
 }
 
+async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const seg = url.pathname.split("/").filter(Boolean);
+  const cardId = s(seg[3], 128);
+  const adminId = s(url.searchParams.get("admin_id"), 128);
+  const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : 50;
+  if (seg.length !== 6 || seg[2] !== "app-cards" || seg[4] !== "groups" || seg[5] !== "history" ||
+      !validId(cardId) || !validId(adminId) || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    return fail("卡密或管理员查询范围无效", 400, { code: "INVALID_CARD_GROUP_HISTORY_SCOPE" });
+  }
+  if (!ctx || ctx.isSuper !== true || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+    return fail("需要本人登录的超级管理员会话", 403);
+  }
+  const requiredTables = ["app_card_group_mappings", "app_card_group_admin_requests", "app_card_group_mapping_history"];
+  try {
+    const present = await db.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
+    ).bind(...requiredTables).all();
+    const names = new Set((present?.results || []).map(row => row.name));
+    if (requiredTables.some(name => !names.has(name))) {
+      return fail("卡密分组历史功能尚未启用", 503, {
+        code: "CARD_GROUP_SCHEMA_NOT_READY",
+        missing: requiredTables.filter(name => !names.has(name)),
+      });
+    }
+  } catch {
+    return fail("卡密分组历史暂不可用", 503, { code: "CARD_GROUP_SCHEMA_CHECK_UNAVAILABLE" });
+  }
+
+  const storage = createCardGroupD1Adapter({
+    db,
+    resolveAccess: async () => ({ canRead: true, canWrite: false }),
+  });
+  const service = createCardGroupAdminService({ storage });
+  const result = await service.getHistory({ adminId, cardId, limit });
+  if (!result.ok) return fail("卡密分组历史读取失败", result.status || 503, { code: result.code || "CARD_GROUP_HISTORY_UNAVAILABLE" });
+
+  // Cross-admin history reads are privileged operations and must be auditable.
+  try {
+    await db.batch([auditStmt(db, ctx, {
+      action: "app_card_groups.history.super_read",
+      targetType: "app_card",
+      targetId: cardId,
+      after: { admin_user_id: adminId, event_count: result.events.length, limit },
+      detail: "超级管理员跨管理员读取卡密分组关联历史",
+    })]);
+  } catch {
+    return fail("历史查询审计暂不可用", 503, { code: "CARD_GROUP_HISTORY_AUDIT_UNAVAILABLE" });
+  }
+  return json({ ok: true, data: { admin_user_id: adminId, card_id: cardId, events: result.events } });
+}
+
 async function userAppCardsRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);   // api,user,app-cards,...
@@ -7263,6 +7315,12 @@ export default {
       if (url.pathname.startsWith("/api/super/downloads")) {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
         return withCors(await superDownloadsRoute(req, env, url, ctxWithReq));
+      }
+      if (url.pathname.startsWith("/api/super/app-cards/") && url.pathname.endsWith("/groups/history") && req.method === "GET") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+          return withCors(fail("需要本人登录的超级管理员会话", 403));
+        }
+        return withCors(await superAppCardGroupHistoryRoute(req, env, url, ctxWithReq));
       }
       if (url.pathname.startsWith("/api/super/app-groups")) {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
