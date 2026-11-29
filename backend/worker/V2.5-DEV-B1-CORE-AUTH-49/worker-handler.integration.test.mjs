@@ -298,7 +298,25 @@ test("Worker handler allows expired formal deletion only through owner and cutof
   assert.ok(del);assert.match(del.sql,/admin_user_id = \?/);assert.match(del.sql,/datetime\(created_at\) <= datetime\(\?\)/);
   assert.deepEqual(del.args,["g1","u1","2026-11-01T00:00:00.000Z"]);
   const tombstone=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
-  assert.ok(tombstone);assert.ok(tombstone.args.includes("tombstone"));assert.match(tombstone.sql,/clock.now \+ 86400/);
+  assert.ok(tombstone);
+  assert.equal(tombstone.args[1],"tombstone");
+  assert.equal(tombstone.args[2],"g1");
+  assert.equal(tombstone.args[4],"tombstone");
+  assert.equal(tombstone.args[5],"u1");
+  assert.match(tombstone.sql,/SELECT \?, c\.admin_user_id, c\.current_generation \+ 1, \?, 'group', \?, NULL/);
+  assert.match(tombstone.sql,/clock\.now \+ 86400/);
+  const payload=JSON.parse(tombstone.args[3]);
+  assert.equal(payload.deleted,true);
+  assert.equal(payload.mode,"assigned");
+  const deleteBatch=db.batches.find(items=>
+    items.some(sql=>sql.startsWith("DELETE FROM app_groups WHERE id = ? AND admin_user_id = ?")) &&
+    items.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(deleteBatch);
+  assert.ok(deleteBatch.some(sql=>sql.startsWith("DELETE FROM app_group_sources")));
+  assert.ok(deleteBatch.some(sql=>sql.startsWith("DELETE FROM app_group_members")));
+  assert.ok(deleteBatch.some(sql=>sql.startsWith("DELETE FROM app_groups WHERE id = ? AND admin_user_id = ?")));
+  assert.ok(deleteBatch.some(sql=>sql.includes("INSERT INTO admin_audit_events")));
+  assert.equal(deleteBatch.some(sql=>sql.startsWith("DELETE FROM node_records")),false);
 });
 
 test("Worker handler rejects formal-expiry delete of post-cutoff resource",async()=>{
@@ -1084,6 +1102,34 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
   assert.equal(res.status,503);
   assert.equal(json.code,"REDEEM_THROTTLE_UNAVAILABLE");
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("UPDATE app_cards SET status='used'"))),false);
+});
+
+test("super-admin APP group delete refuses physical deletion when CARD mapping history exists",async()=>{
+  const db=mockDb({role:"super_admin",cardGroupMappingTable:true,cardGroupMappings:[{status:"removed"}]});
+  const {res,json}=await call(db,{path:"/api/super/app-groups/g1",method:"DELETE"});
+  assert.equal(res.status,409);
+  assert.equal(json.code,"APP_GROUP_HAS_CARD_MAPPING_HISTORY");
+  assert.equal(businessWrites(db).length,0);
+  assert.equal(db.batches.length,0);
+});
+
+test("super-admin APP group delete appends a group tombstone in the same batch",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/app-groups/g1",method:"DELETE"});
+  assert.equal(res.status,200,JSON.stringify(json));
+  const tombstone=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(tombstone);
+  assert.equal(tombstone.args[1],"tombstone");
+  assert.equal(tombstone.args[2],"g1");
+  assert.equal(tombstone.args[4],"tombstone");
+  assert.equal(tombstone.args[5],"u1");
+  assert.equal(JSON.parse(tombstone.args[3]).deleted,true);
+  const batch=db.batches.find(items=>
+    items.some(sql=>sql.startsWith("DELETE FROM app_groups WHERE id = ?")) &&
+    items.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.startsWith("DELETE FROM app_group_sources")));
+  assert.ok(batch.some(sql=>sql.startsWith("DELETE FROM app_group_members")));
 });
 
 test("super-admin FREE group creation uses target-admin uniqueness guard",async()=>{
