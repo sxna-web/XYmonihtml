@@ -12,8 +12,8 @@ export function canonicalOwnerTransferPayload(cardId, targetAdminId) {
 export function buildCardOwnerTransferStatements(db, input) {
   const {
     actorId, requestId, idempotencyKey, payloadSha256, responseJson,
-    cardId, oldAdminId, targetAdminId, entitlements, mappings,
-    historyEventIds, catalogEventIds,
+    cardId, oldAdminId, targetAdminId, expectedCardStatus, expectedManualDisabled, expectedCardExpiresAt,
+    entitlements, mappings, historyEventIds, catalogEventIds,
   } = input || {};
   if (!db || typeof db.prepare !== "function" ||
       ![actorId, requestId, cardId, oldAdminId, targetAdminId].every(v => ID_RE.test(v || "")) ||
@@ -21,6 +21,9 @@ export function buildCardOwnerTransferStatements(db, input) {
       typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey) ||
       !HASH_RE.test(payloadSha256 || "") ||
       typeof responseJson !== "string" || responseJson.length > 4096 ||
+      !["normal","used"].includes(expectedCardStatus) ||
+      ![0,1].includes(expectedManualDisabled) ||
+      !(expectedCardExpiresAt === null || typeof expectedCardExpiresAt === "string") ||
       !Array.isArray(entitlements) || !Array.isArray(mappings) ||
       !Array.isArray(historyEventIds) || !Array.isArray(catalogEventIds)) {
     throw new TypeError("INVALID_CARD_OWNER_TRANSFER_PLAN");
@@ -54,7 +57,8 @@ export function buildCardOwnerTransferStatements(db, input) {
   ).join("\n");
   const assertSql = `SELECT CASE WHEN
       EXISTS (SELECT 1 FROM app_cards c WHERE c.id = ? AND c.admin_user_id = ?
-        AND c.status IN ('normal','used') AND COALESCE(c.manual_disabled,0)=0
+        AND c.status = ? AND COALESCE(c.manual_disabled,0)=?
+        AND c.expires_at IS ?
         AND (c.expires_at IS NULL OR datetime(c.expires_at)>datetime('now')))
       AND EXISTS (SELECT 1 FROM app_users u WHERE u.id = ? AND u.status='active')
       AND (SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = ?) = ${entitlements.length}
@@ -63,7 +67,8 @@ export function buildCardOwnerTransferStatements(db, input) {
       ${mappingChecks}
     THEN 1 ELSE json_extract('card-owner-transfer-assert-failed', '$') END`;
   const assertBinds = [
-    cardId, oldAdminId, targetAdminId, cardId, cardId,
+    cardId, oldAdminId, expectedCardStatus, expectedManualDisabled, expectedCardExpiresAt,
+    targetAdminId, cardId, cardId,
     ...entitlements.flatMap(e => [e.id, cardId, oldAdminId, e.device_id, e.starts_at, e.expires_at, e.purge_at, e.status]),
     ...mappings.flatMap(m => [m.id, cardId, oldAdminId, m.group_id, oldAdminId]),
   ];
@@ -118,10 +123,10 @@ export function buildCardOwnerTransferStatements(db, input) {
 
   statements.push(
     db.prepare(`UPDATE app_cards SET admin_user_id=?
-      WHERE id=? AND admin_user_id=? AND status IN ('normal','used')
-        AND COALESCE(manual_disabled,0)=0
+      WHERE id=? AND admin_user_id=? AND status=?
+        AND COALESCE(manual_disabled,0)=? AND expires_at IS ?
         AND (expires_at IS NULL OR datetime(expires_at)>datetime('now'))`)
-      .bind(targetAdminId, cardId, oldAdminId),
+      .bind(targetAdminId, cardId, oldAdminId, expectedCardStatus, expectedManualDisabled, expectedCardExpiresAt),
     db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('card-owner-transfer-owner-cas-failed','$') END"),
     db.prepare("UPDATE app_entitlements SET admin_user_id=? WHERE card_id=? AND admin_user_id=?")
       .bind(targetAdminId, cardId, oldAdminId),
