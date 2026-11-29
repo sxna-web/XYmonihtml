@@ -1611,3 +1611,18 @@
 - 状态：`CANDIDATE_SCOPE_MAPPED / BRANCH_DIVERGED / NO_CHERRY_PICK / MINIFLARE_BLOCKED`。
 - 真实D1、Secrets/bindings、部署和整体merge继续禁止；OS级禁网环境满足前不运行Miniflare。
 - **第713批第一优先：**逐文件比对main与候选功能及完整模块依赖，形成最小可移植文件集合和风险清单；完成审查前不执行cherry-pick。
+
+
+---
+
+## 第713批最新接手更新｜ACK功能差异已确认，依赖闭包尚未收敛（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第713批main候选逐文件差异与ACK依赖闭包审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-713-worker49-main-candidate-file-diff-and-ack-dependency-audit.md`。
+- 最新compare：candidate ahead 894 / behind 592，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`，132项文件差异。禁止整体merge。
+- main Worker.js与候选相差约106KB；候选新增Protocol66四个直接imports，两个adapter再依赖两个SQL plan；这6个模块在main缺失。不能复制整份Worker.js。
+- main Worker尚无ACK POST路由/catalog event实现；候选APP-GROUP-SYNC-002四表migration在main缺失。候选Worker尚无正式ACK_RESULT_HASH_CONFLICT guard，H2同代snapshot_hash仍可覆盖。
+- 候选集成测试不能整体替换main测试；候选SQLite测试和SQLite workflow步骤main没有。
+- 状态：`ACK_FEATURE_ABSENT_FROM_MAIN / DEPENDENCY_CLOSURE_INCOMPLETE / NO_CHERRY_PICK`。
+- **第714批第一优先：**只提取ACK/H2事件同步相关函数和静态依赖，找到main Worker最小插入点；将Protocol66管理/owner-transfer路由剥离；单独审查四表DDL和测试设计。未完成前不修改业务源码、不cherry-pick。
+- 真实D1 default-deny；Miniflare须先有OS级禁网环境；不访问Secrets/bindings，不部署，不merge。
