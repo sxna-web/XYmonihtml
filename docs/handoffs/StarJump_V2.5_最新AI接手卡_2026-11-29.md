@@ -1231,3 +1231,14 @@
 - 本批只读定位：groupNodeList缺node ID排序键；V2/legacy groups查询缺group ID；CARD映射缺group/entitlement最终键；tombstone缺event_id最终键。Map保留首次插入顺序，nodes直接按SQL顺序输出，故并列会传递到响应。
 - 建议只追加ORDER BY稳定键并补排序测试；不改权限/数据/响应字段。DEV-A2本地排序/hash源码仍不可读，因此本批未实施业务修改。未运行Node/CI/真实D1/APP测试，未部署/merge。
 - **第688批优先：**核对DEV-A2目录或新上传线索是否有变化；如果没有，基于现有Worker候选源码准备精确SQL与测试patch草案，先评估APP端是否会对组/节点重新排序；不擅自合并或部署。
+
+
+## 第688批续接｜Worker49排序最小补丁草案与APP端排序证据边界
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-688-worker-ordering-patch-draft.md`，提交 `acf2b833d147b892de6da744bad46dc4c5bcb3e4`。
+- 报告：`docs/audits/StarJump_Worker49排序最小补丁草案与APP端排序证据边界_第688批_2026-11-29.md`，提交 `81cb91a7e69a16401e6f42e5259df4a139815f81`。
+- Worker候选HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`；APP分支HEAD：`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- APP tree 376 entries未截断，但无app/src或app/starjump_work源码路径；实际UI/DAO二次排序和hash数组顺序依赖未知。设计文档仅确认admin/group/node ID身份，不替代实现证据。
+- 已归档精确SQL tie-break草案及T1-T4测试方案；未改业务代码/测试。mock断言不能代替SQLite执行排序测试。
+- 无Node/SQLite/CI/Android/Room/真机/D1/Worker runtime测试；未部署/merge。
+- **第689批优先：**继续定位DEV-A2真实源码工件的新路径/附件证据（不重复无新线索的旧检索）；若仍不可读，评估是否可以先独立实施纯Worker响应稳定排序且不影响APP hash/显示语义。任何实现前列出兼容影响与回滚，保持候选分支，不merge/deploy。
