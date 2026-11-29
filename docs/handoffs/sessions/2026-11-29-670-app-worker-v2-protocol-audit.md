@@ -43,3 +43,9 @@ Worker HEAD：`548c250f826c6bf371304a006e1fc87a6ee341af`
 2. 在 APP 本体可读取后，核验 snapshot_hash/result_hash 的真实实现、Room transaction 与 ACK 顺序，以及默认空分组 UI。
 3. 在双端源码可修改的情况下，设计并测试 token 非 URL 传输；先做向后兼容方案与安全影响分析。
 4. 维持 Worker 候选分支独立，不合并、不部署、不触碰真实 D1。
+
+
+## 7. 归档定位补充（本批结束前）
+- 除逐分支 recursive tree 检查外，又按两个 DEV-A2 目标文件名及组合关键词执行 GitHub commit search；三组查询均无命中。
+- 这只说明当前可检索分支树/提交搜索没有命中，不等于证明用户从未上传；不据此要求用户重复上传。若后续出现新的 commit SHA、PR 附件或文件路径，优先按 SHA/路径核验。
+- 最新 Worker Actions 复核：Run #284 / `46263415153` SUCCESS，head 与候选分支当前 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af` 一致。本批没有 Worker 代码变更，因此没有新 Actions。
