@@ -142,6 +142,28 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_admin_catalog_events").fetchone()[0],0)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
+    def test_owner_transfer_migration_is_idempotent_and_request_key_is_actor_scoped(self):
+        self.db.executescript(TRANSFER.read_text(encoding="utf-8"))
+        self.db.execute("""
+          INSERT INTO app_card_owner_transfer_requests
+            (actor_user_id,idempotency_key,card_id,target_admin_id,payload_sha256,response_json)
+          VALUES('root','same-key-01','card1','new',?,?)
+        """, ("a"*64, '{"ok":true}'))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+              INSERT INTO app_card_owner_transfer_requests
+                (actor_user_id,idempotency_key,card_id,target_admin_id,payload_sha256,response_json)
+              VALUES('root','same-key-01','card2','new',?,?)
+            """, ("b"*64, '{"ok":true}'))
+        self.db.execute("""
+          INSERT INTO app_card_owner_transfer_requests
+            (actor_user_id,idempotency_key,card_id,target_admin_id,payload_sha256,response_json)
+          VALUES('root2','same-key-01','card2','new',?,?)
+        """, ("b"*64, '{"ok":true}'))
+        self.assertEqual(self.db.execute(
+          "SELECT COUNT(*) FROM app_card_owner_transfer_requests WHERE idempotency_key='same-key-01'"
+        ).fetchone()[0],2)
+
     def test_direct_owner_update_is_blocked_while_active_mapping_remains(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError,"CARD_HAS_ACTIVE_GROUP_MAPPINGS"):
             self.db.execute("UPDATE app_cards SET admin_user_id='new' WHERE id='card1'")
