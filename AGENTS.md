@@ -239,3 +239,8 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`，main commit `96e7b1ddca71e33ccd34de6c503c3483c70456de`。
 - 候选分支最新 HEAD `03cbe981b07ca7f2867f1cb489144404012fe504` 为协议文档修正；功能代码验证 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`，Run `46231327017` success，225 项通过。
 - 超管历史读取审计先写入后查询，只能记录目标 admin/card、limit、cursor_present；owner-transfer route/service 尚未实现，trigger 不自动撤销 mapping。真实 D1/Worker runtime/部署未验证。
+
+
+## 2026-11-29｜第 652 批最新独立会话指针
+
+后续继续 APP FREE/CARD 动态分组读取时，必须读取 `docs/handoffs/sessions/2026-11-29-652-free-card-read-path-isolation.md`。候选代码 HEAD `dfe65887378e777049a3e040caa41530211703ad`，Run `46232372949` success，229 项通过。FREE 仅由 grant + free_group_enabled 开关授权，CARD entitlement 不隐式授予 FREE；CARD mapping read 会复核当前卡密状态。真实 D1、Worker runtime、部署、APP 真机未验证。

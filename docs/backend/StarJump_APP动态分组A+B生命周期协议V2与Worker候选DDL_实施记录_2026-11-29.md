@@ -132,3 +132,12 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - FREE grant 不随卡密到期自动撤销。
 - SQLite 直接执行 Worker expiry predicate 测试覆盖四类卡密/授权状态；Worker scheduled maintenance integration test 覆盖同批事件。
 - 真实 D1、Staging、APP 设备和生产仍未验证。
+
+
+### 2026-11-29｜APP FREE/CARD read-path separation
+
+- APP groups 在存在有效 CARD entitlement 时，不再把 `mode='free'` 混入 CARD admin legacy group 查询；CARD entitlement 本身不能隐式授予 FREE group。
+- FREE groups 仅从设备既有 `app_free_grants` 读取，且必须满足 `admin_app_perms.free_group_enabled=1` 与 group enabled。关闭开关隐藏 FREE，不删除 grant；CARD groups 保持独立可见。
+- CARD mapping query 新增 `app_cards` join，复核当前 owner、`status='used'`、`manual_disabled=0`、card expiry；同时校验 active/unexpired entitlement 和 device token 对应关系。
+- 候选代码 HEAD `dfe65887378e777049a3e040caa41530211703ad`；Run `46232372949` success，229 项自动化测试通过、Worker syntax PASS。候选 protocol/plan 文档 commit `1cd27010fec1871a851f0b1d1df9f2aafa92f927`。
+- 真实 D1、Worker runtime、部署、Staging/生产、APP 真机未验证；APP V2 客户端闭环与完整超管 owner-transfer service/API 仍待完成。

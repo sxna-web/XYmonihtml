@@ -681,3 +681,12 @@
 - 候选协议最终 audit-before-read 字段更正 commit：`03cbe981b07ca7f2867f1cb489144404012fe504`；审计只记录目标 admin/card、limit 与 cursor_present。
 - 代码测试证据仍为 Run `46231327017` / `46231719025` success，共 225 项；真实 D1/Worker runtime/部署未验证。
 
+
+
+## 2026-11-29｜第 652 批 APP FREE/CARD read-path isolation
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-652-free-card-read-path-isolation.md`。
+- 候选代码验证 HEAD：`dfe65887378e777049a3e040caa41530211703ad`；Run `46232372949` SUCCESS，229 项 SQLite/mock-D1/Node 自动化测试通过，Worker syntax PASS。
+- CARD entitlement 不再隐式授予 FREE group；FREE 仅由设备已有 `app_free_grants` 授权，并要求 `free_group_enabled=1` 和 group enabled。关闭开关隐藏 FREE，但不删除 grant；CARD group 不受 FREE 开关影响。
+- CARD mapping 读取额外复核当前 card owner/status/manual_disabled/expires_at，避免 token 初始校验后卡密被停用仍返回分组。
+- 候选文档 branch commit：`1cd27010fec1871a851f0b1d1df9f2aafa92f927`。真实 D1/Worker runtime/部署/APP 真机仍未验证。
