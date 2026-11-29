@@ -11,6 +11,13 @@ on:
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.test.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-service.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-handler.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin.test.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/fixtures/card-group-admin-candidate-schema.sql'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_GROUP_D1_ADAPTER_PLAN.md'
+      - 'tools/database_migrations/tests/test_app_card_group_mapping_candidate.py'
+      - 'tools/database_migrations/tests/test_app_card_group_admin_sql_candidate.py'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs'
       - '.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml'
@@ -30,6 +37,8 @@ jobs:
         run: python -m unittest tools.database_migrations.tests.test_app_group_sync_lifecycle_v2 -v
       - name: Execute Worker bulk catalog event SQL against isolated SQLite
         run: python -m unittest tools.database_migrations.tests.test_app_group_sync_worker_bulk_events -v
+      - name: Run isolated CARD mapping schema and audit-history invariants
+        run: python -m unittest tools.database_migrations.tests.test_app_card_group_mapping_candidate tools.database_migrations.tests.test_app_card_group_admin_sql_candidate -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -37,6 +46,8 @@ jobs:
         run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs
       - name: Run Protocol66 CARD group D1 adapter tests
         run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.test.mjs
+      - name: Run Protocol66 CARD group service and handler tests
+        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin.test.mjs
       - name: Check Batch49 Worker syntax
         run: node --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js
       - name: Run Batch49 Worker handler integration tests
