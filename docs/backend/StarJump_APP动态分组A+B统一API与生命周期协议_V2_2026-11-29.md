@@ -356,3 +356,13 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - history 表缺失时管理端点 fail closed；V2 snapshot 必须 `snapshot_complete=false` 并保留 APP last-known-good。
 - 当前实现仅在候选 Worker + SQLite/mock-D1 CI 验证，未部署真实 D1 或生产。
 
+
+
+## 2.3 CARD mapping 管理员归属转移与历史读取边界（2026-11-29）
+
+- mapping 唯一关系键为 `admin_user_id + card_id + group_id`；同一管理员 scope 内防止完全相同的关系重复，不限制一卡多组/一组多卡。
+- 卡密或 CARD group 仍有 active mapping 时，禁止直接修改其 owner。超级管理员转移归属时，必须先在同一原子管理事务中软撤销旧 owner 下全部 active mappings，追加每条关系的 history/catalog/audit event，再变更 owner；不能把旧 mapping/history 的 admin scope 改写为新管理员。
+- 转移后旧 mapping 保留 `removed` 状态与原管理员归属，旧 history 永久保留；新管理员若需要关联，应创建新的 admin/card/group mapping。物理删除 card/group 仍受历史保护。
+- 当前候选 schema trigger 负责阻止带 active mapping 的直接 owner transfer；完整超级管理员原子转移服务/路由尚未实现，不能把 trigger 放行等同于 transfer workflow 已完成。
+- 当前 VIP history API 仅允许当前 effective admin 读取自己名下卡密；超级管理员跨管理员 history 查询必须走独立超管 scope 与审计，尚未实现。当前 limit 1–100，无 cursor 分页；历史保留/归档策略尚待后续设计，不得擅自删除历史。
+- 候选 SQLite 验证已覆盖 active mapping 阻止转移、soft revoke 后允许转移、旧关系保留且新 owner 可建立新 scope 关系；不代表真实 D1 migration/Worker runtime 已验证。
