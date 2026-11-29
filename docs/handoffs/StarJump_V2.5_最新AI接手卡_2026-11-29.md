@@ -291,3 +291,13 @@
 - 下一步唯一优先任务：恢复并核对 6.00.50 ZIP，开始 APP 动态分组 Room 数据模型、migration 和纯数据解析测试；随后联动 Worker49 generation/tombstone/ACK。
 - 本批未改 APP/Worker/D1/Secrets/Cloudflare；未执行 DDL/DML；未部署；PR #2 未合并；签名密钥仍暂缓。
 - 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-ab-combined-design.md`。
+
+
+## 9. APP 6.00.50 动态分组 A+B DEV1 续接状态（2026-11-29）
+- DEV1 源码补丁验收记录：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV1_源码补丁与静态验收记录_2026-11-29.md`。
+- 本地 DEV1 ZIP：`StarJump-6.00.50-DynamicGroups-AB-DEV1-source.zip`，SHA-256 `e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c`，2,389,676 bytes；**尚未上传 GitHub**。原始 6.00.50 ZIP 不覆盖。
+- DEV1 已停用固定槽 helper/启动刷新/静态 URL 路径，移除 01 槽默认选择；新增 Room v9 远端映射/sync state/tombstone schema 与 groups/ACK API 客户端入口。
+- 18/18 Python regression scripts PASS；SQLite 合成迁移 PASS；未执行 Kotlin 编译/Room instrumentation/真机测试。
+- Worker49 尚无 generation/tombstone/ACK，APP 当前严格拒绝旧式 groups response；完整动态同步、24h cleanup、ACK 仍未完成。
+- 下一步：用户可先下载 DEV1 ZIP 并上传到 GitHub 的独立版本路径（不要覆盖原始 ZIP）；之后继续 Worker49 生命周期协议和 APP snapshot 原子同步实现。
+- 不得声称 DEV1 已可安装；APK 未签名。无 D1/Cloudflare/Secrets 修改、无部署、无 PR 合并。
