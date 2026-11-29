@@ -501,7 +501,7 @@
 - 既有历史重复 FREE groups 不自动删除/合并/覆盖；生产前需只读审计后由用户确认数据处置。
 - FREE grant 在卡密激活时 INSERT OR IGNORE，按 device/admin 永久保留；free_group_enabled 只控制 legacy free-group endpoint/resolve，不撤销动态 FREE grant。
 - 最新 CI Run 46224288328 success：SQLite 8/8、bulk/selection SQL 5/5、CARD SQL 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 156 项。
-- 最新独立会话记录 commit：abe89e81319917cb03c5db9410eeb10ad424cadf。
+- 最新独立会话记录 commit：ece1683eafddd978561239bc24e94cb4cac6a764。
 - 下一步继续最后审计 APP-visible mutation routes，再索取 APP DEV1 ZIP 本体推进 APP V2 parser/Room/WorkManager/ACK-after-commit。真实 D1、部署、Cloudflare Secrets、PR merge 均需用户另行明确授权。
 
 ## 2026-11-29｜A+B 动态分组续接核验（最新接手状态）
