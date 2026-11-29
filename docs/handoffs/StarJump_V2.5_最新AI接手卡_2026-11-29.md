@@ -1060,3 +1060,14 @@
 - 新 POST Links 不得未经确认强制 Groups V2 的完整 token-set 语义；也不得将 FREE grant 自动扩权。新 POST 不得 query token fallback；旧 GET 兼容期需等 APP 实际调用链核实。
 - 本批只读静态审计，无新 CI/代码变更。最近 Worker CI #284 / `46263415153` SUCCESS 仍是历史候选 runner 证据；真实 D1、Worker runtime、APP 真机、Staging/生产均未验证。
 - **下一批唯一优先任务：**DEV-A2 ZIP/PATCH 一旦出现新路径或附件线索，先核验 size/SHA/blob，再审查 APP 实际 Groups/ACK/Links 调用和同步闭环；未核验前不单边修改 Worker transport。
+
+
+## 第674批续接｜APP 源码导出路径与 CI 状态复核
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-674-app-source-export-and-archive-state-review.md`，commit `3a9a747d1c1e76b30bdc7bf6d45c9c8254cc8fd2`。
+- 新审计报告：`docs/audits/StarJump_APP源码导出工作流与DEV-A2可读性及WorkerCI状态复核_第674批_2026-11-29.md`，commit `a471d1dde0bb8d07f448d3b2f10c173041c99dbc`。
+- APP branch `feature/starjump-app-650-dynamic-groups-ab` HEAD `bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`；Worker branch HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`。
+- APP branch 的 source-export/source-audit workflow 均固定读取原始 6.00.50 ZIP，不会导出 DEV-A2；本轮未发现该分支对应 workflow run。DEV-A2 ZIP/PATCH 与可读 Kotlin/Java 源码仍未在当前可核验 tree 中出现。
+- Worker 最新可核验 CI 仍为 #284 / `46263415153` SUCCESS；无更新 run。PR #2 open/draft/未合并；PR #3 closed/未合并。
+- 本批只读核验，无新 CI、无代码修改；未执行 ZIP 解压/SHA复算、Android Gradle/Room/真机、真实 D1/Worker runtime、Staging/生产；未部署/merge。
+- **下一批唯一优先：**如有 DEV-A2 新附件/路径线索，先验 size/blob/SHA-256，再审 APP Groups/ACK/Links、Room/LKG/hash/ACK-after-commit；APP 源码不可读前不单边修改 Worker POST Body 协议。
