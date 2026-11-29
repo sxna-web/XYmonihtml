@@ -375,7 +375,7 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 两接口统一采用稳定排序 `created_at DESC, event_id DESC` 与复合 keyset cursor。SQL 下一页条件：`created_at < cursor.createdAt OR (created_at = cursor.createdAt AND event_id < cursor.eventId)`。
 - cursor 使用严格校验的 base64url opaque token，payload 仅包含 createdAt/eventId；服务端校验格式、长度、控制字符和 event ID。无效 cursor 返回 400；不允许客户端提供任意排序字段或 SQL 片段。
 - limit 默认 50，范围 1–100；服务端额外读取一条判断是否还有下一页。响应返回 `next_cursor`；末页返回 null。事件历史 append-only，不允许用分页清理或覆盖历史。
-- 超管每页查询均写入 `app_card_groups.history.super_read` 审计，包含目标管理员、卡密 ID、事件数、limit 和是否有下一页；审计失败时 fail closed，不向调用者返回历史数据。不得把 cursor 或卡密原文写入审计详情。
+- 超管每页查询均写入 `app_card_groups.history.super_read` 审计，仅包含目标管理员、卡密 ID、limit 与 cursor_present；由于审计在读取前写入，不记录 event_count/has_more；审计失败时 fail closed，不向调用者返回历史数据。不得把 cursor 或卡密原文写入审计详情。
 - 本轮实现仍只位于候选分支；真实 D1、Worker runtime、Staging/生产均未验证。
 
 ## 2.5 超管历史读取实现核验与前管理员历史兼容（2026-11-29）
