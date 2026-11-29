@@ -821,3 +821,9 @@
 - 历史 `starjump-staging` 2026-11-28 schema snapshot 缺少候选 CARD mapping/history/catalog/owner-transfer request tables；候选 adapter 会 fail closed，候选迁移未执行。
 - 候选分支与 main 最新差异 ahead 821 / behind 316、128 files；不得整体合并。临时 PR #3 已关闭且未合并。
 - 下一步只读制作逐表 schema gap/依赖顺序/rollback plan；真实 D1、Worker runtime、Staging/生产仍未验证。
+
+
+### 第658批最终 read-back 校验
+
+- 最新会话记录 main commit：`3028d711bcba33185e5b358d31861e0bb2132df6`。
+- 最新候选分支差异：ahead 821 / behind 320，128 files diverged；Run #234 success，PR #3 closed且未合并。
