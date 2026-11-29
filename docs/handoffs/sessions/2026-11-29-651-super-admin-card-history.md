@@ -87,3 +87,9 @@
 - 因此下一批不能直接把 trigger 放行视为转移完成；必须先实现并测试超管原子转移服务/API，保证旧 scope mapping 软撤销、history/catalog/audit 与 owner 更新同事务提交。组归属转移若要支持，需单独核对共享组下其他卡密影响，不能与单卡转移混为一谈。
 - 协议状态补充 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。该提交仅修正候选协议文档，不改变代码或测试状态。
 
+## 8. 候选计划文档与后续 CI 补充
+
+- 候选 `CARD_GROUP_D1_ADAPTER_PLAN.md` 新增 former-owner history 与 audit-before-read 说明，commit：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`。
+- 对应 workflow Run `46231719025` success，job `141248765436`；仍为 SQLite/mock-D1/Node 候选验证，覆盖同一 225 项，Worker syntax PASS。
+- 该补充仅为候选计划文档；候选代码验证仍以 `d02eea8a329ccad3a9d5a8304ef351848f867630` / Run `46231327017` 为准。候选 API 协议后续修正 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。
+
