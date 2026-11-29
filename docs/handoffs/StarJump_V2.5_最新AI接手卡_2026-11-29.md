@@ -1426,3 +1426,20 @@
 - Cloudflare官方D1文档支持batch事务回滚和单库单线程顺序执行；本项目真实D1、Worker runtime、并发和错误包装尚未测试。
 - 未执行真实D1 DDL/DML、未部署、未merge、未改Secrets/bindings；没有新的CI run。
 - **第701批唯一接手：**建立Cloudflare D1本地Worker集成测试入口，核验trigger错误marker/409映射、并发相同/不同hash、混合batch整批回滚；仍不操作真实D1、不部署、不merge。
+
+
+---
+
+## 第701批续接｜ACK本地SQLite Worker Handler兼容测试入口（2026-11-30）
+
+- 第701批报告：`docs/audits/StarJump_Worker49_ACK本地SQLite_WorkerHandler兼容测试入口与D1运行时边界审计_第701批_2026-11-30.md`。
+- 第701批会话：`docs/handoffs/sessions/2026-11-30-701-local-sqlite-worker-ack-compat-harness.md`。
+- 报告commit：`271880585a5c5c23808c790780c339908f29c664`；会话commit：`a6cf11680b2db672d6b29758a8977c3d8d95d298`。
+- main起始HEAD：`22debb0c57d3fb954a3d2015790515478e4b5055`；Worker候选HEAD：`72e4efbf5fa7f37480f95973aef6980ce2f5127f`；APP候选HEAD：`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- Worker候选新增Node22内置node:sqlite的离线Worker.fetch ACK兼容测试入口及workflow步骤。完整候选migration在每项测试的内存SQLite数据库执行；hash guard仅由测试fixture创建，不修改候选DDL。
+- 覆盖目标：同hash幂等、异hashmarker隐藏、混合H2/H3失败回滚、并发同hash与异hash。**没有可验证CI日志，测试状态PENDING_EVIDENCE，不可写成通过。**
+- 本地SQLite适配器不是Cloudflare D1/Miniflare/workerd；事务与并发语义是本地模型，不代表真实D1验证。
+- Batch77 D1 admission contract要求真实D1 default-deny、明确隔离环境ID和独立授权；本批无Wrangler/专用隔离D1配置，不连接Cloudflare、不读取凭据、不执行D1 SQL。
+- 当前Worker对ACK_RESULT_HASH_CONFLICT仍走通用500，不实施409；APP DEV-A2跨重启H3 hash稳定性证据不足。
+- 未改Worker.js、APP、候选DDL/API、Secrets/bindings；未部署、未merge。
+- **第702批唯一优先：**取得候选HEAD对应Actions真实run/job/log；若失败按日志修复测试。通过后评估无Cloudflare凭据的本地Miniflare/workerd测试入口，继续严格遵守Batch77门禁。
