@@ -232,3 +232,5 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 7. APP group source attach/detach 是 group-scoped node visibility change：attach 为该 group 写 enabled + approved nodes 的 upsert；detach 只为该 group 写关联 nodes 的 tombstone，不影响同一 source 在其他 groups 的节点。事件与 app_group_sources mutation 同一 D1 batch；重复 attach/detach 不推进 generation。
 
 8. 对按设备授权变化的可见性（assigned member、card mapping、entitlement 失效等），不能写全局 node tombstone，否则会误删其他设备仍可见的节点。Worker 写 admin group refresh upsert，GET V2 返回该设备的完整有效 catalogs/groups；APP 必须按 admin scope 对比 last-known-good 的远端映射快照，将本设备快照中消失的远端映射标为本地待清理 tombstone，并以响应 server_time + 86400 秒作为 cleanup deadline。只有 snapshot 完整且无 card_groups_error 时才能执行差异；若卡密分组查询错误，保留 last-known-good，不得把缺失组当删除。手动节点、其他订阅来源和历史本地组不参与该差异。
+
+9. Entitlement 可见性以授权本身和卡密状态共同判定：entitlement 到期、卡密状态不再为 used、manual_disabled 非 0、或卡密 expires_at 到期，均视为 APP entitlement 不再有效。Worker 定时维护使用同一 predicate 标记 expired，并与管理员目录 refresh event 同一 D1 batch；FREE grant 不随卡密失效自动撤销。
