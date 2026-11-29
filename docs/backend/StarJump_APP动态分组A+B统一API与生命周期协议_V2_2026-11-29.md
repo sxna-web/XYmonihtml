@@ -343,6 +343,8 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 每个受影响的 card/group 关系变化各写一条事件，字段包括 `admin_user_id`、`card_id`、`group_id`、`action`、`actor_user_id`、`request_id`、`before_json`、`after_json`、`created_at`。
 - `action` 仅允许 `mapping_added` / `mapping_removed`；before/after JSON 保存当前卡密完整 active group IDs 和该 group 的 mapped 状态。
 - 历史表 append-only，数据库拒绝 UPDATE/DELETE。写历史事件与 mapping soft remove/upsert、catalog events、幂等记录、通用 audit 同批原子提交；任一失败整体回滚。
+- history/catalog event 只针对映射集合对称差中的实际新增/移除 pair 生成；仍保留的 group 不生成伪造 mapping_added 事件或额外 generation。
+- APP groups 对同一管理员同一 group 聚合时，必须同时汇总完整 `card_ids` 和 `entitlement_ids`；共享 group 只返回一份目录项但不丢失有效授权来源。
 - no-op mapping replace 不写 history event，不推进 generation。
 
 ### 历史读取
