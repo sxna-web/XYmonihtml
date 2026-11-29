@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceApprovalStatus="pending",catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -32,6 +32,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time:serverTime};
               if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvent;
               if (sql.includes("SELECT enabled FROM subscription_sources WHERE id = ?")) return {enabled:sourceEnabled};
+              if (sql.includes("SELECT 1 AS ok FROM app_group_sources WHERE group_id = ? AND source_id = ?")) return groupSourceAttached ? {ok:1} : null;
               if (sql.includes("FROM rate_limits WHERE bucket = ?")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 return rateBuckets.has(args[0]) ? {count:rateBuckets.get(args[0]),updated_at:"2099-01-01 00:00:00"} : null;
@@ -113,6 +114,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
+              if (sql.includes("SELECT n.id AS node_id, n.fingerprint") && sql.includes("JOIN subscription_sources s")) return {results:catalogNodes};
               if (sql.includes("SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? AND enabled = 1 ORDER BY id")) return {results:catalogNodes};
               if (sql.includes("FROM node_records n") && sql.includes("app_admin_catalog_events e")) return {results:catalogNodes};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
@@ -318,6 +320,38 @@ test("Worker handler associates only through group-owner and source-owner SQL pr
   const write=businessWrites(db).find(x=>x.sql.includes("app_group_sources"));
   assert.ok(write);assert.match(write.sql,/app_groups WHERE id = \? AND admin_user_id = \?/);assert.match(write.sql,/source_ownership WHERE source_id = \? AND user_id = \?/);
   assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events") && x.args.includes("upsert") && /'group'/.test(x.sql)));
+});
+
+test("APP group source attach emits per-node upserts for the attached group in the same batch",async()=>{
+  const db=mockDb({
+    activations:activeTrial,
+    catalogNodes:[{node_id:"node-attach-1",fingerprint:"fp-attach"}],
+    sourceEnabled:1,sourceApprovalStatus:"approved",
+  });
+  const {res}=await call(db,{path:"/api/user/app-groups/g1/sources",method:"POST",body:{source_id:"src1"}});
+  assert.equal(res.status,201);
+  const nodeEvent=db.writes.find(x=>x.sql.includes("WITH base AS") && x.sql.includes("json_each(?)"));
+  assert.ok(nodeEvent);
+  const events=JSON.parse(nodeEvent.args[1]);
+  assert.equal(events.length,1);assert.equal(events[0].kind,"upsert");
+  assert.equal(events[0].group_id,"g1");assert.equal(events[0].node_id,"node-attach-1");
+});
+
+test("APP group source detach emits group-scoped node tombstones in the same batch",async()=>{
+  const db=mockDb({
+    role:"super_admin",actingAs:"u1",scope:"manage",activations:activeTrial,
+    groupSourceAttached:true,
+    catalogNodes:[{node_id:"node-detach-1",fingerprint:"fp-detach"}],
+  });
+  const {res}=await call(db,{path:"/api/user/app-groups/g1/sources/src1",method:"DELETE"});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("DELETE FROM app_group_sources")));
+  assert.ok(batch);
+  const nodeEvent=db.writes.find(x=>x.sql.includes("WITH base AS") && x.sql.includes("json_each(?)"));
+  assert.ok(nodeEvent);
+  const events=JSON.parse(nodeEvent.args[1]);
+  assert.equal(events.length,1);assert.equal(events[0].kind,"tombstone");
+  assert.equal(events[0].group_id,"g1");assert.equal(events[0].node_id,"node-detach-1");
 });
 
 test("Worker handler associates APP member only through group-owner SQL predicate",async()=>{
