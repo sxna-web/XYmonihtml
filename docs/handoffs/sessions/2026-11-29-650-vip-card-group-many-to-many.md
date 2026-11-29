@@ -92,3 +92,10 @@
 - 未完成：尚未运行新 Python unittest/Worker CI；尚未做真实 D1 schema/数据验证、Worker runtime、APP 客户端多 entitlement 聚合验证、Staging/生产/真机验证。
 - 本轮没有执行真实 D1 DDL/DML、Cloudflare 配置/Secrets 修改、Worker 部署或 PR merge。
 
+### 7.4 Worker APP groups 共享授权撤权回归用例补充
+
+- 现有 Worker integration test 已覆盖同一管理员的同一 CARD 分组由两张有效卡密授权时，只返回一个 group 并汇总 `card_ids=[card-1, card-2]`。
+- 为覆盖撤销边界，新增 `shared CARD group remains visible when one card mapping is removed but another valid card still grants it`：模拟 card-1 的关联已移除、card-2 仍有效授权同一组，预期 APP groups 仍返回该组且只列出 card-2。
+- 测试文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs`；候选分支 commit：`b9a07cc0d89ee8d2b57830a8ad0a200bbbb86960`。
+- 该测试已写入候选分支但本轮未运行；需在对应 CI/本地 Node harness 执行后才能标记测试通过。
+
