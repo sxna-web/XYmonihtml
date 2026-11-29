@@ -21,7 +21,7 @@ test("canonical payload is stable and rejects invalid identifiers", () => {
 test("SQL plan orders mapping revoke/history/catalog before owner and entitlement transfer", () => {
   const db=planDb();
   const statements=buildCardOwnerTransferStatements(db,{
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",
     payloadSha256:"a".repeat(64),
     responseJson:JSON.stringify({ok:true,cardId:"card1",oldAdminId:"old1",newAdminId:"new1",entitlementCount:1,revokedMappingCount:1,requestId:"req_123"}),
     cardId:"card1",oldAdminId:"old1",targetAdminId:"new1",
@@ -62,7 +62,7 @@ function fakeDb({request=null,card=null,target=null,entitlements=[],mappings=[],
         async all(){
           calls.push(["all",sql,this.binds]);
           if(sql.includes("sqlite_master"))return {results:[
-            "app_cards","app_users","app_entitlements","app_groups","app_card_group_mappings",
+            "app_cards","app_users","user_sessions","app_entitlements","app_groups","app_card_group_mappings",
             "app_card_group_mapping_history","app_admin_catalog_state","app_admin_catalog_events",
             "app_card_owner_transfer_requests","admin_audit_events",
           ].map(name=>({name}))};
@@ -88,6 +88,15 @@ const base={
   mappings:[{id:"map1",card_id:"card1",admin_user_id:"old1",group_id:"group1",status:"active",group_admin_user_id:"old1",mode:"card"}],
 };
 
+test("adapter requires a direct session identifier", async () => {
+  const db=fakeDb(base);
+  const result=await createCardOwnerTransferAdapter({db}).transfer({
+    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+  });
+  assert.equal(result.code,"INVALID_CARD_OWNER_TRANSFER");
+  assert.equal(db.calls.some(x=>x[0]==="batch"),false);
+});
+
 test("adapter accepts used card and returns committed transfer result", async () => {
   const db=fakeDb(base);
   const adapter=createCardOwnerTransferAdapter({db});
@@ -104,7 +113,7 @@ test("adapter accepts used card and returns committed transfer result", async ()
 test("adapter rejects inactive target before any write", async () => {
   const db=fakeDb({...base,target:{id:"new1",status:"disabled"}});
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"TARGET_ADMIN_NOT_ACTIVE");
   assert.equal(db.calls.some(x=>x[0]==="batch"),false);
@@ -113,7 +122,7 @@ test("adapter rejects inactive target before any write", async () => {
 test("adapter fails closed on entitlement owner mismatch", async () => {
   const db=fakeDb({...base,entitlements:[{...base.entitlements[0],admin_user_id:"other"}]});
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"CARD_ENTITLEMENT_OWNER_MISMATCH");
   assert.equal(db.calls.some(x=>x[0]==="batch"),false);
@@ -126,7 +135,7 @@ test("same idempotency payload replays without a second batch", async () => {
   const saved={ok:true,cardId:"card1",oldAdminId:"old1",newAdminId:"new1",entitlementCount:1,revokedMappingCount:1,requestId:"req_old"};
   const db=fakeDb({...base,request:{payload_sha256:hash,response_json:JSON.stringify(saved)}});
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",requestId:"req_new",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",sessionId:"session1",requestId:"req_new",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.idempotent,true);
   assert.equal(result.requestId,"req_old");
