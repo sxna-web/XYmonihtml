@@ -1660,3 +1660,19 @@
 - 状态：`MUTATION_COVERAGE_PARTIAL / OWNER_TRANSFER_GENERATION_GAP / USER_GROUP_RACE_GUARDS_MISSING / H2_H3_REPAIR_DESIGNED_NOT_IMPLEMENTED / NO_CHERRY_PICK`。
 - 本批未改业务源码/API/DDL/test/workflow；未运行测试/Miniflare；未执行SQL或连接真实D1；未改Secrets/bindings；未部署/merge。
 - **第716批第一优先：**设计owner transfer旧/新admin双边generation刷新；修复用户态group PUT/member POST竞态guard提案；继续扫描其它batch外预读、batch内条件写与无条件event组合。之后形成H2/H3独立补丁草案和SQLite fixture。Batch77真实D1 default-deny继续。
+
+
+---
+
+## 第716批最新接手更新｜Owner-transfer双边generation与条件写竞态扩展（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第716批owner-transfer双边generation与竞态闭包审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-716-worker49-owner-transfer-generation-and-race-closure.md`。
+- main起始HEAD：`855ca174365ba479f8698622402045def557e8ee`；candidate HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`；compare diverged，ahead 894 / behind 604，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`，132项文件差异。禁止整体merge。
+- owner-transfer SQL plan目前只刷新旧owner映射过的CARD groups；没有new owner refresh，旧owner无mapping也无event。下一步须双边完整group snapshot CAS、state初始化、所有group upsert refresh，且与card/entitlement/mapping/history/audit/idempotency同一batch。
+- 新增竞态：user source attach批内INSERT要求source_ownership EXISTS，但catalog guard未复核ownership；activated-card disable无card快照CAS/changes断言，可能条件UPDATE 0行仍写event。user group PUT/member POST缺口仍未修复。
+- expiry maintenance已有expired entitlement集合CAS；admin-wide group helper有group集合CAS；FREE/rebind/redeem等路径已有相应保护，需保留已有边界。
+- H2/H3同batch冲突assert方案细化；ACK result_hash跨APP进程重启稳定性仍未证明，异hash409不可贸然启用。
+- 本批只读静态审查；未改源码/DDL/API/test/workflow，未执行SQL/测试/Miniflare，未连接真实D1，未改Secrets/bindings，未cherry-pick/merge/部署。
+- 状态：`OWNER_TRANSFER_BIDIRECTIONAL_REFRESH_DESIGNED / CONDITIONAL_WRITE_EVENT_RACES_EXPANDED / H2_H3_ATOMIC_PATCH_SPEC_REFINED / NO_CHERRY_PICK`。
+- **第717批：**先形成owner-transfer双边refresh精确SQL序列和四个竞态路径最小diff设计；继续确认D1 batch size/trigger顺序与DEV-A2 result_hash稳定性。Batch77 default-deny不变。
