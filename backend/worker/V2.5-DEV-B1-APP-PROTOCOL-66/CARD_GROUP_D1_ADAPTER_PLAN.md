@@ -66,3 +66,10 @@ CARD mapping replace 现在会在映射集合实际变化时，对 old/new group
 - CARD mapping replace 将 history event 与 mapping 软解绑/恢复、catalog generation events、幂等请求和 admin audit 放在同一 D1 batch；任何一步失败整体回滚。
 - 新增 `GET /api/user/app-cards/:cardId/groups/history`，由服务端有效管理员身份 scope 读取；默认最近 50 条，最多 100 条，不返回卡密原文。
 - 新增 service/adapter/handler/Worker integration 和 SQLite schema 测试。候选表尚未部署真实 D1；当前仅为候选实现与测试夹具。
+
+### 2026-11-29｜精确 mapping delta 与 entitlement provenance
+
+- history/catalog event 仅针对 `expectedGroupIds` 与 `groupIds` 的对称差生成：被移除的 pair 写 `mapping_removed`，新增/恢复的 pair 写 `mapping_added`；仍保留的 pair 不写 history、不产生额外 catalog generation。
+- APP groups 聚合共享 CARD group 时，同时汇总 `card_ids` 与 `entitlement_ids`，避免同组由多张卡/多个 entitlement 授权时丢失来源。
+- 回归测试覆盖 A、B -> B、C 时只记录 A removed 与 C added；另覆盖每个 entitlement provenance 均返回。真实 D1/APP runtime 仍未验证。
+
