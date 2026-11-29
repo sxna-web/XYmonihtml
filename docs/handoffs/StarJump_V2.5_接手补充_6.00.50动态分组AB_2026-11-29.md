@@ -44,3 +44,10 @@
 - Worker handler generation/tombstone/ACK 仍未实现；真实 D1 未执行；未部署。
 
 下一会话必须先读上述主设计、DEV1 报告、DDL 报告和本会话记录，并核对候选分支当前 head；不能只看本补充文件或旧摘要。
+
+
+## Worker B DDL 最新复核
+
+- 最新静态复核报告：`docs/backend/StarJump_V2.5_APP动态分组生命周期DDL_A+B一致性静态复核_2026-11-29.md`。
+- 当前候选 DDL 把 catalog generation 与 device ACK generation 混在 device/admin 行；tombstone device fan-out、24h deadline、逐事件 ACK 和历史事件保留语义未完整证明。
+- 下一步不得直接编写/接线 Worker handler；先修正 B 端数据模型：管理员级 catalog generation、设备级 applied state、append-only tombstone/event、逐设备事件 ACK，并补离线设备/新设备/24h/重复删除测试。
