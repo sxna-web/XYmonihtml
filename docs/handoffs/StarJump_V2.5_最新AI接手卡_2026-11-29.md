@@ -503,3 +503,12 @@
 - 最新 CI Run 46224288328 success：SQLite 8/8、bulk/selection SQL 5/5、CARD SQL 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 156 项。
 - 最新独立会话记录 commit：abe89e81319917cb03c5db9410eeb10ad424cadf。
 - 下一步继续最后审计 APP-visible mutation routes，再索取 APP DEV1 ZIP 本体推进 APP V2 parser/Room/WorkManager/ACK-after-commit。真实 D1、部署、Cloudflare Secrets、PR merge 均需用户另行明确授权。
+
+## 2026-11-29｜A+B 动态分组续接核验（最新接手状态）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-resume-audit.md`。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` 最新 HEAD：`55fe3425f21bf291af0a6b71f7511dcaefbb6d1a`；最新 Actions Run `46224288328` success。仅为 GitHub runner SQLite/mock-D1/Node 自动化验证。
+- PR #2 仍 Draft/Open/Unmerged；动态分组候选分支未合并。
+- main 中 6.00.50 原始 ZIP 存在，DEV1 ZIP 本体仍未在 GitHub 目标目录或本轮 Library 检索中找到；报告 SHA-256 为 `e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c`。不得从报告猜测重造 DEV1，也不得回退 6.00.47/6.00.48。
+- 下一步：用户提供 DEV1 ZIP 后，核验 SHA/ZIP/Room v9 migration，再实施 APP V2 parser、Room 原子快照、last-known-good、设备级 snapshot diff、远端映射保护、24h cleanup 与 ACK-after-commit。
+- 真实 D1 DDL/DML、Worker/Cloudflare 部署、Staging/生产和 PR merge 均未执行；仍需用户明确授权。签名密钥继续暂缓。
