@@ -9,3 +9,4 @@
 本轮 CI 首次执行已触发，首次失败定位为测试夹具幂等键长度不足（7字符，接口要求至少8字符）；候选分支已修复，更新此标记以触发第二次验证。
 第二轮 CI：SQLite 7/7、Node 9/9 均通过；Worker integration 因 Worker.js 新增路由正则过度转义而失败。候选 Worker49 已修正两处正则，现触发第三轮验证。
 第三轮候选安全加固：owner-transfer SQL batch 增加 user_sessions 原子校验，要求本人 active super_admin、session 未撤销/未过期且非 acting-as；Python SQLite 增加对应拒绝测试，Node 增加契约断言。触发下一轮 CI。
+第四轮回归补充：SQLite 测试进一步覆盖 actor 被降级为普通用户、账号被停用时，同一原子 session guard 必须拒绝转移。
