@@ -271,3 +271,9 @@
 - 当前响应没有 catalog generation、tombstone ID、device applied generation、cleanup ACK；24h cleanup/ACK 尚未完成。
 - APP 动态分组客户端建议两阶段：先做稳定 identity mapping、Room 原子同步、UI、远端节点 provenance 与手动节点保护；再联合 Worker 实现 generation/tombstone/ACK，之后才可验收 24h cleanup。
 - 审计报告第10节 commit：`ae9867170108112aec4d7c623695189e57b2eb12`；总进度更新 commit：`dfb3a2479ef41de4c65ebd5b47179548f9406bac`。
+
+
+### 本轮会话最终归档指针
+- 本次会话记录：`docs/handoffs/sessions/2026-11-29-650-signing-paused-compile-only-workflow.md`；最终 read-back blob `1b81f70aa7811070356f02df190d98b553b71579`。
+- 源码审计 workflow 当前 blob：`06985033e1db1706562995dcc9fa2744e8e920e9`；最新组 UI/生命周期审计 Run `46209253105` success。
+- Compile-only workflow 当前 blob：`334673d12758161887763ee399bf68d148be1548`；确认无 APK upload action。
