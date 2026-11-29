@@ -113,7 +113,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
-              if (sql.includes("SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? ORDER BY id")) return {results:catalogNodes};
+              if (sql.includes("SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? AND enabled = 1 ORDER BY id")) return {results:catalogNodes};
               if (sql.includes("FROM node_records n") && sql.includes("app_admin_catalog_events e")) return {results:catalogNodes};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
