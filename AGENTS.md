@@ -321,3 +321,9 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - appGroupsForDevice 会独立 merge app_free_grants；旧 owner grant 保留规则与现有读取路径一致（受旧 owner free_group_enabled 和 FREE group enabled 控制）。
 - owner-transfer 幂等请求表由独立候选 migration 创建；不预置在基础 fixture。迁移仅用于隔离 SQLite 验证，不得用于真实 D1。
 - 独立记录最新补充 main commit：040cab8089210a811e15061afb71f289dfeecda5；候选最新已知提交：49671f9437c294e6212d2bc71b382a146a6fdcab；CI仍待核验。
+
+
+### 第657批回滚备份
+
+- owner-transfer实施前候选基线已保存在 backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29，SHA 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f。
+- 不得将该备份分支直接合并；它仅用于差异对照和回滚参考。
