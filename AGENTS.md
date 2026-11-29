@@ -333,3 +333,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 
 - 已增加候选 migration幂等、actor-scoped幂等键、卡密禁用/过期/状态拒绝和batch失败fail-closed测试。
 - 最新候选提交 c20c1f4203ff779297770c887fcce3583e577011；测试仍待CI核验，不能标记通过。
+
+
+## 第658批最新状态｜CARD owner-transfer 候选 CI
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-658-card-owner-transfer-ci-and-review.md`，main commit `ccd8a146e83ca289f145724e4e7aa516cad00b15`。
+- 候选分支最新 route regex 修复提交：`c28f7d3d4f245eb867137c5b37756331dbb099b0`；Run `46244565003`（#217）成功，253 项自动化测试全部通过，Worker syntax PASS。
+- 第657批旧记录中的“CI待核验”由第658批结果覆盖；前两次失败及修复详情以第658批会话记录为准。
+- 候选分支与 main diverged（ahead 801 / behind 312），不得整体创建/合并到 main；临时 draft PR #3 已关闭且未合并。
+- CI 仅为 GitHub Runner SQLite/Node/Worker integration，不代表真实 D1/Worker runtime/Staging/生产验证。候选 migration 不得执行到真实 D1；未经明确授权不得部署、修改 Secrets/bindings 或 merge。
