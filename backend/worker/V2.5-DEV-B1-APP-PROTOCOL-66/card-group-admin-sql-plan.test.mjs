@@ -35,7 +35,7 @@ test("replace plan final assertion includes active VIP, card state, owner/mode a
   const plan=buildCardGroupReplaceStatements(db,{
     adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-key-12345678",requestId:"trace-req-1",cardId:"card1",
     groupIds:["g2","g1"],expectedGroupIds:["old1"],mappingIds:["map-id-1","map-id-2"],
-    payloadSha256:"a".repeat(64),beforeJson:'["old1"]',
+    payloadSha256:"a".repeat(64),beforeJson:'["old1"]',catalogEventIds:["evt-old","evt-new1","evt-new2"],
   });
   assert.ok(plan.length>=7);
   const assertion=db.calls[0];
@@ -64,7 +64,7 @@ test("replace plan uses soft removal, upsert restore and audit in one batch",()=
   const plan=buildCardGroupReplaceStatements(db,{
     adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-key-12345678",requestId:"trace-req-1",cardId:"card1",
     groupIds:["g1","g2"],expectedGroupIds:[],mappingIds:["map-id-1","map-id-2"],
-    payloadSha256:"b".repeat(64),
+    payloadSha256:"b".repeat(64),catalogEventIds:["evt-g1","evt-g2"],
   });
   const sql=db.calls.map(x=>x.sql).join("\n");
   assert.match(sql,/status = 'removed'/);
@@ -81,7 +81,7 @@ test("empty replacement soft-removes every active mapping without empty IN()",()
   buildCardGroupReplaceStatements(db,{
     adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-key-22345678",requestId:"trace-req-2",cardId:"card1",
     groupIds:[],expectedGroupIds:["g1"],mappingIds:[],
-    payloadSha256:"c".repeat(64),
+    payloadSha256:"c".repeat(64),catalogEventIds:["evt-g1"],
   });
   const update=db.calls.find(x=>x.sql.startsWith("UPDATE app_card_group_mappings"));
   assert.ok(update);
@@ -171,6 +171,7 @@ test("replace SQL plan binds delegated actor and scope for final batch guard", (
     expectedGroupIds: [],
     mappingIds: ["map-id-1"],
     payloadSha256: "a".repeat(64),
+    catalogEventIds: ["evt-g1"],
   });
   assert.match(statements[0].sql, /admin_user_scopes/);
   assert.ok(statements[0].binds.includes("scope-1"));
