@@ -82,6 +82,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_links WHERE admin_user_id = ? AND enabled = 1")) {
                 return {results:appLinks.filter(link=>link.admin_user_id===args[0])};
               }
+              if (sql.includes("SELECT e.id, e.admin_user_id FROM app_entitlements e") && sql.includes("JOIN app_cards c")) return {results:expiredEntitlements};
               if (sql.includes("FROM app_entitlements e") && sql.includes("JOIN app_cards c")) {
                 const rows = !appCards.length ? appEntitlements : appEntitlements.filter(ent => {
                   const card = appCards.find(c => c.id === ent.card_id && c.admin_user_id === ent.admin_user_id);
@@ -423,6 +424,23 @@ test("APP groups schema v2 includes only supplied unacknowledged tombstone rows"
   const tombstoneQuery=db.reads.find(read=>read.sql.includes("FROM app_admin_catalog_events e"));
   assert.ok(tombstoneQuery);
   assert.match(tombstoneQuery.sql,/newer\.generation > e\.generation/);
+});
+
+test("entitlement maintenance expires entitlements when card expiry or disable removes APP visibility",async()=>{
+  const db=mockDb({
+    expiredEntitlements:[{id:"ent-expired-card",admin_user_id:"u1"}],
+    appGroups:[{id:"group-expiry",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}],
+  });
+  await worker.scheduled({cron:"test"},{DB:db},{});
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("UPDATE app_entitlements AS e SET status='expired'")));
+  assert.ok(batch);
+  const update=batch.find(sql=>sql.includes("UPDATE app_entitlements AS e SET status='expired'"));
+  assert.match(update,/app_cards c/);
+  assert.match(update,/manual_disabled/);
+  assert.match(update,/c\.expires_at/);
+  const event=db.writes.find(write=>write.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(event);
+  assert.ok(event.args.some(value=>String(value).includes('"entitlement_expired":true')));
 });
 
 test("APP groups schema version rejects unsupported explicit versions",async()=>{
