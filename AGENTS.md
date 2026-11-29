@@ -120,3 +120,10 @@
 凡继续 StarJump APP 6.00.50 动态分组任务，除本文件原有必读资料外，必须读取最新 AI 接手卡中的动态分组 A+B 补充，以及该补充指向的主设计、DEV1 源码补丁报告、Worker B DDL 候选报告和最近会话记录。必须重新核对 GitHub main 与候选分支当前 head、DEV1 ZIP 本体及 SHA；不能仅依赖报告或聊天摘要。
 
 用户明确废弃五个固定槽位和 APK 固定静态订阅 URL。新实现不得恢复这些机制；历史本地分组、节点和规则不得擅自覆盖/删除，但也不得自动认领为新远端动态组。A（APP 动态目录/原子同步）与 B（Worker generation/tombstone/24h cleanup/ACK）必须使用同一身份与版本契约。DEV1 基础补丁、SQLite-only 候选 DDL、Worker handler、真实 D1、Room instrumentation、真机和部署必须分别标记，不得混为一谈。
+
+
+## 2026-11-29｜A+B 生命周期协议 V2 读取要求
+
+继续 StarJump APP 6.00.50 动态分组时，必须读取最新 AI 接手卡所指向的 A+B 主设计、DEV1 报告、V2 统一 API 协议和最新实施记录，并重新核对候选分支 HEAD、DDL、Worker49 当前源码与测试。V1 DDL 是历史候选，不得误用；V2 DDL 也仅为隔离 SQLite 候选，未经用户明确批准不得执行真实 D1。
+
+V2 协议要求 admin-scoped generation、append-only catalog/tombstone events、device/admin applied state、device/event ACK。必须覆盖 FREE grant 授权范围；所有影响 APP 可见 groups/nodes 的写路径都必须同业务 mutation 原子写入 generation event。不得把本地 SQLite 测试、GitHub Actions、mock-D1、真实 D1、Staging 和生产验证混为一谈。旧五固定槽与静态订阅方法不得恢复，历史本地数据不得覆盖/删除或自动认领。
