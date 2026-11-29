@@ -225,6 +225,139 @@ function appCatalogNodeEventStatements(db, adminId, events) {
   return statements;
 }
 
+function appCatalogBulkNodeEventStatements(db, adminId, events) {
+  if (!validId(adminId) || !Array.isArray(events) || !events.length) return [];
+  if (events.length > 10000) throw new RangeError("APP_CATALOG_NODE_EVENT_BATCH_TOO_LARGE");
+  const normalized = events.map(event => {
+    if (!event || !validId(event.groupId) || !validId(event.nodeId) ||
+        !["upsert", "tombstone"].includes(event.kind)) {
+      throw new TypeError("INVALID_APP_CATALOG_BULK_NODE_EVENT");
+    }
+    return {
+      event_id: newId(), kind: event.kind, group_id: event.groupId,
+      node_id: event.nodeId, payload_json: jsonText(event.payload || {}),
+    };
+  });
+  return [
+    db.prepare(`INSERT INTO app_admin_catalog_state
+      (admin_user_id, current_generation, updated_at)
+      VALUES (?, 0, unixepoch())
+      ON CONFLICT(admin_user_id) DO NOTHING`).bind(adminId),
+    db.prepare(`WITH base AS (
+        SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id = ?
+      ), items AS (
+        SELECT CAST(j.key AS INTEGER) AS ord,
+               json_extract(j.value, '$.event_id') AS event_id,
+               json_extract(j.value, '$.kind') AS event_kind,
+               json_extract(j.value, '$.group_id') AS group_id,
+               json_extract(j.value, '$.node_id') AS node_id,
+               json_extract(j.value, '$.payload_json') AS payload_json
+          FROM json_each(?) j
+      )
+      INSERT INTO app_admin_catalog_events
+        (event_id, admin_user_id, generation, event_kind, resource_type,
+         group_id, node_id, payload_json, content_hash, created_at, delete_after)
+      SELECT items.event_id, ?, base.current_generation + items.ord + 1,
+             items.event_kind, 'node', items.group_id, items.node_id,
+             items.payload_json, '', unixepoch(),
+             CASE WHEN items.event_kind = 'tombstone' THEN unixepoch() + 86400 ELSE NULL END
+        FROM items CROSS JOIN base
+       ORDER BY items.ord`)
+      .bind(adminId, JSON.stringify(normalized), adminId),
+  ];
+}
+
+/**
+ * Build a bounded, set-based node event plan for one committed subscription sync.
+ * Each admin receives one ordered INSERT-SELECT statement, avoiding one D1
+ * statement per node while preserving strict +1 generations through the trigger.
+ */
+async function appCatalogSourceNodeEventPlan(db, sourceId, taskId, disableMissing) {
+  const groupRows = await db.prepare(
+    `SELECT DISTINCT g.id AS group_id, g.admin_user_id
+       FROM app_group_sources gs
+       JOIN app_groups g ON g.id = gs.group_id
+      WHERE gs.source_id = ?
+      ORDER BY g.admin_user_id, g.id`,
+  ).bind(sourceId).all();
+  const groups = (groupRows.results || []).map(row => ({
+    group_id: row.group_id, admin_user_id: row.admin_user_id,
+  }));
+  const snapshot = JSON.stringify(groups);
+  const guard = assertStmt(db,
+    `(SELECT COUNT(*) FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id WHERE gs.source_id = ?) = ?
+     AND NOT EXISTS (
+       SELECT 1 FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id
+       WHERE gs.source_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(?) j
+            WHERE json_extract(j.value, '$.group_id') = g.id
+              AND json_extract(j.value, '$.admin_user_id') = g.admin_user_id
+         )
+     )`,
+    [sourceId, groups.length, sourceId, snapshot]);
+
+  const staged = await db.prepare(
+    `SELECT s.seq, COALESCE(n.id, json_extract(s.payload, '$.id')) AS node_id,
+            json_extract(s.payload, '$.fp') AS fingerprint
+       FROM sync_task_stage s
+       LEFT JOIN node_records n
+         ON n.source_id = ? AND n.fingerprint = json_extract(s.payload, '$.fp')
+      WHERE s.task_id = ?
+      ORDER BY s.seq`,
+  ).bind(sourceId, taskId).all();
+  const stagedNodes = staged.results || [];
+  const missing = disableMissing
+    ? await db.prepare(
+        `SELECT n.id AS node_id, n.fingerprint
+           FROM node_records n
+          WHERE n.source_id = ?
+            AND n.fingerprint NOT IN (
+              SELECT json_extract(payload, '$.fp')
+                FROM sync_task_stage WHERE task_id = ?
+            )
+            AND EXISTS (
+              SELECT 1 FROM app_group_sources gs
+               WHERE gs.source_id = ?
+            )`,
+      ).bind(sourceId, taskId, sourceId).all()
+    : { results: [] };
+  const missingNodes = missing.results || [];
+
+  const byAdmin = new Map();
+  const add = (adminId, event) => {
+    if (!byAdmin.has(adminId)) byAdmin.set(adminId, []);
+    byAdmin.get(adminId).push(event);
+  };
+  for (const group of groups) {
+    for (const node of stagedNodes) {
+      if (!validId(node.node_id)) continue;
+      add(group.admin_user_id, {
+        kind: "upsert", groupId: group.group_id, nodeId: node.node_id,
+        payload: { source_id: sourceId, fingerprint: node.fingerprint, sync_refresh: true },
+      });
+    }
+    for (const node of missingNodes) {
+      if (!validId(node.node_id)) continue;
+      add(group.admin_user_id, {
+        kind: "tombstone", groupId: group.group_id, nodeId: node.node_id,
+        payload: { source_id: sourceId, fingerprint: node.fingerprint, reason: "missing_from_source_sync" },
+      });
+    }
+  }
+  const statements = [];
+  for (const [adminId, events] of byAdmin) {
+    statements.push(...appCatalogBulkNodeEventStatements(db, adminId, events));
+  }
+  return {
+    guard, statements, groupCount: groups.length,
+    upsertCount: stagedNodes.length * groups.length,
+    tombstoneCount: missingNodes.length * groups.length,
+  };
+}
+
 async function appCatalogNodeEventPlan(db, sourceId, nodeId, payload, kind = "tombstone") {
   const rows = await db.prepare(
     `SELECT DISTINCT g.id AS group_id, g.admin_user_id
@@ -1221,13 +1354,10 @@ async function commitTask(db, lease, source, meta) {
       AND n.fingerprint IN (SELECT json_extract(payload,'$.fp') FROM sync_task_stage WHERE task_id = ?))
     = (SELECT COUNT(*) FROM sync_task_stage WHERE task_id = ?))`;
 
-  const syncChanged = Number(meta.added || 0) + Number(meta.updated || 0) + Number(meta.missing || 0) > 0;
-  const catalogPlan = syncChanged
-    ? await appCatalogSourceEventPlan(db, source.id, {
-        source_sync_committed: true, added: Number(meta.added || 0),
-        updated: Number(meta.updated || 0), missing: Number(meta.missing || 0),
-        disable_missing: !!meta.disableMissing,
-      })
+  const visibleSyncChange = Number(meta.added || 0) + Number(meta.updated || 0) > 0 ||
+    (!!meta.disableMissing && Number(meta.missing || 0) > 0);
+  const catalogPlan = visibleSyncChange
+    ? await appCatalogSourceNodeEventPlan(db, source.id, lease.taskId, !!meta.disableMissing)
     : null;
 
   await db.batch([
