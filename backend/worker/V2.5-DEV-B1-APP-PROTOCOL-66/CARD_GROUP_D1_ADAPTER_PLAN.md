@@ -27,3 +27,15 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 - 不查询或返回 `app_cards.code`；序列号脱敏展示不在该 SQL 计划内。
 - 计划依赖候选 mapping/request tables 和真实 schema 尚未确认的字段；不允许直接挂入正式 Worker。
 - 当前还没有实现真实 D1 adapter 的异常恢复、并发重试、审计前后快照一致性、生产 trigger/foreign key 兼容测试。
+
+## A+B 生命周期 V2 增量目录事件接线（候选实现）
+
+当前候选 SQL plan 在 CARD mapping 实际变化时，会在同一 D1 batch 中：
+- 保持原有 admin/card/group CAS、mapping 软解绑/恢复与幂等校验；
+- 初始化管理员级 `app_admin_catalog_state`（若尚不存在）；
+- 对旧映射与新映射的 group ID 并集逐组追加 `upsert/group` catalog event，generation 由数据库触发器严格推进；
+- 事件 payload 记录 `card_id` 和该 group 对此卡的映射状态；
+- 最后仍在同一 batch 写审计并读取 active mappings。
+相同映射快照不生成无意义 generation。事件 ID 由 Worker WebCrypto 随机生成，不接受客户端传入。
+
+这是 Protocol66 隔离 D1 adapter 的候选接线，不代表 Batch49 Worker 已接入，也不代表真实 D1 schema 已部署。部署前必须将 V2 DDL 与此 adapter 一起经过 mock-D1 和真实 Staging 审批验证。
