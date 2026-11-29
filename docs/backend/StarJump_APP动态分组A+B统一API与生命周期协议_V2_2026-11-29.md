@@ -269,12 +269,12 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 ### 13.5 最新候选验证证据
 
 - 候选分支：feature/starjump-worker-dynamic-groups-ab。
-- 验证 HEAD：dd878150e66570bed90682accd8de113bb91cff2。
-- Worker.js blob：153aeaeea83f37cdfb58767ba57e0f5730ae096d。
+- 验证 HEAD：04bac2717f488fafe56823ff3b5bffdf5dc49365。
+- Worker.js blob：ca789998e925a52baa94c73139c510a52136016b。
 - Worker integration tests blob：fd0e11af39c8723ed6827eddd3a03ceaa80d0748。
-- Worker bulk SQL SQLite tests blob：35fc24241f613a89e117d8a89fca92ce9bad4cab。
+- Worker bulk SQL SQLite tests blob：3c5bc784f433c7e4173548efa579edc56bf4c976。
 - V2 DDL blob：6fd62f714d28aa867a55d98aa3f44a57b13db23e；workflow blob：21e9637625456ddcf6167ef489cc30a987a29fa6。
-- GitHub Actions Run 46223417470 success：V2 schema SQLite 8/8、Worker bulk event SQL SQLite 4/4、Protocol66 CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler integration 108/108、Worker syntax PASS；合计 148 项自动化测试/断言通过。
+- GitHub Actions Run 46223417470 success：V2 schema SQLite 8/8、Worker bulk event SQL SQLite 5/5、Protocol66 CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler integration 108/108、Worker syntax PASS；合计 148 项自动化测试/断言通过。
 - 上述仅是 GitHub runner SQLite in-memory / mock-D1 / Node handler integration；不是 Cloudflare 真实 D1、Staging、APP 真机或生产验证。
 
 ### 13.6 仍未完成
@@ -291,3 +291,6 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 已复核 Worker49 的 `admin_app_perms.free_group_enabled` 引用：该开关控制 legacy `/api/app/free-group` 获取与 `/api/app/resolve` 状态返回；动态 `/api/app/groups` 仍按设备现存 `app_free_grants` 返回 FREE group。
 - 当前无 `app_free_grants` revoke/delete route；关闭开关不会删除既有 grant，不会撤销永久 FREE 授权，因此不应生成对既有设备的全局删除 tombstone。
 - 若未来要求开关关闭时撤销既有 grant，需先确认产品规则，再设计设备级撤销/快照差异；不得直接用全局 node tombstone。
+
+- 后续优化：commitTask 的 staged-node 选择 SQL 现在仅对新节点、重新启用节点或实际可见字段变化的节点写 upsert event；不会因为单个节点变更而给该 source 的全部未变化节点重复推进 generation。
+- 新增 SQLite 实际执行 Worker staged-node selection SQL 的测试，验证 unchanged node 不产生 event，而 changed/new node 被准确选中。
