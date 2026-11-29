@@ -728,3 +728,15 @@
 - APP 端 per-device snapshot diff、Room 原子删除、WorkManager 24h cleanup、ACK-after-commit、真机仍未完成；其他 share 类别间 APP integration group 转换路由仍待单独审计。DEV1 ZIP 本体仍未上传。
 - 未执行真实 D1、Cloudflare Secrets/bindings、Worker 部署、Staging/生产、PR merge 或 APK 构建/签名。
 - 下一批唯一优先任务：设计并实施超级管理员 CARD owner-transfer 原子 service/API，mapping 软撤销、append-only history、catalog generation/event、幂等和 audit 同一原子事务；先补失败回滚/并发/跨管理员测试。
+
+
+
+
+## 2026-11-29｜第655批最新接手状态（CARD owner-transfer 影响审计）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-655-super-admin-card-owner-transfer-audit.md`；main commit `24dee004308392452da87500081326400dacf8cf`。
+- 影响分析：`docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md`；main commit `24320931fe1633f910aa8c8096901d3d70bd4c2c`。
+- 候选分支 HEAD：`c10f6cb915494958800ca64159f6a8690c956738`；第654批 Run `46234564286` SUCCESS，235 项自动化测试通过。
+- 只读审计确认目前没有 super CARD owner-transfer route/service。只改 `app_cards.admin_user_id` 会让已激活卡的 `app_entitlements.admin_user_id` 与 card owner JOIN 失配，设备 CARD 访问可能中断；FREE grant 独立保留旧 admin scope。
+- 已激活/已使用卡密能否转移、entitlement/device continuity 与 FREE grant 处理未得到用户确认。推荐默认先只允许未激活/未使用卡转移，但该建议尚未冻结。
+- 本批无代码/DDL/测试改动，无真实 D1/部署/生产操作。下一步需要用户确认“已激活/已使用卡密是否允许转移”；确认前不实施 owner-transfer mutation。
