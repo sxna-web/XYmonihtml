@@ -342,3 +342,13 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 第657批旧记录中的“CI待核验”由第658批结果覆盖；前两次失败及修复详情以第658批会话记录为准。
 - 候选分支与 main diverged（ahead 801 / behind 312），不得整体创建/合并到 main；临时 draft PR #3 已关闭且未合并。
 - CI 仅为 GitHub Runner SQLite/Node/Worker integration，不代表真实 D1/Worker runtime/Staging/生产验证。候选 migration 不得执行到真实 D1；未经明确授权不得部署、修改 Secrets/bindings 或 merge。
+
+
+### 第658批最新安全加固与 CI 状态
+
+- 最新独立记录：`docs/handoffs/sessions/2026-11-29-658-card-owner-transfer-ci-and-review.md`，main commit `2d0c76d2bddf8a73c4e1c5d2019df8b761bc684e`。
+- owner-transfer batch 增加 user_sessions 原子校验：本人 session、非 acting-as、未撤销/未过期，actor仍为 active super_admin。
+- 最新 Run `46245168557`（#234）SUCCESS，255项自动化测试0失败，Worker syntax PASS。测试边界仅 GitHub Runner SQLite/Node/Worker integration。
+- 历史 2026-11-28 starjump-staging schema snapshot 缺少候选 CARD mapping/history/catalog/owner-transfer request tables；候选 adapter 会 fail closed。禁止执行候选 migration，除非另有审批、备份与迁移方案。
+- 候选分支相对 main ahead 821 / behind 316、128 files diverged；禁止整体合并。临时 PR #3 已关闭未合并。
+- 下一步只读制作 schema gap/依赖顺序/rollback plan；不得擅自真实 D1 DDL/DML、部署、Secrets/bindings或merge。
