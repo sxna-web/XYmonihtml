@@ -1199,3 +1199,14 @@
 - 不冻结 hash 算法；不在 APP 同 event 重试稳定性未核实前实施异 hash 409。未来若采用冲突409，需 batch 内原子断言旧 ACK 不存在或 hash 相同。
 - 本批静态审计，无新测试/CI、无业务代码/DDL/DML变更；无 APP Gradle/Room/真机、真实 D1/Worker runtime、Staging/生产验证；未部署/merge。
 - **第685批优先：**找到并读取 DEV-A2 Kotlin 实际 hash 生成与 ACK 调用代码；建立 canonicalization 固定向量，核对 snapshot_hash 与 result_hash 分别表示的对象、同 event 重试稳定性、HTTP响应后本地pending标记时序。若 ZIP/PATCH 仍不可读，明确记录阻塞，不猜测源码。
+
+
+## 第685批续接｜Worker49 V2快照响应字段、排序稳定性与哈希输入边界审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-685-worker-snapshot-order-hash-boundary-audit.md`，提交 `672a0f51f906d4d719c3c2734833500ed8d06a8e`。
+- 报告：`docs/audits/StarJump_Worker49_V2快照响应字段排序稳定性与哈希输入边界审计_第685批_2026-11-29.md`，提交 `197f184743ee0a9db2020c8e087c0e50d1f0cd5d`。
+- Worker候选 HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`；候选 Worker.js blob `8b91ea34c185c80d855fb9670ed21b3e44ef8d2e`。
+- V2响应含动态server_time、catalogs、tombstones和entitlement/readiness metadata；目录与节点/墓碑数组排序存在并列时无最终唯一tie-break。stableJson只排序对象键、保留数组顺序；未发现它用于snapshot_hash/result_hash。不能视作APP哈希规范证据。
+- Worker ACK只校验64位hex，不重算摘要。DEV-A2目录仍只有README，无ZIP/PATCH blob；不据此断言用户从未上传，不要求重复上传。
+- 本批只读静态审计，无测试/CI/业务代码/DDL/DML变更；未执行APP Gradle/Room/真机、真实D1/Worker runtime、Staging/生产；未部署/merge。
+- **第686批优先：**核对DEV-A2是否有新的源码上传路径/附件线索；若无新线索，不重复搜索相同分支/PR/Library。转向构建可独立验证的APP/Worker hash固定向量协议草案与测试矩阵，但不冻结算法、不修改业务代码，明确列出待双端确认字段。
