@@ -4993,7 +4993,7 @@ async function runEntitlementMaintenance(db) {
     statements.push(db.prepare(
       `UPDATE app_entitlements AS e SET status='expired'
         WHERE ${expiryPredicate}`,
-    ));
+    ).bind());
     const adminIds = [...new Set(expiredRows.map(row => row.admin_user_id).filter(validId))].sort();
     for (const adminId of adminIds) {
       const plan = await appCatalogAdminGroupsEventPlan(db, adminId, {
