@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -54,7 +54,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("SELECT id, role, status, display_name FROM app_users WHERE id = ?")) return {id:args[0],role:"user",status:"active",display_name:"Tester"};
               if (sql.includes("SELECT id, status FROM app_users WHERE id = ?")) return {id:args[0],status:"active"};
               if (sql.includes("SELECT * FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",url:"https://example.com/sub",tier:"free",enabled:sourceEnabled,priority:100,remark:""};
-              if (sql.includes("SELECT id, name, enabled FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",enabled:sourceEnabled};
+              if (sql.includes("SELECT id, name, enabled FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",enabled:sourceRowEnabled};
               if (sql.includes("SELECT id, name FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source"};
               if (sql.includes("SELECT status FROM source_approvals WHERE source_id = ?")) return {status:sourceApprovalStatus};
               if (sql.includes("FROM app_users WHERE id = ?")) return {id:args[0]};
@@ -1132,7 +1132,7 @@ test("source re-enable emits per-node upserts to restore visible nodes",async()=
   const db=mockDb({
     catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}],
     catalogNodes:[{node_id:"node-1",fingerprint:"fp-1"}],
-    sourceEnabled:0,sourceApprovalStatus:"approved",
+    sourceEnabled:0,sourceRowEnabled:0,sourceApprovalStatus:"approved",
   });
   const {res}=await call(db,{path:"/api/user/sources/src1/enabled",method:"PATCH",body:{enabled:true}});
   assert.equal(res.status,200);
