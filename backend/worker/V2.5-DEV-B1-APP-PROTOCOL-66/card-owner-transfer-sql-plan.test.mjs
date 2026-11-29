@@ -73,7 +73,7 @@ test("catalog upserts are old-admin scoped and revoke only this card mapping",()
   assert.deepEqual(JSON.parse(e[0].binds[2]),{reason:"card_owner_transferred",card_id:"card1",mapped:false,new_admin_user_id:"new1"});
   assert.equal(e[0].binds[3],"old1");
   assert.match(e[0].sql,/'upsert', 'group'/);
-  assert.doesNotMatch(e[0].sql,/delete_after/);
+  assert.match(e[0].sql,/ts\\.now, NULL/);
 });
 
 test("invalid mappings, duplicate IDs, same owner and missing event IDs fail closed",()=>{
