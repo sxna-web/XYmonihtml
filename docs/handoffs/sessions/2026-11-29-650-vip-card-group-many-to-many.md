@@ -175,3 +175,14 @@
 - 需要继续核对最新候选 branch HEAD 和最新 CI；再只读审计每卡 100 组防御性上限、历史分页/保留策略、超管跨管理员 history 专用 scope。
 - APP DEV1 ZIP 和 APP V2 客户端 snapshot/last-known-good/ACK-after-commit 闭环仍未完成。
 
+## 10. 精确 mapping delta 与 entitlement provenance 最终核验（2026-11-29）
+
+- 进一步审计发现，若旧集合为 `[g1,g2]`、新集合为 `[g2,g3]`，不能把 union 中仍保留的 g2 误记为新增。候选 SQL plan 与 adapter 已改为对称差，只为实际变化的 pair 生成 history/catalog event：g1 `mapping_removed`、g3 `mapping_added`；g2 不产生事件或额外 generation。
+- 新增 SQL plan 与 D1 adapter tests 覆盖上述变化集合；service 增加 before/after snapshot 一致性、action 与 mapped 状态一致性校验；非法/不一致历史返回 fail closed。
+- APP groups 目录项现在除 `card_ids` 外还返回完整 `entitlement_ids`；FREE/非 CARD group 的 entitlement_ids 为明确空数组；同一共享 CARD group 只呈现一份，但所有有效卡密 entitlement 来源完整保留。
+- 首次两轮测试失败原因均为测试 fixture：Run `46229498300` 中 delta 测试的 g3 未加入该用例可用组；随后将 g3 放到单独 delta 测试 fixture，避免污染其他用例。Run `46229540005` 中曾把 g3 放入全局 fakeDb fixture，导致基础读取测试意外看到 g3；最终 commit `f6d9a82e7196a63611adb878cb1ce81070ccca18` 将 g3 限定在 delta 用例内部。
+- 最新 CI Run `46229741469` success，最新候选 branch HEAD：`9b991f7ba17f931b23bafc2335b95f61e01a01d6`。覆盖 SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 27、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；合计 **215 项**通过，Worker syntax PASS。
+- 关键提交：精确 mapping delta/provenance 修复 `73ff8fb8686563eca90705199916937d94c72826`；delta 测试 fixture 收敛 `7cfee4330f1a9c89d171aad6f37b9060229de2a0`、`f6d9a82e7196a63611adb878cb1ce81070ccca18`；API 协议 provenance 补充 `f17430ea3cfc2b8989030c9e1b3542b2f848aff1`；候选 plan 文档补充 `9b991f7ba17f931b23bafc2335b95f61e01a01d6`。
+- 主设计精确 delta/provenance 补充 commit：`f2944c27b44eb5a493923a6950195d14b9208cad`。
+- 所有测试仍为 GitHub runner SQLite/mock-D1/Node 验证；不等于真实 D1、Worker runtime、APP 真机、Staging/生产验证。
+
