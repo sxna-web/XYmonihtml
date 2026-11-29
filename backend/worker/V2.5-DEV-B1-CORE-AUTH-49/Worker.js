@@ -7302,9 +7302,9 @@ export default {
     };
     try {
       // Lifecycle/entitlement maintenance must run even when no sync sources are assigned.
-      await runVipCardMaintenance(db, cronCtx).catch(() => {});
-      await runNodeLifecycle(db, cronCtx).catch(() => {});
-      await runEntitlementMaintenance(db).catch(() => {});
+      await Promise.resolve().then(() => runVipCardMaintenance(db, cronCtx)).catch(() => {});
+      await Promise.resolve().then(() => runNodeLifecycle(db, cronCtx)).catch(() => {});
+      await Promise.resolve().then(() => runEntitlementMaintenance(db)).catch(() => {});
       // Only the source synchronization is conditional on having eligible sources.
       if (sources.length) {
         const run = await runSync(db, sources, { actorUserId: null, triggerKind: "scheduled", ctx: cronCtx, env });
