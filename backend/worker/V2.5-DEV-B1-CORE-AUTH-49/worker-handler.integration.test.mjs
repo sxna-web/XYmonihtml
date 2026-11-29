@@ -122,6 +122,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:appEntitlements};
               }
               if (sql.includes("FROM app_entitlements") && sql.includes("device_id = ?") && sql.includes("status = 'active'")) return {results:appEntitlements};
+              if (sql.includes("SELECT id AS group_id, admin_user_id FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0]).map(g=>({group_id:g.id,admin_user_id:g.admin_user_id}))};
               if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0]).map(g=>({group_id:g.id,admin_user_id:g.admin_user_id}))};
               if (sql.includes("FROM app_groups g")) return {results:appGroups.filter(g=>args.slice(0,-1).includes(g.admin_user_id)&&g.mode!=="free"&&g.mode!=="card")};
               if (sql.includes("FROM app_card_group_mappings m")) {
@@ -690,6 +691,32 @@ test("super APP permission update batches admin existence, upsert and audit whil
   assert.equal(upsert.args[4],0);
   assert.ok(db.writes.some(x=>x.sql.includes("FROM app_users WHERE id = ?")));
   assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO admin_audit_events")));
+});
+
+test("super APP FREE visibility toggle advances only the target admin catalog in the same batch",async()=>{
+  const db=mockDb({role:"super_admin",appGroups:[
+    {id:"free-u1",admin_user_id:"u1",mode:"free"},
+    {id:"assigned-u1",admin_user_id:"u1",mode:"assigned"},
+    {id:"free-u2",admin_user_id:"u2",mode:"free"},
+  ]});
+  const {res,json}=await call(db,{path:"/api/super/app-perms/u1",method:"PUT",body:{free_group_enabled:false}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  const batch=db.batches.find(items=>
+    items.some(sql=>sql.includes("INSERT INTO admin_app_perms")) &&
+    items.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(batch,"permission mutation and catalog events must share one batch");
+  assert.ok(batch.some(sql=>sql.includes("COALESCE((SELECT free_group_enabled FROM admin_app_perms")));
+  const events=db.writes.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.equal(events.length,2,"only groups owned by target admin should receive refresh events");
+  assert.ok(events.every(x=>JSON.parse(x.args[3]).free_group_enabled===0));
+  assert.ok(events.every(x=>x.args[5]==="u1"));
+});
+
+test("super APP FREE visibility no-op does not emit catalog generations",async()=>{
+  const db=mockDb({role:"super_admin",appGroups:[{id:"free-u1",admin_user_id:"u1",mode:"free"}]});
+  const {res}=await call(db,{path:"/api/super/app-perms/u1",method:"PUT",body:{free_group_enabled:true}});
+  assert.equal(res.status,200);
+  assert.equal(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events")),false);
 });
 
 test("super APP entitlement rebind uses compare-and-swap and atomic audit",async()=>{
