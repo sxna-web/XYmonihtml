@@ -154,3 +154,11 @@ Run #217 实际测试结果：
 - 最新 Run #234 已通过，但仍仅为 GitHub Runner SQLite/Node/Worker integration。真实 D1、Cloudflare Worker runtime、APP Room/真机、Staging/生产仍未验证。
 - 临时 PR #3 已关闭、未合并；未执行 D1 DDL/DML、Secrets/bindings、部署或 main merge。
 - 下一步：基于历史 staging snapshot 与当前候选代码形成逐表 schema gap/依赖矩阵；先确认候选迁移与 A+B DDL的依赖顺序和 rollback plan，仍只读设计，不执行 D1 写操作。
+
+
+### 8.5 最终 read-back 校验
+
+- main 中 AGENTS、最新 AI 接手卡、开发进度和本会话记录均已读回，确认 Run #234、session guard 和 schema gap 已写入。
+- 因随后新增 4 个 main 文档记录提交，最新 compare 结果更新为：候选分支 ahead 821 / behind 320，128 个文件差异，仍为 diverged；候选代码 head 仍为 `b1d33e6438e58fb3ddf130814e4cf1866f729e7b`。
+- PR #3 最终状态 closed、merged=false；Run `46245168557` 最终 completed/success。
+- 本节为最新 read-back 数字，覆盖本文件第8.4节中当时的 behind 316。
