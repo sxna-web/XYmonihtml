@@ -19,6 +19,28 @@ function validCard(card, adminId) {
     typeof card.status === "string";
 }
 
+function encodeHistoryCursor(event) {
+  const raw = JSON.stringify({ createdAt: event.created_at, eventId: event.event_id });
+  return btoa(raw).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function decodeHistoryCursor(cursor) {
+  if (cursor === null || cursor === undefined) return null;
+  if (typeof cursor !== "string" || !/^[A-Za-z0-9_-]{1,512}$/.test(cursor)) return undefined;
+  try {
+    const padded = cursor.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - cursor.length % 4) % 4);
+    const parsed = JSON.parse(atob(padded));
+    if (!parsed || typeof parsed.createdAt !== "string" ||
+        !parsed.createdAt || parsed.createdAt.length > 64 ||
+        /[\\u0000-\\u001f\\u007f]/.test(parsed.createdAt) ||
+        !ID_RE.test(parsed.eventId || "")) return undefined;
+    if (encodeHistoryCursor({ created_at: parsed.createdAt, event_id: parsed.eventId }) !== cursor) return undefined;
+    return { createdAt: parsed.createdAt, eventId: parsed.eventId };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Admin-side contract for one card's card-only group mappings.
  *
@@ -91,16 +113,20 @@ export function createCardGroupAdminService({ storage }) {
       return loadState(adminId, cardId);
     },
 
-    async getHistory({ adminId, cardId, limit = 50 }) {
+    async getHistory({ adminId, cardId, limit = 50, cursor = null }) {
+      const decodedCursor = decodeHistoryCursor(cursor);
       if (!ID_RE.test(adminId || "") || !ID_RE.test(cardId || "") ||
-          !Number.isInteger(limit) || limit < 1 || limit > 100) return fail("INVALID_CARD_HISTORY_SCOPE", 400);
+          !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+          decodedCursor === undefined) return fail("INVALID_CARD_HISTORY_SCOPE", 400);
       const access = await storage.accessForAdmin(adminId);
       if (!access || access.canRead !== true) return fail("APP_CARD_READ_FORBIDDEN", 403);
-      const events = await storage.loadCardGroupHistory(adminId, cardId, limit);
+      const events = await storage.loadCardGroupHistory(adminId, cardId, limit + 1, decodedCursor);
       if (events === null) return fail("CARD_NOT_FOUND", 404);
       if (!Array.isArray(events)) return fail("CARD_GROUP_HISTORY_UNAVAILABLE", 503);
+      const hasMore = events.length > limit;
+      const pageEvents = hasMore ? events.slice(0, limit) : events;
       const safeEvents = [];
-      for (const event of events) {
+      for (const event of pageEvents) {
         if (!event || event.admin_user_id !== adminId || event.card_id !== cardId ||
             !ID_RE.test(event.event_id || "") || !ID_RE.test(event.group_id || "") ||
             !["mapping_added", "mapping_removed"].includes(event.action) ||
@@ -129,7 +155,12 @@ export function createCardGroupAdminService({ storage }) {
           before,after,
         });
       }
-      return {ok:true,cardId,events:safeEvents};
+      return {
+        ok:true,cardId,events:safeEvents,
+        nextCursor: hasMore && safeEvents.length
+          ? encodeHistoryCursor(pageEvents[pageEvents.length - 1])
+          : null,
+      };
     },
 
     async replace({ adminId, actorId, scope = null, scopeId = null, isSuperAdmin = false, idempotencyKey, requestId, cardId, groupIds }) {
