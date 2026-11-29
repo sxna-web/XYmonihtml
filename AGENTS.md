@@ -327,3 +327,9 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 
 - owner-transfer实施前候选基线已保存在 backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29，SHA 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f。
 - 不得将该备份分支直接合并；它仅用于差异对照和回滚参考。
+
+
+### 第657批 owner-transfer 测试补充
+
+- 已增加候选 migration幂等、actor-scoped幂等键、卡密禁用/过期/状态拒绝和batch失败fail-closed测试。
+- 最新候选提交 c20c1f4203ff779297770c887fcce3583e577011；测试仍待CI核验，不能标记通过。
