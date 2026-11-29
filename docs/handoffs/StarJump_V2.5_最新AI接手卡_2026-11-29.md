@@ -449,3 +449,8 @@
 - 独立会话记录：docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md；最新记录 commit：787120ec6869e1beef5e8089fdcda69cddf0d94e。
 - 下一步：最后审计 permission/free-group/CARD grant/node status 等 APP-visible mutation paths；随后取得 APP DEV1 ZIP 本体，开展 APP V2 parser + Room 原子 snapshot + snapshot diff + WorkManager cleanup + ACK-after-commit。
 - 自动化测试不是真实 D1/Worker/Staging/APP 真机验证。V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；PR #2 未合并；所有真实环境操作仍需用户明确授权。
+
+### FREE group permission 边界补充
+
+- 当前 `free_group_enabled` 仅控制 legacy `/api/app/free-group` 获取和 resolve 显示；动态 APP groups 仍按已存在的永久 `app_free_grants` 授权返回。
+- 当前没有 FREE grant revoke/delete 路由；关闭开关不撤销已有 grant，不生成全局删除 tombstone。若未来产品要求撤销，必须先确认并实现设备级撤销语义。
