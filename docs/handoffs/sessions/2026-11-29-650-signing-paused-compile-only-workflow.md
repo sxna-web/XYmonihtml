@@ -156,3 +156,27 @@
 - 发现正式阻断：旧 APP 多 token query 与旧 Worker 单 token/最近 entitlement 语义不兼容；必须先把 exact-entitlement API 集成候选 Worker 并测试，再逐 entitlement 改 APP 客户端。不得仅改 APP token query 或 Gate 日期逻辑就宣称多授权完成。
 - 未修改 APP Kotlin、Worker 业务代码、备份 XML/Gradle/ZIP；未配置 APP_ENTITLEMENT_SECRET/Secrets；未做真实 Worker/D1/Cloudflare 测试；未部署、未执行 DDL/DML、未合并 PR。
 - 总进度更新 commit：`0c4d6cbc6341b8c743fee3ab6abeea7515593731`；最新接手卡更新 commit：`71e84b4fbf1150942cb646e1ea7453cc29fa3a3c`。
+
+
+## 11. 候选 Worker49 真实多 token 实现复核与 links 测试补强
+
+### 11.1 关键纠正
+- 先前核对的 main 历史归档 Worker（blob `5da7aa3582558d9da2c2a0ad25a63c5e95e9fe63`）只读单 token；但 RC1 候选分支实际打包的 Batch49 Worker 并非如此。
+- 候选 Worker49：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js`，blob `a5710637ec03e9a40045de50d825b7f87f4dceb5`。
+- `appLinksForDevice` 和 `appGroupsForDevice` 都用 `url.searchParams.getAll("token")`，去重，最多 100 个；查询设备所有 active entitlement 并 JOIN 卡密，检查 entitlement expiry、card status='used'、manual_disabled=0、card expiry；逐条 entitlement 验证 token，只返回匹配授权管理员范围的数据。
+- groups 已按 admin/group identity 去重 free group，并保留 card_ids；现有测试覆盖多卡多管理员合并、单 token 不可读其他管理员 card groups、手动停用/过期卡密拒绝。
+- 结论：6.00.50 的重复 token query 形态与候选 Worker49 的 links/groups 源码相符。无需仅为该客户端马上迁移 Protocol64。
+- Protocol64 仍为 isolated DEV helper，PR convergence bundle 只打包 Batch49 Worker.js，不包含 Protocol64。
+
+### 11.2 Secret 兼容
+- Batch49 Worker `entToken()` 使用 `APP_HMAC_SECRET || SESSION_PEPPER`；若设置 APP_HMAC_SECRET，源码注释要求其与现有 SESSION_PEPPER 原值一致；SESSION_PEPPER 不可直接轮换。
+- Staging/生产真实 Secret 尚未核验；不能因候选源码存在 APP_HMAC_SECRET 分支就声称 Secret 已配置。
+
+### 11.3 新增 links 集成测试
+- 在 `backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs` 新增：
+  1. 多 token 匹配多个 entitlement 时返回两个管理员各自的 links；
+  2. 只有 admin A token 时不返回 admin B links。
+- commit `6cee41626fcb48135e4f6e76880a222df3fedba7`；blob `941adb7afbf74ea01fe79aec37065404e60d930f`。
+- 触发 RC1 convergence Run `46208889726`；提交 head 为新增测试 commit；需等待并读取最终结果。
+- 更正后的兼容性审计报告 commit `2ad3cb935428fcb98db55f1f64026babf20f7c7b`。
+- 总进度更新 commit `2a338738c23ed25f63e71b5731b7fcb0b9fdccfa`；最新接手卡更新 commit `4aeb60a6cec2a2631fca45a992013b4003541547`。
