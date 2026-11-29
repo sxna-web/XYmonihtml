@@ -1,0 +1,76 @@
+# StarJump APP 动态分组 A+B｜协议 V2 与 Worker 候选 DDL 实施记录
+
+- 日期：2026-11-29
+- 分支：`feature/starjump-worker-dynamic-groups-ab`
+- 当前候选 HEAD：`65ab37cd90e2bbe7817b48cce00435ac4d55840c`
+- 性质：候选代码与隔离 SQLite 验收，不是 Worker API 完成证明或真实 D1 migration。
+
+## 1. 本批实施
+
+在保留 V1 DDL 历史文件 `APP-GROUP-SYNC-001.sql` 的前提下，新增 V2 候选：
+- `tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql`
+  - blob `1b9aa5eb2272f5b209cbcde9eb6741de0acbf111`
+- `tools/database_migrations/tests/test_app_group_sync_lifecycle_v2.py`
+  - blob `0286bb3f531b2a0754b7d71e2b4d2e6c2402d3be`
+- `.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml`
+  - blob `ba36dbc5d86760e1e2f6f44e93477ed6f6f2781d`
+- 统一 API 协议 V2：`docs/backend/StarJump_APP动态分组A+B统一API与生命周期协议_V2_2026-11-29.md`
+  - blob `4e4cc26dbc11a8e2c8f148e8f1ae773855524594`
+
+## 2. V2 纠正的结构性问题
+
+V1 的 per-device/per-admin row 把目录 generation 与设备 ACK generation 放在同一状态行，且资源 tombstone 是设备级可变行；无法可靠表达管理员全局目录版本、多个设备独立确认和重复删除历史。
+
+V2 拆分为：
+1. `app_admin_catalog_state`：每个管理员唯一的全局 generation。
+2. `app_admin_catalog_events`：按 admin + generation 追加事件；同一资源删除、恢复、再次删除均保留独立事件。
+3. `app_device_admin_sync_state`：每台设备、每个管理员独立的 applied_generation。
+4. `app_device_catalog_event_acks`：每台设备逐 tombstone event_id ACK，复合外键绑定 admin/generation。
+
+V2 增加数据库约束/触发器：
+- 每个管理员 generation 必须严格 +1，事件插入后自动推进目录 generation。
+- 目录事件与 ACK 历史禁止 UPDATE/DELETE。
+- tombstone delete_after 必须非空且等于 created_at + 86400。
+- 设备 applied_generation 不能超过管理员目录 generation。
+- ACK 必须对应同 admin/generation 的 tombstone、已应用 generation 且服务器时间已到 delete_after。
+- ACK 以 device_id + event_id 为幂等键。
+
+## 3. 真实测试证据
+
+- 本地 Python SQLite in-memory 对 V2 DDL 执行 8 项核心不变量测试，8/8 PASS。
+- 覆盖管理员 generation 隔离/严格递增、同一管理员多设备独立进度、24h deadline 与 NULL 拒绝、重复删除事件历史保留、ACK scope/generation、ACK deadline、幂等重放、append-only 保护。
+- 测试时发现 SQLite CHECK 对 NULL 的三值逻辑会放行；已将 tombstone 条件修正为显式 `delete_after IS NOT NULL`，随后测试通过。
+- GitHub commit combined status 当前未返回状态项；不能声称 Actions V2 workflow 已运行或通过。workflow 文件已在候选分支加入，待 GitHub Actions 实际运行核验。
+
+## 4. 与 Worker49 的兼容核查
+
+读取 Worker49 `appGroupsForDevice()`：
+- 当前 GET `/api/app/groups` 已支持重复 token、逐 entitlement 验证、多管理员聚合、FREE grant 合并和 CARD provenance。
+- 当前 response 仍是旧式聚合 `groups`；没有 schema_version=2、admin-scoped catalogs、generation、tombstones。
+- 当前 Worker49 没有 groups ACK route/handler。
+- FREE grant 允许无 active card entitlement 的设备读取其管理员 FREE 组；未来 ACK 必须从已验证 token 与已存在 free grant 推导 admin scope，不能只要求 active card token。
+- `groupNodeList()` 的节点来自 subscription source 的 node_records，返回稳定 node ID；所有改变 APP 可见结果的写路径都需纳入 generation 事件。
+
+已确认的主要目录写入路径：
+- 超级管理员 `superAppGroupsRoute`：group create/update/delete、source add/remove、member add/remove。
+- VIP 管理员 `userAppGroupsRoute`：group create/update/delete、source add/remove、member add/remove。
+- 还需进一步核查 card-group mapping service、节点/来源审批/启停、授权撤销等写路径是否改变 APP 可见目录，并逐一加入事件事务。
+
+## 5. 当前未完成 / 不可误报
+
+- Worker49 尚未新增 generation event writer、groups V2 snapshot decorator 或 ACK route。
+- 还未覆盖所有影响 APP 目录的 mutation paths。
+- 尚未执行 Worker mock-D1 integration tests。
+- 尚未取得 APP DEV1 ZIP 本体；报告记录的 ZIP SHA `e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c`，但该文件尚未进入 GitHub，本批 Library 搜索也未找到该 ZIP。不得凭报告重造或猜测 DEV1 源码。
+- 未执行真实 D1 DDL/DML、未部署、未修改 Secrets/Cloudflare、未合并 PR。
+
+## 6. 下一步
+
+1. 完成 Worker49 所有 APP 可见目录 mutation path 清单，特别是 CARD mapping service 与来源/节点变化。
+2. 编写事务安全的目录事件 helper：确保 admin state 初始化、generation 严格 +1、业务 mutation 与 event 在同一 D1 batch/事务。
+3. 实现 GET groups schema_version=2，按 admin 输出 catalogs，并持续返回该 device 未 ACK tombstones；保留 FREE grant 语义。
+4. 实现 POST groups ACK，验证 token/free grant scopes、event/generation、applied_generation 和 delete_after；重复 ACK 幂等。
+5. 增加 Worker handler integration tests：跨管理员拒绝、free grant、generation 并发、未 ACK 重发、到期 ACK、提前 ACK 拒绝、删除/恢复/再次删除。
+6. APP DEV1 ZIP 本体进入 GitHub 后，再核对其 Room v9 实际源码并实现 parser/原子同步/24h cleanup/ACK-after-commit。
+7. 任何真实 D1 migration 仍需用户另行明确批准。
+
