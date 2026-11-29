@@ -20,7 +20,10 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.db.executescript(CATALOG.read_text(encoding="utf-8"))
         self.db.executescript(TRANSFER.read_text(encoding="utf-8"))
         self.db.executescript("""
-          INSERT INTO app_users(id,status) VALUES('root','active'),('old','active'),('new','active');
+          INSERT INTO app_users(id,status,role)
+            VALUES('root','active','super_admin'),('old','active','user'),('new','active','user');
+          INSERT INTO user_sessions(id,user_id,acting_as_user_id,expires_at,revoked_at)
+            VALUES('session1','root',NULL,'2099-01-01',NULL);
           INSERT INTO app_cards(id,admin_user_id,status,manual_disabled,expires_at)
             VALUES('card1','old','used',0,'2099-01-01'),('card2','old','used',0,'2099-01-01');
           INSERT INTO app_groups(id,admin_user_id,name,mode,enabled)
@@ -46,7 +49,7 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
             return { sql, bind(...binds) { calls.push({sql,binds}); return this; } };
           }};
           const statements = buildCardOwnerTransferStatements(db, {
-            actorId:"root", requestId:"req-657", idempotencyKey:"key-657-01",
+            actorId:"root", sessionId:"session1", requestId:"req-657", idempotencyKey:"key-657-01",
             payloadSha256:"a".repeat(64),
             responseJson:JSON.stringify({ok:true,cardId:"card1",oldAdminId:"old",newAdminId:"new",entitlementCount:1,revokedMappingCount:2,requestId:"req-657"}),
             cardId:"card1", oldAdminId:"old", targetAdminId:"new",
@@ -172,6 +175,14 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT status FROM app_card_group_mappings WHERE id='m1'").fetchone()[0],"active")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
+    def test_revoked_or_impersonating_super_admin_session_blocks_transfer_atomically(self):
+        self.db.execute("UPDATE user_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id='session1'")
+        self.db.commit()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.transfer()
+        self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],"old")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
+
     def test_candidate_sql_plan_contains_atomic_scope_and_preservation_contract(self):
         source=PLAN.read_text(encoding="utf-8")
         self.assertIn("app_card_owner_transfer_requests",source)
@@ -183,6 +194,8 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertIn("c.status = ?",source)
         self.assertIn("c.expires_at IS ?",source)
         self.assertIn("app_users u WHERE u.id = ? AND u.status='active'",source)
+        self.assertIn("user_sessions s",source)
+        self.assertIn("actor.role='super_admin'",source)
         self.assertNotIn("app_free_grants",source)
 
 if __name__ == "__main__":
