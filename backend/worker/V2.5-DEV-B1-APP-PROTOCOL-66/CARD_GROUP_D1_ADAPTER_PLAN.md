@@ -39,3 +39,11 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 相同映射快照不生成无意义 generation。事件 ID 由 Worker WebCrypto 随机生成，不接受客户端传入。
 
 这是 Protocol66 隔离 D1 adapter 的候选接线，不代表 Batch49 Worker 已接入，也不代表真实 D1 schema 已部署。部署前必须将 V2 DDL 与此 adapter 一起经过 mock-D1 和真实 Staging 审批验证。
+
+
+
+## 2026-11-29｜A+B generation event 候选接线更新
+
+CARD mapping replace 现在会在映射集合实际变化时，对 old/new group ID 并集逐个追加 `upsert/group` catalog events，并与 mapping 软解绑/恢复、幂等记录、审计和最终 mapping read 放在同一 D1 batch。事件 ID 由 adapter 使用 WebCrypto 生成；generation 由 V2 DDL 触发器分配。相同映射集合不生成事件。
+
+对应回归测试覆盖同一批次中的两个 group events 和 no-op 不增 generation。该 Protocol66 adapter 仍未导入 Batch49 Worker，且依赖候选 V2 表；真实 D1 未部署。
