@@ -783,3 +783,10 @@
 - 新增测试尚未获得可核验 GitHub Actions run/job/log；不得标记 PASS。候选实现未真实 D1/Worker runtime验证。
 - 未执行真实 D1 DDL/DML、Cloudflare Secrets/bindings、Worker部署、Staging/生产、PR merge、APP Room/真机或APK构建。
 - 下一步优先：取得 CI run 证据并修复失败；随后独立审计SQL binds、transaction rollback、catalog trigger顺序、幂等恢复和历史归属。
+
+
+### 第657批后续补充｜owner-transfer CORS 与 migration fixture
+
+- 第657批独立记录追加 requestId、FREE grant可见性、Idempotency-Key CORS和migration fixture分离核对；最新 main commit 040cab8089210a811e15061afb71f289dfeecda5。
+- 候选 Worker CORS allow-headers 已允许 Idempotency-Key，并增加 preflight test；owner-transfer request table 由 APP-CARD-OWNER-TRANSFER-001.sql 创建，不再预先放入基础 fixture。
+- 最新已知候选提交 49671f9437c294e6212d2bc71b382a146a6fdcab；CI仍无可核验 run/job/log，不能标记 PASS。
