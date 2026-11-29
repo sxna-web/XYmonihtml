@@ -775,7 +775,9 @@ test("APP card redemption commits card, entitlement, free grant and catalog refr
   assert.ok(batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_free_grants")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_card_events")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
-  assert.ok(batch.some(sql=>sql.includes("entitlement_created")));
+  const catalogEvent=db.writes.find(write=>write.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(catalogEvent);
+  assert.ok(catalogEvent.args.some(value=>String(value).includes('"entitlement_created":true')));
   const update=db.writes.find(x=>x.sql.startsWith("UPDATE app_cards SET status='used'"));
   assert.match(update.sql,/admin_user_id = \? AND days = \?/);
   assert.match(update.sql,/manual_disabled=0/);
