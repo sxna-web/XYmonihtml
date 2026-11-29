@@ -177,3 +177,11 @@ GitHub Actions Run：`46222099456`
 - 当前代码该开关控制 legacy `/api/app/free-group` 获取与 `/api/app/resolve` 返回的可用状态；动态 `/api/app/groups` 按设备已存在的 `app_free_grants` 返回管理员 FREE group。
 - 当前没有 `app_free_grants` 撤销/删除路由；关闭 free_group_enabled 不会删除已有 grant，也不会撤销已有 APP 设备的永久 FREE 授权。因此该开关变更本身不应生成对已有设备的全局删除 tombstone。
 - 这是对当前 Worker 代码行为的记录；若产品规则要求关闭开关同时撤销既有 FREE grant，必须先由用户明确确认，再设计设备级撤销语义，不能直接写全局 tombstone。
+
+
+## 12. 候选协议文档最终归档指针
+
+- 候选分支最新 HEAD：`5dca8a1a5b2e825d36b4ea825950b1354590c18a`（仅在代码验证 HEAD `dd878150e66570bed90682accd8de113bb91cff2` 后追加协议/实施记录文档，不改变已验证 Worker 代码）。
+- 候选协议文档最新 blob：`2419686f0b84b6eedc5939a3e2346fa4ddcc2a01`。
+- Worker.js blob 仍为：`153aeaeea83f37cdfb58767ba57e0f5730ae096d`。
+- 代码测试证据仍为 Run `46223417470` success（148 项）。
