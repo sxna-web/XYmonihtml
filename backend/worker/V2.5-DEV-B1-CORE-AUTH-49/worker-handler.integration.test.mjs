@@ -765,7 +765,8 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
 test("APP card redemption commits card, entitlement, free grant and catalog refresh in one batch",async()=>{
   const db=mockDb({appGroups:[{id:"group-1",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}]});
   const {res,json}=await call(db,{path:"/api/app/redeem",method:"POST",body:{code:"ABCD12345678",device_id:"device-12345678"}});
-  assert.equal(res.status,201);assert.equal(json.ok,true);
+  assert.equal(res.status,201,JSON.stringify({json,reads:db.reads.map(x=>x.sql),writes:db.writes.map(x=>x.sql),batches:db.batches}));
+  assert.equal(json.ok,true);
   const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_entitlements")));
   assert.ok(batch);
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET status='used'")));
