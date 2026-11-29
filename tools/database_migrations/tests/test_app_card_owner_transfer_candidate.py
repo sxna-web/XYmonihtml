@@ -39,7 +39,7 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_successful_transfer_preserves_old_history_and_tombstones(self):
+    def test_successful_transfer_preserves_old_history_and_refreshes_old_owner_catalog(self):
         db = self.db
         db.execute("BEGIN")
         db.execute("""UPDATE app_card_group_mappings
@@ -55,24 +55,24 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         for event, group in [('e1','g1'),('e2','g2')]:
             db.execute("""INSERT INTO app_admin_catalog_events
               (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,payload_json,content_hash,created_at,delete_after)
-              SELECT ?,admin_user_id,current_generation+1,'tombstone','group',?,NULL,
-                '{"deleted":true,"reason":"card_owner_transferred","card_id":"card1"}','',
-                unixepoch(),unixepoch()+86400
+              SELECT ?,admin_user_id,current_generation+1,'upsert','group',?,NULL,
+                '{"reason":"card_owner_transferred","card_id":"card1","mapped":false,"new_admin_user_id":"new"}','',
+                unixepoch(),NULL
               FROM app_admin_catalog_state WHERE admin_user_id='old'""", (event,group))
         db.execute("""UPDATE app_cards SET admin_user_id='new'
           WHERE id='card1' AND admin_user_id='old'
           AND NOT EXISTS (SELECT 1 FROM app_card_group_mappings m
             WHERE m.card_id=app_cards.id AND m.status='active')""")
         db.execute("""INSERT INTO app_card_owner_transfer_requests
-          (from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
-          VALUES('old','transfer-key-1234','card1','new',?, '{}')""", ('a'*64,))
+          (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
+          VALUES('super','old','transfer-key-1234','card1','new',?, '{}')""", ('a'*64,))
         db.commit()
 
         self.assertEqual(db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0], 'new')
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE admin_user_id='old' AND status='active'").fetchone()[0], 0)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history WHERE admin_user_id='old' AND card_id='card1' AND action='mapping_removed'").fetchone()[0], 2)
-        events = db.execute("SELECT generation,delete_after-created_at FROM app_admin_catalog_events WHERE admin_user_id='old' ORDER BY generation").fetchall()
-        self.assertEqual(events, [(1,86400),(2,86400)])
+        events = db.execute("SELECT generation,event_kind,delete_after FROM app_admin_catalog_events WHERE admin_user_id='old' ORDER BY generation").fetchall()
+        self.assertEqual(events, [(1,'upsert',None),(2,'upsert',None)])
         self.assertEqual(db.execute("SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='old'").fetchone()[0], 2)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE admin_user_id='new' AND card_id='card1'").fetchone()[0], 0)
 
@@ -100,9 +100,9 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
               (from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
               VALUES('old','transfer-key-1234','card1','new',?, '{}')""", ('c'*64,))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("DELETE FROM app_card_owner_transfer_requests WHERE from_admin_user_id='old'")
+            self.db.execute("DELETE FROM app_card_owner_transfer_requests WHERE actor_user_id='super'")
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("UPDATE app_card_owner_transfer_requests SET response_json='{}' WHERE from_admin_user_id='old'")
+            self.db.execute("UPDATE app_card_owner_transfer_requests SET response_json='{}' WHERE actor_user_id='super'")
 
     def test_transaction_rolls_back_mappings_history_events_and_owner_together(self):
         db = self.db
