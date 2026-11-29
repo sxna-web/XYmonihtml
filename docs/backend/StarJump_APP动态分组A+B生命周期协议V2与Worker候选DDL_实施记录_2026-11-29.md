@@ -104,3 +104,13 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - 自动化测试不代表真实 D1、Staging、APP 真机或生产验证。V2 DDL 未执行，Worker 未部署，PR 未合并。
 - APP DEV1 ZIP 本体仍待取得；APP V2 parser、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 未完成。
 - 详细会话归档：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`。
+
+
+### 2026-11-29｜group source attach/detach 节点级事件补充
+
+- 候选 Worker 代码验证 HEAD：`b6d3839698a1c62bc0187282c348fd25a13291ba`。
+- Clean CI Run：`46222520668` success；SQLite schema 8/8、bulk SQL 3/3、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 106/106、Worker syntax PASS，共 145 项。
+- group source attach 只为目标 group 中 enabled 且 source 可见节点写 upsert；detach 只为目标 group 的节点写 tombstone，不影响同 source 的其他 groups。事件和 association mutation 同一 D1 batch。
+- 重复 attach/detach 不推进 generation。
+- 详细记录：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`。
+- 仍仅为候选与自动化验证；真实 D1/APP 真机/部署未验证。
