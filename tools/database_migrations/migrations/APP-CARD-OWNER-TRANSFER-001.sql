@@ -3,6 +3,7 @@
 -- SQLite syntax test only. Do NOT execute against a real D1 without explicit approval.
 
 CREATE TABLE IF NOT EXISTS app_card_owner_transfer_requests (
+    actor_user_id TEXT NOT NULL,
     from_admin_user_id TEXT NOT NULL,
     idempotency_key TEXT NOT NULL,
     card_id TEXT NOT NULL,
@@ -12,12 +13,12 @@ CREATE TABLE IF NOT EXISTS app_card_owner_transfer_requests (
     ),
     response_json TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (from_admin_user_id, idempotency_key),
+    PRIMARY KEY (actor_user_id, idempotency_key),
     CHECK (from_admin_user_id <> to_admin_user_id)
 );
 
 CREATE INDEX IF NOT EXISTS ix_app_card_owner_transfer_requests_card
-    ON app_card_owner_transfer_requests(card_id, created_at DESC);
+    ON app_card_owner_transfer_requests(from_admin_user_id, card_id, created_at DESC);
 
 CREATE TRIGGER IF NOT EXISTS app_card_owner_transfer_requests_no_update
 BEFORE UPDATE ON app_card_owner_transfer_requests
