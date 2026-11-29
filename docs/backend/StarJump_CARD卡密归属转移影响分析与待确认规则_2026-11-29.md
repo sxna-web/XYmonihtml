@@ -88,3 +88,16 @@ CARD mapping 读取再次要求：
 - 未修改 Worker 业务代码、DDL、真实 D1、Secrets、Cloudflare、部署配置。
 - 未执行真实 D1 查询/DDL/DML；没有验证真实 Worker runtime。
 - 该文件是影响分析与待确认项，不是已批准实施规范。
+
+
+## 6. 2026-11-29｜用户明确确认允许转移已激活/已使用卡密
+
+用户已明确回复“允许”，确认超级管理员可以转移已经激活或使用过的卡密。此前“已激活/已使用一律禁止转移”的建议不再适用。
+
+但该确认只解决“是否允许转移”这一项，不等于授权实现时擅自搬迁 entitlement、设备绑定、CARD mappings 或 FREE grants。以下仍须在实施前冻结：
+- 现有 app_entitlements 是否随卡密转移到新 owner，并保留原 device_id、activated_at、expires_at/status；还是保持旧 owner 并导致设备访问终止。
+- 旧 owner 的 CARD mappings 是否撤销后由新 owner重新分配（建议）；不能直接把旧 owner 的 group 归属/历史迁移到新 owner。
+- 旧 owner 的 app_free_grants 是否继续保留旧 scope（建议），是否另行给新 owner创建 grant。
+- 转移后旧 owner与新 owner分别可见哪些卡密/激活历史，审计记录如何展示。
+
+当前状态：**TRANSFER ALLOWED / ENTITLEMENT & FREE-GRANT POLICY NOT YET FROZEN**。在下一项关键规则确认前，不得实现会改写 entitlement/device continuity/FREE grant 的 owner mutation。
