@@ -674,3 +674,10 @@
 - 超管 history 审计先于查询写入，因此仅记录目标 admin/card、limit、cursor_present；event_count/has_more 不能在审计写入前取得，协议旧字段已修正。
 - 当前 Worker49 没有 card/group owner-transfer route；候选 trigger 不自动撤销 mapping，也不构成完整转移 workflow。超管原子 owner-transfer service/API 仍待实现。
 - 最新会话记录第 12 节包含审计字段修正和 owner-transfer 状态证据。
+
+## 2026-11-29｜CARD history audit 字段最终校准
+
+- 最新会话归档：`docs/handoffs/sessions/2026-11-29-651-super-admin-card-history.md`，main commit `9763017dd44e9b05c9e5a29a90861461abb95882`。
+- 候选协议最终 audit-before-read 字段更正 commit：`03cbe981b07ca7f2867f1cb489144404012fe504`；审计只记录目标 admin/card、limit 与 cursor_present。
+- 代码测试证据仍为 Run `46231327017` / `46231719025` success，共 225 项；真实 D1/Worker runtime/部署未验证。
+
