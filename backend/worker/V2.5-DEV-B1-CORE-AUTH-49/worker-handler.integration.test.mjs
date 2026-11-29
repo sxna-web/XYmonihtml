@@ -9,11 +9,12 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],cardOwnerOverride=null,cardTransferTarget=null,cardTransferMappings=[],missingCardOwnerTransferTables=false,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
   const rateBuckets=new Map();
+  let cardTransferRequest=null;
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
     scope_id:actingAs?"scope-1":null,expires_at:"2099-01-01 00:00:00",revoked_at:null,
@@ -38,6 +39,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return rateBuckets.has(args[0]) ? {count:rateBuckets.get(args[0]),updated_at:"2099-01-01 00:00:00"} : null;
               }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
+              if (sql.includes("FROM app_card_owner_transfer_requests")) return cardTransferRequest;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("SELECT * FROM admin_user_scopes WHERE id = ?")) return {id:args[0],target_user_id:"u1",scope:"manage",revoked_at:null};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -53,6 +55,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM node_records WHERE id = ?")) return {id:args[0],source_id:"src1",name:"Node",protocol:"vless",server:"example.test",port:443,tier:"free",enabled:1};
               if (sql.includes("SELECT user_id FROM source_ownership WHERE source_id = ?")) return {user_id:"u1"};
               if (sql.includes("FROM source_ownership WHERE source_id = ? AND user_id = ?")) return {ok:1};
+              if (sql.includes("SELECT id, role, status FROM app_users WHERE id = ?")) return cardTransferTarget || {id:args[0],role:"user",status:"active"};
               if (sql.includes("SELECT id, role, status, display_name FROM app_users WHERE id = ?")) return {id:args[0],role:"user",status:"active",display_name:"Tester"};
               if (sql.includes("SELECT id, status FROM app_users WHERE id = ?")) return {id:args[0],status:"active"};
               if (sql.includes("SELECT * FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",url:"https://example.com/sub",tier:"free",enabled:sourceRowEnabled,priority:100,remark:""};
@@ -107,6 +110,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_entitlements") && sql.includes("device_id = ?") && sql.includes("status = 'active'")) return {results:appEntitlements};
               if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0]).map(g=>({group_id:g.id,admin_user_id:g.admin_user_id}))};
               if (sql.includes("FROM app_groups g")) return {results:appGroups.filter(g=>args.slice(0,-1).includes(g.admin_user_id)&&g.mode!=="free"&&g.mode!=="card")};
+              if (sql.includes("FROM app_card_group_mappings m") && sql.includes("JOIN app_groups g")) return {results:cardTransferMappings};
               if (sql.includes("FROM app_card_group_mappings m")) {
                 const deviceId = args[0];
                 const rows = [];
@@ -136,7 +140,9 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM node_records n") && sql.includes("app_admin_catalog_events e")) return {results:catalogNodes};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
-                const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests","app_card_group_mapping_history"]) : new Set();
+                const missing = new Set();
+                if (missingCardGroupTables) for (const name of ["app_card_group_mappings","app_card_group_admin_requests","app_card_group_mapping_history"]) missing.add(name);
+                if (missingCardOwnerTransferTables) for (const name of ["app_card_owner_transfer_requests","app_admin_catalog_state","app_admin_catalog_events"]) missing.add(name);
                 return {results:args.filter(name=>!missing.has(name)).map(name=>({name}))};
               }
               if (sql.startsWith("PRAGMA table_info(")) {
@@ -159,6 +165,12 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async run() {
               writes.push({sql,args});
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
+              if (sql.includes("INSERT INTO app_card_owner_transfer_requests")) {
+                cardTransferRequest={actor_user_id:args[0],from_admin_user_id:args[1],idempotency_key:args[2],card_id:args[3],to_admin_user_id:args[4],payload_sha256:args[5],response_json:args[6]};
+              }
+              if (sql.startsWith("UPDATE app_cards SET admin_user_id = ?")) {
+                cardOwnerOverride={id:args[1],admin_user_id:args[0]};
+              }
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 const current=rateBuckets.get(args[0]) || 0;
@@ -183,6 +195,10 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
       batches.push(statements.map(statement => statement.sql || ""));
       const results = [];
       for (const statement of statements) results.push(await statement.run());
+      const last=statements[statements.length-1];
+      if (last?.sql?.startsWith("SELECT id, admin_user_id, status FROM app_cards")) {
+        results[results.length-1]={success:true,results:[{id:last.args[0],admin_user_id:last.args[1],status:"used"}]};
+      }
       return results;
     },
   };
@@ -191,14 +207,56 @@ function businessWrites(db) {
   return db.writes.filter(x => /^(INSERT INTO app_groups|UPDATE app_groups|DELETE FROM app_groups|INSERT OR IGNORE INTO app_group_sources|DELETE FROM app_group_sources|INSERT OR IGNORE INTO app_group_members|DELETE FROM app_group_members|INSERT INTO app_links|DELETE FROM app_links|INSERT INTO app_cards|UPDATE app_cards|INSERT INTO download_links|DELETE FROM download_links|INSERT INTO releases|DELETE FROM releases|INSERT INTO announcements|UPDATE announcements|DELETE FROM announcements|INSERT INTO node_user_metadata|INSERT INTO node_overrides|DELETE FROM node_overrides)/i.test(x.sql.trim()));
 }
 async function call(db,{path="/api/user/app-groups",method="POST",role="user",body={name:"Test group",mode:"assigned"},
-  authorization="Bearer test-session",sessionPepper="test-pepper-test-pepper-test-pepper"}={}) {
+  authorization="Bearer test-session",sessionPepper="test-pepper-test-pepper-test-pepper",extraHeaders={}}={}) {
   const req=new Request("https://worker.test"+path,{
-    method,headers:{"Authorization":authorization,"Content-Type":"application/json"},
+    method,headers:{"Authorization":authorization,"Content-Type":"application/json",...extraHeaders},
     ...(method==="GET"||method==="DELETE"?{}:{body:JSON.stringify(body)}),
   });
   const res=await worker.fetch(req,{DB:db,SESSION_PEPPER:sessionPepper});
   return {res,json:await res.json()};
 }
+
+test("super-admin owner transfer removes old CARD mappings and records one atomic batch",async()=>{
+  const db=mockDb({role:"super_admin",cardOwnerOverride:{id:"card1",admin_user_id:"u1"},cardTransferMappings:[
+    {id:"m1",card_id:"card1",admin_user_id:"u1",group_id:"g1",status:"active",group_admin_user_id:"u1",group_mode:"card"},
+    {id:"m2",card_id:"card1",admin_user_id:"u1",group_id:"g2",status:"active",group_admin_user_id:"u1",group_mode:"card"},
+  ]});
+  const {res,json}=await call(db,{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",
+    body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.from_admin_id,"u1");
+  assert.equal(json.data.to_admin_id,"u2");
+  assert.equal(json.data.revoked_mapping_count,2);
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("app_card_owner_transfer_requests")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("UPDATE app_card_group_mappings")));
+  assert.equal(batch.filter(sql=>sql.includes("INSERT INTO app_card_group_mapping_history")).length,2);
+  assert.equal(batch.filter(sql=>sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
+  assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET admin_user_id = ?")));
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO admin_audit_events")));
+});
+
+test("owner transfer rejects acting-as, user session, missing idempotency and unready schema",async()=>{
+  const user=await call(mockDb(),{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(user.res.status,403);
+  const acting=await call(mockDb({role:"super_admin",actingAs:"u1"}),{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(acting.res.status,403);
+  const noKey=await call(mockDb({role:"super_admin"}),{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",body:{target_admin_id:"u2"}});
+  assert.equal(noKey.res.status,400);
+  const noSchema=await call(mockDb({role:"super_admin",missingCardOwnerTransferTables:true}),{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(noSchema.res.status,503);
+  assert.equal(noSchema.json.code,"CARD_OWNER_TRANSFER_SCHEMA_NOT_READY");
+});
+
+test("owner transfer refuses inactive target and foreign-owner CARD mappings",async()=>{
+  const inactive=await call(mockDb({role:"super_admin",cardTransferTarget:{id:"u2",role:"user",status:"disabled"}}),{
+    path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(inactive.res.status,409);
+  const foreign=await call(mockDb({role:"super_admin",cardTransferMappings:[
+    {id:"m1",card_id:"card1",admin_user_id:"u1",group_id:"g1",status:"active",group_admin_user_id:"other",group_mode:"card"},
+  ]}),{path:"/api/super/app-cards/card1/transfer-owner",method:"POST",role:"super_admin",body:{target_admin_id:"u2"},extraHeaders:{"Idempotency-Key":"transfer-key-1234"}});
+  assert.equal(foreign.res.status,503);
+});
 
 test("schema diagnostics expose APP metadata only to a direct super-admin session and hash defaults",async()=>{
   const db=mockDb({role:"super_admin",schemaDefault:"'DO_NOT_ECHO_SCHEMA_DEFAULT'"});
