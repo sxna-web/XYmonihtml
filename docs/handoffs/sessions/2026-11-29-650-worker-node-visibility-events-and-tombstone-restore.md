@@ -203,3 +203,13 @@ GitHub Actions Run：`46222099456`
 - 最新 CI Run：46223726077，HEAD 04bac2717f488fafe56823ff3b5bffdf5dc49365，success：SQLite schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 **149 项**。
 - 该优化只减少无变化事件，不改变 generation/tombstone 协议、远端资源身份、历史本地数据保护或 24h cleanup 语义。
 - 当前仍未执行真实 D1/Worker/Staging/生产验证；APP DEV1 ZIP 与 APP V2 客户端闭环仍缺；PR #2 未合并。
+## 14. 续批补充：每个 VIP 管理员唯一 FREE APP 分组
+
+- 审计发现 Worker49 的 super/VIP app group create 和 mode update 原先只校验 mode 枚举，没有在应用层强制每个管理员只能有一个 mode='free' group；这与已确认业务规则不一致。
+- 新增 appFreeGroupAlreadyExists() 预检查及 appFreeGroupUniquenessGuard() 原子断言，接入超管/VIP create 和非 FREE -> FREE mode transition。断言与业务写入在同一 D1 batch，阻止并发创建第二个 FREE group。
+- 既有 FREE group 改名/属性更新不要求第二个槽位；从 FREE 改为其他 mode 不受限制。
+- 没有删除/合并/覆盖任何历史 FREE group。若真实 D1 存在重复 FREE groups，需先只读审计并由用户确认数据处置；本批只阻止新增重复。
+- 已复核：卡密激活时 INSERT OR IGNORE app_free_grants(device_id,admin_user_id)，每设备/管理员只建一条永久 grant；当前无 grant revoke/delete route。free_group_enabled 只控制 legacy free-group endpoint / resolve 提示，不撤销动态 groups 的既有 FREE grant。
+- 最新候选代码 HEAD：55fe3425f21bf291af0a6b71f7511dcaefbb6d1a；Worker.js blob：9544c25781302e7102846f2aa58013b14543a08c；Worker integration test blob：8b3dd61ff2d6bf5594a2091f4ad9ddc84efe43d8。
+- 最新 clean CI Run：46224288328 success：SQLite schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 **156 项**。
+- 以上仍为 GitHub runner SQLite/mock-D1/Node 自动化；未执行真实 D1/Worker/Staging/生产操作，APP DEV1 ZIP 和 APP V2 客户端闭环仍缺。
