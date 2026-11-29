@@ -21,15 +21,16 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
                (admin_user_id,current_generation,updated_at) VALUES('admin-a',0,1000)"""
         )
         source = WORKER.read_text(encoding="utf-8")
-        match = re.search(
-            r"db\\.prepare\\(`(WITH base AS \\(.*?ORDER BY items\\.ord)`\\)\\s*"
-            r"\\.bind\\(adminId, JSON\\.stringify\\(normalized\\), adminId\\)",
-            source,
-            re.DOTALL,
-        )
-        if not match:
-            self.fail("Could not extract Worker appCatalogBulkNodeEventStatements SQL")
-        self.sql = match.group(1)
+        marker = "db.prepare(`WITH base AS ("
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker appCatalogBulkNodeEventStatements SQL")
+        sql_start = start + len("db.prepare(`")
+        sql_end = source.find("ORDER BY items.ord`)", sql_start)
+        if sql_end < 0:
+            self.fail("Could not find end of Worker bulk catalog event SQL")
+        self.sql = source[sql_start:sql_end + len("ORDER BY items.ord")]
+
 
     def tearDown(self):
         self.db.close()
