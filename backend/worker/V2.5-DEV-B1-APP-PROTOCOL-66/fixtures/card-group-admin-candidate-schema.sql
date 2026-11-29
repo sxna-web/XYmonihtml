@@ -34,17 +34,6 @@ CREATE TABLE IF NOT EXISTS app_free_grants (
   PRIMARY KEY(device_id,admin_user_id)
 );
 
-CREATE TABLE IF NOT EXISTS app_card_owner_transfer_requests (
-  actor_user_id TEXT NOT NULL,
-  idempotency_key TEXT NOT NULL,
-  card_id TEXT NOT NULL,
-  target_admin_id TEXT NOT NULL,
-  payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
-  response_json TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY(actor_user_id,idempotency_key)
-);
-
 CREATE TABLE IF NOT EXISTS app_groups (
   id TEXT PRIMARY KEY,
   admin_user_id TEXT NOT NULL,
