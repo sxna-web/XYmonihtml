@@ -16,6 +16,19 @@
 5. 所有时间戳为 Worker 服务器 Unix 秒；APP 本地时区不参与 deadline 计算。
 6. 服务端无法在设备完全离线且未收到 tombstone 时远程删除其本地数据；恢复联网后必须补拉并立即处理已过期 tombstone。不得宣称离线设备已在 24 小时内完成清理。
 
+
+## 2.1 CARD catalogs 的卡密驱动授权语义（用户本轮补充）
+
+- CARD 分组可见范围必须由服务端验证的 entitlement/card identity 推导，关联主键使用内部 `admin_user_id + card_id + server_group_id`（必要时保留 entitlement_id 作为授权实例），不得以 APP user ID 作为唯一分组依据。
+- VIP 管理员只能配置/查询自己名下卡密关联的分组；超级管理员可跨管理员管理。服务端从卡密发行/归属记录确认 admin scope，不信任请求体传入的 admin/card 字段。
+- 同一用户持有不同管理员发行的卡密时，必须得到相互隔离的 catalogs；同一管理员不同卡密的来源关系也必须保留，不按组名、节点名或用户 ID 合并。
+- FREE catalog 与 CARD catalog 独立：每个 VIP 管理员最多一个 FREE 分组（可关闭），由 FREE grant/管理员身份可见性规则控制；CARD catalog 由对应有效卡密 entitlement 控制。卡密到期/停用不撤销 FREE grant。
+- CARD mapping 查询异常、缺表或 snapshot 不完整时，响应必须明确标记不完整/错误并 fail closed；APP 保留 last-known-good，不得将缺失 CARD 目录解释为删除。
+- 卡密激活后的发行管理员归属沿用既有规则；VIP 会员到期不改变卡密归属，超级管理员可按权限调整归属。卡密原文不得放入 URL、分享链接或日志，关联使用内部 card_id/entitlement_id；公开分享使用独立随机令牌。
+- 卡密分组关联变化、卡密换绑/撤销、分组改型与节点变化必须进入对应管理员 generation/event，并可追溯操作者、时间及前后关联。
+
+**未冻结的基数规则：** 一张卡密可关联一个还是多个 CARD 分组，以及一个 CARD 分组可否关联多张卡密，尚待用户明确。实现不得静默假定一对一；关联 schema 应保持可表达关系并将基数约束作为显式待确认项。
+
 ## 2. 身份和 generation
 
 - Catalog scope：`admin_user_id`。
