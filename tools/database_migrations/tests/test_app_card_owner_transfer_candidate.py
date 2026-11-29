@@ -1,6 +1,7 @@
 """SQLite-only candidate tests for CARD owner transfer. Never connects to D1."""
 import json
 import sqlite3
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -37,6 +38,34 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def build_plan(self):
+        script = r"""
+          import { buildCardOwnerTransferStatements } from "./backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs";
+          const calls = [];
+          const db = { prepare(sql) {
+            return { sql, bind(...binds) { calls.push({sql,binds}); return this; } };
+          }};
+          const statements = buildCardOwnerTransferStatements(db, {
+            actorId:"root", requestId:"req-657", idempotencyKey:"key-657",
+            payloadSha256:"a".repeat(64),
+            responseJson:JSON.stringify({ok:true,cardId:"card1",oldAdminId:"old",newAdminId:"new",entitlementCount:1,revokedMappingCount:2,requestId:"req-657"}),
+            cardId:"card1", oldAdminId:"old", targetAdminId:"new",
+            expectedCardStatus:"used", expectedManualDisabled:0, expectedCardExpiresAt:"2099-01-01",
+            entitlements:[{id:"ent1",admin_user_id:"old",device_id:"device-1",starts_at:"2026-01-01",expires_at:"2027-01-01",purge_at:"2027-01-02",status:"active"}],
+            mappings:[
+              {id:"m1",card_id:"card1",admin_user_id:"old",group_id:"g1",group_admin_user_id:"old",mode:"card"},
+              {id:"m2",card_id:"card1",admin_user_id:"old",group_id:"g2",group_admin_user_id:"old",mode:"card"}
+            ],
+            historyEventIds:["h1","h2"], catalogEventIds:["e1","e2"]
+          });
+          process.stdout.write(JSON.stringify(calls));
+        """
+        result = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=ROOT, text=True, capture_output=True, check=True,
+        )
+        return json.loads(result.stdout)
+
     def transfer(self, fail_audit=False):
         if fail_audit:
             self.db.executescript("""
@@ -44,63 +73,18 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
               WHEN NEW.action='app_card.owner_transfer'
               BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;
             """)
-        card_id, old, new, actor, request = "card1", "old", "new", "root", "req-657"
-        mappings = self.db.execute("""
-          SELECT m.id,m.group_id FROM app_card_group_mappings m
-          JOIN app_groups g ON g.id=m.group_id
-          WHERE m.card_id=? AND m.admin_user_id=? AND m.status='active'
-            AND g.admin_user_id=? AND g.mode='card'
-          ORDER BY m.group_id,m.id
-        """, (card_id,old,old)).fetchall()
-        ents = self.db.execute("""
-          SELECT id,admin_user_id,device_id,starts_at,expires_at,purge_at,status
-          FROM app_entitlements WHERE card_id=? ORDER BY id
-        """, (card_id,)).fetchall()
+        statements = self.build_plan()
         self.db.execute("BEGIN")
-        self.db.execute("""
-          INSERT INTO app_card_owner_transfer_requests
-            (actor_user_id,idempotency_key,card_id,target_admin_id,payload_sha256,response_json)
-          VALUES(?,?,?,?,?,?)
-        """, (actor,"key-657",card_id,new,"a"*64,json.dumps({"ok":True,"cardId":card_id})))
-        self.db.execute("""
-          UPDATE app_card_group_mappings SET status='removed',removed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
-          WHERE card_id=? AND admin_user_id=? AND status='active'
-        """, (card_id,old))
-        before_ids = [row[1] for row in mappings]
-        for index, (_, group_id) in enumerate(mappings):
-            self.db.execute("""
-              INSERT INTO app_card_group_mapping_history
-                (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
-              VALUES(?,?,?,?, 'mapping_removed', ?, ?, ?, ?)
-            """, (f"h{index}",old,card_id,group_id,actor,request,
-              json.dumps({"active_group_ids":before_ids,"group_id":group_id,"mapped":True}),
-              json.dumps({"active_group_ids":[],"group_id":group_id,"mapped":False})))
-        if mappings:
-            self.db.execute("""
-              INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at)
-              VALUES(?,0,unixepoch()) ON CONFLICT(admin_user_id) DO NOTHING
-            """, (old,))
-            for index, (_, group_id) in enumerate(mappings):
-                generation = self.db.execute(
-                  "SELECT current_generation+1 FROM app_admin_catalog_state WHERE admin_user_id=?", (old,)
-                ).fetchone()[0]
-                self.db.execute("""
-                  INSERT INTO app_admin_catalog_events
-                    (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,
-                     payload_json,content_hash,created_at,delete_after)
-                  VALUES(?,?,?,'upsert','group',?,NULL,?,'',unixepoch(),NULL)
-                """, (f"e{index}",old,generation,group_id,
-                  json.dumps({"reason":"card_owner_transferred","card_id":card_id,"mapped":False,"new_admin_user_id":new})))
-        self.db.execute("UPDATE app_cards SET admin_user_id=? WHERE id=? AND admin_user_id=?", (new,card_id,old))
-        self.db.execute("UPDATE app_entitlements SET admin_user_id=? WHERE card_id=? AND admin_user_id=?", (new,card_id,old))
-        self.db.execute("""
-          INSERT INTO admin_audit_events
-            (actor_user_id,effective_user_id,action,target_type,target_id,request_id,
-             before_json,after_json,result,reason,detail)
-          VALUES(?,?,'app_card.owner_transfer','app_card',?,?,? ,?,'ok','','transfer')
-        """, (actor,old,card_id,request,json.dumps({"owner":old}),json.dumps({"owner":new})))
-        self.db.commit()
-        return mappings, ents
+        try:
+            final_rows = []
+            for statement in statements:
+                cursor = self.db.execute(statement["sql"], statement["binds"])
+                final_rows = cursor.fetchall() if cursor.description else []
+            self.db.commit()
+            return final_rows
+        except Exception:
+            self.db.rollback()
+            raise
 
     def test_used_card_moves_entitlement_owner_but_preserves_identity_device_and_expiry(self):
         before = self.db.execute(
@@ -129,6 +113,9 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         ).fetchall(),[("old",)])
         self.assertEqual(self.db.execute(
           "SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='old'"
+        ).fetchone()[0],2)
+        self.assertEqual(self.db.execute(
+          "SELECT COUNT(*) FROM app_admin_catalog_events WHERE admin_user_id='old' AND resource_type='group'"
         ).fetchone()[0],2)
 
     def test_audit_failure_rolls_back_owner_entitlement_mapping_history_catalog_and_request(self):
@@ -167,6 +154,18 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
     def test_direct_owner_update_is_blocked_while_active_mapping_remains(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError,"CARD_HAS_ACTIVE_GROUP_MAPPINGS"):
             self.db.execute("UPDATE app_cards SET admin_user_id='new' WHERE id='card1'")
+
+    def test_real_candidate_sql_plan_rejects_stale_mapping_snapshot_atomically(self):
+        self.db.execute("""
+          INSERT INTO app_card_group_mappings(id,card_id,admin_user_id,group_id,status)
+          VALUES('late-map','card1','old','g1','active')
+        """)
+        self.db.commit()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.transfer()
+        self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],"old")
+        self.assertEqual(self.db.execute("SELECT status FROM app_card_group_mappings WHERE id='m1'").fetchone()[0],"active")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
     def test_candidate_sql_plan_contains_atomic_scope_and_preservation_contract(self):
         source=PLAN.read_text(encoding="utf-8")
