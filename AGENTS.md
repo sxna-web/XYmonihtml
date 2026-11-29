@@ -252,3 +252,13 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 候选协议/adapter plan 文档提交：`1cd27010fec1871a851f0b1d1df9f2aafa92f927`；文档批次 Run `46232532482` success，同样 229 项通过，Worker syntax PASS。
 - main 本批归档 commit：`871708f008be5e03be4bafd104545921ec72f6a8`。
 - 本轮仍未操作真实 D1、Cloudflare Secrets/bindings、Worker 部署、Staging/生产或 PR merge。
+
+
+
+
+## 2026-11-29｜动态分组 A+B 第654批最新会话指针
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-654-app-group-delete-card-mode.md`（main commit `0b9e3552668ec0f326bea36f257972ee9f436ae0`）；每次继续必须先读取。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`c10f6cb915494958800ca64159f6a8690c956738`；Run `46234564286` success，235 项 GitHub runner SQLite/Node/mock-D1 tests 通过，Worker syntax PASS。
+- 超管 group delete CARD mapping-history guard 与 CARD mode whitelist 已补齐；APP 本地 24h cleanup/Room/WorkManager/ACK 未实现，真实 D1/Worker deploy/生产未验证。
+- 最新接手卡仍为 `docs/handoffs/StarJump_V2.5_最新AI接手卡_2026-11-29.md`；最新开发进度、A+B 实施记录均已更新。下一批优先 CARD owner-transfer 原子 service/API。
