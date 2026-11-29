@@ -127,3 +127,8 @@
 继续 StarJump APP 6.00.50 动态分组时，必须读取最新 AI 接手卡所指向的 A+B 主设计、DEV1 报告、V2 统一 API 协议和最新实施记录，并重新核对候选分支 HEAD、DDL、Worker49 当前源码与测试。V1 DDL 是历史候选，不得误用；V2 DDL 也仅为隔离 SQLite 候选，未经用户明确批准不得执行真实 D1。
 
 V2 协议要求 admin-scoped generation、append-only catalog/tombstone events、device/admin applied state、device/event ACK。必须覆盖 FREE grant 授权范围；所有影响 APP 可见 groups/nodes 的写路径都必须同业务 mutation 原子写入 generation event。不得把本地 SQLite 测试、GitHub Actions、mock-D1、真实 D1、Staging 和生产验证混为一谈。旧五固定槽与静态订阅方法不得恢复，历史本地数据不得覆盖/删除或自动认领。
+
+
+## A+B V2 候选结构当前指针（2026-11-29）
+
+动态分组 A+B 最新候选分支 HEAD、DDL/test/workflow blob 和本地 SQLite 证据，以最新 AI 接手卡与 `docs/backend/StarJump_APP动态分组A+B生命周期协议V2与Worker候选DDL_实施记录_2026-11-29.md` 为准。当前 V2 DDL 仅通过本地 SQLite in-memory 8 项测试；GitHub Actions 状态尚无证据，真实 D1 未执行。继续开发必须先覆盖 Worker49 所有 APP 可见目录 mutation paths，再接入 generation events、GET snapshot V2 与 ACK route。不得把候选 DDL 应用于真实 D1。
