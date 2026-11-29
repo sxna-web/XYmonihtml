@@ -6118,6 +6118,10 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
         if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id);
       }
       cardGroupsReady = true;
+    } else if (wantsV2) {
+      // Legacy clients retain their compatible response, but V2 clients must
+      // not treat an unavailable CARD catalog as an authoritative empty set.
+      cardGroupsError = true;
     }
   } catch {
     // New card-group storage is optional until its reviewed D1 migration lands.

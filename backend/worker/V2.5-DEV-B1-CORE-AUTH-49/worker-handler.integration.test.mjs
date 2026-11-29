@@ -798,6 +798,25 @@ test("APP groups retain legacy response when Protocol66 mapping table is not ins
   assert.equal(json.data.card_groups_error,undefined);
   assert.ok(json.data.groups.some(g=>g.id==="public-a"));
 });
+test("APP groups V2 marks a missing CARD mapping table incomplete while preserving legacy groups",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-v2-not-ready",deviceId);
+  const db=mockDb({
+    appEntitlements:[{id:"ent-v2-not-ready",admin_user_id:"admin-a",card_id:"card-v2",expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appGroups:[{id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1}],
+    cardGroupMappingTable:false,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups?"+new URLSearchParams({device_id:deviceId,token,schema_version:"2"}),
+    method:"GET",sessionPepper:secret,
+  });
+  assert.equal(res.status,200);
+  assert.equal(json.data.schema_version,2);
+  assert.equal(json.data.card_groups_ready,false);
+  assert.equal(json.data.card_groups_error,true);
+  assert.equal(json.data.snapshot_complete,false);
+  assert.ok(json.data.catalogs.some(c=>c.admin_user_id==="admin-a"&&c.groups.some(g=>g.id==="public-a")));
+});
 test("APP groups do not expose card groups for a manually disabled or expired card",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-disabled",deviceId);
