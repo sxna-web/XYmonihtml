@@ -73,3 +73,10 @@ GitHub 当前核验：
 3. 将 CARD ORDER BY 修正为保留原 m.card_id 优先级，再追加 g.id、e.id；重新评估 tombstone event_id 的冗余性。
 4. schema 证据到位后，编写 SQLite 真执行排序测试和 mock SQL dispatch 专测；保持候选分支，运行全套 Worker tests/syntax。
 5. 不连接真实 D1、不部署、不 merge，除非另获明确授权。
+
+
+## 第691批补记更正
+
+第690批会话记录中“本轮未找到 node_records/app_groups/app_group_sources 基础表定义”遗漏了仓库已归档的 Staging 快照。第691批从以下用户历史材料找回并核对：
+`docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`（blob `49f6aebccdf65c6222b3de14c4e69eb22e169b4f`）。
+该用户提供的 2026-11-28 starjump-staging sqlite_master 快照证明 node_records.id、app_groups.id、app_entitlements.id 均为 TEXT PRIMARY KEY，app_group_sources 为 (group_id,source_id) 复合主键。它不是生产 schema，也不证明快照日期后的 Staging 结构未变化。详见第691批报告及第690批报告末尾更正。
