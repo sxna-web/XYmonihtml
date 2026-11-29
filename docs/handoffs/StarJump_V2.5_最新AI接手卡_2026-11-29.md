@@ -1030,3 +1030,9 @@
 - 最近 CI 仍为 Run #284 / `46263415153` SUCCESS：146/146 Worker integration、Worker syntax PASS；第671批没有新 CI。
 - 未执行 APP/Worker 业务代码修改、Android Gradle、Room instrumentation、真实 D1、Worker runtime、Cloudflare 日志、APP 真机、Staging/生产 E2E；未部署、merge、DDL/DML 或修改 Secrets/bindings。
 - **下一步：**继续核验 DEV-A2 本体的新路径/附件线索；可读后先验 ZIP/PATCH，再验证 APP Room 原子提交、LKG、默认空分组、ACK-after-commit 与 hash 固定向量；随后评审双端 token 安全传输与兼容窗口。
+
+
+### 第671批归档定位补充
+
+- 已进一步检查 PR #1（0 条评论）及 conversation + Library 搜索，仍未找到 DEV-A2 ZIP/PATCH；结果命中为无关模拟后台 HTML。
+- 该结果不证明用户从未上传，不得要求重复上传；出现新路径、SHA 或附件线索时继续核验。
