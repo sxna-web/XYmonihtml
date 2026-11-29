@@ -472,22 +472,41 @@ test("APP group source removal checks group ownership in the final SQL and scope
 
 
 
-test("APP FREE grant claim is device/admin scoped and idempotently returns the original grant",async()=>{
-  const db=mockDb({shareCodes:[{code:"ABCD1234",admin_user_id:"admin-free-1",username:"Free Admin"}]});
+test("APP FREE grant claim is device/admin scoped, idempotent and advances catalog atomically",async()=>{
+  const db=mockDb({
+    shareCodes:[{code:"ABCD1234",admin_user_id:"admin-free-1",username:"Free Admin"}],
+    appGroups:[
+      {id:"free-admin-1",admin_user_id:"admin-free-1",mode:"free"},
+      {id:"free-admin-2",admin_user_id:"admin-free-2",mode:"free"},
+    ],
+  });
   const body={code:"abcd1234",device_id:"device-free-0001"};
   const first=await call(db,{path:"/api/app/free-grant",method:"POST",body});
   assert.equal(first.res.status,200,JSON.stringify(first.json));
   assert.equal(first.json.data.admin_user_id,"admin-free-1");
   assert.equal(first.json.data.already_granted,false);
   assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,1);
+  const grantBatch=db.batches.find(items=>
+    items.some(sql=>sql.includes("INSERT OR IGNORE INTO app_free_grants")) &&
+    items.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(grantBatch,"grant and target-admin catalog refresh must share one batch");
+  assert.ok(grantBatch.some(sql=>sql.includes("NOT EXISTS (SELECT 1 FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?)")));
+  const eventWrites=db.writes.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.equal(eventWrites.length,1);
+  assert.equal(eventWrites[0].args[5],"admin-free-1");
+
   const repeat=await call(db,{path:"/api/app/free-grant",method:"POST",body});
   assert.equal(repeat.res.status,200,JSON.stringify(repeat.json));
   assert.equal(repeat.json.data.already_granted,true);
-  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,2);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,1);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events")).length,1);
+
   const secondDevice=await call(db,{path:"/api/app/free-grant",method:"POST",
     body:{code:"ABCD1234",device_id:"device-free-0002"}});
   assert.equal(secondDevice.res.status,200,JSON.stringify(secondDevice.json));
   assert.equal(secondDevice.json.data.already_granted,false);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT OR IGNORE INTO app_free_grants")).length,2);
+  assert.equal(db.writes.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
 });
 
 test("APP FREE grant invalid share-code attempts use an isolated rate-limit bucket",async()=>{
