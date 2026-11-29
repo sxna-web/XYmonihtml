@@ -4,7 +4,7 @@ on:
     branches:
       - feature/starjump-worker-dynamic-groups-ab
     paths:
-      - 'tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql'
+      - 'tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql'
       - 'tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql'
       - 'tools/database_migrations/tests/test_app_group_sync_lifecycle_v2.py'
       - 'tools/database_migrations/tests/test_app_group_sync_worker_bulk_events.py'
