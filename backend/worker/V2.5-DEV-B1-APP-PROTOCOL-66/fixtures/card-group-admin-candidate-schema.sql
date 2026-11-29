@@ -9,6 +9,42 @@ CREATE TABLE IF NOT EXISTS app_cards (
   expires_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS app_users (
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'active'
+);
+
+CREATE TABLE IF NOT EXISTS app_entitlements (
+  id TEXT PRIMARY KEY,
+  admin_user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  starts_at TEXT,
+  expires_at TEXT,
+  purge_at TEXT,
+  status TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_candidate_entitlements_card_owner
+  ON app_entitlements(card_id,admin_user_id);
+
+CREATE TABLE IF NOT EXISTS app_free_grants (
+  device_id TEXT NOT NULL,
+  admin_user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(device_id,admin_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS app_card_owner_transfer_requests (
+  actor_user_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  target_admin_id TEXT NOT NULL,
+  payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+  response_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(actor_user_id,idempotency_key)
+);
+
 CREATE TABLE IF NOT EXISTS app_groups (
   id TEXT PRIMARY KEY,
   admin_user_id TEXT NOT NULL,
