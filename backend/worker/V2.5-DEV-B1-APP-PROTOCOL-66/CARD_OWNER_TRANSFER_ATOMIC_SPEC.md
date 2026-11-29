@@ -101,3 +101,57 @@ old owner 必须从数据库读取，不接受客户端指定。target 必须从
 曾运行的 Run 46236666899（258项）只验证了当时短暂存在的候选实现，不代表功能批准、生产可用或当前分支仍含该实现。该候选代码现已撤下，不得将该 CI 结果用于交付/部署验收。
 
 当前状态仍为 BLOCKED / DRAFT ONLY。在用户明确回答前，不得重新加入任何 owner mutation route/service/SQL migration，也不得执行真实 D1、部署或合并。
+
+
+## 9. 2026-11-29｜第657批用户正式批准的实施合同（覆盖前述 BLOCKED 规则）
+
+**状态：APPROVED FOR CANDIDATE IMPLEMENTATION ONLY。** 本节覆盖本文件第1、6、7、8节中“待用户确认/禁止实施”的旧状态；旧文字保留作为历史，不再代表当前业务状态。该批准不包含真实 D1 migration、Worker 部署、Secrets/bindings、Staging/生产或 PR merge。
+
+### 9.1 已冻结的业务语义
+
+1. 超级管理员允许转移 `status='normal'` 或 `status='used'` 的卡密，包括已激活/已使用卡密。仍拒绝不存在、owner 不匹配、手动禁用、过期、状态不允许的卡密；VIP expiry 导致的 inactive 状态需按当前真实 schema/status policy fail closed，不得擅自恢复卡密。
+2. 转移时对该 card 的所有 entitlement 执行 owner scope 迁移：只更新 `admin_user_id` 为新 owner；必须保留 `id`、`device_id`、`starts_at`、`expires_at`、`purge_at`、`status` 及其他授权字段。不得重新激活、延长/缩短期限、解绑/重绑设备或生成新 entitlement。
+3. 当前 APP groups 查询要求 `app_entitlements.admin_user_id = app_cards.admin_user_id`。card owner 与所有关联 entitlement owner 必须在同一 D1 batch 原子更新，任何一边未更新都必须整体失败。
+4. entitlement token HMAC 当前输入为 entitlement ID + device ID。保留二者即可保持 HMAC 输入不变；代码测试只证明输入契约，不代表线上 token/secret 已验证。
+5. 只软撤销旧 owner + 当前 card 的 active CARD mappings；对每条 mapping 追加旧 owner scope 的 append-only `mapping_removed` history，记录 before/after 快照；每个受影响旧 owner group 写入旧 owner-scoped catalog generation/event。不得触碰同一 group 下其他 card mappings、group owner、group 本身或共享节点。
+6. 新 owner 不自动继承旧 owner CARD groups；必须由新 owner 在自己的 scope 下重新创建 mapping。
+7. `app_free_grants(device_id, old_admin_id)` 原样保留；不迁移、不删除、不为新 owner自动创建 grant。FREE 与 CARD 继续独立。
+8. `app_card_events` 和既有历史/audit 保留事件发生时 owner，不回写历史归属。新转移 audit 记录 actor、old/new owner、card ID、entitlement 数量、mapping 数量、request ID；不含卡密原文、token、密钥。
+9. 仅本人有效 super_admin session；拒绝 legacy ADMIN_TOKEN、acting-as/代操作、普通 VIP/用户。old owner 必须从数据库读取；body 只能提供 target_admin_id。target 必须存在且 status='active'。
+10. 使用独立幂等记录：同 actor + key + 同 canonical payload 返回原结果且不重复写 history/generation/audit；同 key 不同 payload 返回 409。批次结果未知时只允许查幂等记录恢复，不猜测提交成功。
+
+### 9.2 原子 batch 顺序与 CAS
+
+所有变更必须在单一 D1 batch 中提交，建议顺序：
+1. 在 batch 内断言 card 当前 old owner、状态/有效期/manual_disabled、target active、entitlement 集合与预读快照完全一致、active mapping 集合与预读快照完全一致、所有 mapping/group 均属于 old owner 且 group.mode='card'。
+2. 插入 owner-transfer idempotency request（actor + key 唯一），并断言插入成功；重复请求在 batch 前先读幂等记录，冲突/不确定时 fail closed。
+3. 逐条将目标 card + old owner 的 active mappings 软撤销；最终 UPDATE 仍带 owner/card/group/status predicates。
+4. 在 card owner 尚未变化时，为每条 mapping 追加 history；append-only trigger 必须允许 INSERT 且旧 owner/group/card 仍一致。
+5. 为每个受影响 group 写 old-owner scoped catalog event/generation；事件只标记目标 card 已不再映射，不做全局 group/node tombstone。
+6. 同批更新 `app_cards.admin_user_id`，使用 `WHERE id=? AND admin_user_id=?` CAS。
+7. 同批更新该 card 的全部 `app_entitlements.admin_user_id`，带 card_id + old admin scope + entitlement ID/status/device snapshot 条件；验证实际更新行数与预读 entitlement 集合完全相同。
+8. 不触碰 `app_free_grants`；不得对其执行 UPDATE/DELETE/INSERT。
+9. 同批插入 admin audit 与幂等结果；返回 card ID、old/new owner、迁移 entitlement 数、撤销 mapping 数、request ID。
+10. 任一 assertion、history trigger、catalog insert、CAS、entitlement count、audit 或幂等语句失败，D1 batch 整体回滚。
+
+注意：D1 batch 的真实事务与 trigger 行为尚未在 Cloudflare D1 runtime 验证。候选 SQLite fixture 只作离线结构测试，不能替代真实环境。
+
+### 9.3 必测场景
+
+- 本人 super_admin 成功；legacy、acting-as、VIP、普通用户拒绝。
+- target 不存在/disabled、target=old owner、card missing/owner conflict。
+- normal 未激活与 used 已激活卡；manual_disabled、expired、inactive fail closed。
+- entitlement 0/1/多条（若 schema允许），迁移前后所有保留字段完全一致；token HMAC 输入 tuple 完全一致。
+- mapping 0/1/多条；共享 group 下其他 card mapping 不受影响。
+- 每条撤销 mapping 都有旧 owner history；每个受影响 group 只写必要 catalog event；新 owner 无自动 mapping。
+- FREE grant 行集合前后完全一致，且不存在新 owner 自动 grant。
+- card 与 entitlement owner 同步；任何部分更新、CAS race、snapshot drift 都整体回滚。
+- 同 key 同 payload 幂等；同 key 不同 payload conflict；未知 batch outcome 通过 request row 安全恢复。
+- history/catalog/audit 任一 insert 失败时，card/entitlement/mapping/request 均无部分提交。
+- 不记录或返回 card code、token、secret。
+
+### 9.4 数据库与发布边界
+
+- migration、SQLite fixtures、SQL plan 和 mock-D1 tests 仅作为候选文件，需在实施前核对当前 branch HEAD、实际 schema SQL、owner/history triggers 与 CI workflow。
+- 未经用户另行明确授权，不得执行真实 D1 DDL/DML、Cloudflare 部署、Secrets/bindings 修改、Staging/生产验证或 PR merge。
+- APP DEV1 ZIP/Room V2 client 未完成，不能声称设备端已经执行目录同步或24小时清理；本候选只保证 Worker 数据契约与测试覆盖。
