@@ -155,3 +155,11 @@ old owner 必须从数据库读取，不接受客户端指定。target 必须从
 - migration、SQLite fixtures、SQL plan 和 mock-D1 tests 仅作为候选文件，需在实施前核对当前 branch HEAD、实际 schema SQL、owner/history triggers 与 CI workflow。
 - 未经用户另行明确授权，不得执行真实 D1 DDL/DML、Cloudflare 部署、Secrets/bindings 修改、Staging/生产验证或 PR merge。
 - APP DEV1 ZIP/Room V2 client 未完成，不能声称设备端已经执行目录同步或24小时清理；本候选只保证 Worker 数据契约与测试覆盖。
+
+### 9.3 第658批安全加固：事务内复核本人超管 session
+
+- Worker 外层仍先执行 session authentication；owner-transfer handler 额外要求 `ctx.session.id`。
+- SQL plan 第一条原子断言再次检查 `user_sessions.id`、`user_id=actorId`、`acting_as_user_id IS NULL`、`revoked_at IS NULL)、session 未过期，以及 actor 的 `role='super_admin'`、`status='active'`。
+- 该检查与 card/target/entitlement/mapping snapshot CAS 在同一 D1 batch 的首条 SQL 内，避免外层鉴权完成后 session 被撤销/账号被停用的 TOCTOU 窗口。
+- 需要 `user_sessions` 真实表；2026-11-28 `starjump-staging` 历史只读快照包含此表和所需字段，但该快照不是当前实时/生产证明。候选 SQLite fixture 加入 session 表用于隔离验证。
+- 第658批 Run #217 测试了旧版本；事务内 session guard 是后续候选改动，必须等待下一轮 CI 重新验证。
