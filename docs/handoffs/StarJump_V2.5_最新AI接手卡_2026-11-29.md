@@ -1134,3 +1134,17 @@
 - DEV-A2 ZIP/PATCH本体仍不可读；不能从实施报告推断Retrofit/OkHttp实际网络层、日志拦截器或ACK/hash实现；不要求用户重复上传。
 - 本批只读静态审计，无Node tests/node --check/新CI；无真实Cloudflare日志、真实D1/Worker runtime/APP Gradle/Room/真机/Staging/生产验证；未改业务代码、DDL/DML、Secrets/bindings、部署/merge。
 - **下一步：**核验ACK body/query字段边界与测试分层；DEV-A2可读后检查网络层、token URL拼接、日志拦截器、ACK-after-commit和hash canonicalization。双端DTO冻结后再实施Worker路由/Handler/Content-Type/405/Allow及测试改造。
+
+
+## 第680批续接｜Worker49 ACK Body/Query字段边界与迁移测试分层审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-680-worker-ack-body-query-boundary-audit.md`，commit `a24395b8251bcfb900f39efcbe18278c1a3a4183`。
+- 审计报告：`docs/audits/StarJump_Worker49_ACKBodyQuery字段边界与迁移测试分层审计_第680批_2026-11-29.md`，commit `351f168a6aa243f73b7c88ad19cf1f4b15bc674a`。
+- 开发进度更新commit：`4060674ce396a0ed8e15b9a48f9d21df9232625a`。
+- Worker候选HEAD仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`。当前ACK POST Query为device_id/token；Body为schema_version/applied_generations/acks。候选迁移只把device_id与entitlement_tokens迁入Body，保留业务字段结构；字段名/兼容窗口待DEV-A2源码和双端评审冻结。
+- ACK历史/过期entitlement token只用于原设备墓碑ACK scope，不恢复Groups/Links读权限；FREE grants也可独立形成管理员ACK scope。ACK按实际scope验证，不要求Groups V2完整token set。
+- ACK各业务数组最多100项；重复管理员progress/event_id拒绝；generation/hash/tombstone/deadline/applied generation均验证；应用状态与event ACK同一D1 batch。
+- 新POST严格性差距：schema_version Number coercion；错误类型数组被静默当空；device_id先trim/截断；token先去重再限额；readJson允许缺Content-Type；路由无专门405/Allow。新POST body-only，严禁query fallback/merge。
+- DEV-A2报告描述Room提交后ACK与服务端成功后本地标记，但源码ZIP/PATCH本体不可读，Kotlin/Retrofit/Room与hash canonicalization未核验。
+- 本批只读静态审计，无Node tests/node --check/新CI；无APP Gradle/Room/真机、真实D1/Worker runtime/Cloudflare日志/Staging/生产验证；无业务代码/DDL/DML/Secrets/bindings/部署/merge变更。
+- **下一步：**核验APP ACK分批选择、Worker响应与本地成功标记；DEV-A2可读后核验Retrofit DTO、每批token集合、ACK-after-commit、hash canonicalization，再冻结三接口统一POST规范。
