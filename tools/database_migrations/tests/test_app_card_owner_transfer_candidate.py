@@ -108,22 +108,43 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE app_card_owner_transfer_requests SET response_json='{}' WHERE actor_user_id='super'")
 
-    def test_transaction_rolls_back_mappings_history_events_and_owner_together(self):
+    def test_transaction_rolls_back_request_mappings_history_catalog_owner_and_audit_together(self):
         db = self.db
         db.execute("BEGIN")
+        db.execute("""INSERT INTO app_card_owner_transfer_requests
+          (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
+          VALUES('super','old','rollback-key-1234','card1','new',?, '{}')""", ('d'*64,))
         db.execute("""UPDATE app_card_group_mappings SET status='removed',
-          removed_at=CURRENT_TIMESTAMP WHERE admin_user_id='old' AND card_id='card1'""")
-        db.execute("""INSERT INTO app_card_group_mapping_history
-          (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
-          VALUES('h1','old','card1','g1','mapping_removed','super','req','{}','{}')""")
-        with self.assertRaises(sqlite3.IntegrityError):
+          removed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+          WHERE admin_user_id='old' AND card_id='card1' AND status='active'""")
+        for event, group in [('h1','g1'),('h2','g2')]:
+            db.execute("""INSERT INTO app_card_group_mapping_history
+              (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
+              VALUES(?, 'old','card1',?,'mapping_removed','super','req-rollback','{}','{}')""",
+              (event, group))
+        for event, group in [('e1','g1'),('e2','g2')]:
             db.execute("""INSERT INTO app_admin_catalog_events
               (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,payload_json,content_hash,created_at,delete_after)
-              VALUES('bad','old',99,'tombstone','group','g1',NULL,'{}','',unixepoch(),unixepoch()+86400)""")
+              SELECT ?,admin_user_id,current_generation+1,'upsert','group',?,NULL,
+                '{"reason":"card_owner_transferred","card_id":"card1","mapped":false,"new_admin_user_id":"new"}','',
+                unixepoch(),NULL
+              FROM app_admin_catalog_state WHERE admin_user_id='old'""", (event, group))
+        db.execute("""UPDATE app_cards SET admin_user_id='new'
+          WHERE id='card1' AND admin_user_id='old'
+          AND NOT EXISTS (SELECT 1 FROM app_card_group_mappings m
+            WHERE m.card_id=app_cards.id AND m.status='active')""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("""INSERT INTO admin_audit_events
+              (actor_user_id,effective_user_id,action,target_type,target_id,request_id,
+               before_json,after_json,result,reason,detail)
+              VALUES(NULL,'super','super.app_card.owner_transfer','app_card','card1',
+                'req-rollback','{}','{}','ok','','')""")
         db.rollback()
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE status='active'").fetchone()[0],3)
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history").fetchone()[0],0)
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_admin_catalog_events").fetchone()[0],0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE card_id='card1' AND status='active'").fetchone()[0],2)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history WHERE card_id='card1'").fetchone()[0],0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_admin_catalog_events WHERE admin_user_id='old'").fetchone()[0],0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests WHERE actor_user_id='super'").fetchone()[0],0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM admin_audit_events WHERE action='super.app_card.owner_transfer'").fetchone()[0],0)
         self.assertEqual(db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],'old')
 
 
