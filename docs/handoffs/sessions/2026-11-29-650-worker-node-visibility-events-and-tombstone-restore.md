@@ -170,3 +170,10 @@ GitHub Actions Run：`46222099456`
 3. 获取用户手中的 APP DEV1 ZIP 本体并核对 SHA；没有 ZIP 本体不得从报告重建，不得回退到 6.00.47/6.00.48。
 4. 取得 DEV1 后才开始 APP V2 parser、Room 原子 snapshot、last-known-good、远端映射保护、WorkManager 24h cleanup 与 ACK-after-commit；随后补 Room instrumentation/Kotlin build/真机验证。
 5. 真实 D1 migration、Staging/生产部署、Cloudflare Secrets 修改、PR merge 均必须另获用户明确授权。
+
+## 11. 边缘权限开关审计：free_group_enabled
+
+- 已检查 Worker49 中 `admin_app_perms.free_group_enabled` 的所有引用。
+- 当前代码该开关控制 legacy `/api/app/free-group` 获取与 `/api/app/resolve` 返回的可用状态；动态 `/api/app/groups` 按设备已存在的 `app_free_grants` 返回管理员 FREE group。
+- 当前没有 `app_free_grants` 撤销/删除路由；关闭 free_group_enabled 不会删除已有 grant，也不会撤销已有 APP 设备的永久 FREE 授权。因此该开关变更本身不应生成对已有设备的全局删除 tombstone。
+- 这是对当前 Worker 代码行为的记录；若产品规则要求关闭开关同时撤销既有 FREE grant，必须先由用户明确确认，再设计设备级撤销语义，不能直接写全局 tombstone。
