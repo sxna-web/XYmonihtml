@@ -150,6 +150,52 @@ function appCatalogEventStatements(db, adminId, events) {
   }
   return statements;
 }
+
+/**
+ * Snapshot groups that consume a subscription source and prepare same-batch
+ * refresh events. The guard rejects concurrent association changes so no
+ * catalog can silently miss a visibility mutation.
+ */
+async function appCatalogSourceEventPlan(db, sourceId, payload) {
+  const rows = await db.prepare(
+    `SELECT DISTINCT g.id AS group_id, g.admin_user_id
+       FROM app_group_sources gs
+       JOIN app_groups g ON g.id = gs.group_id
+      WHERE gs.source_id = ?
+      ORDER BY g.admin_user_id, g.id`,
+  ).bind(sourceId).all();
+  const groups = (rows.results || []).map(row => ({
+    group_id: row.group_id, admin_user_id: row.admin_user_id,
+  }));
+  const snapshot = JSON.stringify(groups);
+  const guard = assertStmt(db,
+    `(SELECT COUNT(*) FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id WHERE gs.source_id = ?) = ?
+     AND NOT EXISTS (
+       SELECT 1 FROM app_group_sources gs
+        JOIN app_groups g ON g.id = gs.group_id
+       WHERE gs.source_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(?) j
+            WHERE json_extract(j.value, '$.group_id') = g.id
+              AND json_extract(j.value, '$.admin_user_id') = g.admin_user_id
+         )
+     )`,
+    [sourceId, groups.length, sourceId, snapshot]);
+  const byAdmin = new Map();
+  for (const group of groups) {
+    if (!byAdmin.has(group.admin_user_id)) byAdmin.set(group.admin_user_id, []);
+    byAdmin.get(group.admin_user_id).push({
+      kind: "upsert", groupId: group.group_id,
+      payload: { ...(payload || {}), source_id: sourceId },
+    });
+  }
+  const statements = [];
+  for (const [adminId, events] of byAdmin) {
+    statements.push(...appCatalogEventStatements(db, adminId, events));
+  }
+  return { guard, statements, groupCount: groups.length };
+}
 function requestId(req) {
   const given = s(req.headers.get("x-request-id"), 80);
   return validId(given) ? given : newId();
@@ -1536,6 +1582,10 @@ async function userSourcesRoute(req, env, url, ctx) {
     const stmts = [];
     if (ownerFence.guard) stmts.push(ownerFence.guard);
     if (approvalGuard) stmts.push(approvalGuard);
+    const catalogPlan = Number(source.enabled) !== enabled
+      ? await appCatalogSourceEventPlan(db, id, { source_enabled: enabled })
+      : null;
+    if (catalogPlan) stmts.push(catalogPlan.guard);
     stmts.push(
       db.prepare(
         `UPDATE subscription_sources SET enabled = ?, updated_at = CURRENT_TIMESTAMP
@@ -1546,6 +1596,7 @@ async function userSourcesRoute(req, env, url, ctx) {
                  AND (ap.status IS NULL OR ap.status <> 'approved')
             ))`,
       ).bind(enabled, id, ...ownerFence.binds, enabled),
+      ...(catalogPlan?.statements || []),
       auditStmt(db, ctx, { action: "source.enabled", targetType: "source", targetId: id, before: { enabled: source.enabled }, after: { enabled } }),
     );
     try {
@@ -1613,6 +1664,16 @@ async function userSourcesRoute(req, env, url, ctx) {
     } else {
       stmts[stmts.length - 1] = stmts[stmts.length - 1].bind(name, rawUrl, tier, priority, s(body.remark, 500), id, ...ownerFence.binds);
     }
+    const catalogPlan = (
+      source.name !== name || source.tier !== tier ||
+      Number(source.priority) !== priority || urlChanged ||
+      String(source.remark || "") !== s(body.remark, 500)
+    ) ? await appCatalogSourceEventPlan(db, id, {
+      source_updated: true, source_name: name, tier,
+      enabled: urlChanged && requiresReview ? 0 : Number(source.enabled),
+      approval_status: urlChanged && requiresReview ? "pending" : (adminDirect && urlChanged ? "approved" : undefined),
+    }) : null;
+    if (catalogPlan) stmts.push(catalogPlan.guard, ...catalogPlan.statements);
     stmts.push(auditStmt(db, ctx, {
       action: requiresReview ? "source.update.re_review" : "source.update",
       targetType: "source", targetId: id,
@@ -1679,13 +1740,16 @@ async function userSourcesRoute(req, env, url, ctx) {
       "SELECT COUNT(*) AS n FROM sync_tasks WHERE source_id = ? AND status IN ('staging','staged')",
     ).bind(id).first();
     const ownerFence = sourceOwnerFence(db, ctx, id);
+    const catalogPlan = await appCatalogSourceEventPlan(db, id, { source_archived: true, source_enabled: 0, ownership_removed: true });
     const stmts = [];
     if (ownerFence.guard) stmts.push(ownerFence.guard);
+    stmts.push(catalogPlan.guard);
     stmts.push(
       db.prepare(`UPDATE subscription_sources SET enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?${ownerFence.sql}`)
         .bind(id, ...ownerFence.binds),
       // 解除归属：用户列表里消失，但来源与节点保留在库里（备份给超管），不会物理删除
       db.prepare("DELETE FROM source_ownership WHERE source_id = ? AND user_id = ?").bind(id, ctx.effectiveId),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, {
         action: "source.archive", targetType: "source", targetId: id, result: "ok",
         reason: "用户删除：解除归属并停用，数据保留为超管备份",
@@ -2811,7 +2875,12 @@ async function superRoute(req, env, url, ctx) {
     // 审批只决定"能不能用"，不碰运营开关：
     // - 通过：不改 enabled（避免把管理员手动停用的来源重新启用）
     // - 拒绝：强制停用（不能继续同步）
+    const catalogPlan = await appCatalogSourceEventPlan(db, sourceId, {
+      source_approval: approve ? "approved" : "rejected",
+      source_enabled: approve ? undefined : 0,
+    });
     const stmts = [
+      catalogPlan.guard,
       assertStmt(db, "EXISTS (SELECT 1 FROM source_approvals WHERE source_id = ? AND status = ?)", [sourceId, approval.status]),
       db.prepare(
         `UPDATE source_approvals SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, reason = ?
@@ -2824,6 +2893,7 @@ async function superRoute(req, env, url, ctx) {
           .bind(sourceId),
       );
     }
+    stmts.push(...catalogPlan.statements);
     stmts.push(auditStmt(db, ctx, {
       action: approve ? "super.source.approve" : "super.source.reject",
       targetType: "source", targetId: sourceId,
@@ -2887,8 +2957,12 @@ async function superRoute(req, env, url, ctx) {
     if (!target) return fail("用户不存在", 404);
     if (target.status !== "active") return fail("目标用户已停用", 409);
     const previous = await db.prepare("SELECT user_id FROM source_ownership WHERE source_id = ?").bind(sourceId).first();
+    const catalogPlan = await appCatalogSourceEventPlan(db, sourceId, {
+      ownership_changed: true, previous_owner: previous?.user_id ?? null, next_owner: targetId,
+    });
     // 事务外读只用于 before 审计；批内再断言归属未变化，防止并发转移导致审计与实际不一致
     const stmts = [
+      catalogPlan.guard,
       assertStmt(db, "EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)", [sourceId]),
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ? AND status = 'active')", [targetId]),
       previous
@@ -2898,6 +2972,7 @@ async function superRoute(req, env, url, ctx) {
         `INSERT INTO source_ownership(source_id, user_id, assigned_by) VALUES(?,?,?)
          ON CONFLICT(source_id) DO UPDATE SET user_id=excluded.user_id, assigned_by=excluded.assigned_by, assigned_at=CURRENT_TIMESTAMP`,
       ).bind(sourceId, targetId, ctx.actorId),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, {
         action: previous ? "super.source.reassign" : "super.source.assign",
         targetType: "source", targetId: sourceId,
@@ -2924,12 +2999,17 @@ async function superRoute(req, env, url, ctx) {
     if (!current) return fail("该来源当前未分配", 404, { code: "SOURCE_UNASSIGNED" });
 
     // 解除分配：只删归属 + 停用来源（避免 Cron/手动继续选中），其他数据一律保留
+    const catalogPlan = await appCatalogSourceEventPlan(db, sourceId, {
+      ownership_changed: true, previous_owner: current.user_id, next_owner: null, source_enabled: 0,
+    });
     try {
       const unassigned = await userBatch(db, ctx, [
+        catalogPlan.guard,
         assertStmt(db, "EXISTS (SELECT 1 FROM subscription_sources WHERE id = ? AND enabled = ?)", [sourceId, source.enabled]),
         assertStmt(db, "EXISTS (SELECT 1 FROM source_ownership WHERE source_id = ? AND user_id = ?)", [sourceId, current.user_id]),
         db.prepare("DELETE FROM source_ownership WHERE source_id = ? AND user_id = ?").bind(sourceId, current.user_id),
         db.prepare("UPDATE subscription_sources SET enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND enabled = ?").bind(sourceId, source.enabled),
+        ...catalogPlan.statements,
         auditStmt(db, ctx, {
           action: "super.source.unassign", targetType: "source", targetId: sourceId,
           before: { owner: current.user_id, enabled: source.enabled }, after: { owner: null, enabled: 0 },
@@ -5996,8 +6076,13 @@ async function legacyAdminRoute(req, env, url, ctx) {
           return fail("该来源尚未通过审核，不能启用", 409, { code: "SOURCE_NOT_APPROVED", approval_status: ap.status });
         }
       }
+      const catalogPlan = Number(source.enabled) !== enabled
+        ? await appCatalogSourceEventPlan(db, id, { source_enabled: enabled })
+        : null;
       const stmts = [
+        ...(catalogPlan ? [catalogPlan.guard] : []),
         db.prepare("UPDATE subscription_sources SET enabled=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(enabled, id),
+        ...(catalogPlan?.statements || []),
         db.prepare("INSERT INTO admin_audit(action, detail) VALUES('source.enabled', ?)").bind(JSON.stringify({ id, enabled })),
         auditStmt(db, ctx, { action: "source.enabled", targetType: "source", targetId: id, after: { enabled } }),
       ];
@@ -6034,7 +6119,17 @@ async function legacyAdminRoute(req, env, url, ctx) {
       if (!/^[A-Za-z0-9_-]{1,30}$/.test(tier)) return fail("tier 格式不正确", 400);
       if (!Number.isInteger(priority) || priority < 0 || priority > 100000) return fail("priority 必须为 0-100000 的整数", 400);
       try { validateSubscriptionUrl(rawUrl); } catch (e) { return fail(e.message, 400); }
+      const catalogPlan = (
+        source.name !== name || source.tier !== tier ||
+        Number(source.priority) !== priority || urlChanged ||
+        String(source.remark || "") !== s(body.remark, 500)
+      ) ? await appCatalogSourceEventPlan(db, id, {
+        source_updated: true, source_name: name, tier,
+        enabled: urlChanged ? 0 : Number(source.enabled),
+        approval_status: urlChanged ? "pending" : undefined,
+      }) : null;
       const stmts = [
+        ...(catalogPlan ? [catalogPlan.guard] : []),
         db.prepare(
           urlChanged
             ? "UPDATE subscription_sources SET name=?, url=?, tier=?, priority=?, remark=?, enabled=0, updated_at=CURRENT_TIMESTAMP WHERE id=?"
@@ -6053,6 +6148,7 @@ async function legacyAdminRoute(req, env, url, ctx) {
           ).bind(id, ctx.actorId),
         );
       }
+      if (catalogPlan) stmts.push(...catalogPlan.statements);
       stmts.push(db.prepare("INSERT INTO admin_audit(action, detail) VALUES('source.update', ?)")
         .bind(JSON.stringify({ id, name, url_changed: urlChanged })));
       stmts.push(auditStmt(db, ctx, {
@@ -6069,8 +6165,11 @@ async function legacyAdminRoute(req, env, url, ctx) {
     if (!m[2] && method === "DELETE") {
       // 历史保留规则：旧后台同样只停用归档，永不做物理删除。
       const nodes = await db.prepare("SELECT COUNT(*) AS n FROM node_records WHERE source_id = ?").bind(id).first();
+      const catalogPlan = await appCatalogSourceEventPlan(db, id, { source_archived: true, source_enabled: 0 });
       await db.batch([
+        catalogPlan.guard,
         db.prepare("UPDATE subscription_sources SET enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(id),
+        ...catalogPlan.statements,
         db.prepare("INSERT INTO admin_audit(action, detail) VALUES('source.archive', ?)")
           .bind(JSON.stringify({ id, reason: "history_preserved", nodes: Number(nodes?.n || 0) })),
         auditStmt(db, ctx, {
