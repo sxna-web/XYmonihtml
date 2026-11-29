@@ -104,7 +104,22 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                   return card && card.status === "used" && !card.manual_disabled &&
                     (!card.expires_at || new Date(card.expires_at).getTime() > Date.now());
                 });
-                return {results:rows};
+                return {results:rows.map(ent => {
+                  const card = appCards.find(c => c.id === ent.card_id && c.admin_user_id === ent.admin_user_id);
+                  const cardValid = !appCards.length || !!(card && card.status === "used" && !card.manual_disabled &&
+                    (!card.expires_at || new Date(card.expires_at).getTime() > Date.now()));
+                  const timeValid = !ent.expires_at || new Date(ent.expires_at).getTime() > Date.now();
+                  return {
+                    ...ent,
+                    entitlement_current: ent.entitlement_current ?? (ent.status === "active" && cardValid && timeValid ? 1 : 0),
+                    expiry_pending: ent.expiry_pending ?? (ent.status === "active" && (!cardValid || !timeValid) ? 1 : 0),
+                    expires_at_epoch: ent.expires_at_epoch ?? (ent.expires_at ? Math.floor(new Date(ent.expires_at).getTime()/1000) : 0),
+                    purge_at_epoch: ent.purge_at_epoch ?? (ent.purge_at ? Math.floor(new Date(ent.purge_at).getTime()/1000) : 0),
+                  };
+                })};
+              }
+              if (sql.includes("FROM app_entitlements e") && sql.includes("WHERE e.device_id = ?") && !sql.includes("JOIN app_cards c")) {
+                return {results:appEntitlements};
               }
               if (sql.includes("FROM app_entitlements") && sql.includes("device_id = ?") && sql.includes("status = 'active'")) return {results:appEntitlements};
               if (sql.includes("FROM app_groups WHERE admin_user_id = ? ORDER BY id")) return {results:appGroups.filter(g=>g.admin_user_id===args[0]).map(g=>({group_id:g.id,admin_user_id:g.admin_user_id}))};
@@ -1107,6 +1122,64 @@ test("APP groups V2 accepts all active entitlement tokens and returns each admin
   assert.equal(json.data.snapshot_complete,true);
   assert.deepEqual(json.data.catalogs.map(x=>x.admin_user_id),["admin-a","admin-b"]);
   assert.ok(json.data.catalogs.every(x=>x.groups.length===1));
+});
+
+test("APP groups V2 returns expired entitlement scope with server purge deadline",async()=>{
+  const deviceId="device-expired-123",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-expired-a",deviceId);
+  const db=mockDb({
+    appEntitlements:[{
+      id:"ent-expired-a",admin_user_id:"admin-expired",card_id:"card-expired",
+      device_id:deviceId,status:"expired",expires_at:"2026-11-27 00:00:00",
+      purge_at:"2026-11-28 00:00:00",
+    }],
+    catalogGenerations:[{admin_user_id:"admin-expired",current_generation:12}],
+    serverTime:1795910400,
+  });
+  const qs=new URLSearchParams({device_id:deviceId,schema_version:"2",token});
+  const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
+  assert.equal(json.data.catalogs.length,1);
+  assert.equal(json.data.catalogs[0].admin_user_id,"admin-expired");
+  assert.deepEqual(json.data.catalogs[0].groups,[]);
+  assert.equal(json.data.expired_entitlements[0].id,"ent-expired-a");
+  assert.equal(json.data.expired_entitlements[0].purge_at_epoch,1795824000);
+});
+
+test("APP groups V2 fails closed until expiry maintenance advances the catalog generation",async()=>{
+  const deviceId="device-expired-123",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-expiry-pending",deviceId);
+  const db=mockDb({
+    appEntitlements:[{
+      id:"ent-expiry-pending",admin_user_id:"admin-expired",card_id:"card-expired",
+      device_id:deviceId,status:"active",expires_at:"2026-11-27 00:00:00",
+      entitlement_current:0,expiry_pending:1,
+    }],
+  });
+  const qs=new URLSearchParams({device_id:deviceId,schema_version:"2",token});
+  const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,503);
+  assert.equal(json.code,"ENTITLEMENT_EXPIRY_PENDING");
+  assert.equal(db.reads.some(x=>x.sql.includes("FROM app_groups g")),false);
+});
+
+test("expired device-bound entitlement token can ACK a previously applied tombstone",async()=>{
+  const deviceId="device-expired-123",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-expired-ack",deviceId);
+  const db=mockDb({
+    appEntitlements:[{id:"ent-expired-ack",admin_user_id:"admin-expired",device_id:deviceId,status:"expired"}],
+    catalogGenerations:[{admin_user_id:"admin-expired",current_generation:9}],
+    catalogAckEvent:{event_id:"evt-expired-ack",admin_user_id:"admin-expired",generation:9,event_kind:"tombstone",delete_after:1500},
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?"+new URLSearchParams({device_id:deviceId,token}),method:"POST",sessionPepper:secret,
+    body:{schema_version:2,applied_generations:[{admin_user_id:"admin-expired",generation:9,snapshot_hash:"a".repeat(64)}],
+      acks:[{event_id:"evt-expired-ack",generation:9,result_hash:"b".repeat(64)}]},
+  });
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.ack_count,1);
 });
 
 test("APP groups V2 marks node-list truncation as an incomplete snapshot",async()=>{
