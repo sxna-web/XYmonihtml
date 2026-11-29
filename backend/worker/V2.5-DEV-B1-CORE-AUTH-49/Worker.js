@@ -6205,6 +6205,12 @@ async function appGroupsAckForDevice(req, env, url) {
             AND e.event_kind = 'tombstone' AND unixepoch() >= e.delete_after
        )`,
       [eventId, event.admin_user_id, generation]));
+    statements.push(assertStmt(db,
+      `EXISTS (
+         SELECT 1 FROM app_device_admin_sync_state
+          WHERE device_id = ? AND admin_user_id = ? AND applied_generation >= ?
+       )`,
+      [deviceId, event.admin_user_id, generation]));
     statements.push(db.prepare(
       `INSERT OR IGNORE INTO app_device_catalog_event_acks
         (device_id, event_id, admin_user_id, generation, acked_at, result_hash)
