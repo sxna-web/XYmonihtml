@@ -842,6 +842,22 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("UPDATE app_cards SET status='used'"))),false);
 });
 
+test("super-admin FREE group creation uses target-admin uniqueness guard",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/app-groups",method:"POST",body:{admin_user_id:"u1",name:"超管创建免费组",mode:"free"}});
+  assert.equal(res.status,201,JSON.stringify(json));
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_groups")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("mode = 'free'") && sql.includes("NOT EXISTS")));
+});
+
+test("super-admin cannot create a second FREE group for the target admin",async()=>{
+  const db=mockDb({role:"super_admin",existingFreeGroupId:"free-existing"});
+  const {res,json}=await call(db,{path:"/api/super/app-groups",method:"POST",body:{admin_user_id:"u1",name:"重复免费组",mode:"free"}});
+  assert.equal(res.status,409);assert.equal(json.code,"FREE_GROUP_ALREADY_EXISTS");
+  assert.equal(db.batches.length,0);
+});
+
 test("APP admin can create only one FREE group and uniqueness guard shares the create batch",async()=>{
   const db=mockDb({activations:activeTrial});
   const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"唯一免费组",mode:"free"}});
