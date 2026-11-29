@@ -183,6 +183,74 @@ async function appCatalogAdminGroupsEventPlan(db, adminId, payload) {
 }
 
 /**
+ * Attach/detach a source from one APP group with node-level visibility events.
+ * Detach tombstones are scoped to this group only; the same source's nodes in
+ * other groups remain untouched. Re-attach upserts supersede old tombstones.
+ */
+async function appCatalogGroupSourceEventPlan(db, adminId, groupId, sourceId, attached) {
+  const current = await db.prepare(
+    "SELECT 1 AS ok FROM app_group_sources WHERE group_id = ? AND source_id = ?",
+  ).bind(groupId, sourceId).first();
+  const wasAttached = !!current;
+  const guard = assertStmt(db,
+    `EXISTS (SELECT 1 FROM app_groups WHERE id = ? AND admin_user_id = ?)
+     AND (SELECT COUNT(*) FROM app_group_sources WHERE group_id = ? AND source_id = ?) = ?`,
+    [groupId, adminId, groupId, sourceId, wasAttached ? 1 : 0]);
+  if (wasAttached === !!attached) return { guard, statements: [], changed: false, nodeEventCount: 0 };
+
+  const nodes = attached
+    ? await db.prepare(
+        `SELECT n.id AS node_id, n.fingerprint
+           FROM node_records n
+           JOIN subscription_sources s ON s.id = n.source_id
+          WHERE n.source_id = ? AND n.enabled = 1 AND s.enabled = 1
+            AND NOT EXISTS (
+              SELECT 1 FROM source_approvals a
+               WHERE a.source_id = s.id AND a.status <> 'approved'
+            )
+          ORDER BY n.id`,
+      ).bind(sourceId).all()
+    : await db.prepare(
+        `SELECT n.id AS node_id, n.fingerprint
+           FROM node_records n
+          WHERE n.source_id = ?
+            AND NOT EXISTS (
+              SELECT 1 FROM app_admin_catalog_events e
+               WHERE e.admin_user_id = ? AND e.group_id = ? AND e.node_id = n.id
+                 AND e.resource_type = 'node' AND e.event_kind = 'tombstone'
+                 AND e.generation = (
+                   SELECT MAX(e2.generation) FROM app_admin_catalog_events e2
+                    WHERE e2.admin_user_id = e.admin_user_id
+                      AND e2.group_id = e.group_id AND e2.node_id = e.node_id
+                      AND e2.resource_type = 'node'
+                 )
+            )
+          ORDER BY n.id`,
+      ).bind(sourceId, adminId, groupId).all();
+  const nodeEvents = (nodes.results || []).filter(node => validId(node.node_id)).map(node => ({
+    kind: attached ? "upsert" : "tombstone",
+    groupId, nodeId: node.node_id,
+    payload: {
+      source_id: sourceId, fingerprint: node.fingerprint,
+      reason: attached ? "source_attached_to_group" : "source_detached_from_group",
+    },
+  }));
+  const groupEvents = appCatalogEventStatements(db, adminId, [{
+    kind: "upsert", groupId,
+    payload: { source_changed: true, source_id: sourceId, attached: !!attached },
+  }]);
+  return {
+    guard,
+    statements: [
+      ...groupEvents,
+      ...appCatalogBulkNodeEventStatements(db, adminId, nodeEvents),
+    ],
+    changed: true,
+    nodeEventCount: nodeEvents.length,
+  };
+}
+
+/**
  * Snapshot groups that consume a subscription source and prepare same-batch
  * refresh events. The guard rejects concurrent association changes so no
  * catalog can silently miss a visibility mutation.
