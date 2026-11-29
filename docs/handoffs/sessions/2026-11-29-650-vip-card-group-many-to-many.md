@@ -64,3 +64,31 @@
 - 本批仅文档变更；可在相应分支分别对上述两个文档提交执行 Git revert，不重写历史。
 - 下一步优先只读审计 Worker CARD mapping SQL/adapter/handler 的真实 cardinality 和撤权聚合实现；若发现不支持，再在候选分支提出最小兼容补丁及 SQLite/mock-D1 测试。
 - 不执行真实 D1、部署或合并，除非用户另行明确授权。
+
+## 7. Worker 候选实现只读审计与测试补充
+
+### 7.1 候选源码核查结果
+
+- 候选分支：`feature/starjump-worker-dynamic-groups-ab`。
+- `app_card_group_mappings` 候选表使用 `UNIQUE(card_id, group_id)`，没有对 card_id 或 group_id 单独施加唯一约束，因此关系结构可表达一张卡多个组、一个组被多张卡关联。
+- 插入/更新触发器要求卡密和 CARD 分组均归属同一 `admin_user_id`，并且 group mode 为 `card`。
+- replace adapter 的软解绑条件限定 `admin_user_id + card_id`，不会将同组其他卡密的 mapping 一并删除。
+- Worker 的 APP groups 查询按 `admin_user_id + group_id` 聚合，并将多个有效卡密的 card_id 汇总到同一 group 的 `card_ids`；查询同时要求设备 entitlement active 且未过期。
+- 当前 service/adapter 对每张卡最多 100 个组设有防御性上限；这属于当前候选实现的技术容量限制，不是单卡单组业务规则，正式 UI/容量验收前需复核。
+- 候选 Worker.js 已导入 CARD handler/service/adapter，路由在候选 mapping/request 表缺失时 fail closed。原 adapter 注释和计划文档中的“未接入 Worker”描述已更正为“候选源码已接线、真实运行/部署未验证”。
+
+### 7.2 测试补充
+
+- 发现既有 SQLite schema test 未显式覆盖“同组多卡”和“移除一条关联不影响另一张卡”的场景。
+- 已在 `tools/database_migrations/tests/test_app_card_group_admin_sql_candidate.py` 新增 `test_card_group_mapping_is_many_to_many_and_removal_is_card_scoped`：同一管理员下 c1 -> g1/g2、c3 -> g1；软解绑 c1 -> g1 后，c3 -> g1 仍 active。
+- 测试文件 commit：`4a1520ad6194d2bafc1df47b1e9bb33ba424fcc9`。
+- 对候选 schema 的核心唯一键/owner trigger 关系做了独立 SQLite in-memory 最小复现，结果 PASS。该复现不是完整仓库 unittest，也不是 D1 测试。
+- 本轮没有发现并运行与该 feature 分支关联的 GitHub Actions；PR #2 当前 head 为 `release/v2.5.0-rc1-converge`，不是本候选 feature 分支，不能把 PR #2 的旧 CI 说成本轮测试。
+- 候选注释修正 commit：`97d1d00003452d0d9acbe5fbec2a74a5649ddca0`；候选 adapter plan 文档审计补充 commit：`0a31d1fa3a00ca7eb246b57e3e2881ebafe519e1`。
+
+### 7.3 本轮状态与边界
+
+- 已完成：用户多对多规则冻结、主设计/协议更新、候选 mapping 结构静态审计、SQLite 测试用例补充、候选文档状态纠正。
+- 未完成：尚未运行新 Python unittest/Worker CI；尚未做真实 D1 schema/数据验证、Worker runtime、APP 客户端多 entitlement 聚合验证、Staging/生产/真机验证。
+- 本轮没有执行真实 D1 DDL/DML、Cloudflare 配置/Secrets 修改、Worker 部署或 PR merge。
+
