@@ -25,6 +25,7 @@ test("SQL plan orders mapping revoke/history/catalog before owner and entitlemen
     payloadSha256:"a".repeat(64),
     responseJson:JSON.stringify({ok:true,cardId:"card1",oldAdminId:"old1",newAdminId:"new1",entitlementCount:1,revokedMappingCount:1,requestId:"req_123"}),
     cardId:"card1",oldAdminId:"old1",targetAdminId:"new1",
+    expectedCardStatus:"used",expectedManualDisabled:0,expectedCardExpiresAt:"2099-01-01",
     entitlements:[{id:"ent1",admin_user_id:"old1",device_id:"device1",starts_at:"2026-01-01",expires_at:"2027-01-01",purge_at:"2027-01-02",status:"active"}],
     mappings:[{id:"map1",card_id:"card1",admin_user_id:"old1",group_id:"group1",group_admin_user_id:"old1",mode:"card"}],
     historyEventIds:["hist1"],catalogEventIds:["event1"],
