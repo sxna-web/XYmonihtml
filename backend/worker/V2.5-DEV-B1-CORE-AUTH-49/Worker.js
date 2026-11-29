@@ -2957,12 +2957,14 @@ async function superRoute(req, env, url, ctx) {
     if (!target) return fail("用户不存在", 404);
     if (target.status !== "active") return fail("目标用户已停用", 409);
     const previous = await db.prepare("SELECT user_id FROM source_ownership WHERE source_id = ?").bind(sourceId).first();
-    const catalogPlan = await appCatalogSourceEventPlan(db, sourceId, {
-      ownership_changed: true, previous_owner: previous?.user_id ?? null, next_owner: targetId,
-    });
+    const catalogPlan = previous?.user_id !== targetId
+      ? await appCatalogSourceEventPlan(db, sourceId, {
+          ownership_changed: true, previous_owner: previous?.user_id ?? null, next_owner: targetId,
+        })
+      : null;
     // 事务外读只用于 before 审计；批内再断言归属未变化，防止并发转移导致审计与实际不一致
     const stmts = [
-      catalogPlan.guard,
+      ...(catalogPlan ? [catalogPlan.guard] : []),
       assertStmt(db, "EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)", [sourceId]),
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ? AND status = 'active')", [targetId]),
       previous
@@ -2972,7 +2974,7 @@ async function superRoute(req, env, url, ctx) {
         `INSERT INTO source_ownership(source_id, user_id, assigned_by) VALUES(?,?,?)
          ON CONFLICT(source_id) DO UPDATE SET user_id=excluded.user_id, assigned_by=excluded.assigned_by, assigned_at=CURRENT_TIMESTAMP`,
       ).bind(sourceId, targetId, ctx.actorId),
-      ...catalogPlan.statements,
+      ...(catalogPlan?.statements || []),
       auditStmt(db, ctx, {
         action: previous ? "super.source.reassign" : "super.source.assign",
         targetType: "source", targetId: sourceId,
