@@ -55,7 +55,7 @@ test("final guard pins source owner, active destination VIP, exact mapping snaps
   assert.match(guard.sql,/u\.role = 'user' AND u\.status = 'active'/);
   assert.match(guard.sql,/m\.admin_user_id = \? AND m\.card_id = \? AND m\.group_id = \? AND m\.status = 'active'/);
   assert.match(guard.sql,/m\.admin_user_id <> \?/);
-  assert.deepEqual(guard.binds.slice(0,6),["card1","old1","new1","old1","card1"]);
+  assert.deepEqual(guard.binds.slice(0,5),["card1","old1","new1","old1","card1"]);
 });
 
 test("history events retain original admin owner and exact before/after mapping provenance",()=>{
@@ -73,7 +73,7 @@ test("catalog upserts are old-admin scoped and revoke only this card mapping",()
   assert.deepEqual(JSON.parse(e[0].binds[2]),{reason:"card_owner_transferred",card_id:"card1",mapped:false,new_admin_user_id:"new1"});
   assert.equal(e[0].binds[3],"old1");
   assert.match(e[0].sql,/'upsert', 'group'/);
-  assert.match(e[0].sql,/ts\\.now, NULL/);
+  assert.match(e[0].sql,/ts\.now, NULL/);
 });
 
 test("invalid mappings, duplicate IDs, same owner and missing event IDs fail closed",()=>{
