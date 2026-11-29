@@ -147,3 +147,11 @@
 - 新代码 CI Run `46231327017` success，代码 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`：SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 122，合计 **225 项**通过，Worker syntax PASS。
 - 文档 CI Run `46231329491` success，验证相同 225 项。当前候选分支 HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a`，其相对 `cbda40722c6c10bcd231815a53461f638eaafa14` 的后续提交仅修改 API protocol 文档；代码验证证据仍由 Run `46231327017` 对应代码 HEAD 提供。
 - 本节为后续补充，覆盖本记录较早的 224 项状态；当前最新候选验证基线应采用 **225 项**。真实 D1、Worker runtime、Staging/生产、APP 真机仍未验证。
+
+
+## 11. 最新候选分支与文档 CI 最终指针（2026-11-29）
+
+- CARD adapter plan 已补充“超管前 owner 历史读取与审计前置修正”，候选文档 commit：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`。
+- 当前候选分支 HEAD：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`；该提交及其父级后续差异为文档说明，功能代码验证 HEAD 仍为 `d02eea8a329ccad3a9d5a8304ef351848f867630`。
+- 最新 workflow Run `46231719025` success，对应文档 HEAD `0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`；重新执行 225 项测试（8 + 6 + 28 + 12 + 21 + 28 + 122），全部通过，Worker syntax PASS。
+- 该 Run 与代码 Run `46231327017` 均通过；代码功能证据仍由后者直接绑定到代码 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`，文档 HEAD Run 再次确认 225 项测试未受文档更新影响。
