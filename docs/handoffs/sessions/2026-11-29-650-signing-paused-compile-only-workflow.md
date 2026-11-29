@@ -189,3 +189,11 @@
 - Artifact ID `15288609077`，SHA-256 `b06c18e320fdb2e5ed7bdcecd7b91052262a3abc4509fa9666e7f622dc7d65a1`。
 - 仍只是 Node/mock-D1/离线 CI；没有真实 Cloudflare runtime、真实 D1、Staging Secret 或部署证据。
 - 审计报告最终新增 CI 证据 commit：`5cf784215900dc11268669b1dad5e596beb1125e`；总进度更新 commit `a4ec75761c1f37a7651f077c656c7564551d4186`；最新接手卡更新 commit `864350f58a797569eda5c7b50fdb94f60c2f19ca`。
+
+
+### 11.5 6.00.50 APP 调用点扫描结果
+- Source Audit Run `46208984311` / Job `141178164773` success。
+- 全量 Kotlin/Java 搜索确认：ActivationActivity 仅调用 links（line 69）、redeem（94）、resolve（132）、version（149）；未发现 groups/nodes 调用，也无 StarJumpApi.groups 方法。
+- 结论：6.00.50 多 token 实际只用于 links；APP 分组同步客户端尚未实现。候选 Worker49 groups 多 token 后端已具备，但前后端未形成端到端路径。
+- 默认 API host 是 `https://starjump-api-staging.synahcoo.workers.dev`；实际 Staging Worker revision 未核验。
+- 审计报告更新 commit `b7036d2836d70a194950d9e25bdc890f18ea1f94`；总进度 commit `fd1e75b596f68fe69bed9e02d1a78423aa432229`；接手卡 commit `643bb2dd4652e3392fc36176de39c9f52e95dde0`。
