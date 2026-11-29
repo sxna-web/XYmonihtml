@@ -277,3 +277,17 @@
 - 本次会话记录：`docs/handoffs/sessions/2026-11-29-650-signing-paused-compile-only-workflow.md`；最终 read-back blob `1b81f70aa7811070356f02df190d98b553b71579`。
 - 源码审计 workflow 当前 blob：`06985033e1db1706562995dcc9fa2744e8e920e9`；最新组 UI/生命周期审计 Run `46209253105` success。
 - Compile-only workflow 当前 blob：`334673d12758161887763ee399bf68d148be1548`；确认无 APK upload action。
+
+
+## 8. APP 6.00.50 动态分组 A+B 联合接手（2026-11-29）
+
+- 用户最新决定：废弃“五个固定槽位”作为新功能方案；A+B 合并推进。
+- 联合设计文件：`docs/app/versions/6.00.50/APP_动态分组与服务端生命周期A+B联合实施设计_V1_2026-11-29.md`。
+- A：APP 动态分组/节点读取、稳定远端 ID 映射、Room 原子同步、UI 展示、last-known-good、手动节点保护。
+- B：Worker per-admin generation、tombstone、deleteAfter、24h 清理、设备 ACK；两部分共用身份模型与 generation。
+- 不再使用五个固定槽、APK 固定订阅 URL、按 displayName 同步。已有本地数据保持原样，不自动覆盖、删除或认领为新远端组。
+- 当前状态：仅完成联合设计文档；APP Kotlin/Room/UI、Worker generation/tombstone/ACK 未实现；相关测试未执行。
+- 当前 APP ZIP 仍为 `app/versions/6.00.50/StarJump-6.00.50-source.zip`，blob SHA `176f88023962f27c759157f456cb85e0b295b563`。当前执行容器没有可编辑源码解压目录，必须先恢复 ZIP 真实源码再修改。
+- 下一步唯一优先任务：恢复并核对 6.00.50 ZIP，开始 APP 动态分组 Room 数据模型、migration 和纯数据解析测试；随后联动 Worker49 generation/tombstone/ACK。
+- 本批未改 APP/Worker/D1/Secrets/Cloudflare；未执行 DDL/DML；未部署；PR #2 未合并；签名密钥仍暂缓。
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-ab-combined-design.md`。
