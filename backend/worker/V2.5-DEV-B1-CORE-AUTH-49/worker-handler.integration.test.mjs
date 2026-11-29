@@ -61,7 +61,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_users WHERE id = ?")) return {id:args[0]};
               if (sql.includes("FROM app_cards WHERE code = ?")) return cardLookupMissing ? null : (cardOverride || {id:"card-1",admin_user_id:"u1",days:30,status:"normal",manual_disabled:0,activated_at:null,used_at:null,expires_at:"2099-01-01 00:00:00"});
               if (sql.includes("FROM app_entitlements") && sql.includes("card_id = ? AND device_id = ?")) { reads.push({sql,args}); return replayEntitlement; }
-              if (sql.includes("FROM app_cards WHERE id = ? AND admin_user_id = ?")) return {id:args[0],admin_user_id:args[1],status:"normal",activated_at:null,used_at:null};
+              if (sql.includes("FROM app_cards") && sql.includes("WHERE id = ? AND admin_user_id = ?")) return {id:args[0],admin_user_id:args[1],status:"normal",activated_at:null,used_at:null};
               if (sql.includes("FROM admin_app_perms WHERE admin_user_id = ?")) return {links_enabled:1,max_links:3,free_group_enabled:1};
               if (sql.includes("COUNT(*) AS n FROM app_links WHERE admin_user_id = ?")) return {n:0};
               if (sql.includes("COUNT(*) AS n FROM download_links")) return {n:0};
