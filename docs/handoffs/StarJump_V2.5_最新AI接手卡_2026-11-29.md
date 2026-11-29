@@ -563,3 +563,13 @@
 - 新增 Worker integration regression test：移除一张卡的共享组 mapping 后，另一张有效卡仍授权该组时，APP groups 必须继续返回该组。候选分支 commit：`b9a07cc0d89ee8d2b57830a8ad0a200bbbb86960`；尚未运行，不能标记通过。
 - 最新会话记录追加 commit：`a9dead4fc099e5429fae8a0d693db775af75bb3e`。
 
+## 2026-11-29｜CARD 共享授权与 V2 缺表 fail-closed 最新续接
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`；main commit：`efd57b8ceffb825fce0fefd0d9d84e10296baad6`。续接必须读取该记录。
+- CARD 多对多规则已正式冻结：同一 VIP 管理员 scope 内一张卡可关联多个组，一个组可关联同管理员多张卡；FREE 独立。
+- 候选 Worker 修复 V2 missing CARD mapping table 的完整性标记：V2 返回 `card_groups_ready=false` + `card_groups_error=true` + `snapshot_complete=false`；legacy response 不新增错误字段，保持兼容。新增 regression test。
+- 最新候选分支 `feature/starjump-worker-dynamic-groups-ab` HEAD：`394e04675126efb01a384e571f489d93eb543beb`。
+- 最新 clean CI Run `46226712938` success：SQLite 8、Worker bulk/expiry SQL 6、CARD SQL plan 11、CARD adapter 17、Worker handler 117、Worker syntax PASS，共 **159 项**。仅 GitHub runner SQLite/mock-D1/Node 自动化验证，不是真实 D1/Worker runtime/APP 真机/生产验证。
+- 共享组撤销测试首次 fixture 失败 Run `46226034736`，已修正 fixture；修正后 Run `46226478939` success；失败与修复均已记录在独立会话文件。
+- 下一步只读审计 CARD mapping 历史审计、幂等、设备级 snapshot diff 和每卡 100 组技术上限；APP DEV1 ZIP 本体仍是 APP 端闭环前置条件。真实 D1、部署、Secrets、Staging/生产及 PR merge 仍需用户另行明确授权。
+
