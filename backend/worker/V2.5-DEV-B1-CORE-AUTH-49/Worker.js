@@ -2,6 +2,7 @@ import { authorizeAppManagementRequest } from "./worker-auth-adapter.mjs";
 import { createCardGroupAdminHandler } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-handler.mjs";
 import { createCardGroupAdminService } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-service.mjs";
 import { createCardGroupD1Adapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs";
+import { createCardOwnerTransferD1Adapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs";
 
 /* V2.5-DEV-B1-CORE-AUTH-49: owner-predicate hardened authorization revision; source base retained unchanged. */
 /**
@@ -2819,6 +2820,11 @@ async function superRoute(req, env, url, ctx) {
     return fail("协助会话不能访问总管理员接口", 403, { code: "IMPERSONATION_FORBIDDEN" });
   }
 
+  if (seg[2] === "app-cards" && seg.length === 5 &&
+      seg[4] === "transfer-owner" && method === "POST") {
+    return await superAppCardOwnerTransferRoute(req, env, url, ctx);
+  }
+
   if (seg[2] === "users" && seg.length === 3) {
     if (method === "GET") {
       const paging = parsePaging(url.searchParams);
@@ -4413,6 +4419,77 @@ async function userAppCardGroupsRoute(req, env, url, ctx) {
     return await handler(req);
   } catch {
     return fail("卡密分组配置暂时不可用，请稍后重试", 503, { code: "CARD_GROUP_SERVICE_UNAVAILABLE" });
+  }
+}
+
+async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const seg = url.pathname.split("/").filter(Boolean);
+  const cardId = s(seg[3], 128);
+  if (seg.length !== 5 || seg[2] !== "app-cards" || seg[4] !== "transfer-owner" ||
+      !validId(cardId) || req.method !== "POST") {
+    return fail("卡密归属转移请求无效", 400, { code: "INVALID_CARD_OWNER_TRANSFER" });
+  }
+  if (!ctx || ctx.isSuper !== true || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+    return fail("仅允许本人登录的超级管理员执行卡密归属转移", 403, { code: "SUPER_ADMIN_SELF_SESSION_REQUIRED" });
+  }
+
+  let body;
+  try { body = await readJson(req); }
+  catch { return fail("请求内容无效", 400, { code: "INVALID_JSON" }); }
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).length !== 1 || typeof body.target_admin_id !== "string" ||
+      !validId(body.target_admin_id)) {
+    return fail("必须提供有效的目标管理员 ID", 400, { code: "INVALID_TARGET_ADMIN_ID" });
+  }
+  const idempotencyKey = req.headers.get("idempotency-key")?.trim() || "";
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+    return fail("缺少有效的 Idempotency-Key", 400, { code: "IDEMPOTENCY_KEY_REQUIRED" });
+  }
+  const requestId = s(ctx.requestId, 80);
+  if (!requestId) return fail("请求追踪信息缺失", 503, { code: "REQUEST_ID_UNAVAILABLE" });
+
+  const requiredTables = [
+    "app_card_group_mappings", "app_card_group_mapping_history",
+    "app_card_owner_transfer_requests", "app_admin_catalog_state",
+    "app_admin_catalog_events",
+  ];
+  try {
+    const result = await db.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?, ?)",
+    ).bind(...requiredTables).all();
+    const names = new Set((result?.results || []).map(row => row.name));
+    if (requiredTables.some(name => !names.has(name))) {
+      return fail("卡密归属转移依赖的历史/同步表尚未就绪", 503, {
+        code: "CARD_OWNER_TRANSFER_SCHEMA_NOT_READY",
+        missing: requiredTables.filter(name => !names.has(name)),
+      });
+    }
+  } catch {
+    return fail("卡密归属转移 schema 检查暂不可用", 503, { code: "CARD_OWNER_TRANSFER_SCHEMA_CHECK_UNAVAILABLE" });
+  }
+
+  try {
+    const adapter = createCardOwnerTransferD1Adapter({ db });
+    const result = await adapter.transfer({
+      actorId: ctx.actorId,
+      cardId,
+      toAdminId: body.target_admin_id,
+      requestId,
+      idempotencyKey,
+    });
+    if (!result.ok) {
+      return fail("卡密归属转移未完成", result.status || 503, { code: result.code || "CARD_OWNER_TRANSFER_FAILED" });
+    }
+    return json({ ok: true, data: {
+      card_id: result.card_id,
+      from_admin_id: result.from_admin_id,
+      to_admin_id: result.to_admin_id,
+      revoked_mapping_count: result.revoked_mapping_count,
+      idempotent: result.idempotent === true,
+    } });
+  } catch {
+    return fail("卡密归属转移暂时不可用，请稍后重试", 503, { code: "CARD_OWNER_TRANSFER_UNAVAILABLE" });
   }
 }
 
