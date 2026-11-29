@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAuditWrite=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -144,6 +144,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             },
             async run() {
               writes.push({sql,args});
+              if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 const current=rateBuckets.get(args[0]) || 0;
@@ -644,6 +645,21 @@ test("direct super-admin can read cross-admin CARD history with audit",async()=>
   assert.ok(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT INTO admin_audit_events"))));
   assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO admin_audit_events") && x.args.includes("app_card_groups.history.super_read")));
   assert.equal(JSON.stringify(json).includes("redeem"),false);
+});
+
+test("super-admin CARD history fails closed when its audit write is unavailable",async()=>{
+  const db=mockDb({role:"super_admin",failAuditWrite:true,cardGroupHistory:[{
+    event_id:"cgh_super_fail",admin_user_id:"u1",card_id:"card-1",group_id:"group-1",
+    action:"mapping_added",actor_user_id:"u1",request_id:"trace-super-fail",
+    before_json:'{"active_group_ids":[],"group_id":"group-1","mapped":false}',
+    after_json:'{"active_group_ids":["group-1"],"group_id":"group-1","mapped":true}',
+    created_at:"2026-11-29 06:00:00",
+  }]});
+  const {res,json}=await call(db,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1",method:"GET"});
+  assert.equal(res.status,503);
+  assert.equal(json.code,"CARD_GROUP_HISTORY_AUDIT_UNAVAILABLE");
+  assert.equal("data" in json,false);
+  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO admin_audit_events")));
 });
 
 test("cross-admin CARD history rejects non-super and impersonated sessions before schema reads",async()=>{
