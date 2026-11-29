@@ -244,6 +244,8 @@ test("Worker handler allows active trial group creation",async()=>{
   const db=mockDb({activations:activeTrial});
   const {res,json}=await call(db);
   assert.equal(res.status,201);assert.equal(json.ok,true);assert.equal(businessWrites(db).filter(x=>x.sql.startsWith("INSERT INTO app_groups")).length,1);
+  const catalogEvent=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(catalogEvent);assert.match(catalogEvent.sql,/current_generation \+ 1/);assert.match(catalogEvent.sql,/'upsert', 'group'/);
 });
 
 test("Worker handler rejects expired trial group deletion before business write",async()=>{
@@ -259,6 +261,8 @@ test("Worker handler allows expired formal deletion only through owner and cutof
   const del=businessWrites(db).find(x=>x.sql.startsWith("DELETE FROM app_groups"));
   assert.ok(del);assert.match(del.sql,/admin_user_id = \?/);assert.match(del.sql,/datetime\(created_at\) <= datetime\(\?\)/);
   assert.deepEqual(del.args,["g1","u1","2026-11-01T00:00:00.000Z"]);
+  const tombstone=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(tombstone);assert.match(tombstone.sql,/'tombstone'/);assert.match(tombstone.sql,/clock.now \+ 86400/);
 });
 
 test("Worker handler rejects formal-expiry delete of post-cutoff resource",async()=>{
@@ -303,6 +307,7 @@ test("Worker handler associates only through group-owner and source-owner SQL pr
   assert.equal(res.status,201);
   const write=businessWrites(db).find(x=>x.sql.includes("app_group_sources"));
   assert.ok(write);assert.match(write.sql,/app_groups WHERE id = \? AND admin_user_id = \?/);assert.match(write.sql,/source_ownership WHERE source_id = \? AND user_id = \?/);
+  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events") && /'upsert', 'group'/.test(x.sql)));
 });
 
 test("Worker handler associates APP member only through group-owner SQL predicate",async()=>{
@@ -311,6 +316,7 @@ test("Worker handler associates APP member only through group-owner SQL predicat
   assert.equal(res.status,201);
   const write=businessWrites(db).find(x=>x.sql.includes("app_group_members"));
   assert.ok(write);assert.match(write.sql,/app_groups WHERE id = \? AND admin_user_id = \?/);
+  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO app_admin_catalog_events") && /'upsert', 'group'/.test(x.sql)));
 });
 
 
