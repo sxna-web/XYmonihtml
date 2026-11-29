@@ -33,3 +33,14 @@
 
 ## 下一批唯一优先任务
 重新取得并校验 `app/versions/6.00.50/StarJump-6.00.50-source.zip`，核对 SHA-256 后解包；并只读检查 PR #2 当前 Worker49 的 groups/links 代码、D1 表和变更写入路径。先冻结 API schema、scope-generation、tombstone 和 ACK 的端到端契约及回滚测试，再开始 A+B 实现。不能先写 APP 或 Worker 单边代码。
+
+
+## 读取状态纠正补充
+
+本补充创建后再次核对发现，仓库已有先前的主设计与 DEV1/Worker B 报告；首次搜索没有命中是搜索词不准确，不能据此判断文件不存在。准确记录如下：
+- 主设计：`docs/app/versions/6.00.50/APP_动态分组与服务端生命周期A+B联合实施设计_V1_2026-11-29.md`（blob `ceaa941287906d663757df3d2878c01720edc1d4`）。本文件仅补充，不取代它。
+- APP DEV1 报告：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV1_源码补丁与静态验收记录_2026-11-29.md`（blob `ea40937c0682a52cf68b5419cc52defef48f6deb`）。本地 ZIP 尚未上传 GitHub；18/18 为报告记录，本会话未重跑。
+- Worker B DDL 报告：`docs/backend/StarJump_V2.5_APP动态分组生命周期同步表DDL候选与SQLite验收记录_2026-11-29.md`（blob `3e7bc2fe791ef6305f2eb46b08a234f1339a5229`）。候选分支存在，CI Run `46213859240` / job `141193335550` 为 SQLite-only success。
+- Worker handler generation/tombstone/ACK 仍未实现；真实 D1 未执行；未部署。
+
+下一会话必须先读上述主设计、DEV1 报告、DDL 报告和本会话记录，并核对候选分支当前 head；不能只看本补充文件或旧摘要。
