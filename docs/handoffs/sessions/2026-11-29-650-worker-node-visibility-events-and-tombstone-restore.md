@@ -221,3 +221,11 @@ GitHub Actions Run：`46222099456`
 - 最新候选 Worker 代码 HEAD：3a72a3cf9ebc32d053eaad7794fa6c845829cec8；Worker.js blob：6bf20fe48ab1cb650ada270b156571a1bb895da1；Worker handler test blob：432445cb8bee38a105c4fa52621b846c7bb48432；SQLite test blob：a09373e545ae7b573490c9c36423a2531673d194。
 - 最新 CI Run：46224548244 success：SQLite schema 8/8、Worker bulk/selection/FREE-grant SQL 6/6、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 **157 项**。
 - 该验证仍仅为 GitHub runner SQLite/mock-D1/Node 自动化；未读取真实 D1 schema 或数据，未执行真实 D1 migration/DDL/DML。
+## 16. 续批补充：FREE grant 幂等与旧五槽建议纠正
+
+- 卡密激活写入 app_free_grants 已改为 INSERT ... SELECT ... WHERE NOT EXISTS，按 device_id + admin_user_id 幂等；SQLite 测试刻意不建 unique index，重复执行仍只产生一条 grant。候选 Worker 代码 HEAD：3a72a3cf9ebc32d053eaad7794fa6c845829cec8；Worker.js blob：6bf20fe48ab1cb650ada270b156571a1bb895da1。
+- 最新 clean CI Run：46224548244 success：SQLite schema 8/8、Worker bulk/selection/FREE-grant SQL 6/6、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 115/115、Worker syntax PASS，共 157 项。
+- 已修正兼容性审计报告中旧的“五槽兼容入口”建议：用户最新决定是旧五槽与 APK 静态订阅 URL/Paste.gg 机制彻底废弃，不恢复、不复用、不作为 fallback。历史本地组/节点/规则只保留原数据，不自动认领为动态远端组。
+- APP DEV1 报告确认文件名 StarJump-6.00.50-DynamicGroups-AB-DEV1-source.zip、2,389,676 bytes、SHA-256 e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c；报告称仅在此前工作容器生成、尚未上传 GitHub。本轮 Library 精确搜索和 GitHub tree 均未找到 ZIP 本体；只找到原始 6.00.50 source ZIP，不可拿它替代 DEV1。
+- 因缺少 DEV1 ZIP 字节，不能独立复核 SHA/ZIP、读取 Room v9 实际源码或开始 APP parser/Room/WorkManager 实施；不得从报告或原始 ZIP 重造 DEV1。下一步需用户上传上述 DEV1 ZIP 到当前对话。
+- 真实 D1 schema/数据仍未读取；未执行真实 D1 migration/DDL/DML、Worker deployment、Cloudflare/Secrets 修改、Staging/生产操作；PR #2 仍 Draft/Open/Unmerged。
