@@ -293,3 +293,14 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 用户已明确允许超级管理员转移已激活/已使用卡密；此前建议“已激活一律拒绝”已被用户选择覆盖。
 - 但 entitlement/device continuity、CARD mapping 重新分配、FREE grant 是否保持旧 owner scope 尚未冻结。实施前必须读取影响分析并确认这些边界；不得仅改 card owner 导致 entitlement JOIN 失配。
 - 详细记录：docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md。
+
+
+## 2026-11-29｜CARD owner-transfer 业务规则冻结（第657批）
+
+- 最新独立记录：`docs/handoffs/sessions/2026-11-29-657-card-owner-transfer-policy-approved.md`（main commit `bdc54014aaad2331b9e7611fe92d019fd0eee974`）。
+- 用户正式确认允许超级管理员转移已激活/已使用卡密。转移时全部相关 entitlement 同步更改 admin_user_id，保留 entitlement ID、device_id、starts_at、expires_at、purge_at、status；不得重置设备绑定/有效期。
+- 仅撤销旧 owner + 目标 card 的 active CARD mappings，追加旧 owner scope append-only history/catalog events；新 owner 不自动继承旧 groups，需重新分配。共享组下其他卡密 mapping 不受影响。
+- FREE grant 保留原 device_id + old_admin_id，不转移、不删除、不自动创建新 owner grant；历史激活事件/审计保留原 owner。
+- 仅本人有效 super_admin session，拒绝 legacy ADMIN_TOKEN/acting-as；target 必须 active。owner/card/entitlement/mapping/history/catalog/idempotency/audit 必须同一原子 D1 batch，CAS 和幂等冲突 fail closed。
+- 以上为已确认业务规则，不代表代码实现/真实 D1 migration/Worker 部署。候选分支实现必须先核对 schema triggers 和测试；不得未经单独授权触碰真实 D1、Secrets/bindings、部署、Staging/生产或 PR merge。
+- 每次继续先读取第657批独立记录与最新候选分支实际 HEAD。
