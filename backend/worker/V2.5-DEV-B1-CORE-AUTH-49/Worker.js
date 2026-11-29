@@ -4373,7 +4373,7 @@ async function runVipCardMaintenance(db, ctx) {
 
 async function userAppCardGroupsRoute(req, env, url, ctx) {
   // Protocol66 card-group endpoint is isolated. Fail closed until
-  // both reviewed mapping/idempotency tables exist; never attempt implicit DDL.
+  // all reviewed mapping, idempotency, and append-only history tables exist; never attempt implicit DDL.
   const requiredTables = ["app_card_group_mappings", "app_card_group_admin_requests", "app_card_group_mapping_history"];
   let present;
   try {
