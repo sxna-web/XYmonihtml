@@ -221,3 +221,8 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 ## 2026-11-29｜第 651 批最新独立会话记录指针
 
 继续 CARD 分组关联历史时，必须读取：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`（main commit `6d75be97aa5677e1245dcdf5d26b8e743d5e8c60`）。本批候选代码 HEAD `84128886c435d705331407127da08e06d0214745`，Run `46231257218` success，224 项隔离 SQLite/mock-D1/Node 自动化测试通过，Worker syntax PASS。该记录覆盖旧的 CARD history 无 cursor 状态；真实 D1、Worker runtime、部署和 APP 真机仍未验证。
+
+
+## 2026-11-29｜第 651 批后续修正指针（225 项验证）
+
+覆盖上方较早的 224 项状态：最新候选代码验证 HEAD 为 `d02eea8a329ccad3a9d5a8304ef351848f867630`，Run `46231327017` success，225 项自动化测试通过、Worker syntax PASS。当前候选分支 HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a` 为后续文档提交。最新独立会话仍为 `docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`，补充核验 commit `3f1be6029aba793600d888a9d6168fe859d766a1`。超管可按原 owner scope 读取卡密转移前历史；VIP 仍不可跨 owner；超管审计先于历史读取。真实 D1/Worker runtime/部署仍未验证。
