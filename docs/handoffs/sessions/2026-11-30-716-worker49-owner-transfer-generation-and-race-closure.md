@@ -5,7 +5,7 @@
 - main 起始 HEAD：`855ca174365ba479f8698622402045def557e8ee`
 - candidate HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`
 - compare：diverged，candidate ahead 894 / behind 604，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`，132 项文件差异。
-- 报告：`docs/audits/StarJump_Worker49第716批owner-transfer双边generation与竞态闭包审计_2026-11-30.md`
+- 报告：`docs/audits/StarJump_Worker49第716批owner-transfer双边generation与竞态闭包审计_2026-11-30.md`；创建 commit `a421e32a6b2c0d3f73206d5e0bcde828f6f7f766`。
 
 ## 1. 本批实际读取
 - 根目录 AGENTS.md、README.md、V2.5 功能基线、目录归类规范、工具可靠性总方案；
