@@ -530,3 +530,13 @@
 - DEV1 ZIP 名称 StarJump-6.00.50-DynamicGroups-AB-DEV1-source.zip，报告 SHA-256 e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c，2,389,676 bytes。Library/GitHub 未找到 ZIP 本体；不得重造或用原始 6.00.50 ZIP 替代。
 - 下一步需要用户上传 DEV1 ZIP 到当前对话，核验本体后继续 APP V2 parser/Room v9/atomic snapshot/WorkManager cleanup/ACK-after-commit。真实 D1/部署/Secrets/PR merge 均未执行。
 - 最新独立会话记录 commit：5db963fa9e83a7df81cfdcfa6d5f1782848b2b3f。
+
+
+## 2026-11-29｜VIP 卡密驱动动态分组规则补充
+
+- 用户明确补充：后续 CARD 动态分组按 VIP 管理员的卡密配置与关联关系分配，不按 APP 用户 ID 单独决定卡密分组。
+- 已更新主设计 `docs/app/versions/6.00.50/APP_动态分组与服务端生命周期A+B联合实施设计_V1_2026-11-29.md`：新增 3.3，冻结管理员归属、卡密 entitlement 驱动可见性、FREE/CARD 分离、管理员隔离、卡密敏感信息保护、关联历史审计及实时 generation/event 规则。
+- 已更新候选分支协议 `docs/backend/StarJump_APP动态分组A+B统一API与生命周期协议_V2_2026-11-29.md`：新增 2.1 CARD catalogs 授权语义。候选分支 commit：`83c66d8f096dfb036da9d3620824d77d0cc7fc9f`。
+- 明确保留既有规则：卡密激活后归属发行管理员；VIP 到期不自动改变卡密归属；超级管理员可按权限调整；卡密失效不撤销独立 FREE grant；VIP 管理员只管理自己名下卡密，超管可全局查看/管理；卡密原文不得进入公开 URL/分享链接/日志，分享链接使用独立随机令牌。
+- **仍待用户确认的唯一业务基数项**：一张卡密能否关联多个 CARD 分组，以及一个 CARD 分组能否关联多张卡密。不得擅自按一对一实现。
+- 本轮仅更新设计/协议文档，未修改 Worker/APP 业务代码、数据库、Secrets 或 Cloudflare；未执行 D1、未部署、未合并 PR、未运行新测试。真实实现仍待 DEV1 ZIP 源码可用后接续。
