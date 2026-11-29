@@ -960,7 +960,7 @@ test("APP card mapping read rechecks current card state after entitlement token 
   const db=mockDb({
     cardGroupMappingTable:true,
     forceInitialEntitlements:true,
-    appEntitlements:[{id:"ent-raced-disable",admin_user_id:"admin-a",card_id:"card-disabled",expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appEntitlements:[{id:"ent-raced-disable",admin_user_id:"admin-a",card_id:"card-disabled",expires_at:"2099-01-01 00:00:00",status:"active",entitlement_current:1,expiry_pending:0}],
     appCards:[{id:"card-disabled",admin_user_id:"admin-a",status:"inactive",manual_disabled:1,expires_at:"2099-01-01 00:00:00"}],
     appGroups:[
       {id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1},
