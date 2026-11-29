@@ -168,7 +168,7 @@ async function call(db,{path="/api/user/app-groups",method="POST",role="user",bo
     method,headers:{"Authorization":authorization,"Content-Type":"application/json"},
     ...(method==="GET"||method==="DELETE"?{}:{body:JSON.stringify(body)}),
   });
-  const res=await worker.fetch(req,{DB:db,SESSION_PEPPER:sessionPepper,DIAGNOSTICS:"1"});
+  const res=await worker.fetch(req,{DB:db,SESSION_PEPPER:sessionPepper});
   return {res,json:await res.json()};
 }
 
