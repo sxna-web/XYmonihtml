@@ -27,7 +27,16 @@
 - 卡密激活后的发行管理员归属沿用既有规则；VIP 会员到期不改变卡密归属，超级管理员可按权限调整归属。卡密原文不得放入 URL、分享链接或日志，关联使用内部 card_id/entitlement_id；公开分享使用独立随机令牌。
 - 卡密分组关联变化、卡密换绑/撤销、分组改型与节点变化必须进入对应管理员 generation/event，并可追溯操作者、时间及前后关联。
 
-**未冻结的基数规则：** 一张卡密可关联一个还是多个 CARD 分组，以及一个 CARD 分组可否关联多张卡密，尚待用户明确。实现不得静默假定一对一；关联 schema 应保持可表达关系并将基数约束作为显式待确认项。
+**基数规则（用户本轮确认，正式冻结）：CARD 卡密与节点分组在同一 VIP 管理员 scope 内采用多对多关联。** 一张卡密可以关联多个 CARD 分组；一个 CARD 分组可以关联同一管理员名下多张卡密。数据模型使用显式 card-group mapping 关联表，不设单卡单组或单组单卡约束，只防止完全相同的 `(admin_user_id, card_id, server_group_id)` 重复关联。
+
+协议语义：
+- 新卡密后台默认先分配一个组仅为 UI 默认行为，不构成数据模型上限。
+- 每次写入必须从服务端卡密发行/归属记录和分组归属记录验证二者属于同一管理员；不能信任请求体 admin/card/group 字段完成授权。
+- APP 的 CARD catalog 按 `admin_user_id + server_group_id` 聚合；同一管理员同一分组被多张有效卡密授权时只返回一份 group，但必须保留完整 `card_ids` / `entitlement_ids` provenance。
+- 删除某一 card-group mapping 或某张卡密失效时，只有在该设备不再通过任何其他有效 card/entitlement 获得该组时，才使该组对该设备不可见。不可因移除一条关联误撤销其他有效卡密的授权。
+- 卡密状态、归属、mapping、entitlement 变化必须重算设备可见 scope，并按设备 snapshot diff 处理撤权；共享分组仍有有效授权时保持可见。
+- FREE grant 不进入 CARD mapping 表，不与 CARD provenance 合并。
+- 关联变更历史须保留操作者、时间、前后关系和事件；卡密原文不得作为关联键、URL 参数或日志字段。
 
 ## 2. 身份和 generation
 
