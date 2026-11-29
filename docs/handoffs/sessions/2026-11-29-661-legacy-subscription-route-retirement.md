@@ -46,3 +46,11 @@
 ## 7. 回滚
 
 本批变更仅在候选分支。若集成测试发现问题，可按 Worker 文件与测试文件的前一提交回滚；不得因此恢复五固定槽位、旧订阅 URL 或重新开放旧 feed API。真实环境没有变更，无生产回滚操作。
+
+
+## 补充：后台 HTML / 全仓关键词扫描
+
+- 读取 main `星跃模拟后台 1.4.61.html`，blob SHA `d046f71caa5af96b0c0978013771cb0a8f101739`。未命中 Paste.gg、slot_01、slot1、五固定槽位、/api/app/nodes、/api/app/free、/api/app/groups 等关键字。
+- HTML 仍包含通用订阅源管理、URL 输入和订阅转换模拟。这是管理员节点来源/转换业务，不是旧五槽位订阅链接；未擅自删除。
+- GitHub main 默认分支代码搜索 Paste.gg、五个固定槽位、static_slot、slot_01 无结果。
+- Library 搜索未找到 6.00.50 ZIP 独立副本；GitHub main 有该 ZIP 记录，但本批未读取 ZIP 二进制内部源码。APP 端旧槽位/URL 是否彻底移除仍待核验。
