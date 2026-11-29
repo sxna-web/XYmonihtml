@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StarJump APP Groups V2 cross-end hash vector",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "vector_id": {
+      "type": "string",
+      "pattern": "^(H1|H2|H3)-[A-Z0-9][A-Z0-9._-]*$"
+    },
+    "hash_kind": {
+      "type": "string",
+      "enum": [
+        "H1",
+        "H2",
+        "H3"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending_cross_implementation",
+        "verified"
+      ]
+    },
+    "canonicalization_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "input": {
+      "type": "object",
+      "description": "Exact semantic input fixture; preserve JSON types and omit no fields unless the eventual canonicalization contract says so."
+    },
+    "expected_canonical_bytes_hex": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{2})+$"
+    },
+    "expected_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "implementation": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "Worker"
+            ]
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "source_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "test_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "test_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "implementation",
+          "commit_sha",
+          "source_path",
+          "test_path",
+          "test_name",
+          "verified_at"
+        ]
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "vector_id",
+    "hash_kind",
+    "status",
+    "canonicalization_version",
+    "input"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "expected_canonical_bytes_hex",
+          "expected_sha256",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "minItems": 2
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pending_cross_implementation"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "expected_canonical_bytes_hex"
+              ]
+            },
+            {
+              "required": [
+                "expected_sha256"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
