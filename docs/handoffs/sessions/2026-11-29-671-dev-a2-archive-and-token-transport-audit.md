@@ -43,3 +43,8 @@ Worker HEAD：`548c250f826c6bf371304a006e1fc87a6ee341af`
 - 下一步先重新检查 DEV-A2 是否出现可读取的文件/新路径/附件线索；一旦可读，核验 ZIP SHA、patch apply，再检查 Room atomic commit、LKG、空分组、ACK-after-commit 和 hash canonicalization。
 - token transport 需待 APP 本体可读后，形成双端迁移补丁与兼容测试；未经确认不得单边改 Worker route。
 - 保持 Worker 候选分支独立，不 merge、不 deploy、不触碰真实 D1。
+
+
+## 归档定位补充复核
+
+首次记录后补查 PR #1（0 条评论）及 conversation + Library 搜索，仍未找到 DEV-A2 ZIP/PATCH；命中项为无关模拟后台 HTML。继续保留“不证明用户从未上传、不要求重复上传”的边界。
