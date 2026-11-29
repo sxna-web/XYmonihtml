@@ -251,3 +251,15 @@
 - 全量 Kotlin/Java 扫描未发现 `/api/app/groups`、`/api/app/nodes` 或 `StarJumpApi.groups()`。故 APP 客户端多 token 目前用于 links；groups 多授权同步尚未接入，尽管候选 Worker49 后端 groups 已支持多 token。
 - 默认 API host `https://starjump-api-staging.synahcoo.workers.dev`；真实 Staging Worker revision 未核验。
 - 审计报告更新 commit：`b7036d2836d70a194950d9e25bdc890f18ea1f94`；总进度更新 commit：`fd1e75b596f68fe69bed9e02d1a78423aa432229`。
+
+
+### 11.3 APP 本地分组架构核查（最新）
+- Source Audit Run `46209253105` / Job `141178988787` success，已读取 ReferenceSubscription、AutoNodeStartup、GroupUpdater、GroupInterfaceAdapter、RawUpdater、GroupFragment、ProxyGroup、SagerDatabase。
+- APP 有本地 GroupFragment + Room ProxyGroup/ProxyEntity UI；但 StarJump 当前只有 5 个固定静态订阅槽（星跃节点01–05），仅 SLOT_01 有 Paste.gg HTTPS URL，02–05 是占位 URL。
+- AutoNodeStartup 只刷新已配置的静态槽，不调用 `/api/app/groups`；全量调用点扫描没有发现 APP groups/nodes API caller。
+- RawUpdater 通过原始订阅文本按 displayName 匹配更新/新增/删除节点并在 Room transaction 内提交；失败保留旧节点。不能直接作为动态 APP 分组同步，因为缺少 server group/node IDs、admin/card provenance、generation/tombstone/ACK，且需保留用户手动节点。
+- 保留组普通编辑/删除/拖动受限；自动启动会保留有效手动节点选择。
+- 新审计报告第9节：`docs/audits/StarJump_APP_6.00.50与Worker旧式接口及APPv2协议兼容性差距审计_2026-11-29.md`，commit `c2bcd5cfcc95a6c0204f31c68e498cace65ca10e`。
+- 推荐：保留现有5个静态历史槽；新增独立动态分组 Room metadata/source mapping，按稳定 server IDs、管理员/卡密来源管理；generation+tombstone+ACK；按 exact provenance 同步远端节点，不删除用户手动节点。
+- 本批未改 APP/Worker 业务代码、未做真机/Room instrumentation、未部署/未执行 DDL/DML/未合并 PR。
+- 总进度更新 commit：`2c9d26ad8ebf2a7416df974dc2f37be6ecd73cd7`。
