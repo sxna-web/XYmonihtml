@@ -46,7 +46,7 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
             return { sql, bind(...binds) { calls.push({sql,binds}); return this; } };
           }};
           const statements = buildCardOwnerTransferStatements(db, {
-            actorId:"root", requestId:"req-657", idempotencyKey:"key-657",
+            actorId:"root", requestId:"req-657", idempotencyKey:"key-657-01",
             payloadSha256:"a".repeat(64),
             responseJson:JSON.stringify({ok:true,cardId:"card1",oldAdminId:"old",newAdminId:"new",entitlementCount:1,revokedMappingCount:2,requestId:"req-657"}),
             cardId:"card1", oldAdminId:"old", targetAdminId:"new",
