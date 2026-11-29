@@ -5519,7 +5519,7 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
     if (attempt < 2) return retry(attempt + 1);
     return fail("目录正在更新，请稍后重试", 503, { code: "APP_CATALOG_SNAPSHOT_UNSTABLE" });
   }
-  const clock = await db.prepare("SELECT unixepoch() AS server_time").first();
+  const clock = await db.prepare("SELECT unixepoch() AS server_time").bind().first();
   const catalogs = ids.map(adminId => ({
     admin_user_id: adminId,
     generation: finalGenerations.get(adminId) || 0,
@@ -5710,6 +5710,8 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
         next => appGroupsForDevice(req, env, url, next))
     : json({ ok: true, data: { ...metadata, groups } });
 
+}
+
 async function appGroupsAckForDevice(req, env, url) {
   const db = env.DB;
   const deviceId = s(url.searchParams.get("device_id"), 80);
@@ -5840,9 +5842,6 @@ async function appGroupsAckForDevice(req, env, url) {
     ack_count: acks.length,
   } });
 }
-
-}
-
 /* ────────────────────────────── 管理员分享编号 ────────────────────────────── */
 /** 6 位编号：用户扫码/手输即可绑定到某个管理员（只用于免费分组与入口链接） */
 
