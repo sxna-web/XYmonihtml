@@ -126,6 +126,8 @@ jobs:
               "StarJumpTokenVault.kt",
               "StarJumpEntitlementEntity.kt",
               "ActivationActivity.kt",
+              "GroupFragment.kt", "ProxyGroup.kt", "RawUpdater.kt",
+              "SagerDatabase.kt",
           }
           with zipfile.ZipFile(archive) as zf:
               for name in zf.namelist():
