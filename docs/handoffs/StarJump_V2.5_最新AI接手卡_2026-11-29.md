@@ -1173,3 +1173,16 @@
 - mock batch回滚仅限定ACK batch，避免影响其他业务测试。首次#285因回滚模拟范围过宽导致既有非ACK测试失败；修正后Actions #286 / run `46273082184` SUCCESS，Worker syntax PASS，Worker handler integration 150/150 PASS、0 FAIL，其他步骤全绿。
 - 本批不证明真实Cloudflare D1事务/并发或Worker runtime；APP Kotlin/Room/WorkManager、Gradle/真机、Staging/生产未验证。未修改业务代码/DDL/DML/Secrets/bindings，未部署、merge。
 - **下一步：**评估相同event不同result_hash重放冲突策略；补充相同generation重提、旧generation回退与响应契约边界测试；DEV-A2源码可读后核验APP重试与本地状态机。
+
+
+## 第683批续接｜Worker49 ACK不同result_hash重放冲突语义审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-683-worker-ack-result-hash-conflict-audit.md`，commit `df97c97255775dd11248a1df00b81026bfb3e657`。
+- 报告：`docs/audits/StarJump_Worker49_ACK不同result_hash重放冲突语义审计_第683批_2026-11-29.md`，commit `678635adccba7caf424e1e92e125bb5c502ff533`。
+- 开发进度更新commit：`a0077e2b866b204404d1f9216ccbb9df7fac9ce7`。
+- Worker候选HEAD仍为`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`；本批只读审计，无代码/测试/DDL变更，无新CI。
+- DDL ACK表主键`(device_id,event_id)`；Worker使用`INSERT OR IGNORE`，不读取既有hash、不做batch内hash相等断言。不同hash重放也会被忽略、保留首次hash，但仍按请求数组长度返回成功ack_count。
+- 建议待双端协议确认后：相同hash重放幂等成功；不同hash重放409 `ACK_RESULT_HASH_CONFLICT`。必须在D1 batch内断言“既有记录不存在或hash相同”，避免仅前置SELECT造成并发竞态。不得覆盖首次hash或改变主键。
+- DEV-A2源码及hash canonicalization仍不可读，不能确认APP同event重试hash稳定；建议未冻结、未实施。
+- 未运行Node tests/新CI、真实D1/Worker runtime、APP Gradle/Room/真机、Staging/生产；未部署、未merge。
+- **下一步：**源码可读后核验hash canonicalization和APP重试稳定性，再决定是否实施异hash409并增加并发与混合batch测试。
