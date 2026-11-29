@@ -6396,6 +6396,67 @@ async function userShareCodeRoute(req, env, url, ctx) {
 }
 
 /** 公开解析：编号 → 管理员（给 APP 绑定用） */
+async function appFreeGrantFailedAttempt(db, req, deviceId, env, response) {
+  const result = await recordAppRedeemFailure(db, req, deviceId, env);
+  if (result.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
+  if (!result.ok) return appRedeemRateLimited();
+  return response;
+}
+
+/**
+ * One-time FREE grant keyed by device + VIP admin. Repeated claims return the
+ * existing grant; the insert rechecks the share code and permission atomically.
+ */
+async function appFreeGrantRoute(req, env) {
+  const db = env.DB;
+  const body = await readJson(req);
+  const code = s(body.code, 12).toUpperCase();
+  const deviceId = s(body.device_id, 80);
+  if (!/^[A-Z0-9]{4,12}$/.test(code)) return fail("管理员编号格式不正确", 400);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
+
+  const throttle = await checkAppRedeemRateLimit(db, req, deviceId, env);
+  if (throttle.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
+  if (!throttle.ok) return appRedeemRateLimited();
+
+  const share = await db.prepare(
+    "SELECT c.admin_user_id, u.username FROM admin_share_codes c LEFT JOIN app_users u ON u.id = c.admin_user_id WHERE c.code = ?",
+  ).bind(code).first();
+  if (!share || !validId(share.admin_user_id)) {
+    return appFreeGrantFailedAttempt(db, req, deviceId, env, fail("管理员编号不存在", 404, { code: "ADMIN_SHARE_CODE_NOT_FOUND" }));
+  }
+  const adminId = s(share.admin_user_id, 80);
+  const perms = await db.prepare(
+    "SELECT free_group_enabled FROM admin_app_perms WHERE admin_user_id = ?",
+  ).bind(adminId).first();
+  if (!perms || Number(perms.free_group_enabled) !== 1) {
+    return fail("该管理员尚未开放免费分组", 403, { code: "FREE_GROUP_DISABLED" });
+  }
+
+  const existing = await db.prepare(
+    "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
+  ).bind(deviceId, adminId).first();
+  await db.prepare(
+    `INSERT OR IGNORE INTO app_free_grants(device_id, admin_user_id)
+       SELECT ?, ?
+        WHERE EXISTS (SELECT 1 FROM admin_share_codes WHERE code = ? AND admin_user_id = ?)
+          AND EXISTS (SELECT 1 FROM admin_app_perms WHERE admin_user_id = ? AND free_group_enabled = 1)`,
+  ).bind(deviceId, adminId, code, adminId, adminId).run();
+  const grant = await db.prepare(
+    "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
+  ).bind(deviceId, adminId).first();
+  if (!grant) return fail("免费分组授权未确认，请稍后重试", 503, { code: "FREE_GRANT_UNCONFIRMED" });
+
+  return json({ ok: true, data: {
+    device_id: deviceId,
+    admin_user_id: adminId,
+    admin_name: share.username || null,
+    granted: true,
+    already_granted: !!existing,
+    free_group_enabled: true,
+  } });
+}
+
 async function appResolveRoute(req, env, url) {
   const db = env.DB;
   const code = s(url.searchParams.get("code"), 12).toUpperCase();
@@ -7203,6 +7264,10 @@ export default {
       if (url.pathname === "/api/app/download" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await downloadRoute(req, env, url));
+      }
+      if (url.pathname === "/api/app/free-grant" && req.method === "POST") {
+        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
+        return withCors(await appFreeGrantRoute(req, env));
       }
       if (url.pathname === "/api/app/resolve" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
