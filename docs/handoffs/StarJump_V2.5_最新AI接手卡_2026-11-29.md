@@ -772,3 +772,14 @@
 - 原始激活事件/历史 owner 不改写；仅本人有效 super_admin session，拒绝 legacy ADMIN_TOKEN/acting-as；target active；所有变更与幂等、CAS、history、catalog generation/event、audit 同一 D1 原子 batch。
 - 该规则已覆盖此前“entitlement/FREE grant 待确认”阻断。**仅业务规则已冻结，代码尚未实施**。不得把候选 CI 误称真实 D1/Worker runtime 或生产验证。
 - 下一步：在候选分支重新核对当前 HEAD、schema triggers、测试 workflow，实施 owner-transfer 原子事务和回归测试。未获单独授权不得执行真实 D1 DDL/DML、Secrets/bindings、Worker 部署、Staging/生产或 PR merge。
+
+
+## 第657批后续进展｜CARD owner-transfer 候选实现（CI待核验）
+
+- 最新独立记录：docs/handoffs/sessions/2026-11-29-657-card-owner-transfer-policy-approved.md，main commit 379baba379d356d3f13a17ea708e712ba09eacc9。
+- 用户确认的三条规则已冻结：CARD entitlement随卡密迁移并保留原ID/device/有效期；旧owner目标卡CARD mappings撤销并保留history/catalog events，新owner不继承旧组；FREE grant保留旧owner，不迁移/删除/自动新增。
+- 候选分支已写入 SQL plan、D1 adapter、Worker route POST /api/super/app-cards/:cardId/transfer-owner、candidate migration/fixture、Python/Node/Worker tests和CI steps。
+- 最新已知候选实现提交 a4e3d8a68e1c0aaf8efaca3e642673ea150bac43；下一轮必须重新读取分支ref、文件和Actions状态。
+- 新增测试尚未获得可核验 GitHub Actions run/job/log；不得标记 PASS。候选实现未真实 D1/Worker runtime验证。
+- 未执行真实 D1 DDL/DML、Cloudflare Secrets/bindings、Worker部署、Staging/生产、PR merge、APP Room/真机或APK构建。
+- 下一步优先：取得 CI run 证据并修复失败；随后独立审计SQL binds、transaction rollback、catalog trigger顺序、幂等恢复和历史归属。
