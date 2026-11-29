@@ -6006,12 +6006,225 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
   } });
 }
 
+async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
+  const db = env.DB;
+  const deviceId = s(url.searchParams.get("device_id"), 80);
+  const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
+  if (tokens.length > 100) return fail("授权令牌数量过多", 400, { code: "TOO_MANY_ENTITLEMENT_TOKENS" });
+
+  // Expired/purged rows remain device-bound revocation proof for the local 24h cleanup window.
+  const entitlementResult = await db.prepare(
+    \`SELECT e.id, e.admin_user_id, e.card_id, e.expires_at, e.purge_at, e.status,
+            c.status AS card_status, COALESCE(c.manual_disabled, 0) AS card_manual_disabled,
+            c.expires_at AS card_expires_at,
+            CASE WHEN e.status = 'active'
+                   AND datetime(e.expires_at) > datetime('now')
+                   AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
+                   AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
+                 THEN 1 ELSE 0 END AS entitlement_current,
+            CASE WHEN e.status = 'active'
+                   AND (datetime(e.expires_at) <= datetime('now')
+                     OR c.status <> 'used' OR COALESCE(c.manual_disabled, 0) <> 0
+                     OR (c.expires_at IS NOT NULL AND datetime(c.expires_at) <= datetime('now')))
+                 THEN 1 ELSE 0 END AS expiry_pending,
+            unixepoch(e.expires_at) AS expires_at_epoch,
+            unixepoch(e.purge_at) AS purge_at_epoch
+       FROM app_entitlements e
+       JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+      WHERE e.device_id = ?
+      ORDER BY e.created_at DESC\`,
+  ).bind(deviceId).all();
+  const entitlementRows = entitlementResult?.results || [];
+  // Do not publish a changed entitlement view until scheduled expiry maintenance
+  // has appended the corresponding admin catalog generation event.
+  if (entitlementRows.some(row => Number(row.expiry_pending) === 1)) {
+    return fail("授权到期清理正在处理中，请稍后同步", 503, { code: "ENTITLEMENT_EXPIRY_PENDING" });
+  }
+
+  const verifiedEntitlements = [];
+  for (const entitlement of entitlementRows) {
+    for (const token of tokens) {
+      if (await verifyEntToken(env, entitlement.id, deviceId, token)) {
+        verifiedEntitlements.push(entitlement);
+        break;
+      }
+    }
+  }
+  if (verifiedEntitlements.length !== entitlementRows.length) {
+    return fail("部分设备授权令牌缺失或无效，不能生成完整分组快照", 403, {
+      code: "INCOMPLETE_ENTITLEMENT_SET",
+    });
+  }
+
+  const activeEntitlements = verifiedEntitlements.filter(row => Number(row.entitlement_current) === 1);
+  const expiredEntitlements = verifiedEntitlements.filter(row => Number(row.entitlement_current) !== 1);
+  const activeAdminIds = [...new Set(activeEntitlements.map(x => x.admin_user_id).filter(Boolean))].sort();
+  const expiredAdminIds = [...new Set(expiredEntitlements.map(x => x.admin_user_id).filter(Boolean))].sort();
+  const freeGrants = await db.prepare(
+    "SELECT admin_user_id FROM app_free_grants WHERE device_id = ? ORDER BY admin_user_id",
+  ).bind(deviceId).all();
+  const freeAdminIds = [...new Set((freeGrants.results || []).map(x => x.admin_user_id).filter(Boolean))].sort();
+  const catalogAdminIds = [...new Set([...activeAdminIds, ...expiredAdminIds, ...freeAdminIds])].sort();
+  if (!catalogAdminIds.length) return fail("授权已过期或不存在", 403, { code: "ENTITLEMENT_EXPIRED" });
+
+  const beforeGenerations = await readAppCatalogGenerations(db, catalogAdminIds);
+  const groupMap = new Map();
+  const addGroup = async (group, cardId = null, entitlementId = null) => {
+    const key = String(group.admin_user_id) + ":" + String(group.id);
+    let item = groupMap.get(key);
+    if (!item) {
+      const nodeList = await groupNodeList(db, group.id);
+      item = {
+        id: group.id, admin_user_id: group.admin_user_id,
+        name: group.name, mode: group.mode, locked: true,
+        free: group.mode === "free", card_ids: [], entitlement_ids: [],
+        nodes: nodeList.nodes, nodes_complete: nodeList.complete,
+      };
+      groupMap.set(key, item);
+    }
+    if (cardId && !item.card_ids.includes(cardId)) item.card_ids.push(cardId);
+    if (entitlementId && !item.entitlement_ids.includes(entitlementId)) item.entitlement_ids.push(entitlementId);
+  };
+
+  if (activeAdminIds.length) {
+    const placeholders = activeAdminIds.map(() => "?").join(",");
+    const publicAssigned = await db.prepare(
+      \`SELECT g.* FROM app_groups g
+        WHERE g.admin_user_id IN (\${placeholders}) AND g.enabled = 1 AND (
+          g.mode = 'public'
+          OR (g.mode = 'assigned' AND EXISTS (
+            SELECT 1 FROM app_group_members m
+             WHERE m.group_id = g.id AND m.device_id = ?
+          ))
+        )
+        ORDER BY g.admin_user_id,
+          CASE g.mode WHEN 'public' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END,
+          g.sort ASC, g.created_at ASC\`,
+    ).bind(...activeAdminIds, deviceId).all();
+    for (const group of publicAssigned.results || []) await addGroup(group);
+
+    let cardGroupsReady = false;
+    let cardGroupsError = false;
+    try {
+      const table = await db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      ).bind("app_card_group_mappings").first();
+      if (table) {
+        const authorizedIds = new Set(activeEntitlements.map(x => x.id));
+        const mapped = await db.prepare(
+          \`SELECT g.*, m.card_id, e.id AS entitlement_id
+             FROM app_card_group_mappings m
+             JOIN app_entitlements e
+               ON e.card_id = m.card_id
+              AND e.admin_user_id = m.admin_user_id
+              AND e.device_id = ?
+              AND e.status = 'active'
+              AND datetime(e.expires_at) > datetime('now')
+             JOIN app_cards c
+               ON c.id = m.card_id
+              AND c.admin_user_id = m.admin_user_id
+              AND c.status = 'used'
+              AND COALESCE(c.manual_disabled, 0) = 0
+              AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
+             JOIN app_groups g
+               ON g.id = m.group_id
+              AND g.admin_user_id = m.admin_user_id
+              AND g.mode = 'card'
+              AND g.enabled = 1
+            WHERE m.status = 'active'
+            ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id\`,
+        ).bind(deviceId).all();
+        for (const group of mapped.results || []) {
+          if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id, group.entitlement_id);
+        }
+        cardGroupsReady = true;
+      } else {
+        cardGroupsError = true;
+      }
+    } catch {
+      cardGroupsError = true;
+    }
+    for (const adminId of freeAdminIds) {
+      const freeGroups = await db.prepare(
+        \`SELECT * FROM app_groups
+          WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
+            AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
+          ORDER BY sort, created_at\`,
+      ).bind(adminId).all();
+      for (const group of freeGroups.results || []) await addGroup(group);
+    }
+    const groups = [...groupMap.values()];
+    for (const group of groups) {
+      group.card_ids.sort();
+      group.entitlement_ids.sort();
+    }
+    const metadata = {
+      entitled: true,
+      admin_user_id: activeEntitlements[0]?.admin_user_id || null,
+      admin_user_ids: activeAdminIds,
+      active_admin_user_ids: activeAdminIds,
+      expired_admin_user_ids: expiredAdminIds,
+      free_admin_user_ids: freeAdminIds,
+      entitlements: activeEntitlements.map(x => ({
+        id: x.id, admin_user_id: x.admin_user_id, card_id: x.card_id,
+        expires_at: x.expires_at, purge_at: x.purge_at, status: x.status,
+      })),
+      expired_entitlements: expiredEntitlements.map(x => ({
+        id: x.id, admin_user_id: x.admin_user_id, card_id: x.card_id,
+        expires_at_epoch: Number(x.expires_at_epoch || 0),
+        purge_at_epoch: Number(x.purge_at_epoch || (Number(x.expires_at_epoch || 0) + 86400)),
+        status: x.status,
+      })),
+      card_groups_ready: cardGroupsReady,
+      ...(cardGroupsError ? { card_groups_error: true } : {}),
+    };
+    return appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations,
+      metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next));
+  }
+
+  // Expired-only/FREE-only devices receive no CARD groups, but retain the
+  // previous admin scopes long enough to finish local 24h cleanup and ACK.
+  for (const adminId of freeAdminIds) {
+    const rows = await db.prepare(
+      \`SELECT * FROM app_groups
+        WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
+          AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
+        ORDER BY sort, created_at\`,
+    ).bind(adminId).all();
+    for (const group of rows.results || []) await addGroup(group);
+  }
+  const groups = [...groupMap.values()];
+  for (const group of groups) {
+    group.card_ids.sort();
+    group.entitlement_ids.sort();
+  }
+  const metadata = {
+    entitled: false,
+    admin_user_ids: [],
+    active_admin_user_ids: [],
+    expired_admin_user_ids: expiredAdminIds,
+    free_admin_user_ids: freeAdminIds,
+    entitlements: [],
+    expired_entitlements: expiredEntitlements.map(x => ({
+      id: x.id, admin_user_id: x.admin_user_id, card_id: x.card_id,
+      expires_at_epoch: Number(x.expires_at_epoch || 0),
+      purge_at_epoch: Number(x.purge_at_epoch || (Number(x.expires_at_epoch || 0) + 86400)),
+      status: x.status,
+    })),
+    card_groups_ready: false,
+  };
+  return appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations,
+    metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next));
+}
+
 async function appGroupsForDevice(req, env, url, attempt = 0) {
   const db = env.DB;
   const wantsV2 = url.searchParams.get("schema_version") === "2";
   if (url.searchParams.has("schema_version") && !wantsV2) {
     return fail("不支持的分组目录版本", 400, { code: "UNSUPPORTED_GROUP_SCHEMA" });
   }
+  if (wantsV2) return appGroupsForDeviceV2(req, env, url, attempt);
   const deviceId = s(url.searchParams.get("device_id"), 80);
   const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
