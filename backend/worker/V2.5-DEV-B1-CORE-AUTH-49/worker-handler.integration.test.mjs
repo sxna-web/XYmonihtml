@@ -401,6 +401,7 @@ test("APP groups schema v2 returns separate admin catalogs and generation for FR
   });
   const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2",method:"GET"});
   assert.equal(res.status,200,JSON.stringify(json));assert.equal(json.data.schema_version,2);
+  assert.equal(json.data.snapshot_complete,true);
   assert.equal(json.data.catalogs.length,1);
   assert.equal(json.data.catalogs[0].admin_user_id,"u1");
   assert.equal(json.data.catalogs[0].generation,7);
