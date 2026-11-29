@@ -20,19 +20,19 @@ const base={
   historyEventIds:["hist-g1","hist-g2"],catalogEventIds:["evt-g1","evt-g2"],
 };
 
-test("transfer plan removes old mappings, appends history/tombstones, changes owner and audits in one ordered batch",()=>{
+test("transfer plan removes old mappings, appends history/upsert events, changes owner and audits in one ordered batch",()=>{
   const db=capture();const p=buildCardOwnerTransferStatements(db,base);const sql=db.calls.map(x=>x.sql);
   const indexOf=x=>sql.findIndex(s=>s.startsWith(x));
   const request=indexOf("INSERT INTO app_card_owner_transfer_requests");
   const remove=indexOf("UPDATE app_card_group_mappings");
   const history=indexOf("INSERT INTO app_card_group_mapping_history");
-  const tombstone=indexOf("INSERT INTO app_admin_catalog_events");
+  const catalog=indexOf("INSERT INTO app_admin_catalog_events");
   const owner=indexOf("UPDATE app_cards");
   const audit=indexOf("INSERT INTO admin_audit_events");
-  assert.ok(request>0&&remove>request&&history>remove&&tombstone>history&&owner>tombstone&&audit>owner);
+  assert.ok(request>0&&remove>request&&history>remove&&tombstone>history&&owner>catalog&&audit>owner);
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_card_group_mapping_history")).length,2);
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_admin_catalog_events")).length,2);
-  assert.match(db.calls[tombstone].sql,/'tombstone', 'group'/);
+  assert.match(db.calls[catalog].sql,/'upsert', 'group'/);
   assert.match(db.calls[tombstone].sql,/unixepoch\(\) \+ 86400/);
   assert.deepEqual(db.calls[remove].binds,["old1","card1"]);
   assert.deepEqual(db.calls[owner].binds,["new1","card1","old1"]);
@@ -67,12 +67,14 @@ test("history events retain original admin owner and exact before/after mapping 
   assert.equal(h[0].binds[1],"old1");
 });
 
-test("catalog tombstones are old-admin scoped and carry transfer reason/card id",()=>{
+test("catalog upserts are old-admin scoped and revoke only this card mapping",()=>{
   const db=capture();buildCardOwnerTransferStatements(db,base);
   const e=db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_admin_catalog_events"));
   assert.equal(e[0].binds[1],"g1");
-  assert.deepEqual(JSON.parse(e[0].binds[2]),{deleted:true,reason:"card_owner_transferred",card_id:"card1"});
+  assert.deepEqual(JSON.parse(e[0].binds[2]),{reason:"card_owner_transferred",card_id:"card1",mapped:false,new_admin_user_id:"new1"});
   assert.equal(e[0].binds[3],"old1");
+  assert.match(e[0].sql,/'upsert', 'group'/);
+  assert.doesNotMatch(e[0].sql,/delete_after/);
 });
 
 test("invalid mappings, duplicate IDs, same owner and missing event IDs fail closed",()=>{
