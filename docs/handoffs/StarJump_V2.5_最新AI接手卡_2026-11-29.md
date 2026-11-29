@@ -1382,3 +1382,18 @@
 - 初次CI失败原因与修复见第697批报告；最终Worker Run `46289101899` / Job `141428370763` SUCCESS；Lifecycle V2 Run `46289101910` / Job `141428370528` SUCCESS；均对应最终HEAD。
 - 无Worker.js/APP/DDL/D1变更、无真实D1/Worker runtime/Android/Room/真机/Staging/生产验证；未merge/deploy。
 - **第698批优先：**形成H1/H2/H3双端冻结最小证据清单、ACK逐event receipt向后兼容协议草案及测试矩阵；列明APP DEV-A2必须提供/核验的DTO、Room实体/DAO、pending ACK字段、重启重试行为、canonicalization版本与固定向量。无新源码证据不重复旧扫描、不要求用户重传，不实施异hash409。
+
+
+---
+
+## 第698批续接｜APP/Worker H1/H2/H3冻结证据与ACK逐事件回执提案（2026-11-30）
+
+- 第698批报告：`docs/audits/StarJump_APP_Worker_H1H2H3双端冻结证据清单与ACK逐事件回执兼容提案_第698批_2026-11-30.md`。
+- 第698批会话：`docs/handoffs/sessions/2026-11-30-698-app-worker-hash-freeze-and-ack-receipt-proposal.md`。
+- 第698批只新增协议/证据文档；没有修改Worker.js、APP、测试代码、DDL/API、Secrets/bindings，没有运行新CI。
+- 本批复核DEV-A2实施记录：Room v10管理员作用域映射、原子快照、WorkManager延迟清理、ACK可重试、服务端确认后标记本地ACK有文档依据；H3 result_hash字段、canonicalization version、cleanup outcome持久化和跨进程重启复用同hash仍无可读源码证据。不能推断APP一定未实现，也不能启用异hash409。
+- Worker ACK当前响应仍只有device_id/applied_admin_count/ack_count；ack_count是请求条数，无逐event receipt。异hash重放可能被INSERT OR IGNORE静默忽略；H2同代snapshot_hash允许覆盖。两项均未改handler。
+- APP证据清单APP-E01..E12、Worker证据清单WRK-E01..E08、H1/H2/H3冻结边界、ACK receipt opt-in兼容提案及H1/H2/H3+ACK-C测试矩阵详见报告。
+- Worker候选HEAD仍为`537a2fa4108f815b9b654bf776d010b085b34edf`；APP候选HEAD仍为`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`；PR #2仍未合并，未部署。
+- 第697批既有CI Run `46289101899`（handler 156/156、adapter 15/15、syntax PASS）和Lifecycle V2 Run `46289101910` SUCCESS仍是最近可核验证据；第698批没有重跑。
+- **第699批唯一接手：**如出现新DEV-A2源码/Artifact线索，核验二进制本体/大小/SHA并定位APP-E01..E12；否则不重复旧搜索，转为ACK-C01..C10候选mock测试审查及H1/H2/H3向量schema规范。保持不改handler语义、不实施异hash409/同代异hash409、不改真实D1、不merge/deploy。
