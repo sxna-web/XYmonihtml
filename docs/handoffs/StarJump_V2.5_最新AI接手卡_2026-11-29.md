@@ -1554,3 +1554,18 @@
 - 当前执行环境无Docker/Podman/bwrap/iptables/nft/firejail/nsjail，network namespace创建失败；Miniflare/workerd仍不运行，不增加CI联网能力。
 - Batch77 default-deny、真实D1不连接、现有CI离线、无部署/merge边界保持不变。
 - **第709批唯一接手：**先核验用户提供的非敏感 active version 元数据；同时准备真正OS级禁网独立VM/container。两项满足后再做Miniflare本地smoke（合成内存D1）。
+
+
+---
+
+## 第709批最新接手更新｜Worker49 production compatibility_date 已取证，OS隔离仍阻塞（2026-11-30）
+
+- 第709批报告：docs/audits/StarJump_Worker49生产运行时兼容性日期截图证据与Miniflare准入复核_第709批_2026-11-30.md；创建 commit 1c3ff4b657abbbe7efc12410e4d42a803167643b。
+- 第709批会话：docs/handoffs/sessions/2026-11-30-709-worker49-runtime-date-screenshot-and-isolation-gate.md；创建 commit 5dbda24431bc5ac5ca98711af9b547592f459310。
+- 用户提供 Cloudflare Dashboard 截图，starjump-api-staging 的 production Runtime 页面显示 compatibility_date=2026-11-22；Compatibility flags 区域截图为空，按“未显示已配置标志”记录。
+- Deployments 截图显示当前活动版本短 ID a6e94146、流量100%；该信息与Runtime日期来自不同页面，未取得完整version detail JSON，不声称完成逐版本API级关联。
+- 同一 production 页面 D1 binding 显示 DB → starjump-staging。Production一律拒绝；名称带staging不代表隔离，禁止将其用作disposable D1。
+- 当前容器OS隔离复核仍失败：Linux 6.18.57 x86_64、Node v22.16.0、npm 10.9.2；Docker/Podman/bwrap/iptables/nft/firejail/nsjail均不可用；unshare -n失败Operation not permitted。
+- 状态：LIVE_COMPATIBILITY_DATE_OBSERVED / FLAGS_FIELD_EMPTY / OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN。
+- Miniflare/workerd未安装/启动；真实D1未连接/未执行SQL；未改Worker/APP/DDL/API/workflow/Secrets/bindings；未部署/merge。
+- **第710批唯一优先：**准备具备OS级禁网能力的独立Linux VM或Docker/Podman --network none容器；条件满足后固定Miniflare 4.20260730.0，先用合成内存D1跑最小smoke。现有CI继续离线。
