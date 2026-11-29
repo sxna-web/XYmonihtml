@@ -86,3 +86,12 @@
 - CI Run `46213859240` 的 job `141193335550`（local-sqlite-only）success。
 
 更正：本会话第3节“未发现 A+B DEV1 交付证据”只代表首次宽泛搜索结果，不代表仓库没有这些记录；以本节精确路径读取结果为准。APP DEV1 有基础补丁记录，Worker B 有候选 DDL + SQLite-only CI；完整 APP 同步和 Worker generation/tombstone/ACK handler 仍未完成。此前创建的补充设计不能替代早先主设计，也不能作为已实现证据。
+
+
+## 11. Worker B 候选 DDL 静态复核补记
+
+- 新读取并检查候选 SQL `APP-GROUP-SYNC-001.sql`（blob `5d3e810e6710d5a29999b04919782c3cc329286c`）、SQLite 测试（blob `b2298df569bb98fc499684e39b2434c0cb013c53`）和 workflow（blob `e0a701fff2248d65a8707a8571fad445a24cdd55`）。
+- DDL 的 generation 与 acked_generation 位于 device/admin 同一行；而 A+B 主设计需要管理员级 catalog generation 与设备级 applied/ACK 状态分离。设备级 tombstone fan-out、从未登记/删除后新设备、逐事件 ACK、24h deadline 强制语义、资源再次删除历史保留也未由当前 DDL/6项测试证明。
+- 详细报告：`docs/backend/StarJump_V2.5_APP动态分组生命周期DDL_A+B一致性静态复核_2026-11-29.md`，commit `14713956455410aadde2f713480ac316b5d12d93`。
+- 建议先修正 B 端逻辑模型，再实现 handler；不能把当前 DDL 的 SQLite CI success 等同于 A+B 协议验收通过。
+- 本批未修改候选 SQL/Worker，没有 D1/Cloudflare 操作或部署。
