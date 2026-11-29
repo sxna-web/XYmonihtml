@@ -1397,3 +1397,17 @@
 - Worker候选HEAD仍为`537a2fa4108f815b9b654bf776d010b085b34edf`；APP候选HEAD仍为`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`；PR #2仍未合并，未部署。
 - 第697批既有CI Run `46289101899`（handler 156/156、adapter 15/15、syntax PASS）和Lifecycle V2 Run `46289101910` SUCCESS仍是最近可核验证据；第698批没有重跑。
 - **第699批唯一接手：**如出现新DEV-A2源码/Artifact线索，核验二进制本体/大小/SHA并定位APP-E01..E12；否则不重复旧搜索，转为ACK-C01..C10候选mock测试审查及H1/H2/H3向量schema规范。保持不改handler语义、不实施异hash409/同代异hash409、不改真实D1、不merge/deploy。
+
+
+---
+
+## 第699批续接｜ACK整批回滚Mock修正与Hash向量Schema（2026-11-30）
+
+- 第699批报告：`docs/audits/StarJump_Worker49_ACK整批回滚Mock修正与H1H2H3向量Schema规范_第699批_2026-11-30.md`。
+- 第699批会话：`docs/handoffs/sessions/2026-11-30-699-ack-atomic-rollback-mock-and-hash-vector-schema.md`。
+- Worker候选HEAD更新为`5352cacd0018ec6e569463719392cbb408dbb5c3`；仅改integration test mock，不改Worker.js。APP候选HEAD仍为`bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- 新发现并修复mock batch回滚遗漏：原模型未恢复H2 deviceAdminSyncState；现增加H2 Map快照恢复及“第二条event ACK INSERT失败”测试，验证首条H3 ACK和同批H2推进一起回滚。
+- CI：Worker Auth49 Run `46290588041` SUCCESS，handler 157/157、adapter 15/15、syntax PASS；Lifecycle V2 Run `46290588038` SUCCESS。均为mock/隔离SQLite，不是真实D1。
+- 新增向量规范：`docs/protocols/app-groups-v2/hash-vectors/README.md`和`vector.schema.json`；verified fixture必须有APP与Worker双端证据；pending不得填猜测hash。
+- H1/H2/H3未冻结，APP DEV-A2真实源码证据仍待核验；ACK receipt、异hash409、H2同代异hash拒绝均未实施。PR #2未合并、Worker未部署；未改真实D1。
+- **第700批：**无新DEV-A2源码线索时不重复旧搜索；分析ACK异hash/同代H2冲突在D1事务内原子实现的SQL与并发可行性，先做隔离方案/测试，不改handler业务行为，不实施冲突拒绝，不merge/deploy。
