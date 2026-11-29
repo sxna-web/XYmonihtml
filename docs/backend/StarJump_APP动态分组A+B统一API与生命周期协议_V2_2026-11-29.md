@@ -366,3 +366,14 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 当前候选 schema trigger 负责阻止带 active mapping 的直接 owner transfer；完整超级管理员原子转移服务/路由尚未实现，不能把 trigger 放行等同于 transfer workflow 已完成。
 - 当前 VIP history API 仅允许当前 effective admin 读取自己名下卡密；超级管理员跨管理员 history 查询必须走独立超管 scope 与审计，尚未实现。当前 limit 1–100，无 cursor 分页；历史保留/归档策略尚待后续设计，不得擅自删除历史。
 - 候选 SQLite 验证已覆盖 active mapping 阻止转移、soft revoke 后允许转移、旧关系保留且新 owner 可建立新 scope 关系；不代表真实 D1 migration/Worker runtime 已验证。
+
+
+## 2.4 CARD mapping history 游标分页合同（2026-11-29）
+
+- VIP 自身历史：`GET /api/user/app-cards/:cardId/groups/history?limit=50&cursor=...`。管理员 scope 必须从服务端 effective session 推导，不接受请求体/查询参数指定 admin_id。
+- 超管跨管理员历史：`GET /api/super/app-cards/:cardId/groups/history?admin_id=...`，仅本人登录的有效 super_admin session 可用；拒绝普通用户、legacy ADMIN_TOKEN 和 acting-as 会话。admin_id 是查询目标，不是授权凭据。
+- 两接口统一采用稳定排序 `created_at DESC, event_id DESC` 与复合 keyset cursor。SQL 下一页条件：`created_at < cursor.createdAt OR (created_at = cursor.createdAt AND event_id < cursor.eventId)`。
+- cursor 使用严格校验的 base64url opaque token，payload 仅包含 createdAt/eventId；服务端校验格式、长度、控制字符和 event ID。无效 cursor 返回 400；不允许客户端提供任意排序字段或 SQL 片段。
+- limit 默认 50，范围 1–100；服务端额外读取一条判断是否还有下一页。响应返回 `next_cursor`；末页返回 null。事件历史 append-only，不允许用分页清理或覆盖历史。
+- 超管每页查询均写入 `app_card_groups.history.super_read` 审计，包含目标管理员、卡密 ID、事件数、limit 和是否有下一页；审计失败时 fail closed，不向调用者返回历史数据。不得把 cursor 或卡密原文写入审计详情。
+- 本轮实现仍只位于候选分支；真实 D1、Worker runtime、Staging/生产均未验证。
