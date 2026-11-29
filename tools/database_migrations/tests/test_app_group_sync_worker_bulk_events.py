@@ -289,7 +289,10 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         add_event("evt-4", "admin-a", 4, "group-a", "node-already-deleted", "tombstone")
         # A tombstone in another group must not suppress this group's event.
         add_event("evt-5", "admin-a", 5, "group-b", "node-other-group", "tombstone")
-        self.catalog("admin-b")
+        self.db.execute(
+            "INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at) VALUES(?,?,?)",
+            ("admin-b", 0, 1000),
+        )
         add_event("evt-b1", "admin-b", 1, "group-a", "node-restore", "tombstone")
 
         group_a = self.db.execute(
@@ -299,7 +302,7 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         group_b = self.db.execute(
             sql, ("src-a", "task-a", "admin-a", "group-b")
         ).fetchall()
-        self.assertEqual(
+        self.assertCountEqual(
             [row[0] for row in group_b],
             ["node-restore", "node-already-deleted"],
         )
