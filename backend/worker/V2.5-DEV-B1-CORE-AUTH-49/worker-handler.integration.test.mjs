@@ -194,6 +194,18 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
 function businessWrites(db) {
   return db.writes.filter(x => /^(INSERT INTO app_groups|UPDATE app_groups|DELETE FROM app_groups|INSERT OR IGNORE INTO app_group_sources|DELETE FROM app_group_sources|INSERT OR IGNORE INTO app_group_members|DELETE FROM app_group_members|INSERT INTO app_links|DELETE FROM app_links|INSERT INTO app_cards|UPDATE app_cards|INSERT INTO download_links|DELETE FROM download_links|INSERT INTO releases|DELETE FROM releases|INSERT INTO announcements|UPDATE announcements|DELETE FROM announcements|INSERT INTO node_user_metadata|INSERT INTO node_overrides|DELETE FROM node_overrides)/i.test(x.sql.trim()));
 }
+test("retired legacy APP node subscription routes return 410 without reading node feeds",async()=>{
+  for (const path of ["/api/app/nodes?device_id=device12345678&token=legacy-token",
+                      "/api/app/free?admin=u1"]) {
+    const db=mockDb();
+    const {res,json}=await call(db,{path,method:"GET"});
+    assert.equal(res.status,410,JSON.stringify(json));
+    assert.equal(json.code,"LEGACY_SUBSCRIPTION_DISABLED");
+    assert.equal(db.reads.some(x=>/FROM (node_records|subscription_sources|source_ownership)/i.test(x.sql)),false);
+    assert.equal(db.batches.length,0);
+  }
+});
+
 async function call(db,{path="/api/user/app-groups",method="POST",role="user",body={name:"Test group",mode:"assigned"},
   authorization="Bearer test-session",sessionPepper="test-pepper-test-pepper-test-pepper"}={}) {
   const req=new Request("https://worker.test"+path,{
