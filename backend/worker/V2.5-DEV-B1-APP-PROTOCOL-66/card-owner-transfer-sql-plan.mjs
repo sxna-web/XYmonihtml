@@ -48,10 +48,6 @@ export function buildCardOwnerTransferStatements(db, input) {
         WHERE c.id = ? AND c.admin_user_id = ?)
       AND EXISTS (SELECT 1 FROM app_users u
         WHERE u.id = ? AND u.role = 'user' AND u.status = 'active')
-      AND EXISTS (SELECT 1 FROM admin_vip_activations v
-        WHERE v.user_id = ? AND v.kind IN ('formal','trial')
-          AND datetime(v.starts_at) <= datetime('now')
-          AND datetime(v.ends_at) > datetime('now'))
       AND (SELECT COUNT(*) FROM app_card_group_mappings m
         WHERE m.admin_user_id = ? AND m.card_id = ? AND m.status = 'active') = ${groupIds.length}
       ${groupIds.map(() => `AND EXISTS (SELECT 1 FROM app_card_group_mappings m
@@ -59,7 +55,7 @@ export function buildCardOwnerTransferStatements(db, input) {
       AND NOT EXISTS (SELECT 1 FROM app_card_group_mappings m
         WHERE m.card_id = ? AND m.admin_user_id <> ? AND m.status = 'active')
     THEN 1 ELSE json_extract('assert-failed', '$') END`)
-      .bind(cardId, fromAdminId, toAdminId, toAdminId, fromAdminId, cardId,
+      .bind(cardId, fromAdminId, toAdminId, fromAdminId, cardId,
         ...groupIds.flatMap(id => [fromAdminId, cardId, id]), cardId, fromAdminId),
 
     db.prepare(`INSERT INTO app_card_owner_transfer_requests
@@ -96,7 +92,7 @@ export function buildCardOwnerTransferStatements(db, input) {
         (event_id, admin_user_id, generation, event_kind, resource_type,
          group_id, node_id, payload_json, content_hash, created_at, delete_after)
         SELECT ?, s.admin_user_id, s.current_generation + 1, 'upsert', 'group',
-               ?, NULL, ?, '', ts.now, ts.now + 86400
+               ?, NULL, ?, '', ts.now, NULL
           FROM app_admin_catalog_state s
           CROSS JOIN (SELECT unixepoch() AS now) ts
          WHERE s.admin_user_id = ?`)
