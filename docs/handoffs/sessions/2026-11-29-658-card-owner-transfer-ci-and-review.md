@@ -103,3 +103,54 @@ Run #217 实际测试结果：
 ## 7. 本批收尾
 
 本批会话记录写入 main 后需重新读取核对 SHA；同步更新开发进度、最新 AI 接手卡和 AGENTS。临时 PR #3 已关闭且未合并。
+
+
+## 8. 第658批补充：原子 session 有效性复核与第二轮 CI
+
+### 8.1 发现与修复
+
+静态复核发现 owner-transfer 外层 resolveSession 虽然校验了本人超管身份，但从鉴权查询到 D1 batch 执行之间仍存在 session 被撤销/账号被停用的 TOCTOU 窗口。为满足“仅本人有效 super_admin session”，候选代码增加事务内复核：
+- Worker route 要求 `ctx.session.id` 有效，并把 sessionId 传给 adapter。
+- adapter requiredTables 增加 `user_sessions`。
+- SQL plan 第一条 CAS 断言同时校验 session id、user_id=actor、acting_as_user_id IS NULL、revoked_at IS NULL、session 未过期，以及 actor role=super_admin、status=active。
+- session guard 与 card/target/entitlement/mapping 快照断言在同一 D1 batch 首条 SQL 中；失败则整个 batch 不写入。
+- fixture 加入 user_sessions 和 app_users.role；Python SQLite测试覆盖 revoked、acting-as、expired session、actor降级普通用户、actor账号停用；Node测试要求sessionId且断言SQL guard。
+
+相关候选提交：
+- SQL plan session CAS：`ec10029cb81d62a2f6a3d069b0dc2edbe4dfa0d8`
+- adapter session identity：`e747d56597a50d81c9f8a6bae225d51b00ae582c`
+- Worker route session binding：`1b80c316fd65e3483c969fb6ec8977e22b0169b4`
+- fixture session schema：`7ba3df91bccd82beb3ef2fd76ba472c3d190c4b1`
+- Python session/actor tests：`3579db217fc9072ef7756e1e39e37a2274aff65d)、`714dba0923bbc72d91f8ab68ffd22042ab671680)、最终测试提交 `b1d33e6438e58fb3ddf130814e4cf1866f729e7b`
+- Node session contract tests：`c559c7ecfb25b83bf33184489f2641acca457d15)、`c2fee88858f371224edd8b55612104c0d5e79506)、`7e1007702a2e7b4e30952b0a7c7b0a80fd6f85ef`
+- candidate spec/adapter plan session notes：`12b49b997c506e3bf06482017a4ef0c6a471ef1c)、`b39d54e5fc93c7bec74b8421cc89d51e64116133`
+
+### 8.2 最新 CI 验收
+
+- Run `46245083358`（#231）SUCCESS：session guard 第一轮候选测试通过。
+- 随后增加 actor role/status negative cases，再运行 Run `46245168557`（#234）**SUCCESS**，job `141290589257`。
+- 最终 Run #234 测试：Python SQLite 8 + 7 + 28 + 8；Node 12 + 21 + 28 + 10；Worker integration 133/133；Worker syntax PASS。合计 255 项自动化测试，0 失败。
+- PR #3 再次用于触发验证，base 是候选分支；CI 完成后已关闭，`merged=false`，未合并 main。
+- 最终测试候选 base commit：`b1d33e6438e58fb3ddf130814e4cf1866f729e7b)；临时 CI head commit：`e521ca79baf5d66ff0aae26615c728a7e5851415)。
+
+### 8.3 历史 Staging schema 快照只读核对
+
+读取候选分支上的 `docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`（blob SHA `49f6aebccdf65c6222b3de14c4e69eb22e169b4f`）。文件标注为用户在 2026-11-28 提供的 `starjump-staging` sqlite_master 只读快照，不是生产证明，也不代表当前实时结构。
+
+快照可见基础表/字段：
+- `app_cards)：包含 id/code/admin_user_id/days/status/inactive_reason/inactive_at/restored_at/manual_disabled/expires_at/activated_at/used_at/created_at。
+- `app_entitlements)：包含 id/admin_user_id/device_id/card_id/starts_at/expires_at/purge_at/status/created_at。
+- `app_users)：包含 role/status。
+- `user_sessions)：包含 id/user_id/acting_as_user_id/scope_id/token_hash/expires_at/revoked_at/last_seen_at/user_agent。
+- `admin_audit_events)：包含 actor/effective/action/target/request/before/after/result/reason/detail/created_at。
+- `app_groups)、`app_free_grants) 也存在。
+
+**关键缺口：**该历史 Staging 快照中没有 `app_card_group_mappings`、`app_card_group_mapping_history`、`app_admin_catalog_state`、`app_admin_catalog_events)、`app_card_owner_transfer_requests`。因此当前候选 adapter 在这份快照所代表的 schema 上会按设计 fail closed（schema not ready）；必须先经过独立审批和迁移流程，不能直接部署 owner-transfer route 或执行候选 migration。该快照日期较旧且属于 Staging，不能推断当前实时/生产 schema。
+
+### 8.4 最新分支差异与状态
+
+- 候选分支最新已知代码提交：`b1d33e6438e58fb3ddf130814e4cf1866f729e7b`。
+- 与 main 比较已进一步 diverged：ahead 821 / behind 316，128 个文件差异；不得整体合并。
+- 最新 Run #234 已通过，但仍仅为 GitHub Runner SQLite/Node/Worker integration。真实 D1、Cloudflare Worker runtime、APP Room/真机、Staging/生产仍未验证。
+- 临时 PR #3 已关闭、未合并；未执行 D1 DDL/DML、Secrets/bindings、部署或 main merge。
+- 下一步：基于历史 staging snapshot 与当前候选代码形成逐表 schema gap/依赖矩阵；先确认候选迁移与 A+B DDL的依赖顺序和 rollback plan，仍只读设计，不执行 D1 写操作。
