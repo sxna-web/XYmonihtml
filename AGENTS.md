@@ -313,3 +313,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 当前为候选实现、CI待核验；不得声称代码测试通过、真实 D1/Worker runtime验证或已部署。
 - 每次继续先重新核对 feature/starjump-worker-dynamic-groups-ab 的真实 HEAD、Actions run/job/log和候选 schema/trigger。
 - 未经单独明确授权不得执行真实 D1 DDL/DML、Secrets/bindings、Worker部署、Staging/生产或PR merge。
+
+
+### 第657批补充｜CARD owner-transfer 接口边界复核
+
+- owner-transfer API 使用 Idempotency-Key header；候选 Worker CORS allow-headers 已放行该 header，并有 preflight regression。
+- appGroupsForDevice 会独立 merge app_free_grants；旧 owner grant 保留规则与现有读取路径一致（受旧 owner free_group_enabled 和 FREE group enabled 控制）。
+- owner-transfer 幂等请求表由独立候选 migration 创建；不预置在基础 fixture。迁移仅用于隔离 SQLite 验证，不得用于真实 D1。
+- 独立记录最新补充 main commit：040cab8089210a811e15061afb71f289dfeecda5；候选最新已知提交：49671f9437c294e6212d2bc71b382a146a6fdcab；CI仍待核验。
