@@ -5,17 +5,18 @@
 ## 请上传两个文件
 
 1. `StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip`
-   - 大小：2,436,928 bytes
-   - SHA-256：`a9ddd6e003005b7a178b90131d2c596ffebab080082518401cbee85cae8cdbff`
+   - 大小：2,432,258 bytes
+   - SHA-256：`5c3decb10525091c634d3fc6a6c677c708e4c7e34f8e1e674ce97cbb78735d13`
 
 2. `StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch`
-   - 大小：180,549 bytes
-   - SHA-256：`ccb09d7e8e384bb782e5524975f8f21199ecc735075b0d6dd3db2d16c001042b`
+   - 大小：136,676 bytes
+   - SHA-256：`eb8f95a1919c1815347ae808d207153a5a37800635bd7466f51686801a185868`
 
 ## 上传规则
 
-- 保留文件名，上传到本目录。
+- 保留文件名，上传到本目录（GitHub 仓库 `sxna-web/XYmonihtml` 的 `main` 分支）。
 - 不覆盖 DEV-A1 的任何文件，也不覆盖原始 6.00.50 源码包。
 - 完整 ZIP 是独立可解压源码；补丁只用于从 DEV-A1 增量更新到 DEV-A2。
 - 上传后核对大小与 SHA-256，再登记归档。
 - DEV-A2 仍是内部开发源码，尚未完成完整 Gradle/真机/生产验证，不是发布 APK。
+- 当前 API 默认地址仍为候选 staging 域名；正式使用前必须确认并配置生产 API 域名。
