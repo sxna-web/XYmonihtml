@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/fixtures/card-group-admin-candidate-schema.sql"
-MAPPING = ROOT / "tools/database_migrations/migrations/APP-CARD-GROUP-MAPPING-001.sql"
+MAPPING = ROOT / "tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql"
 CATALOG = ROOT / "tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql"
 TRANSFER = ROOT / "tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql"
 PLAN = ROOT / "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs"
