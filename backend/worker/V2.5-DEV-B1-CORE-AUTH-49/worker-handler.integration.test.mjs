@@ -641,7 +641,8 @@ test("direct super-admin can read cross-admin CARD history with audit",async()=>
   assert.equal(json.data.admin_user_id,"u1");
   assert.equal(json.data.events.length,1);
   assert.equal(json.data.events[0].groupId,"group-1");
-  assert.ok(db.batches.some(batch=>batch.some(sql=>sql.includes("app_card_groups.history.super_read"))));
+  assert.ok(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT INTO admin_audit_events"))));
+  assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO admin_audit_events") && x.args.includes("app_card_groups.history.super_read")));
   assert.equal(JSON.stringify(json).includes("redeem"),false);
 });
 
