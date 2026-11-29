@@ -263,3 +263,11 @@
 - 推荐：保留现有5个静态历史槽；新增独立动态分组 Room metadata/source mapping，按稳定 server IDs、管理员/卡密来源管理；generation+tombstone+ACK；按 exact provenance 同步远端节点，不删除用户手动节点。
 - 本批未改 APP/Worker 业务代码、未做真机/Room instrumentation、未部署/未执行 DDL/DML/未合并 PR。
 - 总进度更新 commit：`2c9d26ad8ebf2a7416df974dc2f37be6ecd73cd7`。
+
+
+### 11.4 Worker49 groups response 与 cleanup 协议缺口
+- 候选 Worker49 /api/app/groups 已返回 entitlements[]（id/admin/card/expires/purge/status）、groups[]（id/admin/name/mode/card_ids/nodes）及稳定 node id/protocol/server/port/uri/tier。
+- Protocol66 mapping 表缺失时 card_groups_ready=false，legacy public/free/assigned groups 仍可读；不能把它说成 card group 映射已启用。
+- 当前响应没有 catalog generation、tombstone ID、device applied generation、cleanup ACK；24h cleanup/ACK 尚未完成。
+- APP 动态分组客户端建议两阶段：先做稳定 identity mapping、Room 原子同步、UI、远端节点 provenance 与手动节点保护；再联合 Worker 实现 generation/tombstone/ACK，之后才可验收 24h cleanup。
+- 审计报告第10节 commit：`ae9867170108112aec4d7c623695189e57b2eb12`；总进度更新 commit：`dfb3a2479ef41de4c65ebd5b47179548f9406bac`。
