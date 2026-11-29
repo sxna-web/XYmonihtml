@@ -368,3 +368,12 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`
 
 这些是用户在2026-11-28提供的 starjump-staging schema-only 历史证据，不是当前实时/生产证明。快照不包含候选 app_card_group_mappings、history、catalog state/events、owner-transfer requests 表；不得执行候选 migration 或将其当作已存在 schema。需要新结构证据时按既定只读复核流程申请，不做DDL/DML。
+
+
+### 第658批 schema gap 与候选迁移隔离
+
+- 最新会话记录：docs/handoffs/sessions/2026-11-29-658-card-owner-transfer-ci-and-review.md，main commit 21e7fdeaf84d29a2d3128933c19b0b4e96ce7c4e。
+- Schema gap/依赖/rollback文档：docs/backend/StarJump_CARD分组与owner-transfer_D1_schema-gap_依赖顺序_回滚方案_2026-11-29.md，main commit 07ebff408d40856348ea28ca078f5d1684dad2e1。
+- 所有候选 SQL 必须位于 tools/database_migrations/candidate_migrations/，不得放入 tools/database_migrations/migrations/。后者由本地 runner 自动扫描，当前仅 CORE-MIG-001/NTF-001/NTF-002；runner.py 只支持临时SQLite，不是D1工具。
+- CARD mapping 独立候选 migration 已创建，SQLite tests 执行该migration本身；A+B V2与owner-transfer候选migration也隔离。
+- Run 46246190133（#256）SUCCESS，280项自动化测试PASS，Worker syntax PASS；PR #3 closed且未合并。真实D1 schema/Worker runtime/生产仍未验证。
