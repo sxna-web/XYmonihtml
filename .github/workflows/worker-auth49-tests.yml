@@ -2,7 +2,7 @@ name: Worker Auth49 Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/starjump-worker-dynamic-groups-ab]
     paths:
       - "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/**"
       - "backend/worker/V2.5-DEV-B1-CORE-AUTH-47/authorization.mjs"
