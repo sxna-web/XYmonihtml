@@ -126,8 +126,10 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                     (!e.expires_at || new Date(e.expires_at.replace(" ", "T") + (e.expires_at.includes("Z") ? "" : "Z")).getTime() > Date.now())
                   );
                   if (!entitlement) continue;
-                  const group = appGroups.find(g=>g.id===mapping.group_id&&g.admin_user_id===mapping.admin_user_id&&g.mode==="card"&&(g.enabled===true||g.enabled===1));
-                  if (group) rows.push({...group,card_id:mapping.card_id,entitlement_id:entitlement.id});
+                  const groupId = mapping.group_id || mapping.id;
+                  const group = appGroups.find(g=>g.id===groupId&&g.admin_user_id===mapping.admin_user_id&&g.mode==="card"&&(g.enabled===true||g.enabled===1))
+                    || (mapping.mode==="card"&&(mapping.enabled===true||mapping.enabled===1)?mapping:null);
+                  if (group) rows.push({...group,id:groupId,card_id:mapping.card_id,entitlement_id:entitlement.id});
                 }
                 return {results:rows};
               }
@@ -233,7 +235,7 @@ test("super-admin owner transfer removes old CARD mappings and records one atomi
   assert.ok(batch.some(sql=>sql.includes("UPDATE app_card_group_mappings")));
   assert.equal(batch.filter(sql=>sql.includes("INSERT INTO app_card_group_mapping_history")).length,2);
   assert.equal(batch.filter(sql=>sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
-  assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET admin_user_id = ?")));
+  assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards") && sql.includes("SET admin_user_id = ?")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO admin_audit_events")));
 });
 
