@@ -1,6 +1,6 @@
 # Protocol 66｜候选 D1 SQL 计划（非生产适配器）
 
-本目录的 `card-group-admin-sql-plan.mjs` 仅生成候选 D1 SQL statements，不执行 SQL，也未被 Batch 49 Worker 导入。
+本目录的 `card-group-admin-sql-plan.mjs` 仅生成候选 D1 SQL statements，不直接执行 SQL；当前 Batch 49 候选 Worker 已通过 `Worker.js` 导入 CARD handler/service/adapter，并在卡密分组路由中使用该 adapter。该源码接线不等于已部署或已在真实 D1/Worker runtime 验证；路由会在缺少候选 mapping/idempotency 表时 fail closed。
 
 ## 依赖的候选表
 
@@ -47,3 +47,12 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 CARD mapping replace 现在会在映射集合实际变化时，对 old/new group ID 并集逐个追加 `upsert/group` catalog events，并与 mapping 软解绑/恢复、幂等记录、审计和最终 mapping read 放在同一 D1 batch。事件 ID 由 adapter 使用 WebCrypto 生成；generation 由 V2 DDL 触发器分配。相同映射集合不生成事件。
 
 对应回归测试覆盖同一批次中的两个 group events 和 no-op 不增 generation。该 Protocol66 adapter 仍未导入 Batch49 Worker，且依赖候选 V2 表；真实 D1 未部署。
+
+
+## 多对多关联规则核对（2026-11-29）
+
+- `app_card_group_mappings` 的候选唯一约束为 `UNIQUE(card_id, group_id)`，并非 `UNIQUE(card_id)` 或 `UNIQUE(group_id)`：同一管理员的一张卡可关联多个组，同一组也可关联多张卡。
+- 插入/更新触发器分别验证卡密和分组都属于同一 `admin_user_id`，且目标分组模式为 CARD。
+- mapping replace 只按 `admin_user_id + card_id` 软解绑/恢复，不会删除同一组下其他卡密的关联；APP groups 查询按 `admin_user_id + group_id` 聚合，并收集多张卡密的 `card_ids`。
+- 现有 service/adapter 对单卡最多 100 个分组设有防御性上限；这是当前候选实现限制，不代表一对一规则。是否保留该技术上限需在最终容量评估中复核。
+- 本节仅记录候选源码静态核查，不代表真实 D1 schema 或生产 runtime 已验证。
