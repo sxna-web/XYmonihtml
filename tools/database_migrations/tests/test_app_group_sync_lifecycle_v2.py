@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-DDL = ROOT / "migrations" / "APP-GROUP-SYNC-002.sql"
+DDL = ROOT / "candidate_migrations" / "APP-GROUP-SYNC-002.sql"
 
 
 class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
