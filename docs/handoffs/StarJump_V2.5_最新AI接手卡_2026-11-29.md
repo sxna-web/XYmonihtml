@@ -897,7 +897,7 @@
 
 - 最新会话记录：`docs/handoffs/sessions/2026-11-29-663-app-dev-a1-foundation.md`；commit `a867151646d27f347b4d1468db44be67bd6c65de`。
 - 实施报告：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV-A1_基础清理与默认空分组实施记录_2026-11-29.md`；commit `9cc21eb3bb14e371417882379185751248fd63dc`。
-- DEV-A1 从锁定的原始 6.00.50 ZIP 独立生成，不是缺失的 DEV1 ZIP；原始 ZIP 不变。源码包 2,414,739 bytes，SHA-256 `dae174155ce52ca539d5303b314bf38fd999157cfea23b24872e32c5d95bcfc7`，本轮 ZIP integrity PASS。
+- DEV-A1 从锁定的原始 6.00.50 ZIP 独立生成，不是缺失的 DEV1 ZIP；原始 ZIP 不变。源码包 2,414,756 bytes，SHA-256 `a34056f93b8f41f56690093cdc874ab11c8144fa8141fb7823e5a6bbd507fb0c`，本轮 ZIP integrity PASS。
 - 已完成 APP 固定五槽/旧静态 URL 代码清除、启动不再创建旧槽、默认本地空分组显示、显式远端空组 UI 标记、Room 8→9 additive migration、普通订阅刷新拒绝处理 StarJump 保留组。
 - Python/SQLite 合成测试 6/6 PASS；patch 对原始解包目录应用检查通过。Gradle/Kotlin 编译、Room instrumentation、真机、Worker/D1/Staging/生产未测试。
 - APP 动态同步闭环仍未完成：groups V2 parser、全 entitlement token 聚合、完整快照校验、Room 原子同步、last-known-good、per-admin generation/tombstone、WorkManager 24h cleanup、ACK-after-commit、自动同步调度均待实现。
