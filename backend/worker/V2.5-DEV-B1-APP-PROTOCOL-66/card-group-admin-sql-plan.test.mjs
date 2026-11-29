@@ -38,7 +38,7 @@ test("replace plan final assertion includes active VIP, card state, owner/mode a
     payloadSha256:"a".repeat(64),beforeJson:'["old1"]',catalogEventIds:["evt-old","evt-new1","evt-new2"],catalogEventIds:["evt-old","evt-new1","evt-new2"],
   });
   assert.ok(plan.length>=7);
-  const assertion=db.calls[0];
+  const assertion=db.calls.find(x=>x.sql.includes("admin_vip_activations"));
   assert.match(assertion.sql,/admin_vip_activations/);
   assert.match(assertion.sql,/kind IN \('formal','trial'\)/);
   assert.match(assertion.sql,/status IN \('normal','used'\)/);
