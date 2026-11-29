@@ -6436,7 +6436,7 @@ async function appFreeGrantRoute(req, env) {
   const existing = await db.prepare(
     "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
   ).bind(deviceId, adminId).first();
-  await db.prepare(
+  const insertResult = await db.prepare(
     `INSERT OR IGNORE INTO app_free_grants(device_id, admin_user_id)
        SELECT ?, ?
         WHERE EXISTS (SELECT 1 FROM admin_share_codes WHERE code = ? AND admin_user_id = ?)
@@ -6452,7 +6452,7 @@ async function appFreeGrantRoute(req, env) {
     admin_user_id: adminId,
     admin_name: share.username || null,
     granted: true,
-    already_granted: !!existing,
+    already_granted: !!existing || Number(insertResult?.meta?.changes || 0) === 0,
     free_group_enabled: true,
   } });
 }
