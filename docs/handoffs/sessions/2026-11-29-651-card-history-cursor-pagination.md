@@ -133,3 +133,17 @@
 1. 复核 super history route 的 read-audit 是否需要同批原子化；维持审计失败不返回数据。
 2. 补齐历史保留/归档策略设计，但未经用户确认不执行删除。
 3. 继续检查 APP DEV1 ZIP 与 APP V2 客户端闭环；没有 ZIP 本体不得从旧版本重造。
+
+
+## 10. 后续候选分支补充核验（2026-11-29，覆盖本记录第 3/4/6 节的较早状态）
+
+本会话归档后，候选分支又追加了一项重要安全修正：超级管理员需要能够查询卡密转移前旧管理员 scope 下的历史，而 VIP 管理员仍不能跨 owner 读取。
+
+- 候选代码提交：`d02eea8a329ccad3a9d5a8304ef351848f867630`；该提交在第 651 批 224 项代码验证 HEAD `84128886c435d705331407127da08e06d0214745` 之后，对 adapter/service/SQL plan/Worker49/integration tests 作了追加修正。
+- `CARD_GROUP_READ_SQL.cardOwner` 先按 card ID 读取当前 owner；adapter 再验证目标管理员 scope：非超管必须与当前 owner 一致；只有服务端注入 `isSuperAdmin === true` 的超管适配器才可按原始 `admin_user_id + card_id` 读取前 owner 历史。VIP adapter 不具有该能力。
+- 超管历史路由将 `app_card_groups.history.super_read` 审计移动到读取历史之前；审计写入失败时，不执行历史读取并 fail closed。审计仅记录目标 admin/card、limit 和 cursor 是否存在，不记录 cursor 内容或卡密原文。
+- cursor encoder 改为 `replaceAll("+", "-").replaceAll("/", "_").split("=")[0]`，避免旧正则在 Node 执行环境中出现 `ReferenceError: g is not defined`；仍保留 canonical re-encode 校验。
+- 新增 adapter 回归：卡密已转移给新 owner 后，超管可读旧 owner history，VIP 仍被拒绝跨 owner；integration 测试覆盖审计先于历史读取。
+- 新代码 CI Run `46231327017` success，代码 HEAD `d02eea8a329ccad3a9d5a8304ef351848f867630`：SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 122，合计 **225 项**通过，Worker syntax PASS。
+- 文档 CI Run `46231329491` success，验证相同 225 项。当前候选分支 HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a`，其相对 `cbda40722c6c10bcd231815a53461f638eaafa14` 的后续提交仅修改 API protocol 文档；代码验证证据仍由 Run `46231327017` 对应代码 HEAD 提供。
+- 本节为后续补充，覆盖本记录较早的 224 项状态；当前最新候选验证基线应采用 **225 项**。真实 D1、Worker runtime、Staging/生产、APP 真机仍未验证。
