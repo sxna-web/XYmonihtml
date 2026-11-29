@@ -348,3 +348,13 @@
 - 下一步必须盘点所有 APP 可见目录写路径，再实现 Worker event helper、GET V2 snapshot、ACK route、mock-D1 integration tests；不能直接执行候选 DDL 到真实 D1。
 - APP DEV1 ZIP 仍未上传 GitHub，尚未取得字节；APP 完整同步仍未完成。
 - 继续遵守：不恢复旧五槽/静态订阅；历史本地数据不覆盖、不删除、不认领；不部署、不执行真实 D1、不合并 PR。
+
+
+## A+B V2 最终候选结构补充（2026-11-29）
+
+- 最新实施记录：`docs/backend/StarJump_APP动态分组A+B生命周期协议V2与Worker候选DDL_实施记录_2026-11-29.md`（commit `cc03b7d76eca2352209e61df52ae3cde4a5077ce`）。
+- Worker 候选分支 HEAD：`bb474d9ade1a621b48a47ae28cc5893e4915a352`。
+- 最终 V2 DDL blob `6fd62f714d28aa867a55d98aa3f44a57b13db23e`；测试 blob `034a1b7ec2cbd98c22d29fd8091f108bc7940dc4`；workflow blob `ba36dbc5d86760e1e2f6f44e93477ed6f6f2781d`。
+- 最终本地 SQLite in-memory 8/8 PASS；GitHub combined status 无状态项，Actions V2 是否运行待核验。不能标为 CI PASS。
+- 下一步先完成 Worker49 所有影响 APP 可见目录的写路径清单与 generation event helper，再接 GET groups V2 / ACK route 和 mock-D1 integration tests。FREE grant scope 必须纳入 ACK 授权推导。
+- APP DEV1 ZIP 本体尚未上传 GitHub；不凭报告重造源码。旧五固定槽/静态 URL 永不恢复；历史本地数据不覆盖/删除/认领。
