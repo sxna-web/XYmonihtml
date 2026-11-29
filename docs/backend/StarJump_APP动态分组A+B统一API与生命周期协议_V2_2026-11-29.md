@@ -228,3 +228,5 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 4. 卡密激活、已激活卡密手动停用、授权换绑和 entitlement 到期会为对应管理员的分组目录追加 refresh upsert events；FREE grant 仍是永久授权 scope，不因卡密到期自动撤销。
 5. GET V2 只返回尚未 ACK 且没有被更高 generation 的同资源 upsert 取代的 tombstone。节点恢复后，旧 tombstone 不再被重放；同一资源后续再次删除会生成新的历史 tombstone。
 6. 这些是 Worker 候选代码与 SQLite/mock-D1 自动化验证，不等于真实 D1、Staging、APP 设备或生产验收。V2 DDL 仍未执行，Worker 仍未部署。
+
+7. APP group source attach/detach 是 group-scoped node visibility change：attach 为该 group 写 enabled + approved nodes 的 upsert；detach 只为该 group 写关联 nodes 的 tombstone，不影响同一 source 在其他 groups 的节点。事件与 app_group_sources mutation 同一 D1 batch；重复 attach/detach 不推进 generation。
