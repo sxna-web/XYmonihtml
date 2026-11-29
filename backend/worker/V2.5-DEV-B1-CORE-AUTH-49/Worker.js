@@ -240,7 +240,7 @@ async function appCatalogSourceEventPlan(db, sourceId, payload) {
   }
 
   const nodes = await db.prepare(
-    "SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? ORDER BY id",
+    "SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? AND enabled = 1 ORDER BY id",
   ).bind(sourceId).all();
   const nodeRows = nodes.results || [];
   let nodeEventCount = 0;
