@@ -86,6 +86,7 @@ class AppGroupSyncLifecycleSchemaTests(unittest.TestCase):
         self.assertEqual(row, ("node", "group-1", "node-1", "pending_delete", 86500))
 
     def test_ack_is_persisted_and_idempotent_state_is_representable(self):
+        self.add_state(admin="admin-a")
         self.add_item(
             state="acknowledged", tombstone="t-ack", delete_after=86500, acked=86501,
         )
