@@ -32,6 +32,8 @@ export const CARD_GROUP_READ_SQL = Object.freeze({
       actor_user_id, request_id, before_json, after_json, created_at
     FROM app_card_group_mapping_history
     WHERE admin_user_id = ? AND card_id = ?
+      AND (? IS NULL OR created_at < ?
+        OR (created_at = ? AND event_id < ?))
     ORDER BY created_at DESC, event_id DESC
     LIMIT ?`,
 });
