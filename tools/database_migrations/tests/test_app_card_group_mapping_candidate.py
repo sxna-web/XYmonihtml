@@ -13,14 +13,20 @@ CANDIDATE_SCHEMA_PATH = (
     / "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/fixtures/card-group-admin-candidate-schema.sql"
 )
 CANDIDATE_DDL = CANDIDATE_SCHEMA_PATH.read_text(encoding="utf-8")
+MAPPING_MIGRATION_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "tools/database_migrations/migrations/APP-CARD-GROUP-MAPPING-001.sql"
+)
+MAPPING_MIGRATION_DDL = MAPPING_MIGRATION_PATH.read_text(encoding="utf-8")
 
 
 def fixture():
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys=ON")
-    # The checked-in SQL fixture is the sole candidate DDL source. Install it
-    # before seed data so tests cannot silently shadow its parent-table schema.
+    # Base fixture defines only pre-existing parent tables. Candidate mapping
+    # tables/triggers must come from the standalone migration under test.
     db.executescript(CANDIDATE_DDL)
+    install_candidate(db)
     db.executescript("""
       INSERT INTO app_cards(id,admin_user_id,status,manual_disabled,expires_at) VALUES
         ('c1','a1','normal',0,NULL), ('c2','a2','normal',0,NULL);
@@ -31,7 +37,7 @@ def fixture():
     return db
 
 def install_candidate(db):
-    db.executescript(CANDIDATE_DDL)
+    db.executescript(MAPPING_MIGRATION_DDL)
 
 class AppCardGroupMappingCandidateTests(unittest.TestCase):
     def setUp(self):
