@@ -108,3 +108,12 @@ Worker blob SHA：`1cb23e7944504cc0c82eb6684150f658a54557c4`
 - CI Run `46249893677`（#259）和 `46249898777`（#260）均 completed/success。对应 workflow `starjump-dynamic-groups-lifecycle-v2.yml` 包含 local migration runner safety、V2 SQLite schema、Worker bulk catalog SQL、CARD mapping/admin、owner-transfer SQLite/SQL plan/adapter、Worker syntax check、Worker handler integration test。#260 对应当前候选 HEAD `2c22084...`，为本次下线路由与新增测试的最终 clean run。
 - 本次只在候选分支修改 Worker 与集成测试；未触碰 main 业务代码、APP ZIP、D1、Secrets/bindings、Worker 部署或 PR merge。CI 仍只是 GitHub Runner SQLite/Node/mock-D1/Worker integration，不是真实 D1 或 Cloudflare Worker runtime 验证。
 - 当前候选分支相对 main：ahead 342 / behind 850，严重分叉，禁止整分支合并。
+
+
+## 7. 第661批后台 HTML 与 main 全仓关键词补充扫描
+
+- 只读读取 main 的 `星跃模拟后台 1.4.61.html`（blob `d046f71caa5af96b0c0978013771cb0a8f101739`，899,551 chars）。未发现 `Paste.gg`、`slot_01`、`slot1`、`五个固定`、`五个分组`、`固定槽位`、`subscription_url`、`/api/app/nodes`、`/api/app/free`、`/api/app/groups` 等字符串。
+- 该 HTML 仍有后台“订阅源管理”、转换工具的通用订阅 URL 输入/同步模拟和订阅转换输出文案。这些是管理员订阅源/节点导入与转换业务，不等于旧五个固定槽位订阅链接；本批不擅自删除，以免破坏管理员节点来源管理和转换功能。
+- GitHub main 默认分支代码搜索 `Paste.gg`、`五个固定槽位`、`static_slot`、`slot_01` 均无结果。搜索仅覆盖 GitHub 默认分支索引，不等于候选分支或二进制 APP ZIP 全量扫描。
+- Library 搜索未找到 `StarJump-6.00.50-source.zip` 的独立副本；该 ZIP 记录在 GitHub main 的二进制路径，但当前文本接口不能直接检查 ZIP 内部源码。本批未声称 APP 端旧槽位已清除。
+- 下一步仍需以 6.00.50 唯一 APP 基线取得/检查 ZIP 本体，扫描 APP UI、固定组映射、旧 URL、refresh/redirect、缓存和数据库 migration；不得改回 47/48。
