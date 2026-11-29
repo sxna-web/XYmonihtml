@@ -468,6 +468,16 @@ async function appCatalogSourceNodeEventPlan(db, sourceId, taskId, disableMissin
        LEFT JOIN node_records n
          ON n.source_id = ? AND n.fingerprint = json_extract(s.payload, '$.fp')
       WHERE s.task_id = ?
+        AND (
+          n.id IS NULL OR n.enabled IS NOT 1
+          OR n.source_name IS NOT json_extract(s.payload, '$.sn')
+          OR n.name IS NOT json_extract(s.payload, '$.n')
+          OR n.protocol IS NOT json_extract(s.payload, '$.p')
+          OR n.server IS NOT json_extract(s.payload, '$.h')
+          OR n.port IS NOT json_extract(s.payload, '$.o')
+          OR n.uri IS NOT json_extract(s.payload, '$.u')
+          OR n.tier IS NOT json_extract(s.payload, '$.t')
+        )
       ORDER BY s.seq`,
   ).bind(sourceId, taskId).all();
   const stagedNodes = staged.results || [];
