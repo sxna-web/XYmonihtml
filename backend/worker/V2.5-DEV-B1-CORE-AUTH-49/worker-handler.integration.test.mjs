@@ -847,6 +847,8 @@ test("APP groups merge all active card entitlements and deduplicate free grants 
       {id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1},
       {id:"free-a",admin_user_id:"admin-a",name:"Free A",mode:"free",enabled:1},
       {id:"public-b",admin_user_id:"admin-b",name:"Public B",mode:"public",enabled:1},
+      {id:"card-a",admin_user_id:"admin-a",name:"Card A",mode:"card",enabled:1},
+      {id:"card-b",admin_user_id:"admin-b",name:"Card B",mode:"card",enabled:1},
       {id:"free-b",admin_user_id:"admin-b",name:"Free B",mode:"free",enabled:1},
       {id:"free-old",admin_user_id:"admin-old",name:"Free old",mode:"free",enabled:1},
     ],
@@ -1046,6 +1048,8 @@ test("one card token cannot read another admin's card groups",async()=>{
     appGroups:[
       {id:"public-a",admin_user_id:"admin-a",name:"Public A",mode:"public",enabled:1},
       {id:"public-b",admin_user_id:"admin-b",name:"Public B",mode:"public",enabled:1},
+      {id:"card-group-a",admin_user_id:"admin-a",name:"Card A",mode:"card",enabled:1},
+      {id:"card-group-b",admin_user_id:"admin-b",name:"Card B",mode:"card",enabled:1},
     ],
     appFreeGrants:[{admin_user_id:"admin-a"}],
     cardGroupMappings:[
