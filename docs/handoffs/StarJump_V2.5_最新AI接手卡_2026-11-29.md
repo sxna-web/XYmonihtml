@@ -1083,3 +1083,15 @@
 - Worker 候选 HEAD `548c250f826c6bf371304a006e1fc87a6ee341af`，本批未修改代码、未运行新 CI。main 开始 HEAD `66ad27510cb1ddf8904935b68c1f55263f34b554`。
 - DEV-A2 ZIP/PATCH 本体仍未在可访问目标路径取得；不要求重复上传，不推断用户从未上传。
 - **下一步唯一优先：**DEV-A2 本体可读后，先验 ZIP/PATCH 身份，再检查 APP Groups/ACK/Links DTO、请求方法、日志、Room LKG/原子提交、hash canonicalization 与 ACK-after-commit；随后双端冻结 POST Body 与旧 GET 兼容窗口。未完成前不单边改 Worker。
+
+
+## 第676批续接｜Worker49 POST Body Content-Type 与 APP 方法错误语义审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-676-worker-post-body-content-type-method-audit.md`，commit `e1b6072ab0ac6d1ed9ebf39991c31b421c88a3f3`。
+- 审计报告：`docs/audits/StarJump_Worker49_POSTBodyContentType与APP方法错误语义审计_第676批_2026-11-29.md`，commit `e949570aff91e523e5bcfb4790629371e41b2a54`。
+- 开发进度已追加第676批，commit `de43f7428d6d3217a56dbdde4a2e50c1e06d913c`。
+- Worker 候选 HEAD 仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`。静态检查发现共享 `readJson` 接受缺失 Content-Type；新 POST 应专用严格模式，不全局收紧。CORS 已允许 POST/Content-Type。APP route 方法不匹配当前落入通用404，未发现专用405/Allow。
+- 迁移要求：新 POST groups/links/ACK 显式 application/json；错误方法返回405/Allow；新 POST token 仅从 body 读取且不 fallback query；旧 GET 在兼容期保留。
+- 本批只读审计，无 Worker/APP 业务代码变更、无新 CI。真实 D1、Worker runtime、APP Gradle/Room/真机、Staging/生产均未验证；未部署/merge/DDL/DML。
+- DEV-A2 ZIP/PATCH 本体仍未取得可读证据，不推断用户从未上传，不要求重复上传。
+- **下一步：**继续检查 Worker49 APP route/error response 的测试覆盖矩阵；DEV-A2 可读后先核验 APP DTO/Room/hash/ACK，再冻结双端 POST Body。当前不单边修改 Worker transport。
