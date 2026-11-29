@@ -125,3 +125,15 @@ GitHub Actions Run：`46222099456`
 - 新增两项 Worker handler integration tests，验证 attach upsert 和 detach group-scoped tombstone。
 - 候选协议文档补充 blob：`d12880ca941c2914babd7d4c4dfa0cb2553bb6c6`。
 - 以上仍是 GitHub runner SQLite/mock-D1/Node 自动化验证；真实 D1、APP 真机、Staging、生产未验证。
+
+
+## 9. 续批补充：设备级 snapshot diff 与完整性标记
+
+- 最新候选代码验证 HEAD：`8a8c76bf65fdb7b308ef7377ed0c5876d565811b`。
+- Worker.js blob：`bd555094669880dd9b8769f05f90300d22d54713`。
+- Worker handler integration test blob：`fd9655bc7f68809c33cde5f9ddb619ee1ee01c00`。
+- 最新 clean CI Run：`46222693351` success；SQLite schema 8/8、bulk SQL SQLite 3/3、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 106/106、Worker syntax PASS，共 **145 项**。
+- GET V2 response 新增 `snapshot_complete`：若 `card_groups_error=true` 则 false，否则 true；APP 必须以此作为是否允许对比 last-known-good 的完整性门槛。
+- 设备级权限变化（assigned member/card mapping/entitlement）不能产生全局 node tombstone，否则会误删其他设备仍可见的节点。Worker 通过 admin group refresh upsert 触发设备刷新；APP 需按 admin scope 对比完整 snapshot，将本设备快照中消失的远端映射标记为本地待清理 tombstone，deadline 使用响应 `server_time + 86400`。若 snapshot 不完整或 card group query error，保留 last-known-good；手动节点、其他订阅来源、历史本地组不得参与差异。
+- 候选协议文档最新 blob：`c7c59fde2f9ffe1a70796c1204ca0a3749646b29`。
+- APP 端 snapshot diff/本地 tombstone/WorkManager cleanup 仍未实现；本批只是协议和 Worker response 支撑。
