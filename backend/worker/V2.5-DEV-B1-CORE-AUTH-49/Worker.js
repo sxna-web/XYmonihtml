@@ -5619,11 +5619,13 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     if (!groupRow) return fail("分组不存在", 404);
     const exists = await db.prepare("SELECT 1 AS ok FROM subscription_sources WHERE id = ?").bind(sourceId).first();
     if (!exists) return fail("来源不存在", 404);
+    const catalogPlan = await appCatalogGroupSourceEventPlan(db, groupRow.admin_user_id, id, sourceId, true);
     await db.batch([
+      catalogPlan.guard,
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?) AND EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)", [id, sourceId]),
       db.prepare("INSERT OR IGNORE INTO app_group_sources(group_id, source_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM app_groups WHERE id = ?) AND EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)")
         .bind(id, sourceId, id, sourceId),
-      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:true}}]),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, { action: "app_group.super_source_add", targetType: "app_group", targetId: id, after: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, source_id: sourceId } }, 201);
@@ -5632,11 +5634,13 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const sourceId = s(seg[5], 80);
     const groupRow = await db.prepare("SELECT admin_user_id FROM app_groups WHERE id = ?").bind(id).first();
     if (!groupRow) return fail("分组不存在", 404);
+    const catalogPlan = await appCatalogGroupSourceEventPlan(db, groupRow.admin_user_id, id, sourceId, false);
     const deleted = await db.batch([
+      catalogPlan.guard,
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("DELETE FROM app_group_sources WHERE group_id = ? AND source_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)")
         .bind(id, sourceId, id),
-      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:false}}]),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, { action: "app_group.super_source_remove", targetType: "app_group", targetId: id, before: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { removed: !!deleted[1]?.meta?.changes } });
@@ -5777,7 +5781,9 @@ async function userAppGroupsRoute(req, env, url, ctx) {
       "SELECT s.id FROM subscription_sources s JOIN source_ownership so ON so.source_id = s.id WHERE s.id = ? AND so.user_id = ?",
     ).bind(sourceId, ctx.effectiveId).first();
     if (!src) return fail("来源不存在或不属于你", 404);
+    const catalogPlan = await appCatalogGroupSourceEventPlan(db, groupRow.admin_user_id, id, sourceId, true);
     await userBatch(db, ctx, [
+      catalogPlan.guard,
       db.prepare(
         `INSERT OR IGNORE INTO app_group_sources(group_id, source_id)
          SELECT ?, ? WHERE EXISTS (
@@ -5786,7 +5792,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
            SELECT 1 FROM source_ownership WHERE source_id = ? AND user_id = ?
          )`,
       ).bind(id, sourceId, id, ctx.effectiveId, sourceId, ctx.effectiveId),
-      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:true}}]),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, { action: "app_group.source.add", targetType: "app_group", targetId: id, after: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, source_id: sourceId } }, 201);
@@ -5795,12 +5801,14 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     const groupRow = await own(id);
     if (!groupRow) return fail("分组不存在", 404);
     const sourceId = s(seg[5], 80);
+    const catalogPlan = await appCatalogGroupSourceEventPlan(db, groupRow.admin_user_id, id, sourceId, false);
     const deleted = await userBatch(db, ctx, [
+      catalogPlan.guard,
       db.prepare(
         `DELETE FROM app_group_sources WHERE group_id = ? AND source_id = ?
           AND EXISTS (SELECT 1 FROM app_groups WHERE id = ? AND admin_user_id = ?)`,
       ).bind(id, sourceId, id, ctx.effectiveId),
-      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:false}}]),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, { action: "app_group.source.remove", targetType: "app_group", targetId: id, before: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { removed: !!deleted[0]?.meta?.changes } });
