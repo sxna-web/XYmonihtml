@@ -173,3 +173,15 @@
 - 当前尚未确认：候选 Worker 是否已部署到目标 Staging Worker、目标环境 SESSION_PEPPER/APP_HMAC_SECRET 是否正确、真实 D1 是否满足 JOIN/字段/索引契约、真实 APP 对 groups 的调用与 UI 聚合路径。
 - Protocol64：独立 DEV helper，当前候选 Worker49 构建步骤没有将其 bundle 进去；不应将其误称为已部署的当前协议。
 - 下一步应先完成 Worker49 links 多授权回归测试、核对 APP 的实际调用点，再继续 expiry/timezone/migration 修复；Staging 接入仍需用户明确批准与真实环境核验。
+
+
+### 8.4 新增 links 回归测试的实际 CI 结果
+
+- RC1 convergence Run `46208889726`，head `6cee41626fcb48135e4f6e76880a222df3fedba7`，最终结论 **success**。
+- Job `141177868093` 所有步骤成功：Batch49 Worker bundle、Cron/static checks、离线 SQLite migration verifier、Batch49 auth adapter tests、Batch49 Worker handler integration tests、APP v2 contract tests、candidate artifact upload。
+- Worker handler integration test suite：`# tests 92`、`# pass 92`、`# fail 0`。新增两个 links 子测试均通过：
+  - `APP links merge every matching active entitlement across administrators`；
+  - `one APP link token cannot expose another administrator's links`。
+- 其他本次 workflow test suites 日志分别报告 15/15、19/19、23/23、26/26、22/22、9/9、17/17、12/12 均通过。
+- 候选 Artifact：`StarJump-V2.5.0-RC1-candidate`，Artifact ID `15288609077`，size 148,280 bytes，SHA-256 `b06c18e320fdb2e5ed7bdcecd7b91052262a3abc4509fa9666e7f622dc7d65a1`。
+- 这些结果仅证明 GitHub Actions 上的 Worker49 bundle 与 Node/mock-D1/离线测试通过；不证明 Cloudflare Worker runtime、真实 D1、Staging Secrets 或生产环境已验证/部署。
