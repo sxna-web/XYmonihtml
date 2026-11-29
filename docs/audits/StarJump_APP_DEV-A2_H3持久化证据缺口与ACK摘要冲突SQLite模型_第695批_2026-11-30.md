@@ -65,13 +65,13 @@ DEV-A2 ZIP/PATCH本体仍不可读：main的DEV-A2目录仅README；APP候选分
 
 使用Python sqlite3在内存中建立最小events/sync_state/acks三表，模拟候选主键(device_id,event_id)、复合事件身份引用和INSERT OR IGNORE。另模拟“同batch先做摘要冲突断言，再插入新event”的候选事务语义。
 
-<PRIVATE_MODEL_RESULTS>
+### 模型结果
 - T1：首次写入 + 同hash重放，最终1条ACK且hash不变：PASS。
 - T2：当前INSERT OR IGNORE下异hash重放静默忽略，首次hash保留：PASS（复现缺口）。
 - T3：候选hash一致性门禁下，同hash重放幂等成功：PASS。
 - T4：候选hash冲突与新event混合在同一事务时，冲突使整批回滚，新event没有残留：PASS。
 - 合计：4/4模型断言通过。
-</PRIVATE_MODEL_RESULTS>
+
 
 边界：
 - 这是本地临时Python内存SQLite合成模型，不是仓库自动化测试，不是完整候选migration运行，不是D1 batch/Cloudflare Worker runtime验证。
