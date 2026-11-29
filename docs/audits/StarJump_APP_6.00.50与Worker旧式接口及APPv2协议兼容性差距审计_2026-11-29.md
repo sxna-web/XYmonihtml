@@ -233,3 +233,19 @@
 7. 先做纯数据映射与 Room migration 测试，再接入 GroupFragment UI，最后真机验证手动节点、手动选择、断网回滚、删除/重命名 tombstone。
 
 本节是静态源码结构核查和建议，不是动态分组功能实现或设备测试。
+
+
+## 10. 候选 Worker49 /api/app/groups 响应形态与 generation 缺口
+
+继续读取候选 Worker49 appGroupsForDevice() 完整代码后确认：
+- GET /api/app/groups?device_id=...&token=A&token=B 返回 data.entitled、admin_user_id（兼容旧单管理员）、admin_user_ids、free_admin_user_ids、entitlements[]、card_groups_ready、groups[]。
+- entitlements[] 包含 entitlement id、admin_user_id、card_id、expires_at、purge_at、status。
+- groups[] 包含 group id、admin_user_id、name、mode、locked、free、card_ids、nodes。
+- 每个嵌套 node 有稳定数据库 id、name、protocol、server、port、uri、tier 等字段。
+- Protocol66 card-group mapping 表存在时，按每个授权 entitlement 的 card_id 与管理员范围加载 card groups；表不存在时保留 legacy public/free/assigned group 行为，并将 card_groups_ready=false。不能把缺表时的 legacy response 说成卡密分组已启用。
+- 当前该响应没有 catalog generation、tombstone ID、device applied generation 或 cleanup ACK 字段。
+- 所以 Worker49 目前已具备多 token、多管理员/多卡组的基础聚合与来源字段，但还没有满足用户要求的 generation/tombstone/24h cleanup/ACK 闭环。
+
+建议后续把 APP 客户端接入拆成两个阶段：
+1. 先按当前 Worker49 response shape 完成只读拉取、稳定 group/node identity mapping、Room 原子 upsert/delete（只操作有远端映射的节点）、UI 展示与用户手动节点保护。
+2. 再由 Worker 与 APP 一起扩展 generation/tombstone/ACK；在 ACK 协议上线前，客户端不能声称具备严格的 24h 删除确认闭环。离线超时清理策略必须由服务端 lease 和客户端持久化时间共同约束，不能由客户端自行延长授权。
