@@ -584,3 +584,13 @@
 - 主设计历史 contract commit：`a0544425874f964901f23052e45df68b6dc19f07`。
 - 未执行真实 D1 migration、Cloudflare 修改、部署、Staging/生产或 PR merge。下一步核对每卡 100 组技术上限、历史分页/保留策略和超管跨管理员历史读取 scope；APP DEV1 ZIP/客户端闭环仍未完成。
 
+## 2026-11-29｜CARD mapping history 精确性最新状态
+
+- 最新会话归档：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `9758b88c040da96ff7080d5233d0e2015a4bd816`。
+- 候选 CARD mapping history/catalog event 只针对旧/新集合对称差生成，保留组不误记新增/移除；APP groups 保留共享组的完整 `card_ids` + `entitlement_ids` provenance。
+- 历史读取服务校验 before/after snapshot 和 action 一致性，不合法事件 fail closed。
+- 最新候选 branch HEAD：`9b991f7ba17f931b23bafc2335b95f61e01a01d6`。最新 CI Run `46229741469` success，共 **215 项**：SQLite 8、Worker bulk SQL 6、CARD mapping/admin SQLite 27、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；Worker syntax PASS。均为 GitHub runner SQLite/mock-D1/Node 验证，不是真实 D1/runtime/真机/生产。
+- 两轮中间 fixture failure `46229498300`、`46229540005` 已修复，delta fixture 收敛 commit `f6d9a82e7196a63611adb878cb1ce81070ccca18`。
+- 主设计精确 delta/provenance commit：`f2944c27b44eb5a493923a6950195d14b9208cad`；协议 commit：`f17430ea3cfc2b8989030c9e1b3542b2f848aff1`。
+- 下一步只读审计每卡 100 组技术上限、历史分页/保留策略、超管跨管理员 history scope；APP DEV1 ZIP 与 APP V2 客户端闭环仍待处理。真实 D1、部署、Secrets、Staging/生产、PR merge 仍需用户明确授权。
+
