@@ -5514,10 +5514,15 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
     ).bind(deviceId, ...ids).all();
     tombstones = rows.results || [];
   }
+  const finalGenerations = await readAppCatalogGenerations(db, ids);
+  if (!ids.every(id => afterGenerations.get(id) === finalGenerations.get(id))) {
+    if (attempt < 2) return retry(attempt + 1);
+    return fail("目录正在更新，请稍后重试", 503, { code: "APP_CATALOG_SNAPSHOT_UNSTABLE" });
+  }
   const clock = await db.prepare("SELECT unixepoch() AS server_time").first();
   const catalogs = ids.map(adminId => ({
     admin_user_id: adminId,
-    generation: afterGenerations.get(adminId) || 0,
+    generation: finalGenerations.get(adminId) || 0,
     groups: groups.filter(group => group.admin_user_id === adminId),
   }));
   return json({ ok: true, data: {
