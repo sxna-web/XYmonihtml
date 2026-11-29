@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import worker from "./Worker.js";
 
+// Offline-only: one in-memory SQLite database per test; no network, credentials,
+// Wrangler configuration, Cloudflare account, or persistent D1 target is read.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATION_PATH = resolve(
   HERE,
@@ -19,7 +21,7 @@ const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 const HASH_C = "c".repeat(64);
 
-function createD1SqliteAdapter() {
+function createSqliteD1ApiShapeAdapter() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(`
@@ -69,8 +71,8 @@ function createD1SqliteAdapter() {
       return statement(sql);
     },
     batch(statements) {
-      // D1 batch contract under test: ordered statements in one transaction;
-      // any failed statement rolls the complete batch back.
+      // Local SQLite transaction model for the D1 batch contract. This is not
+      // Cloudflare D1, Miniflare, workerd, or evidence of their runtime behavior.
       sqlite.exec("BEGIN IMMEDIATE");
       try {
         const results = statements.map(item => item.run());
@@ -190,7 +192,7 @@ function ackRow(sqlite, eventId) {
 }
 
 test("SQLite-backed Worker fetch: first ACK and same-hash replay remain idempotent", async t => {
-  const fixture = createD1SqliteAdapter();
+  const fixture = createSqliteD1ApiShapeAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
   grant(fixture, ADMIN_A);
@@ -293,7 +295,7 @@ test("SQLite-backed Worker fetch: concurrent same-hash ACKs produce one row and 
   assert.equal(ackRow(fixture.sqlite, event.event_id)?.result_hash, HASH_A);
 });
 
-test("SQLite-backed Worker fetch: concurrent different-hash ACKs retain first write and reject the other", async t => {
+test("SQLite-backed Worker fetch: concurrent different-hash conflict returns generic 500 and retains first write", async t => {
   const fixture = createD1SqliteAdapter();
   t.after(() => fixture.close());
   const [event] = seedAdmin(fixture, ADMIN_A, 1);
