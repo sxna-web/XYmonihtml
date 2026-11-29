@@ -199,3 +199,19 @@
 ### 本批文档归档最终指针
 - 会话记录：`docs/handoffs/sessions/2026-11-29-650-signing-paused-compile-only-workflow.md`；最终更新 commit `c6126286cd22067817c6d399618a24ff83adbf16`；blob `4f9179dee17d3425bbb54c64ceb3ca3df76cf8b7`。
 - 总进度最终指针更新 commit：`837b29c9132ff34a991a1fa8da677064291a75fa`；blob `27d27b668f720403429f420a36df42cb13470631`。
+
+
+## 10. 2026-11-29｜6.00.50 APP ↔ Worker 多授权兼容性审计（最新）
+
+- 新增审计文档：`docs/audits/StarJump_APP_6.00.50与Worker旧式接口及APPv2协议兼容性差距审计_2026-11-29.md`；commit `48782003f849ef995ad4f37364425cee380d1eb4`。
+- 只读源码日志 job：Run `46208599877` / Job `141176933967`，结论 success；实际读出 6.00.50 的 StarJumpApi.kt、StarJumpEntitlementStore.kt、StarJumpGate.kt、StarJumpTokenVault.kt、Entity/DAO 等源码。
+- APP 6.00.50 的 `links()` 以重复 `token=` query 参数发送多个 token 到 `/api/app/links`；redeem 使用旧式 `/api/app/redeem`。APP 目前未使用 Protocol64 exact-entitlement 路由、Bearer token、X-App-Device-ID。
+- 原始 Worker 的 `appLinksForDevice`、`appGroupsForDevice` 只读第一个 `token` 参数，并按 device_id 选最新一条 active/未过期 entitlement（LIMIT 1），只校验这一条；nodes 同样只选最近一条。因此重复 token 参数不能实现多管理员授权隔离。原始 Worker 文件 blob：`5da7aa3582558d9da2c2a0ad25a63c5e95e9fe63`。
+- 原始 redeem `expires_at` 来自 D1/SQLite CURRENT_TIMESTAMP/datetime，SQL datetime 文本格式，语义 UTC；Gate 当前 SimpleDateFormat 未设 UTC，JST 设备存在时间偏差风险。
+- `readAll()` 未过滤 expiresAt 过期记录；旧 token migration Boolean 仍被调用方忽略。
+- 候选 Protocol64 已有显式路径 `/api/app/v2/entitlements/:entitlementId/{groups|nodes|links|status}`、Bearer token、X-App-Device-ID、独立 APP_ENTITLEMENT_SECRET、精确 entitlement resolver；但 README 明确 isolated DEV / not wired / not deployable，不能声称 Worker 已接入。
+- 只读审计工作流本次增加源码输出日志步骤，commit `b83855ea42929f15f2aef40f0c51c7f4625272f6`；Run `46208599877` success。
+- 总进度更新 commit：`0c4d6cbc6341b8c743fee3ab6abeea7515593731`。
+- 当前上线阻断：旧式 APP query-token 与多授权数据模型不兼容；必须先集成候选 Worker exact-entitlement API + trusted D1 loaders + dedicated Secret，再改 APP 为逐 entitlement 请求，不能只修客户端日期解析或重复 token 参数。
+- 本轮未改 APP/Worker 业务代码、未配置 Secret、未执行真实 Worker/D1/Cloudflare 测试、未部署、未执行 DDL/DML、未合并 PR。签名密钥继续暂缓。
+- 下一步优先：候选 Worker v2 handler 接线与测试设计/实现；APP 对应客户端逐 entitlement 调用与 UTC/expiry/migration 修复；设备备份恢复策略仍待用户确认。
