@@ -1676,3 +1676,7 @@
 - 本批只读静态审查；未改源码/DDL/API/test/workflow，未执行SQL/测试/Miniflare，未连接真实D1，未改Secrets/bindings，未cherry-pick/merge/部署。
 - 状态：`OWNER_TRANSFER_BIDIRECTIONAL_REFRESH_DESIGNED / CONDITIONAL_WRITE_EVENT_RACES_EXPANDED / H2_H3_ATOMIC_PATCH_SPEC_REFINED / NO_CHERRY_PICK`。
 - **第717批：**先形成owner-transfer双边refresh精确SQL序列和四个竞态路径最小diff设计；继续确认D1 batch size/trigger顺序与DEV-A2 result_hash稳定性。Batch77 default-deny不变。
+
+- 报告创建 commit：`a421e32a6b2c0d3f73206d5e0bcde828f6f7f766`；read-back blob：`cdc9450f63cf84cffeda9bc5207c176fcf8745ef`。
+- 会话记录更新 commit：`7d29f8b6af534675b59b2774d1309322ffade20a`。
+- 开发进度本批归档更新 commit：`1c527d475abe918e3c241d276e767417f4fd1c9e`。
