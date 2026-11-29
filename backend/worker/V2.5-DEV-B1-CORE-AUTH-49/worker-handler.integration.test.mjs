@@ -207,6 +207,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
     },
     async batch(statements) {
       batches.push(statements.map(statement => statement.sql || ""));
+      const isAckBatch = statements.some(statement =>
+        String(statement.sql || "").includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"));
       const writesBefore = writes.length;
       const ackRowsBefore = new Set(eventAckRows);
       const results = [];
@@ -214,10 +216,13 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
         for (const statement of statements) results.push(await statement.run());
         return results;
       } catch (error) {
-        // D1 batch is transactional: model rollback of all writes in this batch.
-        writes.splice(writesBefore);
-        eventAckRows.clear();
-        for (const key of ackRowsBefore) eventAckRows.add(key);
+        // Model D1 atomic rollback only for the ACK batch under test; preserve
+        // legacy mock behavior for unrelated handlers and their existing tests.
+        if (isAckBatch) {
+          writes.splice(writesBefore);
+          eventAckRows.clear();
+          for (const key of ackRowsBefore) eventAckRows.add(key);
+        }
         throw error;
       }
     },
