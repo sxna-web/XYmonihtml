@@ -161,3 +161,14 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 ## 10. 安全边界
 
 本文件和配套 DDL 仅为候选协议与隔离测试设计。未执行真实 D1 DDL/DML、未修改 Cloudflare Secrets、未部署、未合并 PR。任何真实数据库迁移或环境发布必须另获用户明确批准。
+
+## 11. 2026-11-29 后续候选代码接线状态（部分完成）
+
+- Batch49 Worker49 新增 `appCatalogEventStatements()`，统一生成管理员级 generation event statements；事件写入与业务 mutation 放在同一 D1 batch。
+- 已接入 Worker49 的 APP group create/update/delete、source add/remove、member add/remove（超级管理员路由）以及 VIP 管理员 group create/update/delete、source add/remove、member add 路径。
+- group delete 生成 append-only group tombstone，`created_at` 与 `delete_after` 使用同一 SQLite CTE 时钟值，确保严格 +86400 秒。
+- Protocol66 CARD mapping 候选 D1 adapter/SQL plan：映射集合发生变化时，对旧/新 group ID 并集追加 admin-scoped group upsert events；相同映射快照不产生事件；事件写入与 mapping replace、审计处于同一 D1 batch。该 Protocol66 adapter 仍是隔离候选模块，尚未被 Batch49 Worker 路由导入。
+- 当前未覆盖：subscription source enable/edit/approval/ownership 变化、node_records 批量同步/更新/删除、node lifecycle 自动删除、entitlement/grant revoke 等 APP 可见性写路径。不得声称 generation event 已完整覆盖全部 APP 目录变更。
+- GET groups 尚未输出 schema_version=2 catalogs/generation/tombstones；ACK route 仍不存在。
+- Worker group routes 的 event SQL 依赖 V2 DDL 表；真实 D1 尚未执行迁移，部署前必须同批审核/部署 V2 schema，否则写批次会 fail-closed。
+- 最新 GitHub Actions V2 run：`46218098813`，HEAD `e2ea20758fb57f2b40e291714318a48205beba0e`，结论 success。实际通过：SQLite schema 8/8、Protocol66 SQL plan 11/11、Protocol66 adapter 17/17、Batch49 Worker handler integration 92/92，Worker.js node --check PASS。合计 128 项断言/测试通过。该证据仍是 GitHub runner SQLite/mock-D1/Node integration，不是真实 Cloudflare D1、Staging 或生产验证。
