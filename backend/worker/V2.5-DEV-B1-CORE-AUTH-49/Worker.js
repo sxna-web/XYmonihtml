@@ -4918,7 +4918,10 @@ async function appRedeemRoute(req, env, url, ctx) {
          VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?), 'active')`,
       ).bind(id, card.admin_user_id, deviceId, card.id, `+${days} days`, `+${days + 1} days`),
       // 激活过一次 → 永久保留该管理员的免费分组资格（卡密过期也不收回）
-      db.prepare("INSERT OR IGNORE INTO app_free_grants(device_id, admin_user_id) VALUES(?,?)").bind(deviceId, card.admin_user_id),
+      db.prepare(`INSERT INTO app_free_grants(device_id, admin_user_id)
+        SELECT ?, ? WHERE NOT EXISTS (
+          SELECT 1 FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?
+        )`).bind(deviceId, card.admin_user_id, deviceId, card.admin_user_id),
       db.prepare(
         "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)",
       ).bind(card.id, card.admin_user_id, "activate", `${days} 天`, deviceId),
