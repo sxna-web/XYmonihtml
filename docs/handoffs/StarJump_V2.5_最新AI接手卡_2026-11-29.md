@@ -336,3 +336,15 @@
 - 候选 DDL 的 catalog generation 与 device ACK generation 目前同处 device/admin 行；与主设计两层状态语义不一致风险。tombstone fan-out、离线/新设备补拉、逐事件 ACK、24h deadline、重复删除历史保留均未由当前 SQLite-only 测试覆盖。
 - 下一批 B 端先修正数据模型和协议测试，再写 Worker handler；不得直接把当前候选 DDL 用作真实 D1 迁移。
 - 当前所有文档、读取记录和真实状态已写入总进度及独立会话归档；本轮无 APP/Worker 源码修改、无 D1/部署/合并。
+
+
+## 2026-11-29｜A+B 生命周期协议 V2 最新状态
+
+- 最新实施记录：`docs/backend/StarJump_APP动态分组A+B生命周期协议V2与Worker候选DDL_实施记录_2026-11-29.md`。
+- 协议候选：`docs/backend/StarJump_APP动态分组A+B统一API与生命周期协议_V2_2026-11-29.md`（当前候选分支）。
+- Worker 候选分支 HEAD：`65ab37cd90e2bbe7817b48cce00435ac4d55840c`；V2 DDL `APP-GROUP-SYNC-002.sql` blob `1b9aa5eb2272f5b209cbcde9eb6741de0acbf111`；测试 blob `0286bb3f531b2a0754b7d71e2b4d2e6c2402d3be`；workflow blob `ba36dbc5d86760e1e2f6f44e93477ed6f6f2781d`。
+- V2 将 admin catalog generation、append-only event/tombstone、device/admin applied generation、device/event ACK 分表；SQLite-only 本地 8 项核心测试 8/8 PASS。GitHub Actions V2 运行状态尚未证实。
+- Worker49 GET groups 仍为旧式响应，未实现 schema_version=2/catalogs/generation/tombstones；ACK route 不存在。FREE grant 需要在 ACK 授权 scope 中保留。
+- 下一步必须盘点所有 APP 可见目录写路径，再实现 Worker event helper、GET V2 snapshot、ACK route、mock-D1 integration tests；不能直接执行候选 DDL 到真实 D1。
+- APP DEV1 ZIP 仍未上传 GitHub，尚未取得字节；APP 完整同步仍未完成。
+- 继续遵守：不恢复旧五槽/静态订阅；历史本地数据不覆盖、不删除、不认领；不部署、不执行真实 D1、不合并 PR。
