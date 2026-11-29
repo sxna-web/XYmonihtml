@@ -77,15 +77,18 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
             self.fail("Could not find end of Worker V2 tombstone query")
         sql = source[sql_start:sql_end]
         sql = sql.replace('${ids.map(() => "?").join(",")}', "?")
-        self.catalog("admin-a")
-        self.event(event_id="node-delete-1", generation=1, kind="tombstone",
-                   resource="node", group="group-a", node="node-a",
-                   created=1000, delete_after=87400)
-        self.event(event_id="node-restore-1", generation=2, kind="upsert",
-                   resource="node", group="group-a", node="node-a", created=2000)
-        self.event(event_id="node-delete-2", generation=3, kind="tombstone",
-                   resource="node", group="group-a", node="node-b",
-                   created=3000, delete_after=89400)
+        def add_event(event_id, generation, kind, node_id, created, delete_after):
+            self.db.execute(
+                """INSERT INTO app_admin_catalog_events
+                   (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,
+                    payload_json,content_hash,created_at,delete_after)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (event_id,"admin-a",generation,kind,"node","group-a",node_id,
+                 "{}", "", created, delete_after),
+            )
+        add_event("node-delete-1",1,"tombstone","node-a",1000,87400)
+        add_event("node-restore-1",2,"upsert","node-a",2000,None)
+        add_event("node-delete-2",3,"tombstone","node-b",3000,89400)
         self.db.execute(
             """INSERT INTO app_device_admin_sync_state
                (device_id,admin_user_id,applied_generation,last_seen_at)
