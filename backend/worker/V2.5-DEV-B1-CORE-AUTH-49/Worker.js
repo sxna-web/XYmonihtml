@@ -5050,48 +5050,7 @@ async function appRedeemRoute(req, env, url, ctx) {
     return json({ ok: true, data: { ...row, active: row.active === 1 || row.active === true } });
   }
 
-  // 节点下发：按授权返回该管理员「已分配 + 已批准 + 已启用」来源下的节点，按来源分组
-  if (url.pathname === "/api/app/nodes" && req.method === "GET") {
-    const deviceId = s(url.searchParams.get("device_id"), 80);
-    const token = s(url.searchParams.get("token"), 200);
-    if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
-    const ent = await db.prepare(
-      `SELECT id, admin_user_id, expires_at, status FROM app_entitlements
-        WHERE device_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')
-        ORDER BY created_at DESC LIMIT 1`,
-    ).bind(deviceId).first();
-    if (!ent) return fail("授权已过期或不存在", 403, { code: "ENTITLEMENT_EXPIRED" });
-    if (!(await verifyEntToken(env, ent.id, deviceId, token))) {
-      return fail("授权令牌无效", 403, { code: "BAD_TOKEN" });
-    }
 
-    const rows = await db.prepare(
-      `SELECT s.name AS group_name, n.id, n.name, n.protocol, n.server, n.port, n.uri, n.tier
-         FROM source_ownership so
-         JOIN subscription_sources s ON s.id = so.source_id
-         JOIN node_records n ON n.source_id = s.id
-        WHERE so.user_id = ? AND s.enabled = 1 AND n.enabled = 1
-          AND NOT EXISTS (SELECT 1 FROM source_approvals a WHERE a.source_id = s.id AND a.status <> 'approved')
-        ORDER BY s.priority ASC, n.name ASC LIMIT 2000`,
-    ).bind(ent.admin_user_id).all();
-
-    const groups = new Map();
-    for (const r of rows.results || []) {
-      if (!groups.has(r.group_name)) groups.set(r.group_name, []);
-      groups.get(r.group_name).push({
-        id: r.id, name: r.name, protocol: r.protocol, server: r.server, port: r.port, uri: r.uri, tier: r.tier,
-      });
-    }
-    return json({
-      ok: true,
-      data: {
-        expires_at: ent.expires_at,
-        purge_at: null,
-        groups: [...groups.entries()].map(([name, nodes]) => ({ name, locked: true, nodes })),
-        total_nodes: rows.results?.length || 0,
-      },
-    });
-  }
 
   return fail("接口不存在", 404);
 }
@@ -5602,37 +5561,6 @@ async function superAppLinksRoute(req, env, url, ctx) {
 }
 
 /* 免费分组：管理员开启后，不带卡密也能拿到 tier=free 的节点 */
-async function appFreeGroupRoute(req, env, url) {
-  const db = env.DB;
-  let adminId = s(url.searchParams.get("admin"), 80);
-  const code = s(url.searchParams.get("code"), 12).toUpperCase();
-  if (!adminId && code) {
-    const row = await db.prepare("SELECT admin_user_id FROM admin_share_codes WHERE code = ?").bind(code).first();
-    if (!row) return fail("编号不存在", 404);
-    adminId = row.admin_user_id;
-  }
-  if (!validId(adminId)) return fail("管理员参数无效", 400);
-  const perms = await adminPerms(db, adminId);
-  if (!perms.free_group_enabled) return fail("该管理员未开放免费分组", 403, { code: "FREE_GROUP_DISABLED" });
-  const rows = await db.prepare(
-    `SELECT s.name AS group_name, n.id, n.name, n.protocol, n.server, n.port, n.uri
-       FROM source_ownership so
-       JOIN subscription_sources s ON s.id = so.source_id
-       JOIN node_records n ON n.source_id = s.id
-      WHERE so.user_id = ? AND s.enabled = 1 AND n.enabled = 1 AND n.tier = 'free'
-        AND NOT EXISTS (SELECT 1 FROM source_approvals a WHERE a.source_id = s.id AND a.status <> 'approved')
-      ORDER BY s.priority ASC, n.name ASC LIMIT 500`,
-  ).bind(adminId).all();
-  const groups = new Map();
-  for (const r of rows.results || []) {
-    if (!groups.has(r.group_name)) groups.set(r.group_name, []);
-    groups.get(r.group_name).push({ id: r.id, name: r.name, protocol: r.protocol, server: r.server, port: r.port, uri: r.uri });
-  }
-  return json({
-    ok: true,
-    data: { free: true, groups: [...groups.entries()].map(([name, nodes]) => ({ name, locked: true, nodes })) },
-  });
-}
 
 /* APP 端读取（凭授权 token） */
 async function appLinksForDevice(req, env, url) {
@@ -7246,6 +7174,11 @@ export default {
     const ctxWithReq = { ...(ctx || { actorId: null, effectiveId: null, isSuper: false, legacy: false }), requestId: requestId(req) };
 
     try {
+      // The old static node-feed endpoints are retired. Do not serve or redirect
+      // legacy subscriptions; all APP catalog reads must use groups schema v2.
+      if (url.pathname === "/api/app/nodes" || url.pathname === "/api/app/free") {
+        return withCors(fail("旧版节点订阅接口已停用", 410, { code: "LEGACY_SUBSCRIPTION_DISABLED" }));
+      }
       // 订阅转换：公开接口，不需要登录（限流在 convertRoute 内按 IP 做）
       if (url.pathname === "/api/app/version" || url.pathname === "/api/announcements") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
@@ -7269,15 +7202,11 @@ export default {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appGroupsAckForDevice(req, env, url));
       }
-      if (url.pathname === "/api/app/free" && req.method === "GET") {
-        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
-        return withCors(await appFreeGroupRoute(req, env, url));
-      }
       if (url.pathname === "/api/app/links" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appLinksForDevice(req, env, url));
       }
-      if (url.pathname === "/api/app/redeem" || url.pathname === "/api/app/status" || url.pathname === "/api/app/nodes") {
+      if (url.pathname === "/api/app/redeem" || url.pathname === "/api/app/status") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appRedeemRoute(req, env, url, null));
       }
