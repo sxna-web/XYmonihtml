@@ -6447,10 +6447,17 @@ async function recordAppFreeGrantFailure(db, req, deviceId, env) {
   }
 }
 
+function appFreeGrantRateLimited() {
+  return new Response(JSON.stringify({ ok: false, message: "管理员编号尝试次数过多，请 15 分钟后重试", code: "FREE_GRANT_RATE_LIMITED" }), {
+    status: 429,
+    headers: { "content-type": "application/json; charset=utf-8", "retry-after": "900", "cache-control": "no-store" },
+  });
+}
+
 async function appFreeGrantFailedAttempt(db, req, deviceId, env, response) {
   const result = await recordAppFreeGrantFailure(db, req, deviceId, env);
   if (result.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
-  if (!result.ok) return appRedeemRateLimited();
+  if (!result.ok) return appFreeGrantRateLimited();
   return response;
 }
 
@@ -6468,7 +6475,7 @@ async function appFreeGrantRoute(req, env) {
 
   const throttle = await checkAppFreeGrantRateLimit(db, req, deviceId, env);
   if (throttle.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
-  if (!throttle.ok) return appRedeemRateLimited();
+  if (!throttle.ok) return appFreeGrantRateLimited();
 
   const share = await db.prepare(
     "SELECT c.admin_user_id, u.username FROM admin_share_codes c LEFT JOIN app_users u ON u.id = c.admin_user_id WHERE c.code = ?",
