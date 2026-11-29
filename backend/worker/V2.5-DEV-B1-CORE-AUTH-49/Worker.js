@@ -152,6 +152,37 @@ function appCatalogEventStatements(db, adminId, events) {
 }
 
 /**
+ * Prepare admin-wide group refresh events for entitlement/card visibility
+ * changes. A CAS guard prevents a stale pre-read from emitting an upsert for
+ * a group concurrently removed from the same admin catalog.
+ */
+async function appCatalogAdminGroupsEventPlan(db, adminId, payload) {
+  const rows = await db.prepare(
+    "SELECT id AS group_id, admin_user_id FROM app_groups WHERE admin_user_id = ? ORDER BY id",
+  ).bind(adminId).all();
+  const groups = (rows.results || []).map(row => ({
+    group_id: row.group_id, admin_user_id: row.admin_user_id,
+  }));
+  const snapshot = JSON.stringify(groups);
+  const guard = assertStmt(db,
+    `(SELECT COUNT(*) FROM app_groups WHERE admin_user_id = ?) = ?
+     AND NOT EXISTS (
+       SELECT 1 FROM app_groups g
+        WHERE g.admin_user_id = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM json_each(?) j
+             WHERE json_extract(j.value, '$.group_id') = g.id
+               AND json_extract(j.value, '$.admin_user_id') = g.admin_user_id
+          )
+     )`,
+    [adminId, groups.length, adminId, snapshot]);
+  const statements = appCatalogEventStatements(db, adminId, groups.map(group => ({
+    kind: "upsert", groupId: group.group_id, payload: { ...(payload || {}) },
+  })));
+  return { guard, statements, groupCount: groups.length };
+}
+
+/**
  * Snapshot groups that consume a subscription source and prepare same-batch
  * refresh events. The guard rejects concurrent association changes so no
  * catalog can silently miss a visibility mutation.
