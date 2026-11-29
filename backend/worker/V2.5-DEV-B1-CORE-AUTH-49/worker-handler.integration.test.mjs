@@ -688,6 +688,29 @@ test("APP groups merge all active card entitlements and deduplicate free grants 
   assert.deepEqual(cardA.card_ids,["card-1","card-2"]);
   assert.equal(groups.filter(g=>g.id==="free-a"&&g.admin_user_id==="admin-a").length,1);
 });
+test("shared CARD group remains visible when one card mapping is removed but another valid card still grants it",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const qs=new URLSearchParams({device_id:deviceId});
+  qs.append("token",await appEntitlementToken(secret,"ent-shared-1",deviceId));
+  qs.append("token",await appEntitlementToken(secret,"ent-shared-2",deviceId));
+  const db=mockDb({
+    cardGroupMappingTable:true,
+    appEntitlements:[
+      {id:"ent-shared-1",admin_user_id:"admin-a",card_id:"card-1",expires_at:"2099-01-01 00:00:00",status:"active"},
+      {id:"ent-shared-2",admin_user_id:"admin-a",card_id:"card-2",expires_at:"2099-02-01 00:00:00",status:"active"},
+    ],
+    cardGroupMappings:[
+      // card-1 -> shared-group has been removed; card-2 -> shared-group remains active.
+      {id:"map-card-2-shared",admin_user_id:"admin-a",card_id:"card-2",group_id:"shared-group",name:"Shared",mode:"card",enabled:1},
+    ],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
+  assert.equal(res.status,200);
+  const shared=json.data.groups.find(g=>g.id==="shared-group"&&g.admin_user_id==="admin-a");
+  assert.ok(shared);
+  assert.deepEqual(shared.card_ids,["card-2"]);
+  assert.equal(json.data.groups.filter(g=>g.id==="shared-group"&&g.admin_user_id==="admin-a").length,1);
+});
 test("APP links merge every matching active entitlement across administrators",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const qs=new URLSearchParams({device_id:deviceId});
