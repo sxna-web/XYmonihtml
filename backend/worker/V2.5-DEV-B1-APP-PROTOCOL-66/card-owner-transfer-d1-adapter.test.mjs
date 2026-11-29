@@ -20,7 +20,7 @@ function fakeDb(overrides={}) {
       const item={sql,binds:[]};
       return {
         sql,
-        bind(...binds){item.binds=binds;return this;},
+        bind(...binds){item.binds=binds;this.binds=binds;return this;},
         async first(){
           state.calls.push({kind:"first",sql,binds:item.binds});
           if(sql.includes("app_card_owner_transfer_requests")) return state.request;
