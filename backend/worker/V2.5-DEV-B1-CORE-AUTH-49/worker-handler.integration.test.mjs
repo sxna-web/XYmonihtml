@@ -839,7 +839,8 @@ test("APP card mapping read rechecks current card state after entitlement token 
   const {res,json}=await call(db,{path:"/api/app/groups?"+new URLSearchParams({device_id:deviceId,token,schema_version:"2"}),method:"GET",sessionPepper:secret});
   assert.equal(res.status,200,JSON.stringify(json));
   assert.equal(json.data.card_groups_ready,true,JSON.stringify(json.data));
-  assert.equal(json.data.groups.some(g=>g.id==="card-disabled-group"),false);
+  const visibleGroups=json.data.catalogs.flatMap(c=>c.groups);
+  assert.equal(visibleGroups.some(g=>g.id==="card-disabled-group"),false);
   const mappingQuery=db.reads.find(x=>x.sql.includes("app_card_group_mappings m"));
   assert.ok(mappingQuery,JSON.stringify(db.reads.map(x=>x.sql)));
   assert.match(mappingQuery.sql,/JOIN app_cards c/);
