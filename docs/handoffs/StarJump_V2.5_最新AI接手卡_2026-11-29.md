@@ -880,3 +880,15 @@
 - `星跃模拟后台 1.4.61.html` 未发现五固定槽位/Paste.gg/旧 APP nodes/free API 引用；仍有管理员订阅源管理和转换工具通用 URL 输入，这些不是旧五槽位功能，不要误删。
 - GitHub main 默认分支关键词搜索无 Paste.gg、五个固定槽位、static_slot、slot_01 结果；不能证明 APP 二进制无旧引用。
 - 6.00.50 ZIP 内部源码仍未扫描；APP 端旧槽位/旧 URL 下线尚未验收。下一步先核验该 ZIP 本体与 APP 实际调用路径。
+
+## 第662批续接｜APP 默认空分组与自动节点显示（2026-11-29）
+
+- 第662批会话记录：docs/handoffs/sessions/2026-11-29-662-app-empty-group-auto-update-requirement.md，main commit 105a8cc5462982bf39918a7c7a10e390b0877ad7。
+- 正式需求：docs/app/versions/6.00.50/APP_动态分组空状态与自动节点更新规则_2026-11-29.md，main commit 0478c3baa608a1f2e857a57c0daad383912bcfcc。
+- 用户重申：无服务端动态分组时 APP 默认显示一个空分组；服务端出现动态分组后 APP 自动同步分组及节点。远端有效组即使零节点也显示为空组。
+- 默认空分组是本地空状态容器，不是原五固定槽位，不绑定旧 URL/token/admin/card，不参与远端 mapping/generation/tombstone/ACK。完整有效快照明确零组时显示默认空分组。
+- 网络失败/解析失败/授权失败/generation 回退/snapshot_complete=false 不能当作零组；保留 last-known-good。Room transaction 完成后才刷新 UI，提交成功后才 ACK。
+- DEV1 报告旧“移除空组强制显示”描述已被本轮用户要求覆盖；DEV1 ZIP 本体未上传 GitHub，不能声称已在源码修复。
+- A+B 基线与 DEV1 报告已追加纠正；6.00.50 原始 ZIP README 状态已纠正为已上传。原始 ZIP 只读保留。
+- 本批未修改 Kotlin/ZIP、未运行 Gradle/Room instrumentation/真机，未触碰真实 D1/Worker部署/Secrets/PR merge。
+- 下一批唯一优先：基于原始 6.00.50 ZIP 独立构建新的 DEV 源码副本，完整重建动态 A+B，并实现默认空分组/自动更新；保护手动节点、其他订阅来源和历史数据。
