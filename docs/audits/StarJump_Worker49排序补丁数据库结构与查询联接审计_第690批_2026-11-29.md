@@ -181,3 +181,32 @@ mock CARD 若要验证 join cardinality，需将 `find()` 改为能返回全部�
 3. 修正 CARD tie-break 顺序，保留既有 card_id 优先级；评估 tombstone event_id 是否只作为冗余防御键。
 4. 取得可信基础 schema 后，编写独立 SQLite 排序测试与 mock SQL dispatch 专测；先在 Worker 候选分支运行完整 integration 和 syntax check。
 5. 保持候选分支，不 merge/deploy；真实 D1 与生产操作继续等待用户单独明确授权。
+
+
+---
+
+## 第691批补充更正｜找回已归档的 Staging 基础表结构证据
+
+第690批“当前可读候选DDL未定义 node_records/app_groups/app_group_sources 基础表”的结论，只描述了当时检查的候选 migration/fixture 范围，**遗漏了仓库中已经存在的用户提供 Staging schema 快照**。该遗漏在第691批发现并更正：
+
+- 证据文件：`docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`
+- Git blob：`49f6aebccdf65c6222b3de14c4e69eb22e169b4f`
+- 用户来源：2026-11-28 用户在 Cloudflare D1 Console 对 `starjump-staging` 执行只读 `sqlite_master` 查询并提供结果。
+- 快照明确不是生产数据库结构，也不证明 2026-11-28 之后 Staging 未变化。
+
+快照中的基础表定义证实：
+- `node_records.id TEXT PRIMARY KEY`；另有 `UNIQUE(source_id, fingerprint)`。
+- `app_groups.id TEXT PRIMARY KEY`；`sort INTEGER`、`created_at TEXT)。
+- `app_group_sources(group_id, source_id)` 复合主键。
+- `app_entitlements.id TEXT PRIMARY KEY`。
+- `subscription_sources.id TEXT PRIMARY KEY)。
+
+相关索引：
+- `node_records)：`idx_node_records_source(source_id)`、enabled、protocol、tier；没有看到 name 索引。
+- `app_groups)：`ix_app_groups_admin(admin_user_id, sort)`。
+- `app_group_sources)：复合主键自动索引。
+- 快照 DDL 未为 `node_records.name` 声明显式 COLLATE；本次不额外改变名称 collation，也不添加未经批准的索引。
+
+因此在该历史 Staging 快照及其基础结构未发生变化的前提下，`n.id` 与 `g.id` 可作为稳定唯一排序键；`app_group_sources` 复合主键和 sources/node 主键也支持 group-source-node join 不因重复关联行而放大。CARD entitlement 仍允许同卡同设备多行，不得使用 mock 的单行 find 代替真实 JOIN 测试。
+
+本更正不把历史 Staging 快照升级为当前生产 schema 证明。第691批以该证据构造隔离 SQLite fixture 并运行测试；真实 D1 仍未连接。
