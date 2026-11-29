@@ -71,3 +71,97 @@ CREATE INDEX IF NOT EXISTS ix_app_device_sync_admin_seen
 
 CREATE INDEX IF NOT EXISTS ix_app_device_event_acks_event
     ON app_device_catalog_event_acks(event_id, admin_user_id, generation);
+
+-- Guard generation allocation and advance the admin-wide counter atomically.
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_event_generation_guard
+BEFORE INSERT ON app_admin_catalog_events
+BEGIN
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM app_admin_catalog_state WHERE admin_user_id = NEW.admin_user_id
+        ) THEN RAISE(ABORT, 'catalog state missing')
+    END;
+    SELECT CASE
+        WHEN NEW.generation != (
+            SELECT current_generation + 1
+              FROM app_admin_catalog_state
+             WHERE admin_user_id = NEW.admin_user_id
+        ) THEN RAISE(ABORT, 'catalog generation must increment by one')
+    END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_event_advance_generation
+AFTER INSERT ON app_admin_catalog_events
+BEGIN
+    UPDATE app_admin_catalog_state
+       SET current_generation = NEW.generation,
+           updated_at = NEW.created_at
+     WHERE admin_user_id = NEW.admin_user_id;
+END;
+
+-- Event and ACK history is append-only; corrections are new events/records.
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_events_no_update
+BEFORE UPDATE ON app_admin_catalog_events
+BEGIN
+    SELECT RAISE(ABORT, 'catalog events are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_app_catalog_events_no_delete
+BEFORE DELETE ON app_admin_catalog_events
+BEGIN
+    SELECT RAISE(ABORT, 'catalog events are append-only');
+END;
+
+-- A device may ACK only a tombstone it has applied, and only after server deadline.
+CREATE TRIGGER IF NOT EXISTS trg_app_device_event_ack_validate
+BEFORE INSERT ON app_device_catalog_event_acks
+BEGIN
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1
+              FROM app_admin_catalog_events e
+              JOIN app_device_admin_sync_state s
+                ON s.device_id = NEW.device_id
+               AND s.admin_user_id = NEW.admin_user_id
+             WHERE e.event_id = NEW.event_id
+               AND e.admin_user_id = NEW.admin_user_id
+               AND e.generation = NEW.generation
+               AND e.event_kind = 'tombstone'
+               AND NEW.acked_at >= e.delete_after
+               AND s.applied_generation >= NEW.generation
+        ) THEN RAISE(ABORT, 'ACK requires applied tombstone after deadline')
+    END;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_app_device_event_acks_no_update
+BEFORE UPDATE ON app_device_catalog_event_acks
+BEGIN
+    SELECT RAISE(ABORT, 'device event ACKs are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_app_device_event_acks_no_delete
+BEFORE DELETE ON app_device_catalog_event_acks
+BEGIN
+    SELECT RAISE(ABORT, 'device event ACKs are append-only');
+END;
+
+-- Applied progress cannot claim a generation newer than the admin catalog.
+CREATE TRIGGER IF NOT EXISTS trg_app_device_sync_generation_guard_insert
+BEFORE INSERT ON app_device_admin_sync_state
+BEGIN
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM app_admin_catalog_state c
+             WHERE c.admin_user_id = NEW.admin_user_id
+               AND NEW.applied_generation <= c.current_generation
+        ) THEN RAISE(ABORT, 'applied generation exceeds catalog')
+    END;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_app_device_sync_generation_guard_update
+BEFORE UPDATE OF applied_generation, admin_user_id ON app_device_admin_sync_state
+BEGIN
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM app_admin_catalog_state c
+             WHERE c.admin_user_id = NEW.admin_user_id
+               AND NEW.applied_generation <= c.current_generation
+        ) THEN RAISE(ABORT, 'applied generation exceeds catalog')
+    END;
+END;
