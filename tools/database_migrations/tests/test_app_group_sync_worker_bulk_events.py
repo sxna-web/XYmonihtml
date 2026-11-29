@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
-DDL = ROOT / "migrations" / "APP-GROUP-SYNC-002.sql"
+DDL = ROOT / "candidate_migrations" / "APP-GROUP-SYNC-002.sql"
 WORKER = REPO / "backend" / "worker" / "V2.5-DEV-B1-CORE-AUTH-49" / "Worker.js"
 
 
