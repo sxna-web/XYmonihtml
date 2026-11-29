@@ -21,7 +21,7 @@ function validCard(card, adminId) {
 
 function encodeHistoryCursor(event) {
   const raw = JSON.stringify({ createdAt: event.created_at, eventId: event.event_id });
-  return btoa(raw).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function decodeHistoryCursor(cursor) {
@@ -32,7 +32,7 @@ function decodeHistoryCursor(cursor) {
     const parsed = JSON.parse(atob(padded));
     if (!parsed || typeof parsed.createdAt !== "string" ||
         !parsed.createdAt || parsed.createdAt.length > 64 ||
-        /[\\u0000-\\u001f\\u007f]/.test(parsed.createdAt) ||
+        /[\u0000-\u001f\u007f]/.test(parsed.createdAt) ||
         !ID_RE.test(parsed.eventId || "")) return undefined;
     if (encodeHistoryCursor({ created_at: parsed.createdAt, event_id: parsed.eventId }) !== cursor) return undefined;
     return { createdAt: parsed.createdAt, eventId: parsed.eventId };
