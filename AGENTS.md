@@ -352,3 +352,9 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 历史 2026-11-28 starjump-staging schema snapshot 缺少候选 CARD mapping/history/catalog/owner-transfer request tables；候选 adapter 会 fail closed。禁止执行候选 migration，除非另有审批、备份与迁移方案。
 - 候选分支相对 main ahead 821 / behind 316、128 files diverged；禁止整体合并。临时 PR #3 已关闭未合并。
 - 下一步只读制作 schema gap/依赖顺序/rollback plan；不得擅自真实 D1 DDL/DML、部署、Secrets/bindings或merge。
+
+
+### 第658批最终 read-back 校验
+
+- 最新会话记录 main commit：`3028d711bcba33185e5b358d31861e0bb2132df6`。
+- 最新候选分支相对 main ahead 821 / behind 320，128 files diverged；Run `46245168557` success，PR #3 closed且未合并。
