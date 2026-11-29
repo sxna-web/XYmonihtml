@@ -39,6 +39,9 @@ test("SQL plan orders mapping revoke/history/catalog before owner and entitlemen
   const audit=sql.indexOf("INSERT INTO admin_audit_events");
   assert.ok(revoke>=0 && history>revoke && catalog>history && card>catalog && entitlement>card && audit>entitlement);
   assert.match(sql,/app_users u WHERE u\.id = \? AND u\.status='active'/);
+  assert.match(sql,/user_sessions s/);
+  assert.match(sql,/acting_as_user_id IS NULL/);
+  assert.match(sql,/actor\.role='super_admin' AND actor\.status='active'/);
   assert.match(sql,/app_card_group_mapping_history/);
   assert.match(sql,/app_admin_catalog_events/);
   assert.match(sql,/app_card_owner_transfer_requests/);
