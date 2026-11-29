@@ -29,6 +29,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
           return {
             sql, args,
             async first() {
+              if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time};
+              if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvent;
               if (sql.includes("FROM rate_limits WHERE bucket = ?")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 return rateBuckets.has(args[0]) ? {count:rateBuckets.get(args[0]),updated_at:"2099-01-01 00:00:00"} : null;
@@ -105,6 +107,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:rows};
               }
               if (sql.includes("FROM app_free_grants WHERE device_id = ?")) return {results:appFreeGrants};
+              if (sql.includes("FROM app_admin_catalog_state") && sql.includes("current_generation")) return {results:catalogGenerations.filter(row=>args.includes(row.admin_user_id))};
+              if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
