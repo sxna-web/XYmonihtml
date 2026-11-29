@@ -536,9 +536,9 @@ test("entitlement maintenance anchors purge_at to the earliest effective expiry"
   await worker.scheduled({cron:"test"},{DB:db},{});
   const update=(db.batches.flat().find(sql=>sql.startsWith("UPDATE app_entitlements AS e"))||"");
   assert.match(update,/purge_at = CASE/);
-  assert.match(update,/datetime\\(c\\.expires_at\\) < datetime\\(e\\.expires_at\\)/);
-  assert.match(update,/datetime\\(\\(\\s*SELECT c\\.expires_at/);
-  assert.match(update,/ELSE datetime\\('now', '\\+24 hours'\\)/);
+  assert.match(update,/datetime\(c\.expires_at\) < datetime\(e\.expires_at\)/);
+  assert.match(update,/datetime\(\(\s*SELECT c\.expires_at/);
+  assert.match(update,/ELSE datetime\('now', '\+24 hours'\)/);
 });
 
 test("APP groups schema v2 includes only supplied unacknowledged tombstone rows",async()=>{
