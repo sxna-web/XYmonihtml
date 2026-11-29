@@ -438,3 +438,14 @@
 - FREE grant 仍永久保留，不随卡密到期自动撤销。
 - APP DEV1 ZIP 本体仍缺；APP V2 parser、Room atomic snapshot、snapshot diff、WorkManager 24h cleanup、ACK-after-commit 未实现。
 - 详细证据和失败修复记录已追加到最新独立会话归档。
+
+
+### 2026-11-29｜A+B Worker 生命周期续批最终核验
+
+- 最新候选分支 HEAD：dd878150e66570bed90682accd8de113bb91cff2（feature/starjump-worker-dynamic-groups-ab）。
+- 最新 clean CI Run：46223417470 success：SQLite schema 8/8、Worker bulk/expiry SQL 4/4、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 148 项。
+- 本轮补齐 source re-enable 的逐节点 upsert 测试、entitlement expiry 对卡密状态/manual_disabled/card expiry 的一致性、scheduled maintenance 同步异常隔离和批次 statement bind 形态。
+- Worker.js blob：153aeaeea83f37cdfb58767ba57e0f5730ae096d；Worker integration test blob：fd0e11af39c8723ed6827eddd3a03ceaa80d0748；bulk/expiry SQLite test blob：35fc24241f613a89e117d8a89fca92ce9bad4cab。
+- 独立会话记录：docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md；最新记录 commit：787120ec6869e1beef5e8089fdcda69cddf0d94e。
+- 下一步：最后审计 permission/free-group/CARD grant/node status 等 APP-visible mutation paths；随后取得 APP DEV1 ZIP 本体，开展 APP V2 parser + Room 原子 snapshot + snapshot diff + WorkManager cleanup + ACK-after-commit。
+- 自动化测试不是真实 D1/Worker/Staging/APP 真机验证。V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；PR #2 未合并；所有真实环境操作仍需用户明确授权。
