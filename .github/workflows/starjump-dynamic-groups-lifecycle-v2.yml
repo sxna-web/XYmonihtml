@@ -18,6 +18,11 @@ on:
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_GROUP_D1_ADAPTER_PLAN.md'
       - 'tools/database_migrations/tests/test_app_card_group_mapping_candidate.py'
       - 'tools/database_migrations/tests/test_app_card_group_admin_sql_candidate.py'
+      - 'tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql'
+      - 'tools/database_migrations/tests/test_app_card_owner_transfer_candidate.py'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer.test.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/CARD_OWNER_TRANSFER_ATOMIC_SPEC.md'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs'
@@ -49,6 +54,10 @@ jobs:
         run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.test.mjs
       - name: Run Protocol66 CARD group service and handler tests
         run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin.test.mjs
+      - name: Run isolated CARD owner transfer SQLite transaction invariants
+        run: python -m unittest tools.database_migrations.tests.test_app_card_owner_transfer_candidate -v
+      - name: Run Protocol66 CARD owner transfer SQL plan and adapter tests
+        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer.test.mjs
       - name: Check Batch49 Worker syntax
         run: node --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js
       - name: Run Batch49 Worker handler integration tests
