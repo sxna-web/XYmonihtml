@@ -1,6 +1,6 @@
 # Protocol 66｜候选 D1 SQL 计划（非生产适配器）
 
-本目录的 `card-group-admin-sql-plan.mjs` 仅生成候选 D1 SQL statements，不直接执行 SQL；当前 Batch 49 候选 Worker 已通过 `Worker.js` 导入 CARD handler/service/adapter，并在卡密分组路由中使用该 adapter。该源码接线不等于已部署或已在真实 D1/Worker runtime 验证；路由会在缺少候选 mapping/idempotency 表时 fail closed。
+本目录的 `card-group-admin-sql-plan.mjs` 仅生成候选 D1 SQL statements，不直接执行 SQL；当前 Batch 49 候选 Worker 已通过 `Worker.js` 导入 CARD handler/service/adapter，并在卡密分组路由中使用该 adapter。该源码接线不等于已部署或已在真实 D1/Worker runtime 验证；路由会在缺少候选 mapping、idempotency 或 append-only history 任一表时 fail closed。
 
 ## 依赖的候选表
 
