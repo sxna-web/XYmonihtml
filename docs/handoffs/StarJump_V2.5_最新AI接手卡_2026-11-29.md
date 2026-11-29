@@ -361,3 +361,17 @@
 
 
 - 本轮独立会话归档：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-protocol-v2.md`，blob `005a1f909549ddfa86605ce66724212bc0d604c5`。下一会话必须读取该记录及 V2 实施记录，不能只依据本接手卡摘要。
+
+
+
+### 2026-11-29｜A+B generation event 首批 Worker 路由接线与 CI 实证
+
+- 最新 Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`，HEAD `1139ccac97234a6c6ffeb52988261a280f2355d6`（本批代码提交 `e2ea20758fb57f2b40e291714318a48205beba0e`，随后仅更新候选协议/计划文档）。
+- Batch49 Worker49 新增 `appCatalogEventStatements()`，生成 admin-scoped generation event；事件插入与 group business mutation 同一 D1 batch。
+- 已接入 super admin 和 VIP admin 的 group create/update/delete、source attach/detach、member add/remove（VIP 路由没有 member remove handler）。group delete 追加 tombstone，使用同一 CTE server clock 生成 created_at/delete_after，严格 +86400 秒。
+- Protocol66 CARD mapping 候选 adapter/SQL plan 已在 mapping replace 同一 batch 追加旧/新 group ID 并集的 upsert events；同一映射集合不增 generation。此 adapter 尚未导入 Worker49 路由。
+- GitHub Actions V2 run `46218098813` 成功，HEAD `e2ea20758fb57f2b40e291714318a48205beba0e`。步骤：SQLite V2 schema 8/8；Protocol66 SQL plan 11/11；Protocol66 D1 adapter 17/17；Batch49 Worker handler integration 92/92；Worker.js `node --check` PASS。总计 128 项测试通过。
+- CI 运行仅为 GitHub runner SQLite/mock-D1/Node integration；不是 Cloudflare 真实 D1、Staging 或生产验证。
+- 重要未覆盖：subscription source edit/enable/approval/ownership changes、node_records sync/update/delete、node lifecycle delete、entitlement/free-grant revoke 等 APP 可见目录变化尚未接入 generation event。GET groups 仍未返回 schema_version=2 catalogs/generation/tombstones；ACK route 未实现。
+- Worker event helper 依赖 V2 DDL；真实 D1 尚未迁移。若未先审核并部署 V2 schema，相关 mutation batch 会因缺表失败关闭。不得提前部署此 Worker。
+- 本批未执行真实 D1 DDL/DML、未部署、未修改 Cloudflare Secrets、未合并 PR。
