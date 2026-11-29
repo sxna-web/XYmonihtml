@@ -5606,6 +5606,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const gid = newId();
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ?)", [adminId]),
+      ...(mode === "free" ? [appFreeGroupUniquenessGuard(db, adminId)] : []),
       db.prepare("INSERT INTO app_groups(id, admin_user_id, name, mode, sort) VALUES(?,?,?,?,?)")
         .bind(gid, adminId, name, mode, num(body.sort, 100)),
       ...appCatalogEventStatements(db, adminId, [{kind:"upsert",groupId:gid,payload:{name,mode,enabled:1,sort:num(body.sort,100)}}]),
@@ -5625,6 +5626,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 不合法", 400);
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
+      ...(mode === "free" && row.mode !== "free" ? [appFreeGroupUniquenessGuard(db, row.admin_user_id, id)] : []),
       db.prepare("UPDATE app_groups SET name=?, mode=?, enabled=?, sort=? WHERE id=?")
         .bind(name, mode, enabled, sort, id),
       ...appCatalogEventStatements(db, row.admin_user_id, [{kind:"upsert",groupId:id,payload:{name,mode,enabled,sort}}]),
@@ -5751,6 +5753,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     if (!APP_GROUP_MODES.has(mode)) return fail("mode 不合法", 400);
     const gid = newId();
     await userBatch(db, ctx, [
+      ...(mode === "free" ? [appFreeGroupUniquenessGuard(db, ctx.effectiveId)] : []),
       db.prepare("INSERT INTO app_groups(id, admin_user_id, name, mode, sort) VALUES(?,?,?,?,?)")
         .bind(gid, ctx.effectiveId, name, mode, num(body.sort, 100)),
       ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:gid,payload:{name,mode,enabled:1,sort:num(body.sort,100)}}]),
@@ -5771,6 +5774,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
       if (mappings.hasActive) return fail("该分组仍分配给有效卡密，请先调整卡密分组配置后再修改类型", 409, { code: "APP_GROUP_HAS_ACTIVE_CARD_MAPPINGS" });
     }
     const updated = await userBatch(db, ctx, [
+      ...(mode === "free" && row.mode !== "free" ? [appFreeGroupUniquenessGuard(db, ctx.effectiveId, id)] : []),
       db.prepare("UPDATE app_groups SET name=?, mode=? WHERE id=? AND admin_user_id=?")
         .bind(name, mode, id, ctx.effectiveId),
       ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{name,mode,enabled:row.enabled,sort:row.sort}}]),
