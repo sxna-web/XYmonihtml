@@ -5052,6 +5052,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
       assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ?)", [adminId]),
       db.prepare("INSERT INTO app_groups(id, admin_user_id, name, mode, sort) VALUES(?,?,?,?,?)")
         .bind(gid, adminId, name, mode, num(body.sort, 100)),
+      ...appCatalogEventStatements(db, adminId, [{kind:"upsert",groupId:gid,payload:{name,mode,enabled:1,sort:num(body.sort,100)}}]),
       auditStmt(db, ctx, { action: "app_group.super_create", targetType: "app_group", targetId: gid, after: { admin_user_id: adminId, name, mode } }),
     ]);
     return json({ ok: true, data: { id: gid, name, mode } }, 201);
@@ -5070,6 +5071,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("UPDATE app_groups SET name=?, mode=?, enabled=?, sort=? WHERE id=?")
         .bind(name, mode, enabled, sort, id),
+      ...appCatalogEventStatements(db, row.admin_user_id, [{kind:"upsert",groupId:id,payload:{name,mode,enabled,sort}}]),
       auditStmt(db, ctx, { action: "app_group.super_update", targetType: "app_group", targetId: id, before: { admin_user_id: row.admin_user_id, name: row.name, mode: row.mode, enabled: row.enabled, sort: row.sort }, after: { admin_user_id: row.admin_user_id, name, mode, enabled, sort } }),
     ]);
     return json({ ok: true, data: { id, name, mode, enabled, sort } });
@@ -5082,6 +5084,7 @@ async function superAppGroupsRoute(req, env, url, ctx) {
       db.prepare("DELETE FROM app_group_sources WHERE group_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)").bind(id, id),
       db.prepare("DELETE FROM app_group_members WHERE group_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)").bind(id, id),
       db.prepare("DELETE FROM app_groups WHERE id = ?").bind(id),
+      ...appCatalogEventStatements(db, row.admin_user_id, [{kind:"tombstone",groupId:id,payload:{deleted:true,name:row.name,mode:row.mode}}]),
       auditStmt(db, ctx, { action: "app_group.super_delete", targetType: "app_group", targetId: id, before: { admin_user_id: row.admin_user_id, name: row.name, mode: row.mode } }),
     ]);
     return json({ ok: true, data: { id, deleted: true } });
@@ -5090,22 +5093,28 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const body = await readJson(req);
     const sourceId = s(body.source_id, 80);
     if (!sourceId) return fail("来源 ID 无效", 400);
+    const groupRow = await db.prepare("SELECT admin_user_id FROM app_groups WHERE id = ?").bind(id).first();
+    if (!groupRow) return fail("分组不存在", 404);
     const exists = await db.prepare("SELECT 1 AS ok FROM subscription_sources WHERE id = ?").bind(sourceId).first();
     if (!exists) return fail("来源不存在", 404);
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?) AND EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)", [id, sourceId]),
       db.prepare("INSERT OR IGNORE INTO app_group_sources(group_id, source_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM app_groups WHERE id = ?) AND EXISTS (SELECT 1 FROM subscription_sources WHERE id = ?)")
         .bind(id, sourceId, id, sourceId),
+      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:true}}]),
       auditStmt(db, ctx, { action: "app_group.super_source_add", targetType: "app_group", targetId: id, after: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, source_id: sourceId } }, 201);
   }
   if (seg.length === 6 && seg[4] === "sources" && req.method === "DELETE") {
     const sourceId = s(seg[5], 80);
+    const groupRow = await db.prepare("SELECT admin_user_id FROM app_groups WHERE id = ?").bind(id).first();
+    if (!groupRow) return fail("分组不存在", 404);
     const deleted = await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("DELETE FROM app_group_sources WHERE group_id = ? AND source_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)")
         .bind(id, sourceId, id),
+      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:false}}]),
       auditStmt(db, ctx, { action: "app_group.super_source_remove", targetType: "app_group", targetId: id, before: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { removed: !!deleted[1]?.meta?.changes } });
@@ -5114,20 +5123,26 @@ async function superAppGroupsRoute(req, env, url, ctx) {
     const body = await readJson(req);
     const deviceId = s(body.device_id, 80);
     if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
+    const groupRow = await db.prepare("SELECT admin_user_id FROM app_groups WHERE id = ?").bind(id).first();
+    if (!groupRow) return fail("分组不存在", 404);
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("INSERT OR IGNORE INTO app_group_members(group_id, device_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM app_groups WHERE id = ?)")
         .bind(id, deviceId, id),
+      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{member_changed:true,device_id:deviceId,member:true}}]),
       auditStmt(db, ctx, { action: "app_group.super_member_add", targetType: "app_group", targetId: id, after: { device_id: deviceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, device_id: deviceId } }, 201);
   }
   if (seg.length === 6 && seg[4] === "members" && req.method === "DELETE") {
     const deviceId = s(seg[5], 80);
+    const groupRow = await db.prepare("SELECT admin_user_id FROM app_groups WHERE id = ?").bind(id).first();
+    if (!groupRow) return fail("分组不存在", 404);
     const deleted = await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("DELETE FROM app_group_members WHERE group_id = ? AND device_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)")
         .bind(id, deviceId, id),
+      ...appCatalogEventStatements(db, groupRow.admin_user_id, [{kind:"upsert",groupId:id,payload:{member_changed:true,device_id:deviceId,member:false}}]),
       auditStmt(db, ctx, { action: "app_group.super_member_remove", targetType: "app_group", targetId: id, before: { device_id: deviceId } }),
     ]);
     return json({ ok: true, data: { removed: !!deleted[1]?.meta?.changes } });
