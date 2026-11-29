@@ -5092,7 +5092,31 @@ async function runEntitlementMaintenance(db) {
       [expiredRows.length, snapshot]));
     expiredIndex = statements.length;
     statements.push(db.prepare(
-      `UPDATE app_entitlements AS e SET status='expired'
+      `UPDATE app_entitlements AS e
+          SET status='expired',
+              purge_at = CASE
+                WHEN datetime(e.expires_at) <= datetime('now')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app_cards c
+                     WHERE c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+                       AND c.expires_at IS NOT NULL
+                       AND datetime(c.expires_at) < datetime(e.expires_at)
+                  )
+                  THEN COALESCE(e.purge_at, datetime(e.expires_at, '+24 hours'))
+                WHEN EXISTS (
+                  SELECT 1 FROM app_cards c
+                   WHERE c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+                     AND c.expires_at IS NOT NULL
+                     AND datetime(c.expires_at) <= datetime('now')
+                     AND datetime(c.expires_at) < datetime(e.expires_at)
+                )
+                  THEN datetime((
+                    SELECT c.expires_at FROM app_cards c
+                     WHERE c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+                     LIMIT 1
+                  ), '+24 hours')
+                ELSE datetime('now', '+24 hours')
+              END
         WHERE ${expiryPredicate}`,
     ).bind());
     const adminIds = [...new Set(expiredRows.map(row => row.admin_user_id).filter(validId))].sort();
