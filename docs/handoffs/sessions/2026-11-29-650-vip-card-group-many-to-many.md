@@ -136,3 +136,42 @@
 - APP DEV1 ZIP 本体仍需按仓库记录核实；未取得本体不能实施 APP V2 parser/Room atomic snapshot/last-known-good/WorkManager/ACK-after-commit。
 - 下一步继续只读审计 CARD mapping 的历史审计字段、重复关联幂等、共享组移除/卡密失效后的设备级 snapshot diff，以及当前每卡 100 组防御性上限的容量依据；不擅自放宽容量阈值或引入新业务限制。
 
+## 9. CARD mapping append-only 历史与按卡密读取接口（2026-11-29）
+
+### 9.1 实施内容
+
+- 新增候选表 `app_card_group_mapping_history`，每次实际发生的 card/group 关系变化分别追加一条事件，保存管理员、card ID、group ID、动作、操作者、request ID、before/after JSON、服务端 created_at。
+- 新增 owner/mode insert trigger，确保历史事件中的卡密和 CARD 分组同属同一管理员；新增 UPDATE/DELETE 阻止触发器，历史事件不可改写/删除。
+- CARD mapping replace 将 history event 与 mapping soft remove/upsert、管理员 catalog events、幂等请求、通用审计放在同一 D1 batch；无变化的 no-op 不生成 history 或 generation。
+- 新增 SQL history read、D1 adapter `loadCardGroupHistory`、service `getHistory`、handler 路由 `GET /api/user/app-cards/:cardId/groups/history`。
+- 历史读取默认最近 50 条，最大 100 条；服务端使用有效管理员身份过滤 `admin_user_id + card_id`，验证卡密归属，只返回事件和 before/after 状态，不返回卡密原文。
+- Worker card-group route 现在要求 mapping、idempotency、history 三张候选表同时存在，否则 fail closed；APP schema diagnostics 纳入 history table。
+
+### 9.2 测试与 CI
+
+- 新增 SQLite schema tests：历史事件自动写入 created_at、UPDATE/DELETE 被拒绝、跨管理员历史事件写入被拒绝。
+- 扩展失败 audit 原子回滚测试：mapping、幂等记录与 history event 同批失败时，history event 不残留。
+- 新增 service/adapter/Worker integration tests，覆盖历史读取时间、管理员 scope、limit、无卡密原文返回。
+- 更新 `.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml`：纳入候选 schema Python tests 和 CARD service/handler tests，避免仅测 SQL plan/adapter/Worker handler 而漏掉服务层与历史 schema。
+- 首次 CI Run `46229000302` failure：新历史读取集成测试 mock 不能识别 SQL 换行，修正后 Run `46229104828` success；扩展全套测试工作流后 Run `46229195330` failure：Python 测试误用不存在的 `insert_mapping()` helper，修正为既有 `insert()` 后 Run `46229252606` success。
+- 再增加跨管理员历史事件 trigger 测试后，Run `46229307523` success。该 Run 覆盖：生命周期 SQLite 8、Worker bulk SQL 6、CARD mapping/admin SQLite 27、CARD SQL plan 11、CARD adapter 18、CARD service/handler 24、Worker integration 118；合计 **212 项**通过，Worker syntax PASS。
+- 测试运行环境仍是 GitHub runner 的 SQLite in-memory / mock-D1 / Node harness，不是真实 Cloudflare D1、Worker runtime、Staging、APP 真机或生产验证。
+
+### 9.3 关键提交
+
+- append-only history 表/SQL plan/adapter/service/handler/Worker 与第一批测试：`c811f9786074c2542bb1f03d9ffc5423ba4e6cf0`
+- history endpoint mock SQL 换行修复：`5fab6b5e132fa80487994da2793406615efcdbeb`
+- 工作流补齐候选 Python schema + service tests：`7de70c37fca81b9bd7d83fc5202e643a276e6816`
+- Python fixture helper 修正：`07351c92fa93e00cdd909666b78706253dc696ad`
+- 跨管理员 history insert 拒绝测试：`e4acb5c8f29fbd651c1d726d96e34458141e8bf0`
+- Worker fail-closed 注释与候选 plan 状态说明更新：`742cf7af653b52fae506bb6382c1b29994cce49d`、`ac518956aec51de2aaa74bea8713b2aa3d64520b`、`c9cc0596f2b9b49660f6c83d9413525e670ff794`
+- A+B API 协议补充历史读取合同：`7ea7c5c1f0e9dd62c9411ee79fb7bbf51f2f2e88`
+- 主设计补充历史读取要求：`a0544425874f964901f23052e45df68b6dc19f07`
+
+### 9.4 边界与后续
+
+- 上述 history schema 仍是候选 fixture/候选 Worker 实现；未创建或修改真实 D1 表，未执行生产 migration。
+- 未部署 Worker、未改 Cloudflare Secrets/bindings、未进入 Staging/生产、未合并 PR。
+- 需要继续核对最新候选 branch HEAD 和最新 CI；再只读审计每卡 100 组防御性上限、历史分页/保留策略、超管跨管理员 history 专用 scope。
+- APP DEV1 ZIP 和 APP V2 客户端 snapshot/last-known-good/ACK-after-commit 闭环仍未完成。
+
