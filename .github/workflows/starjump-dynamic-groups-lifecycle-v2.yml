@@ -6,6 +6,10 @@ on:
     paths:
       - 'tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql'
       - 'tools/database_migrations/tests/test_app_group_sync_lifecycle_v2.py'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs'
+      - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.test.mjs'
       - '.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml'
   workflow_dispatch:
 permissions:
@@ -21,3 +25,10 @@ jobs:
           python-version: '3.12'
       - name: Run isolated SQLite schema invariants
         run: python -m unittest tools.database_migrations.tests.test_app_group_sync_lifecycle_v2 -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Protocol66 CARD group SQL plan tests
+        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs
+      - name: Run Protocol66 CARD group D1 adapter tests
+        run: node --test backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.test.mjs
