@@ -6396,8 +6396,59 @@ async function userShareCodeRoute(req, env, url, ctx) {
 }
 
 /** 公开解析：编号 → 管理员（给 APP 绑定用） */
+async function appFreeGrantRateLimitBuckets(req, deviceId, env) {
+  const ip = s(req.headers.get("CF-Connecting-IP") || "unknown", 60);
+  const pepper = requiredSecret(env, "SESSION_PEPPER", 32);
+  const ipHash = await sha256Hex(`app-free-grant-ip|failed-v1|${ip}|${pepper}`);
+  const deviceHash = await sha256Hex(`app-free-grant-device|failed-v1|${deviceId}|${pepper}`);
+  return [
+    [`app:free-grant:failed:v1:ip:${ipHash}`, 10],
+    [`app:free-grant:failed:v1:device:${deviceHash}`, 5],
+  ];
+}
+
+async function checkAppFreeGrantRateLimit(db, req, deviceId, env) {
+  try {
+    const limits = await appFreeGrantRateLimitBuckets(req, deviceId, env);
+    for (const [bucket, limit] of limits) {
+      const row = await db.prepare(
+        `SELECT CASE WHEN datetime(updated_at) <= datetime('now', '-15 minutes')
+                     THEN 0 ELSE count END AS count
+           FROM rate_limits WHERE bucket = ?`,
+      ).bind(bucket).first();
+      if (row && Number(row.count) > limit) return { ok: false };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, unavailable: true };
+  }
+}
+
+async function recordAppFreeGrantFailure(db, req, deviceId, env) {
+  try {
+    const limits = await appFreeGrantRateLimitBuckets(req, deviceId, env);
+    for (const [bucket, limit] of limits) {
+      await db.prepare(
+        `INSERT INTO rate_limits(bucket, count, updated_at) VALUES(?, 1, CURRENT_TIMESTAMP)
+         ON CONFLICT(bucket) DO UPDATE SET
+           count = CASE WHEN datetime(rate_limits.updated_at) <= datetime('now', '-15 minutes')
+                        THEN 1 ELSE rate_limits.count + 1 END,
+           updated_at = CASE
+             WHEN datetime(rate_limits.updated_at) <= datetime('now', '-15 minutes')
+             THEN CURRENT_TIMESTAMP ELSE rate_limits.updated_at END`,
+      ).bind(bucket).run();
+      const row = await db.prepare("SELECT count FROM rate_limits WHERE bucket = ?").bind(bucket).first();
+      if (!row) return { ok: false, unavailable: true };
+      if (Number(row.count) > limit) return { ok: false };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, unavailable: true };
+  }
+}
+
 async function appFreeGrantFailedAttempt(db, req, deviceId, env, response) {
-  const result = await recordAppRedeemFailure(db, req, deviceId, env);
+  const result = await recordAppFreeGrantFailure(db, req, deviceId, env);
   if (result.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
   if (!result.ok) return appRedeemRateLimited();
   return response;
@@ -6415,7 +6466,7 @@ async function appFreeGrantRoute(req, env) {
   if (!/^[A-Z0-9]{4,12}$/.test(code)) return fail("管理员编号格式不正确", 400);
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
 
-  const throttle = await checkAppRedeemRateLimit(db, req, deviceId, env);
+  const throttle = await checkAppFreeGrantRateLimit(db, req, deviceId, env);
   if (throttle.unavailable) return fail("免费分组授权服务暂不可用，请稍后重试", 503, { code: "FREE_GRANT_THROTTLE_UNAVAILABLE" });
   if (!throttle.ok) return appRedeemRateLimited();
 
