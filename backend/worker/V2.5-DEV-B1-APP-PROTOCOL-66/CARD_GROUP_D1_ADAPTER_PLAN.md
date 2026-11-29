@@ -39,7 +39,7 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 - 最后仍在同一 batch 写审计并读取 active mappings。
 相同映射快照不生成无意义 generation。事件 ID 由 Worker WebCrypto 随机生成，不接受客户端传入。
 
-这是 Protocol66 隔离 D1 adapter 的候选接线，不代表 Batch49 Worker 已接入，也不代表真实 D1 schema 已部署。部署前必须将 V2 DDL 与此 adapter 一起经过 mock-D1 和真实 Staging 审批验证。
+这是 Protocol66 隔离 D1 adapter 的候选接线，已由 Batch49 候选 Worker 路由调用；不代表真实 D1 schema 已部署或 Worker runtime 已验证。部署前必须将 V2 DDL 与此 adapter 一起经过 mock-D1 和真实 Staging 审批验证。
 
 
 
