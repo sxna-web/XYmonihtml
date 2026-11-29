@@ -2,8 +2,6 @@ import { authorizeAppManagementRequest } from "./worker-auth-adapter.mjs";
 import { createCardGroupAdminHandler } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-handler.mjs";
 import { createCardGroupAdminService } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-service.mjs";
 import { createCardGroupD1Adapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs";
-import { createCardOwnerTransferHandler } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-handler.mjs";
-import { createCardOwnerTransferService } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-service.mjs";
 import { createCardOwnerTransferD1Adapter } from "../V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs";
 
 /* V2.5-DEV-B1-CORE-AUTH-49: owner-predicate hardened authorization revision; source base retained unchanged. */
@@ -4492,55 +4490,6 @@ async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
     } });
   } catch {
     return fail("卡密归属转移暂时不可用，请稍后重试", 503, { code: "CARD_OWNER_TRANSFER_UNAVAILABLE" });
-  }
-}
-
-async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
-  if (!ctx || ctx.isSuper !== true || ctx.legacy === true || ctx.actorId !== ctx.effectiveId) {
-    return fail("需要本人登录的超级管理员会话", 403);
-  }
-  const requiredTables = [
-    "app_card_owner_transfer_requests",
-    "app_card_group_mappings",
-    "app_card_group_mapping_history",
-    "app_admin_catalog_state",
-    "app_admin_catalog_events",
-    "admin_audit_events",
-  ];
-  try {
-    const result = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?, ?, ?)",
-    ).bind(...requiredTables).all();
-    const present = new Set((result?.results || []).map(row => row.name));
-    if (requiredTables.some(name => !present.has(name))) {
-      return fail("卡密归属转移功能尚未启用", 503, {
-        code: "CARD_OWNER_TRANSFER_SCHEMA_NOT_READY",
-        missing: requiredTables.filter(name => !present.has(name)),
-      });
-    }
-  } catch {
-    return fail("卡密归属转移暂不可用，请稍后重试", 503, {
-      code: "CARD_OWNER_TRANSFER_SCHEMA_CHECK_UNAVAILABLE",
-    });
-  }
-
-  const service = createCardOwnerTransferService({ db: env.DB });
-  const handler = createCardOwnerTransferHandler({
-    service,
-    resolveSession: async () => ({
-      actorId: ctx.actorId,
-      effectiveId: ctx.effectiveId,
-      isSuperAdmin: ctx.isSuper === true,
-      legacy: ctx.legacy === true,
-      requestId: ctx.requestId,
-    }),
-  });
-  try {
-    return await handler(req);
-  } catch {
-    return fail("卡密归属转移暂时不可用，请稍后重试", 503, {
-      code: "CARD_OWNER_TRANSFER_UNAVAILABLE",
-    });
   }
 }
 
