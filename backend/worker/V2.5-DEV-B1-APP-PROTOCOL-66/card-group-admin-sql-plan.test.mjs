@@ -35,7 +35,7 @@ test("replace plan final assertion includes active VIP, card state, owner/mode a
   const plan=buildCardGroupReplaceStatements(db,{
     adminId:"admin1",actorId:"admin1",idempotencyKey:"idem-key-12345678",requestId:"trace-req-1",cardId:"card1",
     groupIds:["g2","g1"],expectedGroupIds:["old1"],mappingIds:["map-id-1","map-id-2"],
-    payloadSha256:"a".repeat(64),beforeJson:'["old1"]',catalogEventIds:["evt-old","evt-new1","evt-new2"],
+    payloadSha256:"a".repeat(64),beforeJson:'["old1"]',catalogEventIds:["evt-old","evt-new1","evt-new2"],catalogEventIds:["evt-old","evt-new1","evt-new2"],
   });
   assert.ok(plan.length>=7);
   const assertion=db.calls[0];
