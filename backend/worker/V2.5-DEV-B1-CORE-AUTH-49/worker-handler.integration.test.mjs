@@ -82,7 +82,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_links WHERE admin_user_id = ? AND enabled = 1")) {
                 return {results:appLinks.filter(link=>link.admin_user_id===args[0])};
               }
-              if (sql.includes("SELECT e.id, e.admin_user_id FROM app_entitlements e") && sql.includes("JOIN app_cards c")) return {results:expiredEntitlements};
+              if (sql.includes("SELECT e.id, e.admin_user_id FROM app_entitlements e") && sql.includes("datetime(e.expires_at) <= datetime('now')")) return {results:expiredEntitlements};
               if (sql.includes("FROM app_entitlements e") && sql.includes("JOIN app_cards c")) {
                 const rows = !appCards.length ? appEntitlements : appEntitlements.filter(ent => {
                   const card = appCards.find(c => c.id === ent.card_id && c.admin_user_id === ent.admin_user_id);
@@ -1122,7 +1122,7 @@ test("source disable appends group refresh and per-node tombstone events in the 
   assert.ok(event);assert.ok(event.args.includes("upsert"));
   assert.ok(event.args.includes(JSON.stringify({source_enabled:0,source_id:"src1"})));
   const nodeEvent=db.writes.find(x=>x.sql.includes("WITH base AS") && x.sql.includes("json_each(?)"));
-  assert.ok(nodeEvent);
+  assert.ok(nodeEvent,JSON.stringify({reads:db.reads.map(x=>x.sql),writes:db.writes.map(x=>({sql:x.sql,args:x.args})),batches:db.batches}));
   const rows=JSON.parse(nodeEvent.args[1]);
   assert.equal(rows.length,1);assert.equal(rows[0].kind,"tombstone");
   assert.equal(rows[0].group_id,"g1");assert.equal(rows[0].node_id,"node-1");
