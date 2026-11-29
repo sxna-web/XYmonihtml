@@ -126,3 +126,50 @@
 - 未连接真实 Worker/D1；未执行 DDL/DML；未部署 Staging/生产；未合并 PR。
 - 用户尚未选择换设备恢复时采用“重新激活”还是“尽量保留授权”；本轮未更改备份规则。
 - 签名密钥继续按用户决定暂缓。
+
+
+## 8. 重要补充：候选发布分支 Worker 49 与原始归档 Worker 不同（已复核）
+
+前文第 2 节描述的是 main 上历史归档 `Worker.js`（blob `5da7aa3582558d9da2c2a0ad25a63c5e95e9fe63`），它确实只读取单个 token。**不能把该历史归档行为直接等同于当前候选发布分支。**
+
+继续检查 `release/v2.5.0-rc1-converge` 中实际打包的：
+- `backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js`，blob `a5710637ec03e9a40045de50d825b7f87f4dceb5`；
+- `appLinksForDevice()` 约第 4933 行；
+- `appGroupsForDevice()` 约第 5251 行；
+- `appRedeemSuccess()` / `entToken()` 约第 4209–4250 行。
+
+确认候选 Worker 49 已实现：
+1. links/groups 使用 `url.searchParams.getAll("token")`，去重并限制最多 100 个 token。
+2. 查询设备所有仍有效的 entitlement，并 JOIN 对应 app_cards；过滤 entitlement expiry、card status='used'、manual_disabled=0 和 card expiry。
+3. 对每条 entitlement 分别尝试匹配 token，只有该 entitlement 对应的 token 才授权该 entitlement 的管理员数据。
+4. links 按每个授权管理员分别读取 enabled links，响应附 admin_user_id。
+5. groups 合并所有匹配授权，按管理员与 group ID 去重；同一管理员 free group 只显示一次，不同管理员独立保留；每个 card group 保留 card_ids 来源。
+6. 只有一个管理员的 token 时，不返回另一个管理员的 card groups；现有集成测试已有这一边界断言。
+
+因此：
+- 6.00.50 `StarJumpApi.links()` 的重复 token query 参数与候选 Worker 49 的 links/groups 读取方式**源码层面兼容**。
+- 当前不需要为了多授权立刻迁移到 Protocol64。Protocol64 是独立的未来方案，不是当前 6.00.50 query-token 客户端的必需前置。
+- 但候选分支 PR #2 仍 Draft/Open/Unmerged，未证明已部署到 Staging/生产；Staging Worker 当前实际运行代码、Secrets 和 D1 结构尚未核验。不能把候选代码兼容说成真实环境已兼容。
+
+### 8.1 候选 Worker 49 HMAC Secret 契约
+- `entToken()` 使用 `APP_HMAC_SECRET || SESSION_PEPPER`，要求最终 Secret 长度至少 32 字符。
+- Worker 顶部注释明确：若设置 APP_HMAC_SECRET，首次兼容部署前必须确认它与现有 SESSION_PEPPER 原值一致；SESSION_PEPPER 必须保留，不可直接轮换。
+- 因此现有 token 的兼容关键是保护原 SESSION_PEPPER；不能在未核验所有现有 token 与 Secret 的情况下设置一个不同的 APP_HMAC_SECRET。
+- Protocol64 使用专用 APP_ENTITLEMENT_SECRET 的逻辑与当前 Worker49 query-token 逻辑不是同一条签名契约，不得混用。
+
+### 8.2 测试覆盖缺口与本轮新增测试
+- 现有 Worker49 集成测试已覆盖：多卡多管理员 groups 合并、每管理员 free group 去重、单 token 不可跨管理员读取 card groups、卡密停用/过期过滤、无效 token 拒绝。
+- 现有集成测试此前未直接覆盖 `/api/app/links` 的多 token 多管理员聚合和单 token 不跨管理员边界。
+- 本轮在候选分支新增两项集成测试：
+  1. 多个 token 分别命中多个管理员时，links 返回两管理员各自的链接；
+  2. 仅有管理员 A 的 token 时，links 不返回管理员 B 的链接。
+- 测试文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs`。
+- 提交：`6cee41626fcb48135e4f6e76880a222df3fedba7`；blob `941adb7afbf74ea01fe79aec37065404e60d930f`。
+- CI Run：`46208889726`；在本报告补充时仍在运行，最终结果需随后读取。不得提前宣称新增测试通过。
+
+### 8.3 修正后的结论
+- 历史归档 Worker：重复 token 不兼容。
+- 候选发布 Worker49：links/groups 已支持重复 token 和逐 entitlement HMAC 匹配，符合当前 APP query-token 多授权请求的主要接口形态。
+- 当前尚未确认：候选 Worker 是否已部署到目标 Staging Worker、目标环境 SESSION_PEPPER/APP_HMAC_SECRET 是否正确、真实 D1 是否满足 JOIN/字段/索引契约、真实 APP 对 groups 的调用与 UI 聚合路径。
+- Protocol64：独立 DEV helper，当前候选 Worker49 构建步骤没有将其 bundle 进去；不应将其误称为已部署的当前协议。
+- 下一步应先完成 Worker49 links 多授权回归测试、核对 APP 的实际调用点，再继续 expiry/timezone/migration 修复；Staging 接入仍需用户明确批准与真实环境核验。
