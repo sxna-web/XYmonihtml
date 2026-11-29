@@ -35,10 +35,12 @@ function fixture({canRead=true,canWrite=true,cardStatus="normal",manualDisabled=
       if(adminId!==state.card.admin_user_id||cardId!==state.card.id)return null;
       return {card:state.card,groups:state.groups.filter(g=>g.admin_user_id===adminId && g.mode==="card"),mappings:state.mappings};
     },
-    async loadCardGroupHistory(adminId,cardId,limit) {
-      events.push(["history",adminId,cardId,limit]);
+    async loadCardGroupHistory(adminId,cardId,limit,cursor=null) {
+      events.push(["history",adminId,cardId,limit,cursor]);
       if(adminId!==state.card.admin_user_id||cardId!==state.card.id)return null;
-      return state.history.slice(0,limit);
+      let rows=[...state.history].sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.event_id.localeCompare(a.event_id));
+      if(cursor) rows=rows.filter(e=>e.created_at<cursor.createdAt||(e.created_at===cursor.createdAt&&e.event_id<cursor.eventId));
+      return rows.slice(0,limit);
     },
     async replaceCardGroupsAtomically(input) {
       events.push(["atomic",input]);
@@ -92,6 +94,31 @@ test("history read returns timestamped mapping changes without card secrets",asy
   assert.equal(r.events[0].groupId,"g1");
   assert.equal(r.events[0].createdAt,"2026-11-29 00:00:00");
   assert.equal(JSON.stringify(r).includes("SECRET-REDEEM"),false);
+});
+
+test("history cursor pages are stable across equal timestamps without duplicates",async()=>{
+  const {service,storage}=fixture();
+  const base=storage.state.history[0];
+  storage.state.history=[
+    {...base,event_id:"evt_01",created_at:"2026-11-29 00:00:00"},
+    {...base,event_id:"evt_02",created_at:"2026-11-29 00:00:00"},
+    {...base,event_id:"evt_03",created_at:"2026-11-29 00:00:00"},
+  ];
+  const first=await service.getHistory({...scope,limit:2});
+  assert.equal(first.ok,true);
+  assert.deepEqual(first.events.map(e=>e.eventId),["evt_03","evt_02"]);
+  assert.equal(typeof first.nextCursor,"string");
+  const second=await service.getHistory({...scope,limit:2,cursor:first.nextCursor});
+  assert.equal(second.ok,true);
+  assert.deepEqual(second.events.map(e=>e.eventId),["evt_01"]);
+  assert.equal(second.nextCursor,null);
+});
+
+test("history cursor rejects malformed and tampered values",async()=>{
+  const {service,storage}=fixture();
+  const invalid=await service.getHistory({...scope,cursor:"not-a-valid-cursor"});
+  assert.equal(invalid.code,"INVALID_CARD_HISTORY_SCOPE");
+  assert.equal(storage.events.some(e=>e[0]==="history"),false);
 });
 
 test("history read is limited to the effective admin and rejects invalid limits",async()=>{
