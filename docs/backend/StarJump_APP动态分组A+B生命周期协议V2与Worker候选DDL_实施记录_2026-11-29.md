@@ -114,3 +114,12 @@ GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用
 - 重复 attach/detach 不推进 generation。
 - 详细记录：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`。
 - 仍仅为候选与自动化验证；真实 D1/APP 真机/部署未验证。
+
+
+### 2026-11-29｜设备级 snapshot diff 与完整性门槛
+
+- 候选代码 HEAD：`8a8c76bf65fdb7b308ef7377ed0c5876d565811b`；Run `46222693351` success，共 145 项自动化测试通过。
+- GET V2 增加 `snapshot_complete`。若 card group query error，APP 不得把缺失组当删除，必须保留 last-known-good。
+- assigned member/card mapping/entitlement 等设备级可见性变化不能用全局 node tombstone；APP 应在完整 snapshot 下按 admin scope 比较远端映射，对本设备消失的远端映射创建 server_time + 86400 的本地 cleanup deadline。
+- 手动节点、其他订阅来源和历史本地组不参与差异/清理。
+- APP 端 snapshot diff、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 仍未实现；真实 D1/APP 真机/部署未验证。
