@@ -309,28 +309,12 @@ async function appCatalogSourceNodeEventPlan(db, sourceId, taskId, disableMissin
       ORDER BY s.seq`,
   ).bind(sourceId, taskId).all();
   const stagedNodes = staged.results || [];
-  const missing = disableMissing
-    ? await db.prepare(
-        `SELECT n.id AS node_id, n.fingerprint
-           FROM node_records n
-          WHERE n.source_id = ?
-            AND n.fingerprint NOT IN (
-              SELECT json_extract(payload, '$.fp')
-                FROM sync_task_stage WHERE task_id = ?
-            )
-            AND EXISTS (
-              SELECT 1 FROM app_group_sources gs
-               WHERE gs.source_id = ?
-            )`,
-      ).bind(sourceId, taskId, sourceId).all()
-    : { results: [] };
-  const missingNodes = missing.results || [];
-
   const byAdmin = new Map();
   const add = (adminId, event) => {
     if (!byAdmin.has(adminId)) byAdmin.set(adminId, []);
     byAdmin.get(adminId).push(event);
   };
+  let tombstoneCount = 0;
   for (const group of groups) {
     for (const node of stagedNodes) {
       if (!validId(node.node_id)) continue;
@@ -339,12 +323,35 @@ async function appCatalogSourceNodeEventPlan(db, sourceId, taskId, disableMissin
         payload: { source_id: sourceId, fingerprint: node.fingerprint, sync_refresh: true },
       });
     }
-    for (const node of missingNodes) {
-      if (!validId(node.node_id)) continue;
-      add(group.admin_user_id, {
-        kind: "tombstone", groupId: group.group_id, nodeId: node.node_id,
-        payload: { source_id: sourceId, fingerprint: node.fingerprint, reason: "missing_from_source_sync" },
-      });
+    if (disableMissing) {
+      const missing = await db.prepare(
+        `SELECT n.id AS node_id, n.fingerprint
+           FROM node_records n
+          WHERE n.source_id = ?
+            AND n.fingerprint NOT IN (
+              SELECT json_extract(payload, '$.fp')
+                FROM sync_task_stage WHERE task_id = ?
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM app_admin_catalog_events e
+               WHERE e.admin_user_id = ? AND e.group_id = ? AND e.node_id = n.id
+                 AND e.resource_type = 'node' AND e.event_kind = 'tombstone'
+                 AND e.generation = (
+                   SELECT MAX(e2.generation) FROM app_admin_catalog_events e2
+                    WHERE e2.admin_user_id = e.admin_user_id
+                      AND e2.group_id = e.group_id AND e2.node_id = e.node_id
+                      AND e2.resource_type = 'node'
+                 )
+            )`,
+      ).bind(sourceId, taskId, group.admin_user_id, group.group_id).all();
+      for (const node of missing.results || []) {
+        if (!validId(node.node_id)) continue;
+        add(group.admin_user_id, {
+          kind: "tombstone", groupId: group.group_id, nodeId: node.node_id,
+          payload: { source_id: sourceId, fingerprint: node.fingerprint, reason: "missing_from_source_sync" },
+        });
+        tombstoneCount++;
+      }
     }
   }
   const statements = [];
@@ -354,7 +361,7 @@ async function appCatalogSourceNodeEventPlan(db, sourceId, taskId, disableMissin
   return {
     guard, statements, groupCount: groups.length,
     upsertCount: stagedNodes.length * groups.length,
-    tombstoneCount: missingNodes.length * groups.length,
+    tombstoneCount,
   };
 }
 
