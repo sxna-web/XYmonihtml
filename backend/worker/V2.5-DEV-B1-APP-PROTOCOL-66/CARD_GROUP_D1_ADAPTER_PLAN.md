@@ -83,3 +83,14 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 - 物理删除 card/group 仍由历史保护 trigger 阻止；软撤销不等于清除历史。
 - 当前 VIP 历史接口只允许当前 effective admin 读取自己名下卡密；超级管理员跨管理员历史查询专用接口尚未实现。历史接口目前 limit 1–100，无 cursor 分页和保留/归档策略；这两项列入后续设计，不擅自删除历史。
 - 本规则是候选 schema/SQLite 验证，尚未执行真实 D1 migration。超级管理员转移操作应在未来管理服务中先原子撤销旧 mapping、记录事件，再变更 card/group owner；当前 trigger 只负责阻止带 active mapping 的直接转移。
+
+
+## 2026-11-29｜CARD mapping history keyset cursor pagination
+
+- VIP history API `GET /api/user/app-cards/:cardId/groups/history` 与超级管理员历史 API `GET /api/super/app-cards/:cardId/groups/history?admin_id=...` 增加可选 `cursor`，默认 limit 50、最大 100。
+- 排序固定为 `created_at DESC, event_id DESC`；采用复合 keyset 条件 `created_at < cursor.createdAt OR (created_at = cursor.createdAt AND event_id < cursor.eventId)`，避免同一时间戳多条记录翻页时漏项/重复。
+- cursor 是严格校验的 base64url opaque JSON，仅包含 `createdAt` 与 `eventId`；拒绝重复 cursor 参数、过长/畸形/非规范 token、非法 event ID 或控制字符。客户端不得自行构造 SQL 条件。
+- adapter 每次按 `limit + 1` 取数判断是否有下一页；响应使用 `next_cursor`，末页为 null。VIP handler 与 super route 的外部字段名统一为 snake_case。
+- 超管仍必须使用本人登录的有效 super_admin 会话，不接受 legacy ADMIN_TOKEN 或 acting-as 会话；显式 admin_id 仅作为查询目标，数据库仍按 `admin_user_id + card_id` 严格限定。每一页都追加 `app_card_groups.history.super_read` 审计，审计写入失败则不返回历史数据。
+- 最新候选 CI Run `46231257218`，HEAD `84128886c435d705331407127da08e06d0214745` success：SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 20、CARD service/handler 28、Worker integration 122；合计 **224 项**通过，Batch49 Worker syntax PASS。
+- 以上均为 GitHub runner SQLite/mock-D1/Node 候选验证；不代表真实 D1 schema、Worker runtime 或部署已验证。
