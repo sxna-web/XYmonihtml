@@ -85,3 +85,8 @@ DEV-A2 本体不可读，故 canonical JSON 规则、字段排序、Unicode、�
 - 未执行：APP/Worker 业务代码修改、DDL/DML、真实 D1、Cloudflare 日志读取、Worker runtime、Android Gradle、Room instrumentation、APP 真机、Staging/生产 E2E、部署、PR merge。
 - 当前 Worker 最新可核验 CI 仍为 Run #284 / `46263415153`，146/146 Worker integration、Worker syntax PASS；第671批无代码修改，因此没有新 CI。
 - 不把上述静态审计称为真实运行环境验证。
+
+
+## 归档定位补充复核
+
+在本报告首次写入后又补查：PR #1 当前无评论；Library 检索范围扩大为 conversation + library，仍未找到 DEV-A2 ZIP/PATCH。命中结果为无关模拟后台 HTML。该补充不改变“当前可检索来源未定位到二进制”的结论，也不证明用户从未上传。
