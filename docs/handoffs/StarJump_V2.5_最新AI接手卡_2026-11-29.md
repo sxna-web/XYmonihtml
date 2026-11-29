@@ -239,3 +239,15 @@
 - 以上不等于 Cloudflare runtime、真实 D1、Staging Secrets 或生产部署验证。
 - 审计报告新增 CI 结果 commit：`5cf784215900dc11268669b1dad5e596beb1125e`。
 - 总进度更新 commit：`a4ec75761c1f37a7651f077c656c7564551d4186`。
+
+
+### 11.2 APP API 调用点全量扫描（已完成）
+- Source Audit Run `46208984311` / Job `141178164773` success。
+- 6.00.50 APP 目前调用：
+  - `ActivationActivity.kt:69` → `StarJumpApi.links(..., tokens)`；
+  - :94 → `redeem`；
+  - :132 → `resolve`；
+  - :149 → `version(base(), 60047)`。
+- 全量 Kotlin/Java 扫描未发现 `/api/app/groups`、`/api/app/nodes` 或 `StarJumpApi.groups()`。故 APP 客户端多 token 目前用于 links；groups 多授权同步尚未接入，尽管候选 Worker49 后端 groups 已支持多 token。
+- 默认 API host `https://starjump-api-staging.synahcoo.workers.dev`；真实 Staging Worker revision 未核验。
+- 审计报告更新 commit：`b7036d2836d70a194950d9e25bdc890f18ea1f94`；总进度更新 commit：`fd1e75b596f68fe69bed9e02d1a78423aa432229`。
