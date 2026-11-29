@@ -5674,7 +5674,7 @@ async function groupNodeList(db, groupId) {
        JOIN node_records n ON n.source_id = s.id
       WHERE gs.group_id = ? AND s.enabled = 1 AND n.enabled = 1
         AND NOT EXISTS (SELECT 1 FROM source_approvals a WHERE a.source_id = s.id AND a.status <> 'approved')
-      ORDER BY n.name ASC LIMIT 2001`,
+      ORDER BY n.name ASC, n.id ASC LIMIT 2001`,
   ).bind(groupId).all();
   const results = rows.results || [];
   // A bounded response must never masquerade as a complete snapshot.
@@ -6152,7 +6152,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
         )
         ORDER BY g.admin_user_id,
           CASE g.mode WHEN 'public' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END,
-          g.sort ASC, g.created_at ASC`,
+          g.sort ASC, g.created_at ASC, g.id ASC`,
     ).bind(...activeAdminIds, deviceId).all();
     for (const group of publicAssigned.results || []) await addGroup(group);
 
@@ -6185,7 +6185,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
               AND g.mode = 'card'
               AND g.enabled = 1
             WHERE m.status = 'active'
-            ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id`,
+            ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id ASC, g.id ASC, e.id ASC`,
         ).bind(deviceId).all();
         for (const group of mapped.results || []) {
           if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id, group.entitlement_id);
@@ -6202,7 +6202,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
         `SELECT * FROM app_groups
           WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
             AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-          ORDER BY sort, created_at`,
+          ORDER BY sort, created_at, id`,
       ).bind(adminId).all();
       for (const group of freeGroups.results || []) await addGroup(group);
     }
@@ -6242,7 +6242,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
       `SELECT * FROM app_groups
         WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
           AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-        ORDER BY sort, created_at`,
+        ORDER BY sort, created_at, id`,
     ).bind(adminId).all();
     for (const group of rows.results || []) await addGroup(group);
   }
@@ -6306,7 +6306,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
       const rows = await db.prepare(
         `SELECT * FROM app_groups WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
           AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-          ORDER BY sort, created_at`,
+          ORDER BY sort, created_at, id`,
       ).bind(grant.admin_user_id).all();
       for (const group of rows.results || []) {
         const key = String(group.admin_user_id) + ":" + String(group.id);
@@ -6370,7 +6370,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
       )
       ORDER BY g.admin_user_id,
         CASE g.mode WHEN 'public' THEN 0 WHEN 'assigned' THEN 1 WHEN 'free' THEN 2 ELSE 3 END,
-        g.sort ASC, g.created_at ASC`,
+        g.sort ASC, g.created_at ASC, g.id ASC`,
   ).bind(...adminIds, deviceId).all();
 
   const groupMap = new Map();
@@ -6402,7 +6402,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
       `SELECT * FROM app_groups
         WHERE admin_user_id IN (${freePlaceholders}) AND mode = 'free' AND enabled = 1
           AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-        ORDER BY admin_user_id, sort ASC, created_at ASC`,
+        ORDER BY admin_user_id, sort ASC, created_at ASC, id ASC`,
     ).bind(...freeAdminIds).all();
     for (const group of freeGroups.results || []) await addGroup(group);
   }
@@ -6436,7 +6436,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
             AND g.mode = 'card'
             AND g.enabled = 1
           WHERE m.status = 'active'
-          ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id`,
+          ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id ASC, g.id ASC, e.id ASC`,
       ).bind(deviceId).all();
       for (const group of mapped.results || []) {
         if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id, group.entitlement_id);
