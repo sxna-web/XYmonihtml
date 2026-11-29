@@ -412,3 +412,12 @@
 - **仍未闭环**：APP DEV1 ZIP 本体缺失；APP V2 parser、Room atomic snapshot、last-known-good、remote mapping protection、WorkManager 24h cleanup、ACK-after-commit 未实现；Room instrumentation、Kotlin build、真机验证未做。
 - V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；PR 未合并。禁止未经用户明确授权执行真实 D1、Staging、生产部署或 PR merge。
 - 需最后独立审计 permission/free-group configuration 和未来 grant revoke 等边缘 APP-visible mutation paths。单管理员批量超过 10,000 node events 当前 fail-closed，后续需评估有界分批方案。
+
+
+### A+B 逐节点事件再补充（2026-11-29）
+
+- 最新候选代码验证 HEAD：`b6d3839698a1c62bc0187282c348fd25a13291ba`；Worker.js blob `61f9d5f67e0286587381137b13c5f90f26318938`。
+- 最新 clean CI Run：`46222520668` success，145 项通过：SQLite 8、bulk SQL SQLite 3、CARD SQL plan 11、CARD adapter 17、Worker handler 106，Worker syntax PASS。
+- group source attach/detach 已接入 group-scoped node upsert/tombstone：attach 只影响目标 group；detach 不影响其他 group 中同一 source 的节点；重复操作不推进 generation。
+- 最新会话记录已追加上述实现与证据；下一会话必须读取。
+- 仍未执行真实 D1、Worker/Staging/生产部署、Cloudflare 修改或 PR merge；APP V2 parser/Room/WorkManager/ACK-after-commit 未完成。
