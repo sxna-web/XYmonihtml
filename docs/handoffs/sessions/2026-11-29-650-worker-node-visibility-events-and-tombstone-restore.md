@@ -109,3 +109,19 @@ GitHub Actions Run：`46222099456`
 2. 对照所有 APP 可见 mutation routes 做最后一轮独立覆盖审计；验证 source/card/entitlement/group/member/CARD mapping/node lifecycle 是否都有正确事件语义。
 3. 取得 APP DEV1 ZIP 本体后，开始 APP V2 parser + Room 原子同步 + 远端映射保护 + WorkManager deadline cleanup + ACK-after-commit。
 4. 完成 APP/Worker 候选端到端后，才准备真实 D1/Staging 验证方案；执行真实 D1/部署仍须用户另行明确授权。
+
+
+## 8. 续批补充：group source attach/detach 逐节点事件
+
+- 候选代码 HEAD：`b6d3839698a1c62bc0187282c348fd25a13291ba`。
+- Worker.js blob：`61f9d5f67e0286587381137b13c5f90f26318938`。
+- Worker integration test blob：`a187bf5ba0d69fff669cbd5b068914295b48949a`。
+- 最新 clean CI Run：`46222520668` success；SQLite schema 8/8、bulk SQL SQLite 3/3、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 106/106、Worker syntax PASS，共 **145 项通过**。
+- 新增 `appCatalogGroupSourceEventPlan()` 并接入 super/VIP group source attach/detach：
+  - attach：只为目标 group 中当前 enabled 且 source enabled/approved 的节点写 node upsert。
+  - detach：只为目标 group 的关联节点写 node tombstone，其他 group 使用同一 source 的节点不受影响。
+  - 同一 source-group 关联的重复 attach/detach 不产生多余 generation event。
+  - group refresh event、node events 与 app_group_sources mutation 在同一 D1 batch。
+- 新增两项 Worker handler integration tests，验证 attach upsert 和 detach group-scoped tombstone。
+- 候选协议文档补充 blob：`d12880ca941c2914babd7d4c4dfa0cb2553bb6c6`。
+- 以上仍是 GitHub runner SQLite/mock-D1/Node 自动化验证；真实 D1、APP 真机、Staging、生产未验证。
