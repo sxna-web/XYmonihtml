@@ -121,6 +121,19 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
                VALUES(?,?,?,?,?,?)""",
             ("device-1", "t-1", "admin-a", 1, 87400, "b" * 64),
         )
+        self.catalog("admin-b")
+        self.db.execute(
+            """INSERT INTO app_device_admin_sync_state
+               (device_id,admin_user_id,applied_generation,last_seen_at)
+               VALUES(?,?,?,?)""",
+            ("device-2", "admin-b", 0, 87400),
+        )
+        self.db.execute(
+            """INSERT INTO app_device_admin_sync_state
+               (device_id,admin_user_id,applied_generation,last_seen_at)
+               VALUES(?,?,?,?)""",
+            ("device-3", "admin-a", 1, 87400),
+        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 """INSERT INTO app_device_catalog_event_acks
@@ -135,6 +148,10 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
                    VALUES(?,?,?,?,?)""",
                 ("device-3", "t-1", "admin-a", 2, 87400),
             )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE app_device_catalog_event_acks SET acked_at=1")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM app_device_catalog_event_acks")
 
     def test_ack_replay_has_a_stable_idempotency_key(self):
         self.catalog("admin-a")
