@@ -1275,3 +1275,24 @@
   4. 修正CARD tie-break顺序，保留m.card_id既有优先级；确认event_id是否仅作冗余防御。
   5. schema证据到位后编写SQLite真执行排序测试与mock SQL dispatch专项测试，保持候选分支并运行完整Worker测试和syntax check。
   6. 不连接真实D1、不执行DDL/DML、不部署、不merge，除非用户另行明确授权。
+
+
+---
+
+## 第691批续接｜Worker49动态目录稳定排序补丁与SQLite验收
+
+- 第691批报告：`docs/audits/StarJump_Worker49动态目录稳定排序最小补丁与隔离SQLite验收_第691批_2026-11-29.md`，commit `a17d46be1fef15c56dd5e2d8dfa9ab56badd63b7`。
+- 第691批会话：`docs/handoffs/sessions/2026-11-29-691-worker-dynamic-group-ordering-patch-and-sqlite-tests.md`，commit `e8c109e8c9ba04b540e2ac4be0268a3165b2cdb6`。
+- 开发进度已追加第691批，commit `9382887306df526b0ab93d8f4c23f751a2b8e8d8`。
+- 第690批报告/会话已补充更正：遗漏的 `docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md` 已找到。该历史用户Staging快照确认 node_records.id/app_groups.id/app_entitlements.id 为TEXT PK，app_group_sources为复合PK；不是生产schema，也不证明之后Staging未变化。
+- Worker候选分支最终HEAD：`45fab8d9034f32651a862c93569e14db6b943c69`；CI #292 / run `46282341528` SUCCESS。150/150 handler integration、Worker syntax、6/6新增隔离SQLite排序测试通过。
+- 候选Worker排序修改：groupNodeList按name/id；public/assigned在原排序后追加group id；CARD顺序为admin/sort/created_at/card_id/group_id/entitlement_id；FREE各路径追加id；管理员分组列表追加id。CARD既有card_id优先级不变；墓碑无需额外event_id排序，因为候选DDL有(admin_user_id,generation)唯一约束。
+- 新增测试：`tools/database_migrations/tests/test_worker_dynamic_group_ordering.py`；CI workflow已加入执行。
+- #288/#289新增测试fixture失败原因已修复并保留记录；最终#290/#291/#292成功。
+- 本批无真实D1/生产Worker runtime/Android Gradle/Room/真机验证；未merge/deploy。
+- **第692批第一优先事项：**
+  1. 先读取本卡、第691批报告/会话、第690批更正、AGENTS、功能基线、总进度、可靠性方案。
+  2. 核验Worker分支当前HEAD与CI是否仍一致。
+  3. 检查是否有新的DEV-A2可读源码/Artifact线索；没有则不重复扫描旧路径、不要求用户重复上传。
+  4. 聚焦APP实际响应数组处理、Room userOrder与H1/H2/H3 hash canonicalization，确认Worker稳定排序与APP hash/显示逻辑兼容。
+  5. 保持feature候选分支，不merge/deploy；不连接真实D1，除非另有明确授权。
