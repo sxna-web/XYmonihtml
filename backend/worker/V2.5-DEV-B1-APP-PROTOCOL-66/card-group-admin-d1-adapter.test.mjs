@@ -89,7 +89,17 @@ test("history loader is scoped to the exact admin and card and returns timestamp
   assert.equal(history.length,1);
   assert.equal(history[0].created_at,"2026-11-29 00:00:00");
   const read=db.calls.find(x=>x.sql.includes("FROM app_card_group_mapping_history"));
-  assert.deepEqual(read.binds,["a1","c1",50]);
+  assert.deepEqual(read.binds,["a1","c1",null,null,null,null,50]);
+});
+
+test("history loader applies the composite created_at/event_id cursor in SQL",async()=>{
+  const db=fakeDb();
+  const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:false})});
+  await adapter.loadCardGroupHistory("a1","c1",21,{createdAt:"2026-11-29 00:00:00",eventId:"evt_02"});
+  const read=db.calls.find(x=>x.sql.includes("FROM app_card_group_mapping_history"));
+  assert.match(read.sql,/created_at < \?/);
+  assert.match(read.sql,/created_at = \? AND event_id < \?/);
+  assert.deepEqual(read.binds,["a1","c1","2026-11-29 00:00:00","2026-11-29 00:00:00","2026-11-29 00:00:00","evt_02",21]);
 });
 
 test("replace executes prepared D1 batch and returns only safe mapping rows",async()=>{
