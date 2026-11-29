@@ -1904,3 +1904,22 @@ test("CARD owner transfer route requires direct super-admin session and idempote
   assert.equal(missingKey.json.code,"IDEMPOTENCY_KEY_REQUIRED");
   assert.equal(directDb.batches.length,0);
 });
+
+
+test("CORS preflight permits Idempotency-Key for card owner transfer",async()=>{
+  const req=new Request("https://worker.test/api/super/app-cards/card-1/transfer-owner",{
+    method:"OPTIONS",
+    headers:{
+      Origin:"https://admin.example.test",
+      "Access-Control-Request-Method":"POST",
+      "Access-Control-Request-Headers":"authorization,content-type,idempotency-key",
+    },
+  });
+  const res=await worker.fetch(req,{
+    DB:mockDb({role:"super_admin"}),
+    SESSION_PEPPER:"test-pepper-test-pepper-test-pepper",
+    ADMIN_ORIGIN:"https://admin.example.test",
+  });
+  assert.equal(res.status,204);
+  assert.match(res.headers.get("access-control-allow-headers")||"",/Idempotency-Key/i);
+});
