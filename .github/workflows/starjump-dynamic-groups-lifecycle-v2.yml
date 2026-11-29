@@ -1,0 +1,23 @@
+name: StarJump Dynamic Groups Lifecycle Schema V2
+on:
+  push:
+    branches:
+      - feature/starjump-worker-dynamic-groups-ab
+    paths:
+      - 'tools/database_migrations/migrations/APP-GROUP-SYNC-002.sql'
+      - 'tools/database_migrations/tests/test_app_group_sync_lifecycle_v2.py'
+      - '.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sqlite-only-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run isolated SQLite schema invariants
+        run: python -m unittest tools.database_migrations.tests.test_app_group_sync_lifecycle_v2 -v
