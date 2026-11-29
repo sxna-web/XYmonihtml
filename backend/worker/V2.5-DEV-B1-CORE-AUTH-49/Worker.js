@@ -123,6 +123,22 @@ function newId() {
  * Must be appended to the same D1 batch as the business mutation.
  * Requires APP-GROUP-SYNC-002 tables; absent schema intentionally aborts the batch.
  */
+/**
+ * Enforce the product rule: one FREE APP group per VIP administrator.
+ * The guard is placed in the same D1 batch as create/mode-change mutations,
+ * so concurrent requests cannot create a second FREE group.
+ * Existing historical duplicates are not deleted or rewritten.
+ */
+function appFreeGroupUniquenessGuard(db, adminId, exceptGroupId = null) {
+  return exceptGroupId
+    ? assertStmt(db,
+        "NOT EXISTS (SELECT 1 FROM app_groups WHERE admin_user_id = ? AND mode = 'free' AND id <> ?)",
+        [adminId, exceptGroupId])
+    : assertStmt(db,
+        "NOT EXISTS (SELECT 1 FROM app_groups WHERE admin_user_id = ? AND mode = 'free')",
+        [adminId]);
+}
+
 function appCatalogEventStatements(db, adminId, events) {
   if (!validId(adminId) || !Array.isArray(events) || !events.length) return [];
   const statements = [
