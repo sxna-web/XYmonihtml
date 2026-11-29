@@ -528,6 +528,19 @@ test("APP groups schema v2 returns separate admin catalogs and generation for FR
   assert.deepEqual(json.data.tombstones,[]);
 });
 
+test("entitlement maintenance anchors purge_at to the earliest effective expiry",async()=>{
+  const db=mockDb({
+    expiredEntitlements:[{id:"ent-card-expiry",admin_user_id:"u1"}],
+    appGroups:[{id:"group-expiry",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}],
+  });
+  await worker.scheduled({cron:"test"},{DB:db},{});
+  const update=(db.batches.flat().find(sql=>sql.startsWith("UPDATE app_entitlements AS e"))||"");
+  assert.match(update,/purge_at = CASE/);
+  assert.match(update,/datetime\\(c\\.expires_at\\) < datetime\\(e\\.expires_at\\)/);
+  assert.match(update,/datetime\\(\\(\\s*SELECT c\\.expires_at/);
+  assert.match(update,/ELSE datetime\\('now', '\\+24 hours'\\)/);
+});
+
 test("APP groups schema v2 includes only supplied unacknowledged tombstone rows",async()=>{
   const tombstone={event_id:"evt-delete-1",admin_user_id:"u1",generation:8,resource_type:"node",group_id:"free-g1",node_id:"node-1",created_at:1795910000,delete_after:1795996400};
   const db=mockDb({
