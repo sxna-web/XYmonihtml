@@ -96,3 +96,15 @@ Worker blob SHA：`1cb23e7944504cc0c82eb6684150f658a54557c4`
 - 本批只读，无代码回滚事项。
 - 后续旧 API 下线若需回滚，只能通过受控候选代码回滚；不得恢复五固定槽位或旧订阅 URL。若确认旧 API 是安全/数据隔离风险，不应以兼容为由重新开放。
 - 不删除旧历史数据、审计表或 append-only 事件。
+
+
+## 6. 第661批候选实施与 CI 结果（2026-11-29）
+
+- 候选分支已下线旧节点 feed：`GET /api/app/nodes` 与 `GET /api/app/free` 现在由 Worker 统一返回 HTTP 410、错误码 `LEGACY_SUBSCRIPTION_DISABLED`；不读取节点表、不返回订阅内容、不重定向。
+- 删除 Worker 内部旧 `/api/app/nodes` 单 entitlement/单 token 节点下发逻辑，以及旧 `appFreeGroupRoute()` FREE 节点 feed 函数；从 dispatcher 移除两条旧路由的业务 handler 分支。
+- 保留新 `GET /api/app/groups`、`POST /api/app/groups/ack`；保留 `/api/app/redeem`、`/api/app/status`、购买/入口 `/api/app/links` 和分享身份解析 `/api/app/resolve`，避免误删非旧节点订阅能力。
+- Worker commit：`c513faef20e75177cb8c589b671ca6be86557d7b`；测试 commit / 当前候选 HEAD：`2c22084db5e433c7a0d3015eca3bd66caaf3b370`。
+- 新增 Worker integration test：旧 `/nodes` 与 `/free` 请求均返回 410，错误码固定，且不执行 source_ownership / subscription_sources / node_records 读取，也不提交 D1 batch。
+- CI Run `46249893677`（#259）和 `46249898777`（#260）均 completed/success。对应 workflow `starjump-dynamic-groups-lifecycle-v2.yml` 包含 local migration runner safety、V2 SQLite schema、Worker bulk catalog SQL、CARD mapping/admin、owner-transfer SQLite/SQL plan/adapter、Worker syntax check、Worker handler integration test。#260 对应当前候选 HEAD `2c22084...`，为本次下线路由与新增测试的最终 clean run。
+- 本次只在候选分支修改 Worker 与集成测试；未触碰 main 业务代码、APP ZIP、D1、Secrets/bindings、Worker 部署或 PR merge。CI 仍只是 GitHub Runner SQLite/Node/mock-D1/Worker integration，不是真实 D1 或 Cloudflare Worker runtime 验证。
+- 当前候选分支相对 main：ahead 342 / behind 850，严重分叉，禁止整分支合并。
