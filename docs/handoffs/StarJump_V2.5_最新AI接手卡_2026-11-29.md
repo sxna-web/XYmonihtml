@@ -482,3 +482,14 @@
 - 仍未完成 APP DEV1 ZIP、APP V2 parser/Room 原子 snapshot/last-known-good/snapshot diff/WorkManager 24h cleanup/ACK-after-commit；Room instrumentation、Kotlin build、真机验证未做。
 - V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；Staging/生产未验证；PR #2 仍 Draft/Open/Unmerged，动态分组分支未合并。
 - 下一步先取得 APP DEV1 ZIP 本体，核验 SHA 与 Room migration 后实施 APP 端；ZIP 缺失时不得从 47/48 还原或重造。
+
+
+### 2026-11-29｜ACK applied-generation fail-closed 修复与 150 项 clean CI
+
+- 独立会话记录已补充：`docs/handoffs/sessions/2026-11-29-650-worker-final-visibility-audit-and-149-ci.md`，最新更新 commit `4a1d517245a8a6ddba2bb2e97c4ffbed32da8eb1`。
+- 候选分支 HEAD：`d4c326656d1a0cbf2e75d26a696bb89bcbcf678f`；Worker.js blob `f22451abe06482e0ca5303b7cab2e11471fa074d`；Worker handler tests blob `1145d2abecc78c3e911524b7fbf67a16978ec47a`。
+- 修复 ACK 静默 no-op：ACK 写入前同批断言设备 applied_generation 已达到 tombstone generation；缺失/不足返回 409，不会空插入后假报成功。
+- 新增 ACK missing-applied-generation handler test；同时补齐超级管理员/VIP 管理员创建或转换 FREE group 时的管理员级唯一性 guard。
+- 最新 clean CI Run `46224076844` success：SQLite 8、Worker bulk/selection 5、CARD SQL plan 11、CARD adapter 17、Worker handler 109，Worker syntax PASS，共 **150 项**。
+- 真实 D1、Worker runtime、Staging、APP 真机、生产均未验证；V2 DDL 未执行；未部署/合并。
+- 下一步仍需取得 APP DEV1 ZIP 本体，核验 SHA/Room migration 后实现 APP V2 parser、原子快照、last-known-good、设备级差异、远端映射保护、24h cleanup 与 ACK-after-commit。
