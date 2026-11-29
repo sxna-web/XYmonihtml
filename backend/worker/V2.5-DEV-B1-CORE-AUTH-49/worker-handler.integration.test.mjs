@@ -949,14 +949,14 @@ test("source disable appends admin-scoped group refresh event in the same owners
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
   const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
   assert.ok(event);assert.ok(event.args.includes("upsert"));
-  assert.ok(event.args.includes(JSON.stringify({source_enabled:false,source_id:"src1"})));
+  assert.ok(event.args.includes(JSON.stringify({source_enabled:0,source_id:"src1"})));
 });
 
 test("source edit appends catalog refresh for all attached groups after URL and approval mutation",async()=>{
   const db=mockDb({catalogGroupsForSource:[
     {group_id:"g1",admin_user_id:"u1"},{group_id:"g2",admin_user_id:"u2"}
   ]});
-  const {res}=await call(db,{path:"/api/user/sources/src1",method:"PUT",body:{name:"Source revised",url:"https://example.com/sub",tier:"free",priority:100,remark:"updated"}});
+  const {res}=await call(db,{path:"/api/user/sources/src1",method:"PUT",body:{name:"Source revised",url:"https://example.com/new-sub",tier:"free",priority:100,remark:"updated"}});
   assert.equal(res.status,200);
   const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE subscription_sources SET name=")));
   assert.ok(batch);
