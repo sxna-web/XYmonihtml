@@ -4729,7 +4729,11 @@ async function appRedeemRoute(req, env, url, ctx) {
     const id = newId();
     // Validate the APP token secret before consuming the card or creating the entitlement.
     const token = await entToken(env, id, deviceId);
+    const catalogPlan = await appCatalogAdminGroupsEventPlan(db, card.admin_user_id, {
+      entitlement_created: true, card_id: card.id,
+    });
     await userBatch(db, ctx, [
+      catalogPlan.guard,
       assertStmt(db,
         "EXISTS (SELECT 1 FROM app_cards WHERE id = ? AND admin_user_id = ? AND days = ? AND status='normal' AND manual_disabled=0 AND activated_at IS NULL AND used_at IS NULL AND datetime(expires_at) > datetime('now'))",
         [card.id, card.admin_user_id, days]),
@@ -4747,6 +4751,7 @@ async function appRedeemRoute(req, env, url, ctx) {
       db.prepare(
         "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)",
       ).bind(card.id, card.admin_user_id, "activate", `${days} 天`, deviceId),
+      ...catalogPlan.statements,
     ]);
     const ent = await db.prepare(
       "SELECT id, expires_at, purge_at, status FROM app_entitlements WHERE id = ?",
