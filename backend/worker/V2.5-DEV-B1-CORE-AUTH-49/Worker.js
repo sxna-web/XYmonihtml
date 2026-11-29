@@ -157,6 +157,7 @@ function appCatalogEventStatements(db, adminId, events) {
  * a group concurrently removed from the same admin catalog.
  */
 async function appCatalogAdminGroupsEventPlan(db, adminId, payload) {
+  try {
   const rows = await db.prepare(
     "SELECT id AS group_id, admin_user_id FROM app_groups WHERE admin_user_id = ? ORDER BY id",
   ).bind(adminId).all();
@@ -180,6 +181,7 @@ async function appCatalogAdminGroupsEventPlan(db, adminId, payload) {
     kind: "upsert", groupId: group.group_id, payload: { ...(payload || {}) },
   })));
   return { guard, statements, groupCount: groups.length };
+  } catch (error) { console.error("APP_CATALOG_ADMIN_REFRESH_PLAN", error?.stack || error); throw error; }
 }
 
 /**
