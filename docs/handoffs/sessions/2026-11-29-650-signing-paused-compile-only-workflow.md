@@ -197,3 +197,13 @@
 - 结论：6.00.50 多 token 实际只用于 links；APP 分组同步客户端尚未实现。候选 Worker49 groups 多 token 后端已具备，但前后端未形成端到端路径。
 - 默认 API host 是 `https://starjump-api-staging.synahcoo.workers.dev`；实际 Staging Worker revision 未核验。
 - 审计报告更新 commit `b7036d2836d70a194950d9e25bdc890f18ea1f94`；总进度 commit `fd1e75b596f68fe69bed9e02d1a78423aa432229`；接手卡 commit `643bb2dd4652e3392fc36176de39c9f52e95dde0`。
+
+
+### 11.6 APP 本地分组架构核查
+- Read-only source audit Run `46209253105` / Job `141178988787` success。
+- APP 具备 GroupFragment + Room ProxyGroup/ProxyEntity 本地分组 UI。
+- 当前 StarJump 专属组为 5 个固定 APK 内保留订阅槽；SLOT_01 是 Paste.gg HTTPS URL，SLOT_02–05 是占位字符串。ReferenceSubscription.ensureGroups() 负责静态组初始化/迁移，AutoNodeStartup 只刷新已配置静态槽，不请求后端 groups API。
+- RawUpdater 按订阅文本/displayName 对现有组节点做 Room transaction 更新/插入/删除，失败保留原节点；这不是动态 APP 服务端 group/node ID 同步机制。
+- 现有保留组有编辑/删除/拖动保护；AutoNodeStartup 保留有效手动节点选择。
+- 不能把5个静态槽直接当作动态多管理员/多卡分组。应保留历史槽，另建动态分组元数据/映射，保存 server group/node IDs、admin/card provenance、generation/tombstone/ack，且只操作服务端拥有的节点，不碰用户手动节点。
+- 审计报告第9节更新 commit `c2bcd5cfcc95a6c0204f31c68e498cace65ca10e`；总进度 commit `2c9d26ad8ebf2a7416df974dc2f37be6ecd73cd7`；接手卡 commit `236ac9def588f6efe9d14010767e2731b09307ef`。
