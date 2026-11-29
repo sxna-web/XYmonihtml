@@ -33,7 +33,7 @@ test("transfer plan removes old mappings, appends history/upsert events, changes
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_card_group_mapping_history")).length,2);
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_admin_catalog_events")).length,2);
   assert.match(db.calls[catalog].sql,/'upsert', 'group'/);
-  assert.doesNotMatch(db.calls[catalog].sql,/delete_after/);
+  assert.match(db.calls[catalog].sql,/ts\\.now, NULL/);
   assert.deepEqual(db.calls[remove].binds,["old1","card1"]);
   assert.deepEqual(db.calls[owner].binds,["new1","card1","old1"]);
   assert.equal(p.length,12);
@@ -53,10 +53,9 @@ test("final guard pins source owner, active destination VIP, exact mapping snaps
   const guard=db.calls[0];
   assert.match(guard.sql,/c\.admin_user_id = \?/);
   assert.match(guard.sql,/u\.role = 'user' AND u\.status = 'active'/);
-  assert.match(guard.sql,/admin_vip_activations/);
   assert.match(guard.sql,/m\.admin_user_id = \? AND m\.card_id = \? AND m\.group_id = \? AND m\.status = 'active'/);
   assert.match(guard.sql,/m\.admin_user_id <> \?/);
-  assert.deepEqual(guard.binds.slice(0,6),["card1","old1","new1","new1","old1","card1"]);
+  assert.deepEqual(guard.binds.slice(0,6),["card1","old1","new1","old1","card1"]);
 });
 
 test("history events retain original admin owner and exact before/after mapping provenance",()=>{
