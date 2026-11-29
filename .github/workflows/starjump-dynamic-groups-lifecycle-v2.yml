@@ -27,6 +27,9 @@ on:
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js'
       - 'backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs'
       - '.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml'
+  pull_request:
+    branches:
+      - feature/starjump-worker-dynamic-groups-ab
   workflow_dispatch:
 permissions:
   contents: read
