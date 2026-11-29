@@ -871,3 +871,12 @@
 - 新 `/api/app/groups` + `/api/app/groups/ack` 保留；`/api/app/links` 购买/入口链接与 `/api/app/resolve` 分享身份解析保留，未误删。
 - APP 6.00.50 ZIP 内部旧槽位/订阅 URL 尚未扫描；全链路旧订阅下线仍未完成。真实 D1/部署/PR merge 均未执行。
 - 下一批唯一优先：审计 APP 6.00.50 源码与后台 HTML 调用链，移除旧五槽位/订阅 URL、缓存、refresh/redirect；验证动态 groups V2/ACK 和手动节点/其他来源/历史本地数据保护。
+
+
+## 第661批补充续接｜后台 HTML 扫描结果
+
+- 第661批会话记录最新 main commit：`26264f07b784f54b3504d2a460e43dc4156aea67`。
+- 第660批审计报告最新 main commit：`3f62147d602cf323384c70b0bd77d5308db667c7`。
+- `星跃模拟后台 1.4.61.html` 未发现五固定槽位/Paste.gg/旧 APP nodes/free API 引用；仍有管理员订阅源管理和转换工具通用 URL 输入，这些不是旧五槽位功能，不要误删。
+- GitHub main 默认分支关键词搜索无 Paste.gg、五个固定槽位、static_slot、slot_01 结果；不能证明 APP 二进制无旧引用。
+- 6.00.50 ZIP 内部源码仍未扫描；APP 端旧槽位/旧 URL 下线尚未验收。下一步先核验该 ZIP 本体与 APP 实际调用路径。
