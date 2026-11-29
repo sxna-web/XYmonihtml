@@ -98,6 +98,54 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         self.assertEqual([row[0] for row in rows], ["node-delete-2"])
         self.assertIn("newer.generation > e.generation", sql)
 
+    def test_worker_entitlement_maintenance_uses_card_and_entitlement_expiry(self):
+        source = WORKER.read_text(encoding="utf-8")
+        marker = "const expiryPredicate = `"
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker entitlement expiry predicate")
+        predicate_start = start + len(marker)
+        predicate_end = source.find("`;", predicate_start)
+        if predicate_end < 0:
+            self.fail("Could not find end of Worker entitlement expiry predicate")
+        predicate = source[predicate_start:predicate_end]
+        self.db.executescript(
+            """CREATE TABLE app_cards(
+                 id TEXT PRIMARY KEY, admin_user_id TEXT, status TEXT,
+                 manual_disabled INTEGER, expires_at TEXT
+               );
+               CREATE TABLE app_entitlements(
+                 id TEXT PRIMARY KEY, admin_user_id TEXT, card_id TEXT,
+                 expires_at TEXT, status TEXT
+               );"""
+        )
+        self.db.executemany(
+            "INSERT INTO app_cards VALUES(?,?,?,?,?)",
+            [
+                ("card-expired","admin-a","used",0,"2000-01-01 00:00:00"),
+                ("card-disabled","admin-a","used",1,"2099-01-01 00:00:00"),
+                ("card-valid","admin-a","used",0,"2099-01-01 00:00:00"),
+                ("card-ent-expired","admin-a","used",0,"2099-01-01 00:00:00"),
+            ],
+        )
+        self.db.executemany(
+            "INSERT INTO app_entitlements VALUES(?,?,?,?,?)",
+            [
+                ("ent-card-expired","admin-a","card-expired","2099-01-01 00:00:00","active"),
+                ("ent-card-disabled","admin-a","card-disabled","2099-01-01 00:00:00","active"),
+                ("ent-valid","admin-a","card-valid","2099-01-01 00:00:00","active"),
+                ("ent-expired","admin-a","card-ent-expired","2000-01-01 00:00:00","active"),
+            ],
+        )
+        self.db.execute(
+            "UPDATE app_entitlements AS e SET status='expired' WHERE " + predicate
+        )
+        rows = dict(self.db.execute("SELECT id,status FROM app_entitlements").fetchall())
+        self.assertEqual(rows["ent-card-expired"], "expired")
+        self.assertEqual(rows["ent-card-disabled"], "expired")
+        self.assertEqual(rows["ent-expired"], "expired")
+        self.assertEqual(rows["ent-valid"], "active")
+
     def test_worker_bulk_insert_keeps_admin_generations_isolated(self):
         self.db.execute(
             """INSERT INTO app_admin_catalog_state
