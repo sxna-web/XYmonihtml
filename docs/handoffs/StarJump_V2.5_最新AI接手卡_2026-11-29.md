@@ -215,3 +215,17 @@
 - 当前上线阻断：旧式 APP query-token 与多授权数据模型不兼容；必须先集成候选 Worker exact-entitlement API + trusted D1 loaders + dedicated Secret，再改 APP 为逐 entitlement 请求，不能只修客户端日期解析或重复 token 参数。
 - 本轮未改 APP/Worker 业务代码、未配置 Secret、未执行真实 Worker/D1/Cloudflare 测试、未部署、未执行 DDL/DML、未合并 PR。签名密钥继续暂缓。
 - 下一步优先：候选 Worker v2 handler 接线与测试设计/实现；APP 对应客户端逐 entitlement 调用与 UTC/expiry/migration 修复；设备备份恢复策略仍待用户确认。
+
+
+## 11. 2026-11-29｜候选 Worker49 多 token 兼容性更正与回归测试
+
+- 更正前一节第10项的范围：原始归档 Worker（main 历史 ZIP 中 Worker.js）只读一个 token；但候选 RC1 分支 Batch49 Worker 已支持多 token，不能把历史归档结论套用到候选分支。
+- 候选 Worker49 文件 blob：`a5710637ec03e9a40045de50d825b7f87f4dceb5`。links/groups 均用 `searchParams.getAll("token")`，逐 entitlement 验证 HMAC；按管理员隔离读取；groups 合并多卡、多管理员并按管理员去重 free group。6.00.50 重复 token query 的接口形态与该候选 Worker 源码兼容。
+- Worker49 的 APP token Secret 逻辑为 `APP_HMAC_SECRET || SESSION_PEPPER`；若设置 APP_HMAC_SECRET，必须与当前 SESSION_PEPPER 原值一致；不能直接轮换 SESSION_PEPPER。真实 Staging/生产 Secret 未核验。
+- 现有 Worker49 集成测试已覆盖多卡多管理员 groups 合并、free group 去重和 token 跨管理员隔离；本轮新增 links 多 token 聚合与单 token 不跨管理员两项测试。
+- 测试文件 `backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs`；commit `6cee41626fcb48135e4f6e76880a222df3fedba7`；blob `941adb7afbf74ea01fe79aec37065404e60d930f`。
+- RC1 convergence Run `46208889726` 正在运行（提交 head 为上方 commit）；需要读最终 CI 结果，不能提前称新增测试通过。
+- Protocol64 仍为 isolated DEV helper，RC1 convergence 的 Worker bundle 步骤只 bundle Batch49 Worker.js，不包含 Protocol64。当前 APP 不必仅为重复 token query 立即迁移 Protocol64。
+- 更新后的兼容性审计：`docs/audits/StarJump_APP_6.00.50与Worker旧式接口及APPv2协议兼容性差距审计_2026-11-29.md`；更正 commit `2ad3cb935428fcb98db55f1f64026babf20f7c7b`。
+- 总进度更新 commit：`2a338738c23ed25f63e71b5731b7fcb0b9fdccfa`。
+- 仍需核对 Staging Worker 是否为该候选代码、Secret 与真实 D1；APP 对 groups 的实际调用/界面；Gate SQL UTC 时间解析、expired token 本地过滤、legacy token migration 状态。未部署、未改 Secrets、未执行 D1 操作、未合并 PR。
