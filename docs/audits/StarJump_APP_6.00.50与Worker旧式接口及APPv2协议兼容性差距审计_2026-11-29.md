@@ -199,3 +199,37 @@
 - 没有发现 APP Kotlin/Java 调用 `/api/app/groups` 或 `/api/app/nodes`，也没有发现 `StarJumpApi.groups()` 方法。
 - 因此当前 6.00.50 已有的多 token 客户端调用实际用于 APP links；候选 Worker49 的多 token groups 能力虽然已存在，但 6.00.50 目前尚无对应 groups API 客户端调用/页面同步路径。不能声称 APP 端已经完成多卡分组同步。
 - 6.00.50 的默认 API host 是 `https://starjump-api-staging.synahcoo.workers.dev`；用户可通过 activation prefs 的 `api_base` 覆盖。候选 Worker49 是否运行在该 Staging hostname 尚未核验。
+
+
+## 9. APP 现有节点分组界面与静态订阅架构核查
+
+通过只读 Actions Run `46209253105` / Job `141178988787`，读取锁定 ZIP 中 `ReferenceSubscription.kt`、`AutoNodeStartup.kt`、`GroupUpdater.kt`、`GroupInterfaceAdapter.kt`、`RawUpdater.kt`、`GroupFragment.kt`、`ProxyGroup.kt`、`SagerDatabase.kt`。
+
+### 9.1 目前实际实现
+1. APP 有现成的本地节点分组 UI：`GroupFragment`，使用 Room `ProxyGroup` 与 `ProxyEntity`，不是没有分组界面。
+2. 当前 StarJump 专属组是 APK 内固定的 5 个保留订阅槽：`星跃节点 01` 至 `星跃节点 05`。
+3. `ReferenceSubscription.kt` 当前只有 SLOT_01 配置了 Paste.gg HTTPS URL；SLOT_02 至 SLOT_05 仍是占位字符串 `PASTE_GG_URL_SLOT_02` 等，因不是 HTTPS 地址而被 `sourceUrlFor()` 拒绝。
+4. `ensureGroups()` 幂等创建/修复五个保留组；会把旧单组/精确旧 URL 对应组迁移到 slot01，尽量保留旧 group ID 与节点；清空 Room 内订阅 URL，防止旧 URL/用户编辑串槽。
+5. `AutoNodeStartup.refreshAndTestSelectedGroup()` 启动时调用 `ReferenceSubscription.ensureGroups()`，只刷新有 APK 内 HTTPS source URL 的保留组；不调用 `StarJumpApi.groups()` 或任何 APP groups API。
+6. `RawUpdater.doUpdate()` 对保留组从 APK 固定源 URL 取订阅文本，解析完整有效后在 Room transaction 中按 displayName 匹配更新、插入、删除该组节点；失败时保留现有节点。该逻辑是订阅 URL 模型，不是服务端动态分组 ID/generation 模型。
+7. UI/GroupManager 对保留组限制编辑、删除、拖动等普通操作；GroupInterfaceAdapter 对保留组使用简化成功/失败提示，不显示原始订阅细节。
+8. AutoNodeStartup 保留有效的手动节点选择；只有不存在有效手动选择时才自动选择已验证可用节点。
+
+### 9.2 与 V2.5 动态 APP 分组要求的差距
+- 当前 5 个固定槽无法表达任意多个 VIP 管理员、每管理员独立 FREE 组、多张卡密的 CARD 组、同名不同卡密组、管理员身份 ID 与卡密来源标签。
+- 当前静态 Paste.gg URL 不携带每个 entitlement 的独立授权 token，也不按服务端 admin/card/group identity 验证访问。
+- 当前没有从 `/api/app/groups` 拉取动态组列表的客户端调用，也没有把服务端 group ID/admin/card provenance 持久化到本地 Room。
+- 当前没有 generation/tombstone、设备级 applied generation、cleanup ACK、24h stale cleanup 的客户端闭环。
+- RawUpdater 按节点显示名称匹配并删除订阅中已消失的节点；不能未经改造直接用于动态 APP 分组，因为必须按稳定 server node ID/group ID 管理，并确保用户手动节点不被误删。
+- 不能简单把每个服务端 group 塞入现有 5 个静态槽；也不能删除/覆盖用户现有本地分组。
+
+### 9.3 推荐客户端改造边界（设计建议，未实施）
+1. 保留当前 5 个静态保留槽作为历史兼容/固定源入口，不把它们直接改造成动态 APP 分组容器。
+2. 新增独立的 StarJump 动态分组 Room 元数据/映射层，至少保存服务端 group ID、admin ID、card/source provenance、mode、generation、lastAppliedGeneration、tombstone/expiry state 与本地 ProxyGroup ID。
+3. 每个服务端分组使用稳定身份键，不能用显示名称作为主键；同名不同管理员/卡密必须分开；每个管理员 FREE 组按服务端稳定身份只展示一次。
+4. 服务端返回的每个 group/node 应以独立授权 token 请求并验证；APP groups API 目前尚未接入，候选 Worker49 已有 query-token groups 读取逻辑，但 APP 客户端缺少对应调用。
+5. 对动态远程节点增加明确 server node ID/source marker；同步事务仅更新/删除由该服务端来源管理的节点，保留用户手动节点及其他订阅来源。
+6. 采用服务端 generation + tombstone；本地 Room transaction 成功后才 ACK；24h 清理必须按 exact admin/card/group/node identity 执行，不能全组清空。
+7. 先做纯数据映射与 Room migration 测试，再接入 GroupFragment UI，最后真机验证手动节点、手动选择、断网回滚、删除/重命名 tombstone。
+
+本节是静态源码结构核查和建议，不是动态分组功能实现或设备测试。
