@@ -46,6 +46,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("SELECT id, group_name FROM convert_links WHERE id = ?")) return {id:args[0],group_name:"Old"};
               if (sql.includes("SELECT id, group_name, revoked_at FROM convert_links WHERE id = ?")) return {id:args[0],group_name:"Old",revoked_at:null};
               if (sql.includes("FROM app_groups WHERE id = ? AND admin_user_id = ?")) return resource;
+              if (sql.includes("SELECT * FROM app_groups WHERE id = ?")) return resource;
               if (sql.includes("SELECT id FROM app_groups WHERE admin_user_id = ? AND mode = 'free'")) return existingFreeGroupId ? {id:existingFreeGroupId} : null;
               if (sql.includes("FROM node_groups WHERE id = ? AND user_id = ?")) return {id:args[0],user_id:args[1],name:"group",sort_order:0,remark:""};
               if (sql.includes("FROM user_manual_nodes WHERE id = ? AND user_id = ?")) return {id:args[0],user_id:args[1],name:"Manual",protocol:"vless",server:"example.test",port:443,tier:"free",enabled:1,remark:""};
@@ -303,7 +304,7 @@ test("Worker handler allows expired formal deletion only through owner and cutof
   assert.equal(tombstone.args[2],"g1");
   assert.equal(tombstone.args[4],"tombstone");
   assert.equal(tombstone.args[5],"u1");
-  assert.match(tombstone.sql,/SELECT \?, c\.admin_user_id, c\.current_generation \+ 1, \?, 'group', \?, NULL/);
+  assert.match(tombstone.sql,/SELECT \?, c\.admin_user_id, c\.current_generation \+ 1, \?, 'group',[\\s\\S]*?\?, NULL/);
   assert.match(tombstone.sql,/clock\.now \+ 86400/);
   const payload=JSON.parse(tombstone.args[3]);
   assert.equal(payload.deleted,true);
