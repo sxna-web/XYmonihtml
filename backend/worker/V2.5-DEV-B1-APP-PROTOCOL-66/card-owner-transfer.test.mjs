@@ -91,7 +91,7 @@ const base={
 test("adapter requires a direct session identifier", async () => {
   const db=fakeDb(base);
   const result=await createCardOwnerTransferAdapter({db}).transfer({
-    actorId:"root1",sessionId:"session1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
+    actorId:"root1",requestId:"req_123",idempotencyKey:"transfer-123",cardId:"card1",targetAdminId:"new1",
   });
   assert.equal(result.code,"INVALID_CARD_OWNER_TRANSFER");
   assert.equal(db.calls.some(x=>x[0]==="batch"),false);
