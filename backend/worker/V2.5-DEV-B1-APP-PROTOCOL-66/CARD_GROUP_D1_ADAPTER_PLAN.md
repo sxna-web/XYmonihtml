@@ -113,3 +113,19 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 - Regression coverage: no implicit FREE grant from CARD entitlement; disabled FREE switch hides retained grant with no card; disabled FREE switch does not hide valid CARD group; card disabled after entitlement pre-read does not expose its mapping.
 - Candidate code HEAD `dfe65887378e777049a3e040caa41530211703ad`; Run `46232372949` success: SQLite schema 8, Worker bulk SQL 6, CARD mapping/admin SQLite 28, CARD SQL plan 12, CARD adapter 21, CARD service/handler 28, Worker integration 126; **229 total**; Worker syntax PASS.
 - Candidate only. No real D1 migration, Worker deployment/runtime, Staging/production or APP device verification.
+
+
+## CARD owner-transfer 原子事务（第657批候选实施）
+
+用户已正式批准业务规则，候选 Worker 新增：
+- `POST /api/super/app-cards/:cardId/transfer-owner`，仅本人有效 super_admin session；拒绝 legacy ADMIN_TOKEN 与 acting-as。
+- 实现文件：`card-owner-transfer-sql-plan.mjs`、`card-owner-transfer-d1-adapter.mjs`；Worker49 已接入路由。
+- 候选幂等表迁移：`tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql`；仅候选，不在生产 migration runner 执行。
+- 只读预取 card/target/entitlement/mapping 快照；batch 内再次 CAS 检查 card 状态、manual_disabled、expiry、目标用户 active、entitlement 全字段快照、active mapping 集合。
+- 单一 batch 顺序：幂等请求 -> mapping 软撤销 -> 旧 owner append-only mapping history -> 旧 owner catalog state/event -> card owner CAS -> entitlement owner 同步 -> audit -> 最终 owner/count read-back。
+- entitlement 只更新 admin_user_id，保留 ID/device/start/expiry/purge/status；不碰 app_free_grants；不改历史 card activation events；新 owner 不自动继承旧 mapping。
+- history 必须在 card owner 仍为旧 owner 时插入；mapping 全部撤销后才更新 card owner，以满足现有 history owner trigger 与 owner-transfer guard。
+- 同组其他 card mapping 不受影响；catalog event 仅为旧 owner group upsert/refresh，不创建全局 node tombstone。
+- Idempotency 同 key+payload replay；同 key 不同 payload conflict；batch异常后只查 request row 恢复，不猜测成功。
+
+**验证边界：**本批候选 SQLite fixture/Node fake-D1 测试与 GitHub Actions 仅验证候选代码和模拟事务。真实 D1 schema、trigger 兼容性、Cloudflare Worker runtime、真实 token continuity、APP Room 快照/ACK、Staging/生产均未验证。不得执行真实 D1 migration 或部署。
