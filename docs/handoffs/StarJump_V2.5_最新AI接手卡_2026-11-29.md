@@ -837,3 +837,12 @@
 - `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`
 
 以上是2026-11-28的历史 staging 结构证据，不是生产证明；快照缺少候选 CARD mapping/history/catalog/owner-transfer tables，禁止直接执行候选 migration。
+
+
+### 第658批新增 schema gap 与迁移隔离状态
+
+- 最新会话记录：docs/handoffs/sessions/2026-11-29-658-card-owner-transfer-ci-and-review.md，main commit 21e7fdeaf84d29a2d3128933c19b0b4e96ce7c4e。
+- Schema gap/依赖/rollback 方案：docs/backend/StarJump_CARD分组与owner-transfer_D1_schema-gap_依赖顺序_回滚方案_2026-11-29.md，main commit 07ebff408d40856348ea28ca078f5d1684dad2e1。
+- CARD mapping 已有独立候选 migration APP-CARD-GROUP-MAPPING-001.sql；所有 APP candidate migrations 位于 candidate_migrations，不在 active migrations，防止本地 runner误加载。
+- Run 46246190133（#256）SUCCESS：280项自动化测试PASS，Worker syntax PASS；PR #3 closed且未合并。
+- 2026-11-28 staging snapshot 缺少候选 mapping/history/catalog/owner-transfer表；候选 migration未执行真实D1，后续需先核验最新schema和依赖。
