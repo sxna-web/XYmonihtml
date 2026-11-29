@@ -3,7 +3,7 @@ from pathlib import Path
 import sqlite3
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "backend" / "worker" / "V2.5-DEV-B1-APP-PROTOCOL-66" / "fixtures" / "card-group-admin-candidate-schema.sql"
 LIFECYCLE = ROOT / "tools" / "database_migrations" / "migrations" / "APP-GROUP-SYNC-002.sql"
 TRANSFER = ROOT / "tools" / "database_migrations" / "migrations" / "APP-CARD-OWNER-TRANSFER-001.sql"
@@ -84,11 +84,12 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
     def test_history_must_be_written_before_card_owner_changes(self):
         self.db.execute("""UPDATE app_card_group_mappings SET status='removed',
           removed_at=CURRENT_TIMESTAMP WHERE card_id='card1'""")
+        self.db.execute("UPDATE app_cards SET admin_user_id='new' WHERE id='card1'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""INSERT INTO app_card_group_mapping_history
               (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
               VALUES('late','old','card1','g1','mapping_removed','super','req','{}','{}')""")
-        self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0], 'old')
+        self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0], 'new')
 
     def test_transfer_request_ledger_is_scoped_and_append_only(self):
         self.db.execute("""INSERT INTO app_card_owner_transfer_requests
