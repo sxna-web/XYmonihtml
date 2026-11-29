@@ -106,7 +106,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               }
               if (sql.includes("FROM app_free_grants WHERE device_id = ?")) return {results:appFreeGrants};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
-              if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id FROM app_group_sources gs")) return {results:catalogGroupsForSource};
+              if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
                 const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests"]) : new Set();
