@@ -180,3 +180,12 @@
 - 触发 RC1 convergence Run `46208889726`；提交 head 为新增测试 commit；需等待并读取最终结果。
 - 更正后的兼容性审计报告 commit `2ad3cb935428fcb98db55f1f64026babf20f7c7b`。
 - 总进度更新 commit `2a338738c23ed25f63e71b5731b7fcb0b9fdccfa`；最新接手卡更新 commit `4aeb60a6cec2a2631fca45a992013b4003541547`。
+
+
+### 11.4 新增 links 测试 CI 最终结果
+- RC1 convergence Run `46208889726` / Job `141177868093` 最终 success，head `6cee41626fcb48135e4f6e76880a222df3fedba7`。
+- Worker handler integration suite 92/92 PASS；新增多 token 多管理员 links 聚合与单 token 不跨管理员两项通过。
+- 其他 suites 15/15、19/19、23/23、26/26、22/22、9/9、17/17、12/12 PASS；bundle 和 candidate artifact upload 成功。
+- Artifact ID `15288609077`，SHA-256 `b06c18e320fdb2e5ed7bdcecd7b91052262a3abc4509fa9666e7f622dc7d65a1`。
+- 仍只是 Node/mock-D1/离线 CI；没有真实 Cloudflare runtime、真实 D1、Staging Secret 或部署证据。
+- 审计报告最终新增 CI 证据 commit：`5cf784215900dc11268669b1dad5e596beb1125e`；总进度更新 commit `a4ec75761c1f37a7651f077c656c7564551d4186`；最新接手卡更新 commit `864350f58a797569eda5c7b50fdb94f60c2f19ca`。
