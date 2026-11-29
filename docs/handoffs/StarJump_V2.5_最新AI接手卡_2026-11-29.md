@@ -610,3 +610,14 @@
 - 最新候选 branch HEAD `7de0cea5471aaecb4d702d43841645b3b877d7c7`；最新 workflow Run `46229989278` success，**216 项**通过。功能代码 HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e` 的 Run `46229928590` 同样 success。
 - 主设计 owner transfer guard commit：`edf7eae795db4bd6a564bbaae7e542870a7ae711`。真实 D1/部署/Secrets/Staging/生产/PR merge 未执行；APP DEV1 ZIP/客户端闭环仍待完成。
 
+
+
+## 2026-11-29｜第 651 批 CARD history cursor pagination 最新接手状态
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`，main commit `6d75be97aa5677e1245dcdf5d26b8e743d5e8c60`。
+- 候选代码 HEAD：`84128886c435d705331407127da08e06d0214745`；CI Run `46231257218` success，**224 项**SQLite/mock-D1/Node 自动化测试通过，Batch49 Worker syntax PASS。
+- VIP 自身历史与超管跨管理员历史接口均支持复合 keyset cursor，排序 `created_at DESC,event_id DESC`，limit 默认 50、最大 100，响应 `next_cursor)。cursor 为严格校验 base64url opaque token；服务端使用 limit+1 判断是否有下一页。
+- VIP 只能读取当前 effective admin 自己的卡密历史；超管必须本人 super_admin session，不接受 legacy ADMIN_TOKEN/acting-as；超管每页写读取审计，审计失败不返回历史。
+- 候选 API protocol 文档 commit `cbda40722c6c10bcd231815a53461f638eaafa14`；CARD adapter plan commit `b4c2c81377cd18bd03b7ca5c450d1837291c3939`。
+- 历史保留/归档策略仍未冻结；超管 read 与 audit 目前分开执行，未来可进一步评估原子审计。APP DEV1 ZIP 与 APP V2 客户端闭环仍待处理。
+- 真实 D1、Worker runtime、Cloudflare Secrets/bindings、部署、Staging/生产、PR merge 均未执行。
