@@ -1626,3 +1626,20 @@
 - 状态：`ACK_FEATURE_ABSENT_FROM_MAIN / DEPENDENCY_CLOSURE_INCOMPLETE / NO_CHERRY_PICK`。
 - **第714批第一优先：**只提取ACK/H2事件同步相关函数和静态依赖，找到main Worker最小插入点；将Protocol66管理/owner-transfer路由剥离；单独审查四表DDL和测试设计。未完成前不修改业务源码、不cherry-pick。
 - 真实D1 default-deny；Miniflare须先有OS级禁网环境；不访问Secrets/bindings，不部署，不merge。
+
+
+---
+
+## 第714批最新接手更新｜ACK可从Protocol66代码解耦，H2/H3仍有冲突缺口（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第714批ACK_H2函数级依赖闭包与四表DDL静态审计_2026-11-30.md`；commit `fb2e94f700c9afeb128942cd097a5b3a9179e0af`。
+- 会话：`docs/handoffs/sessions/2026-11-30-714-worker49-ack-h2-function-closure-and-ddl-review.md`；commit `ac1401bddbef5db6800fdf00e242b24cac1409b1`。
+- 开发进度更新commit：`0e12f9dc262a55c94e2e0b2b7f3d1e07b5822707`。
+- main核验HEAD：`2c8735f42e400d246ed80147fc10f0bf94d4b1f4`；候选HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`；compare diverged，candidate ahead 894 / behind 596，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- ACK handler函数级不依赖Protocol66 card-group-admin/owner-transfer模块；独立ACK小补丁可避免引入候选Worker顶部4个Protocol66 imports。但GET V2完整CARD分组仍依赖`app_card_group_mappings`及相关数据模型。
+- main已有GET `/api/app/groups`；ACK POST最小插入点为其同级设备APP路由区，必须沿用设备entitlement token/FREE grant授权。
+- 候选事件生产函数分布在groups/sources/cards/redeem/entitlement maintenance/links/FREE grant等业务写路径；下一步必须逐项核验业务写与event同batch。
+- H2同代snapshot_hash仍可覆盖；H3异result_hash被`INSERT OR IGNORE`忽略而非冲突拒绝；`ack_count`为请求数量。四表DDL静态约束总体完整，但result_hash格式、payload_json非空、bulk多行触发器顺序仍待验证。
+- 状态：`ACK_HANDLER_DECOUPLED_FROM_PROTOCOL66 / V2_READ_DEPENDENCIES_PARTIAL / H2_H3_GUARDS_MISSING / DDL_STATIC_REVIEW_ONLY / NO_CHERRY_PICK`。
+- 本批只读静态审计；未运行测试、未执行SQL/迁移、未连接真实D1、未运行Miniflare、未修改业务源码/test/workflow/Secrets/bindings、未部署/merge。
+- **第715批第一优先：**逐项审计APP可见mutation paths与generation event同batch覆盖；再设计H2/H3原子冲突修复及回归矩阵，拆分ACK、GET V2、event producers最小移植单元。真实D1继续Batch77 default-deny，Miniflare须等待OS级禁网环境。
