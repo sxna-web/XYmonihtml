@@ -217,3 +217,7 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 ## 2026-11-29｜A+B ACK fail-closed 与 150 项 CI 最新状态
 
 最新候选分支 HEAD `d4c326656d1a0cbf2e75d26a696bb89bcbcf678f`，clean CI Run `46224076844` success，共 150 项 SQLite/mock-D1/Node 自动化测试。ACK 现要求设备 applied_generation 已达到 tombstone generation，否则 409 且不写 ACK；每管理员唯一 FREE group 创建/转换也有候选写入保护。仍未取得 APP DEV1 ZIP，APP V2 客户端闭环未实现；真实 D1、Staging、部署、生产和 PR merge 均未完成。后续必须读取最新独立会话记录，不得将 CI 误报为真实环境验证。
+
+## 2026-11-29｜第 651 批最新独立会话记录指针
+
+继续 CARD 分组关联历史时，必须读取：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`（main commit `6d75be97aa5677e1245dcdf5d26b8e743d5e8c60`）。本批候选代码 HEAD `84128886c435d705331407127da08e06d0214745`，Run `46231257218` success，224 项隔离 SQLite/mock-D1/Node 自动化测试通过，Worker syntax PASS。该记录覆盖旧的 CARD history 无 cursor 状态；真实 D1、Worker runtime、部署和 APP 真机仍未验证。
