@@ -763,3 +763,12 @@
 - 下一步必须先冻结：现有 entitlement 是否随卡密 owner 迁移并保留 device_id/原到期时间；旧 owner CARD mappings 是否撤销并由新 owner重新分配；旧 owner FREE grants 是否原样保留且不给新 owner 自动创建 grant。
 - 当前仍不得实施任何会更改 entitlement/device continuity/FREE grant 的 owner mutation，直到这些数据边界明确。
 - 详细记录：docs/backend/StarJump_CARD卡密归属转移影响分析与待确认规则_2026-11-29.md。
+
+
+## 2026-11-29｜第657批 CARD owner-transfer 规则已全部确认
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-657-card-owner-transfer-policy-approved.md`，main commit `bdc54014aaad2331b9e7611fe92d019fd0eee974`。
+- 用户明确“按你推荐”，正式冻结：已激活/已使用卡密允许转移；全部关联 entitlement 跟随新 owner，保留 entitlement ID/device_id/starts_at/expires_at/purge_at/status；旧 owner 目标卡 CARD mappings 逐条软撤销并追加 append-only history/catalog events，新 owner 不自动继承组；FREE grants 原样保留旧 owner scope，不迁移、不删除、不为新 owner自动创建。
+- 原始激活事件/历史 owner 不改写；仅本人有效 super_admin session，拒绝 legacy ADMIN_TOKEN/acting-as；target active；所有变更与幂等、CAS、history、catalog generation/event、audit 同一 D1 原子 batch。
+- 该规则已覆盖此前“entitlement/FREE grant 待确认”阻断。**仅业务规则已冻结，代码尚未实施**。不得把候选 CI 误称真实 D1/Worker runtime 或生产验证。
+- 下一步：在候选分支重新核对当前 HEAD、schema triggers、测试 workflow，实施 owner-transfer 原子事务和回归测试。未获单独授权不得执行真实 D1 DDL/DML、Secrets/bindings、Worker 部署、Staging/生产或 PR merge。
