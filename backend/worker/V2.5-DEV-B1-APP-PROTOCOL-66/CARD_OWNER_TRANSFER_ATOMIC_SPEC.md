@@ -163,3 +163,14 @@ old owner 必须从数据库读取，不接受客户端指定。target 必须从
 - 该检查与 card/target/entitlement/mapping snapshot CAS 在同一 D1 batch 的首条 SQL 内，避免外层鉴权完成后 session 被撤销/账号被停用的 TOCTOU 窗口。
 - 需要 `user_sessions` 真实表；2026-11-28 `starjump-staging` 历史只读快照包含此表和所需字段，但该快照不是当前实时/生产证明。候选 SQLite fixture 加入 session 表用于隔离验证。
 - 第658批 Run #217 测试了旧版本；事务内 session guard 是后续候选改动，必须等待下一轮 CI 重新验证。
+
+
+### 10. 2026-11-29｜候选迁移隔离与执行顺序
+
+- 候选 migration 文件统一放在 `tools/database_migrations/candidate_migrations/`，不得放入 `tools/database_migrations/migrations/`；后者由 `runner.py` 自动扫描，当前仅包含 CORE-MIG-001 与 NTF-001/002。
+- CARD mapping 独立候选迁移：`APP-CARD-GROUP-MAPPING-001.sql`，创建 mappings/history/admin idempotency tables 与 owner/mode/history/delete guards。
+- A+B V2 候选迁移：`APP-GROUP-SYNC-002.sql`，创建 admin catalog state/events、device sync state、tombstone ACK 与 generation/append-only triggers。
+- owner-transfer 候选迁移：`APP-CARD-OWNER-TRANSFER-001.sql`，创建 actor-scoped idempotency request table。
+- 推荐依赖顺序：先确认既有基础表结构；再 CARD mapping migration；再 A+B V2 lifecycle migration；再 owner-transfer idempotency migration；最后才允许评估 Worker route 的 Staging 接线。三份 migration 仍是 candidate-only。
+- `APP-GROUP-SYNC-001.sql` 是被 V2 取代的历史 V1 设计，仅保存在 candidate_migrations 作为历史，不与 V2 同时应用。
+- 第658批 CI Run #256 将 runner safety tests 加入 workflow，确认候选迁移不进入 active runner；该 runner 只对本地临时 SQLite 有效，不是 D1 migration runner。
