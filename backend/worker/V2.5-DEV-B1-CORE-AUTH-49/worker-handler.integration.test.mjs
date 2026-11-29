@@ -385,6 +385,70 @@ test("APP groups schema version rejects unsupported explicit versions",async()=>
   assert.equal(res.status,400);assert.equal(json.code,"UNSUPPORTED_GROUP_SCHEMA");
 });
 
+
+test("FREE-only grant can advance its own catalog and ACK an expired tombstone atomically",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvent:{event_id:"evt-delete-1",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500},
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,
+      applied_generations:[{admin_user_id:"u1",generation:4,snapshot_hash:"a".repeat(64)}],
+      acks:[{event_id:"evt-delete-1",generation:4,result_hash:"b".repeat(64)}]},
+  });
+  assert.equal(res.status,200);assert.equal(json.data.applied_admin_count,1);assert.equal(json.data.ack_count,1);
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_device_admin_sync_state")));
+  assert.ok(batch.some(sql=>sql.includes("applied_generation >= ?")));
+  assert.ok(batch.some(sql=>sql.includes("event_kind = 'tombstone'")));
+});
+
+test("FREE grant cannot ACK a tombstone belonging to another administrator",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvent:{event_id:"evt-cross-admin",admin_user_id:"u2",generation:4,event_kind:"tombstone",delete_after:1500},
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,acks:[{event_id:"evt-cross-admin",generation:4,result_hash:"c".repeat(64)}]},
+  });
+  assert.equal(res.status,403);assert.equal(json.code,"ACK_SCOPE_DENIED");
+  assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"))),false);
+});
+
+test("ACK is rejected before the server tombstone deadline",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvent:{event_id:"evt-too-early",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:2500},
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,acks:[{event_id:"evt-too-early",generation:4,result_hash:"d".repeat(64)}]},
+  });
+  assert.equal(res.status,409);assert.equal(json.code,"ACK_BEFORE_DELETE_DEADLINE");
+  assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"))),false);
+});
+
+test("ACK rejects applied generation newer than the server catalog",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:3}],
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,applied_generations:[{admin_user_id:"u1",generation:4,snapshot_hash:"e".repeat(64)}]},
+  });
+  assert.equal(res.status,409);assert.equal(json.code,"INVALID_APPLIED_GENERATION");
+});
+
 test("APP card generation rechecks total and unactivated stock limits inside its batch",async()=>{
   const db=mockDb({activations:activeTrial});
   const {res}=await call(db,{path:"/api/user/app-cards",method:"POST",body:{count:2,days:30}});
