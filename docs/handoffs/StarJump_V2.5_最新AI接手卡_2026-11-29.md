@@ -1004,3 +1004,15 @@
 - DEV-A2 ZIP/PATCH 对当前8个分支 recursive tree 全量检索后仍未核实存在；main DEV-A2 目录只有 README。不要据此断言用户未上传；后续按上传提交记录/文件名继续定位，避免要求重复上传。
 - 本批没有真实 D1、Worker runtime、APP 真机或生产验证；无 DDL/DML、部署、Secrets/bindings 修改或 PR merge。
 - **下一步：**核对 APP DEV-A2 与 Worker V2 的 generation/event/tombstone/ACK 协议以及“无分组时默认空分组、来节点分组后自动更新”行为；继续保持 Worker 候选分支独立。
+
+
+## 第670批续接｜APP DEV-A2 与 Worker49 V2/ACK 协议核对（2026-11-29）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-670-app-worker-v2-protocol-audit.md`（commit `979a1fbcef64707cdc721efec38f5d21a01f7775`）。
+- 协议逐字段审计：`docs/audits/StarJump_APP_DEV-A2与Worker49动态目录V2及ACK协议逐字段核对_2026-11-29.md`（commit `11392f0ecb0bdc9d34249e6f3143d74e56b1d819`）。
+- Worker 候选分支 HEAD：`548c250f826c6bf371304a006e1fc87a6ee341af`；当前 Worker49 主路由与 DEV-A2 记录的 GET groups schema v2 / POST groups ACK 路径一致。Protocol64 单 entitlement handler 不是该候选主路由，之前相反判断已纠正。
+- 已核对 generation/catalogs、snapshot completeness、multi-admin/card/free scope、tombstones、server delete_after、applied generation 与 event ACK。无授权设备会收到 403；APP 默认空分组必须本地保留，不可把 403 当零组快照。
+- 新风险：entitlement bearer tokens 当前放在 URL query；建议双端改用 header/POST body，避免 URL 日志暴露。snapshot_hash/result_hash canonicalization 尚无 DEV-A2 源码证据，需固定向量互操作测试。
+- DEV-A2 ZIP/PATCH 与实际 APP 动态同步 Kotlin 源码仍未在 GitHub branches 树中核实。不要把报告/分支名说成源码已上传或已完成。
+- 本批未改业务代码/DDL/Secrets/workflow；未运行新 CI、真实 D1、Android Gradle、Room 真机、APP↔Worker 端到端；未部署/merge。
+- **下一步：**优先核验 DEV-A2 二进制本体；源码可读后完成 hash canonicalization、默认空分组、Room atomic commit 和 ACK-after-commit 的双端测试，再处理 token 安全传输。
