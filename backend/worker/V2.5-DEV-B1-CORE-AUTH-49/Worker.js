@@ -4825,15 +4825,53 @@ async function appRedeemRoute(req, env, url, ctx) {
 
 /** Cron：到期转 expired（purge_at 起 24h 后可清理） */
 async function runEntitlementMaintenance(db) {
-  const expired = await db.prepare(
-    `UPDATE app_entitlements SET status='expired'
-      WHERE status='active' AND datetime(expires_at) <= datetime('now')`,
-  ).run();
-  const purgeable = await db.prepare(
+  const candidates = await db.prepare(
+    `SELECT id, admin_user_id FROM app_entitlements
+      WHERE status='active' AND datetime(expires_at) <= datetime('now')
+      ORDER BY admin_user_id, id`,
+  ).all();
+  const expiredRows = candidates.results || [];
+  const statements = [];
+  let expiredIndex = -1;
+  if (expiredRows.length) {
+    const snapshot = JSON.stringify(expiredRows.map(row => ({
+      id: row.id, admin_user_id: row.admin_user_id,
+    })));
+    statements.push(assertStmt(db,
+      `(SELECT COUNT(*) FROM app_entitlements
+          WHERE status='active' AND datetime(expires_at) <= datetime('now')) = ?
+       AND NOT EXISTS (
+         SELECT 1 FROM app_entitlements e
+          WHERE e.status='active' AND datetime(e.expires_at) <= datetime('now')
+            AND NOT EXISTS (
+              SELECT 1 FROM json_each(?) j
+               WHERE json_extract(j.value, '$.id') = e.id
+                 AND json_extract(j.value, '$.admin_user_id') = e.admin_user_id
+            )
+       )`,
+      [expiredRows.length, snapshot]));
+    expiredIndex = statements.length;
+    statements.push(db.prepare(
+      `UPDATE app_entitlements SET status='expired'
+        WHERE status='active' AND datetime(expires_at) <= datetime('now')`,
+    ));
+    const adminIds = [...new Set(expiredRows.map(row => row.admin_user_id).filter(validId))].sort();
+    for (const adminId of adminIds) {
+      const plan = await appCatalogAdminGroupsEventPlan(db, adminId, {
+        entitlement_expired: true,
+      });
+      statements.push(plan.guard, ...plan.statements);
+    }
+  }
+  const purgeIndex = statements.length;
+  statements.push(db.prepare(
     `UPDATE app_entitlements SET status='purged'
       WHERE status='expired' AND purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now')`,
-  ).run();
-  return { expired: Number(expired.meta?.changes || 0), purged: Number(purgeable.meta?.changes || 0) };
+  ));
+  const results = await db.batch(statements);
+  const expired = expiredIndex >= 0 ? Number(results[expiredIndex]?.meta?.changes || 0) : 0;
+  const purged = Number(results[purgeIndex]?.meta?.changes || 0);
+  return { expired, purged };
 }
 
 /* ────────────────────────────── 数据库结构只读状态 ────────────────────────────── */
