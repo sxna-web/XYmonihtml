@@ -1534,3 +1534,14 @@ APP v2 D1 兼容验证准备与 6.00.48 源码只读审计（不接生产、不�
 - 明确ACK旧字段`ack_count`保持请求条目数语义；未来新客户端可opt-in逐event receipt，异hash冲突仅在APP证明跨重启稳定H3 hash、并确保同一原子batch整批回滚后再考虑启用。
 - H1/H2/H3 canonicalization仍未冻结；本批未修改业务代码/测试/DDL/API，未运行新CI，未连接真实D1/Worker runtime/APP/Room/真机，未merge/deploy。
 - 第699批：先核验任何新DEV-A2源码/Artifact证据；无新证据时不重复扫描，审查ACK-C01..C10候选mock测试与向量schema规范，不改变handler语义。
+
+
+---
+
+## 第699批连续性补充（2026-11-30）
+
+- 第699批修正Worker候选ACK mock的整批回滚模型，发现并补齐H2 `deviceAdminSyncState`未恢复的问题；新增后续event INSERT失败时H2与此前event ACK共同回滚测试。
+- Worker Auth49 Run `46290588041`：handler 157/157、adapter 15/15、syntax PASS；Lifecycle V2 Run `46290588038` SUCCESS。均为mock/隔离SQLite，不能替代真实D1。
+- 新增H1/H2/H3向量Schema与目录规范，verified必须具备APP/Worker双端证据；不填猜测golden hash。
+- 本批未改Worker.js/APP/DDL/API/Secrets/真实D1，未merge/deploy。
+- 第700批先分析D1内ACK冲突原子SQL/并发可行性和隔离测试，不改handler语义、不实施异hash409或H2同代异hash拒绝。
