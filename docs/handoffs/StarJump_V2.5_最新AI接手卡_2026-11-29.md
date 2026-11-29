@@ -602,3 +602,11 @@
 - 最新候选 branch HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e`；CI Run `46229928590` success，**216 项**通过（SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；Worker syntax PASS）。
 - 超管跨管理员 CARD history 专用读取路由仍待后续设计；真实 D1、部署、Staging/生产、PR merge 未执行。
 
+## 2026-11-29｜超管 owner transfer 与最新状态
+
+- 最新会话归档：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `b56d05198bd799c18a48b92599ab6125f61ba4af`。
+- 超管改卡密归属的候选合同：旧 owner 有 active mappings 时禁止直接改 owner；超管应在同一原子事务中先软撤销旧 mappings、追加 history/catalog/audit，再改 owner；旧 mapping/history 保留原 owner scope。完整超管转移 service/API 尚未实现。
+- VIP history API 只允许当前 effective admin 读取自己名下卡密；超管跨管理员 history route 尚未实现。history limit 1–100，无 cursor 分页；保留策略未冻结，不得删历史。
+- 最新候选 branch HEAD `7de0cea5471aaecb4d702d43841645b3b877d7c7`；最新 workflow Run `46229989278` success，**216 项**通过。功能代码 HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e` 的 Run `46229928590` 同样 success。
+- 主设计 owner transfer guard commit：`edf7eae795db4bd6a564bbaae7e542870a7ae711`。真实 D1/部署/Secrets/Staging/生产/PR merge 未执行；APP DEV1 ZIP/客户端闭环仍待完成。
+
