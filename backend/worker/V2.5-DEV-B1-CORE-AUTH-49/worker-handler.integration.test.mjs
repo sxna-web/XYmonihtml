@@ -1065,6 +1065,24 @@ test("APP groups V2 accepts all active entitlement tokens and returns each admin
   assert.ok(json.data.catalogs.every(x=>x.groups.length===1));
 });
 
+test("APP groups V2 marks node-list truncation as an incomplete snapshot",async()=>{
+  const appGroupNodes=Array.from({length:2001},(_,index)=>({
+    group_id:"free-g1",id:"node-"+index,name:"Node "+index,protocol:"vless",
+    server:"node.example",port:443,uri:"vless://id@node.example:443",tier:"free",
+  }));
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    appGroups:[{id:"free-g1",admin_user_id:"u1",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:7}],
+    appGroupNodes,
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2",method:"GET"});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.catalogs[0].groups[0].nodes.length,2000);
+  assert.equal(json.data.catalogs[0].groups[0].nodes_complete,false);
+  assert.equal(json.data.snapshot_complete,false);
+});
+
 test("APP groups retain legacy response when Protocol66 mapping table is not installed",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-1",deviceId);
