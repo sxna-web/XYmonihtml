@@ -1148,3 +1148,16 @@
 - DEV-A2报告描述Room提交后ACK与服务端成功后本地标记，但源码ZIP/PATCH本体不可读，Kotlin/Retrofit/Room与hash canonicalization未核验。
 - 本批只读静态审计，无Node tests/node --check/新CI；无APP Gradle/Room/真机、真实D1/Worker runtime/Cloudflare日志/Staging/生产验证；无业务代码/DDL/DML/Secrets/bindings/部署/merge变更。
 - **下一步：**核验APP ACK分批选择、Worker响应与本地成功标记；DEV-A2可读后核验Retrofit DTO、每批token集合、ACK-after-commit、hash canonicalization，再冻结三接口统一POST规范。
+
+
+## 第681批续接｜APP ACK分批、Worker响应与本地确认时序审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-681-app-ack-batch-response-state-audit.md`，commit `29c5eabb877c0fb508f174b4133635f2535029e1`。
+- 审计报告：`docs/audits/StarJump_APP_ACK分批Worker响应与本地确认时序审计_第681批_2026-11-29.md`，commit `4bc24f8d21d683381d3bfed22c4b065fdcfacb2d`。
+- 开发进度更新commit：`2a604fa9f420de957017c2a46ef123217231665e`。
+- Worker候选HEAD仍为 `548c250f826c6bf371304a006e1fc87a6ee341af`。ACK成功响应：`ok`、`data.device_id`、`data.applied_admin_count`、`data.ack_count`；计数是请求条目数，不是新增数据库行数；无逐event回执。
+- Worker将applied state与event ACK放入同一D1 batch；同请求可先推进generation再ACK该代次tombstone；断言失败返回409 `ACK_STATE_CHANGED`。event ACK使用`INSERT OR IGNORE`有幂等基础，但专门重复重放测试未找到。
+- DEV-A2实施记录声明Room事务提交后发generation ACK、WorkManager延迟清理、最多100条分批且每批服务端成功后才标记本地ACK；但DEV-A2 ZIP/PATCH本体不可读，Kotlin/Room/Retrofit和真机行为未核验。
+- 未找到重复event ACK重放、100/101边界、响应丢失恢复、APP重启/WorkManager并发和部分批次成功测试。建议APP只有验证HTTP成功、ok=true、device_id匹配、计数与本批条目数一致后标记本批；超时/5xx保留pending；409状态变化重新同步。此为待核验验收建议。
+- 本批只读静态审计，无Node tests/node --check/新CI、APP Gradle/Room/真机、真实D1/Worker runtime/Cloudflare logs/Staging/生产验证；无业务代码/DDL/DML/Secrets/bindings/部署/merge变更。
+- **下一步：**补齐Worker重复ACK、100/101边界、混合批次失败原子性与响应契约测试；DEV-A2可读后核验APP状态机与hash canonicalization。
