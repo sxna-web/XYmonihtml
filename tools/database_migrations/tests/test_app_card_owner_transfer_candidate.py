@@ -20,11 +20,11 @@ def build_db():
       INSERT INTO admin_vip_activations VALUES
         ('vip-old','old','formal','2026-01-01 00:00:00','2027-01-01 00:00:00'),
         ('vip-new','new','formal','2026-01-01 00:00:00','2027-01-01 00:00:00');
-      INSERT INTO app_cards(id,admin_user_id,status) VALUES('card1','old','used');
+      INSERT INTO app_cards(id,admin_user_id,status) VALUES('card1','old','used'),('card2','old','used');
       INSERT INTO app_groups(id,admin_user_id,name,mode) VALUES
         ('g1','old','Group 1','card'),('g2','old','Group 2','card');
       INSERT INTO app_card_group_mappings(id,card_id,admin_user_id,group_id,status)
-        VALUES('m1','card1','old','g1','active'),('m2','card1','old','g2','active');
+        VALUES('m1','card1','old','g1','active'),('m2','card1','old','g2','active'),('m3','card2','old','g1','active');
       INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at)
         VALUES('old',0,unixepoch());
     """)
@@ -69,7 +69,8 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         db.commit()
 
         self.assertEqual(db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0], 'new')
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE admin_user_id='old' AND status='active'").fetchone()[0], 0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE admin_user_id='old' AND card_id='card1' AND status='active'").fetchone()[0], 0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE admin_user_id='old' AND card_id='card2' AND group_id='g1' AND status='active'").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history WHERE admin_user_id='old' AND card_id='card1' AND action='mapping_removed'").fetchone()[0], 2)
         events = db.execute("SELECT generation,event_kind,delete_after FROM app_admin_catalog_events WHERE admin_user_id='old' ORDER BY generation").fetchall()
         self.assertEqual(events, [(1,'upsert',None),(2,'upsert',None)])
@@ -95,10 +96,13 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.db.execute("""INSERT INTO app_card_owner_transfer_requests
           (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
           VALUES('super','old','transfer-key-1234','card1','new',?, '{}')""", ('b'*64,))
+        self.db.execute("""INSERT INTO app_card_owner_transfer_requests
+          (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
+          VALUES('other-super','old','transfer-key-1234','card1','new',?, '{}')""", ('d'*64,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""INSERT INTO app_card_owner_transfer_requests
-              (from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
-              VALUES('old','transfer-key-1234','card1','new',?, '{}')""", ('c'*64,))
+              (actor_user_id,from_admin_user_id,idempotency_key,card_id,to_admin_user_id,payload_sha256,response_json)
+              VALUES('super','old','transfer-key-1234','card1','new',?, '{}')""", ('c'*64,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("DELETE FROM app_card_owner_transfer_requests WHERE actor_user_id='super'")
         with self.assertRaises(sqlite3.IntegrityError):
@@ -117,7 +121,7 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
               (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,payload_json,content_hash,created_at,delete_after)
               VALUES('bad','old',99,'tombstone','group','g1',NULL,'{}','',unixepoch(),unixepoch()+86400)""")
         db.rollback()
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE status='active'").fetchone()[0],2)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mappings WHERE status='active'").fetchone()[0],3)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history").fetchone()[0],0)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM app_admin_catalog_events").fetchone()[0],0)
         self.assertEqual(db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],'old')
