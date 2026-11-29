@@ -213,19 +213,82 @@ async function appCatalogSourceEventPlan(db, sourceId, payload) {
          )
      )`,
     [sourceId, groups.length, sourceId, snapshot]);
+
+  const source = await db.prepare(
+    "SELECT enabled FROM subscription_sources WHERE id = ?",
+  ).bind(sourceId).first();
+  const approval = await db.prepare(
+    "SELECT status FROM source_approvals WHERE source_id = ?",
+  ).bind(sourceId).first();
+  const nextEnabled = payload?.source_enabled ?? payload?.enabled ?? source?.enabled ?? 0;
+  const nextApproval = payload?.source_approval ?? payload?.approval_status ?? approval?.status ?? "approved";
+  const explicitlyUnassigned = Object.prototype.hasOwnProperty.call(payload || {}, "next_owner") &&
+    payload.next_owner === null;
+  const visible = !!source && Number(nextEnabled) === 1 &&
+    nextApproval === "approved" && payload?.source_archived !== true && !explicitlyUnassigned;
+
   const byAdmin = new Map();
+  const add = (adminId, event) => {
+    if (!byAdmin.has(adminId)) byAdmin.set(adminId, []);
+    byAdmin.get(adminId).push(event);
+  };
   for (const group of groups) {
-    if (!byAdmin.has(group.admin_user_id)) byAdmin.set(group.admin_user_id, []);
-    byAdmin.get(group.admin_user_id).push({
+    add(group.admin_user_id, {
       kind: "upsert", groupId: group.group_id,
       payload: { ...(payload || {}), source_id: sourceId },
     });
   }
+
+  const nodes = await db.prepare(
+    "SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? ORDER BY id",
+  ).bind(sourceId).all();
+  const nodeRows = nodes.results || [];
+  let nodeEventCount = 0;
+  for (const group of groups) {
+    let visibleNodes = nodeRows;
+    if (!visible) {
+      const pending = await db.prepare(
+        `SELECT n.id AS node_id, n.fingerprint
+           FROM node_records n
+          WHERE n.source_id = ?
+            AND NOT EXISTS (
+              SELECT 1 FROM app_admin_catalog_events e
+               WHERE e.admin_user_id = ? AND e.group_id = ? AND e.node_id = n.id
+                 AND e.resource_type = 'node' AND e.event_kind = 'tombstone'
+                 AND e.generation = (
+                   SELECT MAX(e2.generation) FROM app_admin_catalog_events e2
+                    WHERE e2.admin_user_id = e.admin_user_id
+                      AND e2.group_id = e.group_id AND e2.node_id = e.node_id
+                      AND e2.resource_type = 'node'
+                 )
+            )`,
+      ).bind(sourceId, group.admin_user_id, group.group_id).all();
+      visibleNodes = pending.results || [];
+    }
+    for (const node of visibleNodes) {
+      if (!validId(node.node_id)) continue;
+      add(group.admin_user_id, {
+        kind: visible ? "upsert" : "tombstone",
+        groupId: group.group_id, nodeId: node.node_id,
+        payload: {
+          source_id: sourceId, fingerprint: node.fingerprint,
+          reason: visible ? "source_visible" : "source_not_visible",
+        },
+      });
+      nodeEventCount++;
+    }
+  }
+
   const statements = [];
   for (const [adminId, events] of byAdmin) {
-    statements.push(...appCatalogEventStatements(db, adminId, events));
+    const groupEvents = events.filter(event => event.kind === "upsert" && !event.nodeId);
+    const nodeEvents = events.filter(event => !!event.nodeId);
+    statements.push(...appCatalogEventStatements(db, adminId, groupEvents));
+    statements.push(...appCatalogBulkNodeEventStatements(db, adminId, nodeEvents));
   }
-  return { guard, statements, groupCount: groups.length };
+  return {
+    guard, statements, groupCount: groups.length, nodeEventCount, sourceVisible: visible,
+  };
 }
 
 function appCatalogNodeEventStatements(db, adminId, events) {
