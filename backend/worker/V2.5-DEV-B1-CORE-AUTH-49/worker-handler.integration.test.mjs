@@ -435,8 +435,9 @@ test("entitlement maintenance expires entitlements when card expiry or disable r
     appGroups:[{id:"group-expiry",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}],
   });
   await worker.scheduled({cron:"test"},{DB:db},{});
-  const batch=db.batches.find(items=>items.some(sql=>sql.includes("UPDATE app_entitlements AS e SET status='expired'")));
-  assert.ok(batch,JSON.stringify({reads:db.reads.map(x=>x.sql),writes:db.writes.map(x=>({sql:x.sql,args:x.args})),batches:db.batches}));
+  const batch=db.batches[0] || [];
+  assert.ok(batch.some(sql=>sql.includes("UPDATE app_entitlements AS e SET status='expired'")),JSON.stringify(batch));
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
   const update=batch.find(sql=>sql.includes("UPDATE app_entitlements AS e SET status='expired'"));
   assert.match(update,/app_cards c/);
   assert.match(update,/manual_disabled/);
