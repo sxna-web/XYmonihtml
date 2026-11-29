@@ -12,3 +12,4 @@
 第四轮回归补充：SQLite 测试进一步覆盖 actor 被降级为普通用户、账号被停用时，同一原子 session guard 必须拒绝转移。
 第五轮回归：新增独立候选迁移 APP-CARD-GROUP-MAPPING-001.sql，移除基础 fixture 中映射表/历史表/管理员幂等表及触发器定义，相关 SQLite tests 改为实际执行该 migration；owner-transfer tests 也按 mapping → A+B catalog → owner-transfer 的顺序执行。
 第六轮回归：候选 migrations 已从 tools/database_migrations/migrations/ 移至 candidate_migrations/，避免被本地正式迁移校验器自动加载；CI 增加 test_runner.py 回归，确认 active migrations 清单仍仅 CORE-MIG-001/NTF-001/NTF-002。
+第七轮修正：迁移校验器测试发现旧版 APP-GROUP-SYNC-001 仍留在 active migrations 目录，导致CORE迁移前被错误加载；该V1候选文件也已移至 candidate_migrations，active目录恢复只含 CORE/NTF 三项。
