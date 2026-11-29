@@ -74,3 +74,19 @@ V2 增加数据库约束/触发器：
 6. APP DEV1 ZIP 本体进入 GitHub 后，再核对其 Room v9 实际源码并实现 parser/原子同步/24h cleanup/ACK-after-commit。
 7. 任何真实 D1 migration 仍需用户另行明确批准。
 
+
+
+## 2026-11-29｜V2 DDL 约束强化与最终本地回归补记
+
+候选分支后续又完成以下修正，覆盖本报告第 1 节早期 blob/HEAD：
+- 当前候选分支 HEAD：`bb474d9ade1a621b48a47ae28cc5893e4915a352`。
+- 最终 DDL blob：`6fd62f714d28aa867a55d98aa3f44a57b13db23e`。
+- 最终测试 blob：`034a1b7ec2cbd98c22d29fd8091f108bc7940dc4`。
+- workflow blob：`ba36dbc5d86760e1e2f6f44e93477ed6f6f2781d`。
+- 协议文档 blob：`4e4cc26dbc11a8e2c8f148e8f1ae773855524594`。
+
+新增数据库约束：events 与 device sync state 外键绑定管理员目录；catalog state generation 只能按事件严格 +1；catalog state 不允许删除；设备 applied_generation 不允许倒退；ACK 历史不可 UPDATE/DELETE。修正 ACK 测试 fixture，使其具备对应设备/admin applied state；非法 tombstone deadline 测试复用同一个下一代号，确保确实验证 NULL / deadline CHECK，而不是仅被 generation gap 拦截。
+
+最终本地 SQLite in-memory 8 项测试全部通过（8/8 PASS），覆盖管理员隔离、generation 严格连续、设备进度独立且有界、24h deadline 与 NULL 拒绝、重复删除历史、ACK scope/generation/deadline、幂等重放、append-only 与触发器存在。测试运行使用与最终 GitHub DDL/测试脚本一致的完整断言集；不是 Cloudflare D1 测试。
+
+GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用的 V2 Actions run 证据，因此 GitHub workflow 执行状态仍标记为待核验，不能声称 CI PASS。
