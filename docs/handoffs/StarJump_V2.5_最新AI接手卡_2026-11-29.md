@@ -454,3 +454,10 @@
 
 - 当前 `free_group_enabled` 仅控制 legacy `/api/app/free-group` 获取和 resolve 显示；动态 APP groups 仍按已存在的永久 `app_free_grants` 授权返回。
 - 当前没有 FREE grant revoke/delete 路由；关闭开关不撤销已有 grant，不生成全局删除 tombstone。若未来产品要求撤销，必须先确认并实现设备级撤销语义。
+
+
+### 候选协议文档最终指针
+
+- 候选分支最新 HEAD：`ab9ec4bb43033e62e32874ebea953e615f695929`（仅文档提交）；Worker 代码验证 HEAD 仍为 `dd878150e66570bed90682accd8de113bb91cff2`。
+- 最新协议文档 blob：`ca338693f39223ce5b6e50665870284ca4a83eae`；已追加 `free_group_enabled` 与永久 FREE grant 的边界规则。
+- Clean CI Run `46223417470` success，148 项自动化测试通过。
