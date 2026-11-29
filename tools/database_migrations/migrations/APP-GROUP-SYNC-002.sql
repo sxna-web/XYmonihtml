@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS app_admin_catalog_events (
     ),
     CHECK (
         (event_kind = 'upsert' AND delete_after IS NULL)
-        OR (event_kind = 'tombstone' AND delete_after = created_at + 86400)
+        OR (event_kind = 'tombstone' AND delete_after IS NOT NULL AND delete_after = created_at + 86400)
     )
 );
 
