@@ -1221,3 +1221,13 @@
 - DEV-A2实际Kotlin hash/ACK/Room源码仍未取得可读证据；不得推断算法，不要重复搜索已核对的同一批分支/PR/Library，也不要要求用户重复上传已存在材料。
 - 本批无业务代码、测试、DDL/DML修改；无Node/Android/Room/D1/Worker runtime测试和新CI；未部署/merge。
 - **第687批优先：**基于仓库现有6.00.50/DEV-A1归档与DEV-A2实施说明，确认是否存在新的可读源文件/可访问归档线索；若没有，转向只读盘点Worker排序查询的精确SQL位置及可回归测试方案，形成独立最小修复计划，不实施。DEV-A2源码可读后先核实实际哈希算法，再填充V01-V24黄金向量。
+
+
+## 第687批续接｜Worker49动态目录排序SQL稳定键缺口审计
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-687-worker-catalog-ordering-audit.md`，提交 `4cb31295100a5ad0cf71603e00afff58c4ec4a2a`。
+- 报告：`docs/audits/StarJump_Worker49动态目录排序SQL稳定键缺口与回归方案_第687批_2026-11-29.md`，提交 `54af5632ecbe391203b01642fa98822811127ea5`。
+- Worker候选HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`。
+- 本批只读定位：groupNodeList缺node ID排序键；V2/legacy groups查询缺group ID；CARD映射缺group/entitlement最终键；tombstone缺event_id最终键。Map保留首次插入顺序，nodes直接按SQL顺序输出，故并列会传递到响应。
+- 建议只追加ORDER BY稳定键并补排序测试；不改权限/数据/响应字段。DEV-A2本地排序/hash源码仍不可读，因此本批未实施业务修改。未运行Node/CI/真实D1/APP测试，未部署/merge。
+- **第688批优先：**核对DEV-A2目录或新上传线索是否有变化；如果没有，基于现有Worker候选源码准备精确SQL与测试patch草案，先评估APP端是否会对组/节点重新排序；不擅自合并或部署。
