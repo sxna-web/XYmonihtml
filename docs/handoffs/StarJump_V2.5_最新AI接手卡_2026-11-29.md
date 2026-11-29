@@ -1584,3 +1584,16 @@
 - 第709批Cloudflare截图证据继续有效：production Runtime compatibility_date=2026-11-22；flags区域截图为空；DB绑定显示名starjump-staging但页面环境是production，禁止作为disposable D1。
 - 状态：OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN / CANDIDATE_BRANCH_DIVERGED / SQLITE_CI_CONFIRMED_ONLY。
 - **第711批第一优先：**取得真正OS级禁网的独立Linux VM或Docker/Podman network=none容器；随后固定Miniflare 4.20260730.0，以合成内存D1执行最小smoke。若无隔离环境，不重复安装尝试，继续只读审计。真实D1、Secrets/bindings、部署和merge均保持禁止。
+
+---
+
+## 第711批最新接手更新｜系统级禁网条件仍缺失，177项候选CI证据已校准（2026-11-30）
+
+- 第711批报告：docs/audits/StarJump_Worker49第711批系统级网络隔离复核与SQLite测试证据校准_2026-11-30.md；commit 185c4387f4abba0c123d87cbb46fd238dad11244。
+- 第711批会话：docs/handoffs/sessions/2026-11-30-711-worker49-network-isolation-and-ci-evidence-calibration.md；commit 8e0bcf7c9e76aaef6efd169e0b69b1452a34c40d。
+- main起始HEAD c3b23212e4aab672771b3d9be7baf77f97e6f29a；Worker候选HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679。
+- OS隔离仍不具备：unshare -n失败；docker/podman/bwrap等不可用；systemd-run PrivateNetwork因系统未以systemd为init、system bus不可用而失败。Miniflare/workerd不安装/启动。
+- 完整Actions日志核实候选HEAD Run 46295899846 / Job 141449684564成功：adapter mock 15/15、Worker handler integration 157/157、SQLite ACK compatibility 5/5，合计177/177、0失败。
+- 177/177属于候选分支CI，不属于main；main workflow当前没有SQLite步骤。SQLite Promise.all在单同步SQLite连接串行执行，不是真实D1并发；hash guard仅测试fixture。
+- 状态：OS_NETWORK_ISOLATION_UNAVAILABLE / MINIFLARE_SMOKE_NOT_RUN / CANDIDATE_BRANCH_DIVERGED / SQLITE_CI_177_PASS_CONFIRMED。
+- 第712批第一优先：取得真正OS级禁网独立Linux VM或Docker/Podman network=none容器，再执行Miniflare 4.20260730.0合成内存D1最小smoke。禁止真实D1、Secrets/bindings、部署、merge与整体合并候选分支。
