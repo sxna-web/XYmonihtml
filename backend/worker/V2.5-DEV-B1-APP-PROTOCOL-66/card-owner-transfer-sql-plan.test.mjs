@@ -33,7 +33,7 @@ test("transfer plan removes old mappings, appends history/upsert events, changes
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_card_group_mapping_history")).length,2);
   assert.equal(db.calls.filter(x=>x.sql.startsWith("INSERT INTO app_admin_catalog_events")).length,2);
   assert.match(db.calls[catalog].sql,/'upsert', 'group'/);
-  assert.match(db.calls[catalog].sql,/ts\\.now, NULL/);
+  assert.match(db.calls[catalog].sql,/ts\.now, NULL/);
   assert.deepEqual(db.calls[remove].binds,["old1","card1"]);
   assert.deepEqual(db.calls[owner].binds,["new1","card1","old1"]);
   assert.equal(p.length,12);
