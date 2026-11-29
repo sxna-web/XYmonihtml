@@ -658,3 +658,11 @@
 - 当前候选分支 HEAD：`0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`（最新为文档提交）；功能代码验证 HEAD：`d02eea8a329ccad3a9d5a8304ef351848f867630`。
 - 最新文档 Run `46231719025` success，225 项测试通过、Worker syntax PASS；功能代码 Run `46231327017` success。
 - 最新独立会话记录第 11 节已记录最终指针：`docs/handoffs/sessions/2026-11-29-651-card-history-cursor-pagination.md`。
+
+## 2026-11-29｜CARD history 最新 CI/计划文档指针
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-651-super-admin-card-history.md`，main commit `273d52df14a98cbdc5e2c32de2e8c70c36a6c8a1`。
+- 候选计划文档补充 former-owner history 与 audit-before-read：commit `0151c2cd2ec07c9ea036d0f14e0d80387d9f89be`。
+- 最新补充 CI Run `46231719025` success，225 项 SQLite/mock-D1/Node tests 通过，Worker syntax PASS；不代表真实 D1/Worker runtime/APP 真机/生产。
+- owner-transfer API 缺口仍存在：trigger 仅保护，不负责原子转移。
+
