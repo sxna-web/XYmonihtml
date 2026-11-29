@@ -299,15 +299,14 @@ class WorkerDynamicGroupOrderingTests(unittest.TestCase):
         self.db.execute(
             "INSERT INTO app_admin_catalog_state VALUES('A', 0, 0)"
         )
-        self.db.execute(
-            "INSERT INTO app_admin_catalog_events(event_id,admin_user_id,generation) "
-            "VALUES('EV1','A',1)"
+        insert_event = (
+            "INSERT INTO app_admin_catalog_events("
+            "event_id,admin_user_id,generation,event_kind,resource_type,group_id,created_at,delete_after"
+            ") VALUES(?, ?, ?, 'tombstone', 'group', 'G', 1, 86401)"
         )
+        self.db.execute(insert_event, ("EV1", "A", 1))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute(
-                "INSERT INTO app_admin_catalog_events(event_id,admin_user_id,generation) "
-                "VALUES('EV2','A',1)"
-            )
+            self.db.execute(insert_event, ("EV2", "A", 1))
 
 
 if __name__ == "__main__":
