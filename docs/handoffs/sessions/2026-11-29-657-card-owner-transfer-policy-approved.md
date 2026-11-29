@@ -65,3 +65,39 @@
 - 代码只在候选分支实施；可通过 revert 本批候选 commits 回滚，不对 main/生产做 mutation。
 - 下一步：先将本规格从 BLOCKED 更新为 APPROVED，并按上述规则实施最小候选事务；在真实 D1 schema 与触发器未核实前，migration 仅为隔离候选，不执行。
 - 交付时必须报告实际 commit、workflow Run、测试数量和失败修复；若尚未完成实现或 CI，明确标注未完成。
+
+
+## 7. 第657批后续候选实现进展（未验收）
+
+用户规则冻结后，已在候选分支 feature/starjump-worker-dynamic-groups-ab 开始实施，未写 main 业务代码：
+- 新增 backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs：构造单批事务语句，包含 card/target/entitlement/mapping 快照断言、幂等插入、mapping软撤销、history、旧 owner catalog generation/events、card owner CAS、entitlement owner同步、审计和最终读回。
+- 新增 card-owner-transfer-d1-adapter.mjs：只读预取状态、校验 target active、校验 entitlements/mappings owner、生成随机 history/catalog IDs、执行 D1 batch；异常后只通过幂等记录恢复，未确认结果 fail closed。
+- 新增 card-owner-transfer.test.mjs：SQL顺序、CARD/entitlement字段不变、FREE grant不触碰、target/entitlement校验和幂等回放测试。
+- 新增候选迁移 tools/database_migrations/migrations/APP-CARD-OWNER-TRANSFER-001.sql，创建 actor-scoped 幂等请求表；没有接入生产 migration runner。
+- 扩展隔离 fixture fixtures/card-group-admin-candidate-schema.sql，加入 users/entitlements/free grants/owner-transfer request 表。
+- 新增 tools/database_migrations/tests/test_app_card_owner_transfer_candidate.py：隔离 SQLite 事务、共享 group 下其他卡 mapping 隔离、旧 owner history、FREE grant保留和 audit failure rollback。
+- Worker49 导入 adapter 并新增 POST /api/super/app-cards/:cardId/transfer-owner；要求本人 super_admin session、拒绝 legacy/acting-as、target_admin_id来自请求体，card旧owner只从DB读取。
+- Worker integration 增加 route authorization regression；workflow 增加 owner-transfer Python/Node 测试步骤与路径触发。
+- CARD_OWNER_TRANSFER_ATOMIC_SPEC.md 第9节和 CARD_GROUP_D1_ADAPTER_PLAN.md 已更新为 APPROVED candidate contract。
+
+候选分支相关提交（按写入顺序）：
+- SQL plan：35ca66a512db8840550803f4e776b7249031f015
+- D1 adapter：53ead63867c77647d9c3e199db9d1777cad16ae8
+- candidate migration：2c890205722eab06624ef0618668ec5c7fefd695
+- fixture：423eba9d57f0087912ac4e5a1ea1c301a9332cba
+- Worker route：0f2b74949860eb02910f79c3f7e80e514af79ae3
+- Node tests：67021606d35dd08c269336b7c36fcf9195ebf6d6
+- workflow：ddb2584755aa047e59768621db08ff7847ffb5ca
+- Worker route auth test：d2ec151d04337ce64bd11bad2943e47a60485071
+- card state CAS hardening：833d3c591ccfb5c16e6f1a0f32eb50f8319de539、27f10cccc31a6ff427602fdd5014b665c47f5cd7
+- adapter bounds/recovery：3a3d0afb013b9c48a007006de4c8b4cd754a7929
+- latest test/doc updates: 4a0ddc01d9e2eaba9ab0cc8f8daa4bdc064c6d99、a4e3d8a68e1c0aaf8efaca3e642673ea150bac43。
+- 最新已知候选变更提交：a4e3d8a68e1c0aaf8efaca3e642673ea150bac43；下一步仍需重新读取 branch ref 确认真实 HEAD。
+
+**测试状态：**新建的 Python/Node/Worker integration 测试尚未取得 GitHub Actions 可核验 run/job/log；GitHub combined status 当前返回空 statuses，PR-triggered workflow lookup也没有结果。不得标记 PASS。当前只能标记“测试已编写，CI待核验”。没有执行本地 Python/Node测试。
+
+**未完成与风险：**
+- 需要先取得 workflow run 的真实结果并修复任何失败；之后再独立复核 SQL bind 顺序、D1 batch changes() 语义、catalog trigger顺序和 request recovery。
+- 真实 D1 schema/trigger 与 Cloudflare Worker runtime未验证；候选 migration 未执行。
+- 没有 APP 管理后台 UI/交互接入；没有 APP Room/真机验证；DEV1 ZIP仍缺。
+- 未执行真实 D1 DDL/DML、Secrets/bindings、Worker部署、Staging/生产、PR merge或APK构建。
