@@ -304,9 +304,11 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 
 ### 14.1 最新代码与测试证据
 
-- 候选代码 HEAD：55fe3425f21bf291af0a6b71f7511dcaefbb6d1a。
-- Worker.js blob：9544c25781302e7102846f2aa58013b14543a08c。
-- Worker handler test blob：8b3dd61ff2d6bf5594a2091f4ad9ddc84efe43d8。
-- 最新 Actions Run：46224288328 success：SQLite V2 schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler 115/115、Worker syntax PASS；合计 **156 项自动化测试/断言通过**。
+- 候选代码 HEAD：3a72a3cf9ebc32d053eaad7794fa6c845829cec8。
+- Worker.js blob：6bf20fe48ab1cb650ada270b156571a1bb895da1。
+- Worker handler test blob：432445cb8bee38a105c4fa52621b846c7bb48432。
+- 最新 Actions Run：46224288328 success：SQLite V2 schema 8/8、Worker bulk/selection/FREE-grant SQL 6/6、CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler 115/115、Worker syntax PASS；合计 **157 项自动化测试/断言通过**。
 - 测试仍为 GitHub runner SQLite in-memory / mock-D1 / Node integration；不是真实 D1、Staging、APP 真机或生产验证。
 - APP DEV1 ZIP、APP V2 parser/Room atomic snapshot/snapshot diff/WorkManager cleanup/ACK-after-commit 仍未完成；真实 D1 migration、Worker deployment、Cloudflare changes、PR merge 均未执行。
+- FREE grant 写入已从 INSERT OR IGNORE 改为 INSERT ... SELECT ... WHERE NOT EXISTS，按 device_id + admin_user_id 幂等插入；同一激活 batch 中串行执行，避免把正确性完全寄托于尚未取得真实 D1 schema 证据的 unique index。
+- 新增 SQLite 实际执行 FREE grant insert SQL 的测试，特意使用没有 unique index 的表：同一 device/admin 重放两次仍只有一条 grant，不同 device 可分别拥有各自 grant。
