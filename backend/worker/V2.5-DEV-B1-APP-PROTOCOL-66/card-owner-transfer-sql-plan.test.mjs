@@ -36,7 +36,7 @@ test("transfer plan removes old mappings, appends history/tombstones, changes ow
   assert.match(db.calls[tombstone].sql,/unixepoch\(\) \+ 86400/);
   assert.deepEqual(db.calls[remove].binds,["old1","card1"]);
   assert.deepEqual(db.calls[owner].binds,["new1","card1","old1"]);
-  assert.equal(p.length,11);
+  assert.equal(p.length,12);
 });
 
 test("zero active mappings transfers owner without fake history or catalog generation",()=>{
