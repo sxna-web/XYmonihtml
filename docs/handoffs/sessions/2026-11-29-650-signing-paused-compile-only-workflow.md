@@ -207,3 +207,11 @@
 - 现有保留组有编辑/删除/拖动保护；AutoNodeStartup 保留有效手动节点选择。
 - 不能把5个静态槽直接当作动态多管理员/多卡分组。应保留历史槽，另建动态分组元数据/映射，保存 server group/node IDs、admin/card provenance、generation/tombstone/ack，且只操作服务端拥有的节点，不碰用户手动节点。
 - 审计报告第9节更新 commit `c2bcd5cfcc95a6c0204f31c68e498cace65ca10e`；总进度 commit `2c9d26ad8ebf2a7416df974dc2f37be6ecd73cd7`；接手卡 commit `236ac9def588f6efe9d14010767e2731b09307ef`。
+
+
+### 11.7 Worker49 groups payload 与 24h cleanup gap
+- Worker49 appGroupsForDevice response static contract: entitlements[] id/admin/card/expires/purge/status; groups[] id/admin/name/mode/card_ids/nodes; node id/name/protocol/server/port/uri/tier。
+- Protocol66 card mapping table absent → card_groups_ready=false and legacy groups response retained; do not claim card groups are live.
+- Response currently has no catalog generation/tombstone/device applied generation/cleanup ACK. Strict 24h cleanup remains unimplemented end-to-end.
+- Recommended sequence: APP first implements stable server group/node identity mapping, atomic Room upsert/delete restricted to remote-owned rows, UI and manual node protection; then Worker+APP add generation/tombstone/ACK and test 24h cleanup.
+- Audit report section 10 commit `ae9867170108112aec4d7c623695189e57b2eb12`; progress commit `dfb3a2479ef41de4c65ebd5b47179548f9406bac`; handoff commit `82a3c24595d2e47886b94e03d6564d4a53511594`。
