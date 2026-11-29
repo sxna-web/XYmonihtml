@@ -696,12 +696,16 @@ test("shared CARD group remains visible when one card mapping is removed but ano
   const db=mockDb({
     cardGroupMappingTable:true,
     appEntitlements:[
-      {id:"ent-shared-1",admin_user_id:"admin-a",card_id:"card-1",expires_at:"2099-01-01 00:00:00",status:"active"},
-      {id:"ent-shared-2",admin_user_id:"admin-a",card_id:"card-2",expires_at:"2099-02-01 00:00:00",status:"active"},
+      {id:"ent-shared-1",admin_user_id:"admin-a",card_id:"card-1",expires_at:"2099-01-01 00:00:00",purge_at:"2099-01-02 00:00:00",status:"active"},
+      {id:"ent-shared-2",admin_user_id:"admin-a",card_id:"card-2",expires_at:"2099-02-01 00:00:00",purge_at:"2099-02-02 00:00:00",status:"active"},
+    ],
+    appGroups:[
+      {id:"shared-group",admin_user_id:"admin-a",name:"Shared",mode:"card",enabled:1,sort:0,created_at:"2026-11-29 00:00:00"},
     ],
     cardGroupMappings:[
       // card-1 -> shared-group has been removed; card-2 -> shared-group remains active.
-      {id:"map-card-2-shared",admin_user_id:"admin-a",card_id:"card-2",group_id:"shared-group",name:"Shared",mode:"card",enabled:1},
+      // The mock query returns g.* columns, so id is the group ID, not mapping ID.
+      {id:"shared-group",admin_user_id:"admin-a",card_id:"card-2",group_id:"shared-group",name:"Shared",mode:"card",enabled:1},
     ],
   });
   const {res,json}=await call(db,{path:"/api/app/groups?"+qs.toString(),method:"GET",sessionPepper:secret});
