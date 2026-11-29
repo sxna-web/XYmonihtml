@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -46,6 +46,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("SELECT id, group_name FROM convert_links WHERE id = ?")) return {id:args[0],group_name:"Old"};
               if (sql.includes("SELECT id, group_name, revoked_at FROM convert_links WHERE id = ?")) return {id:args[0],group_name:"Old",revoked_at:null};
               if (sql.includes("FROM app_groups WHERE id = ? AND admin_user_id = ?")) return resource;
+              if (sql.includes("SELECT id FROM app_groups WHERE admin_user_id = ? AND mode = 'free'")) return existingFreeGroupId ? {id:existingFreeGroupId} : null;
               if (sql.includes("FROM node_groups WHERE id = ? AND user_id = ?")) return {id:args[0],user_id:args[1],name:"group",sort_order:0,remark:""};
               if (sql.includes("FROM user_manual_nodes WHERE id = ? AND user_id = ?")) return {id:args[0],user_id:args[1],name:"Manual",protocol:"vless",server:"example.test",port:443,tier:"free",enabled:1,remark:""};
               if (sql.includes("FROM node_records WHERE id = ?")) return {id:args[0],source_id:"src1",name:"Node",protocol:"vless",server:"example.test",port:443,tier:"free",enabled:1};
@@ -839,6 +840,43 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
   assert.equal(res.status,503);
   assert.equal(json.code,"REDEEM_THROTTLE_UNAVAILABLE");
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("UPDATE app_cards SET status='used'"))),false);
+});
+
+test("APP admin can create only one FREE group and uniqueness guard shares the create batch",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"唯一免费组",mode:"free"}});
+  assert.equal(res.status,201,JSON.stringify(json));
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_groups")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("mode = 'free'") && sql.includes("NOT EXISTS")));
+});
+
+test("APP admin cannot create a second FREE group",async()=>{
+  const db=mockDb({existingFreeGroupId:"free-existing"});
+  const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"重复免费组",mode:"free"}});
+  assert.equal(res.status,409);assert.equal(json.code,"FREE_GROUP_ALREADY_EXISTS");
+  assert.equal(db.batches.length,0);
+});
+
+test("APP admin cannot convert another group into a second FREE group",async()=>{
+  const db=mockDb({
+    existingFreeGroupId:"free-existing",
+    resource:{id:"g1",admin_user_id:"u1",name:"Assigned",mode:"assigned",enabled:1,sort:100},
+  });
+  const {res,json}=await call(db,{path:"/api/user/app-groups/g1",method:"PUT",body:{mode:"free"}});
+  assert.equal(res.status,409);assert.equal(json.code,"FREE_GROUP_ALREADY_EXISTS");
+  assert.equal(db.batches.length,0);
+});
+
+test("renaming the existing FREE group does not require a second FREE slot",async()=>{
+  const db=mockDb({
+    resource:{id:"g1",admin_user_id:"u1",name:"Old free",mode:"free",enabled:1,sort:100},
+  });
+  const {res}=await call(db,{path:"/api/user/app-groups/g1",method:"PUT",body:{name:"Renamed free"}});
+  assert.equal(res.status,200);
+  const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE app_groups SET name=?, mode=?")));
+  assert.ok(batch);
+  assert.equal(batch.some(sql=>sql.includes("mode = 'free'") && sql.includes("NOT EXISTS")),false);
 });
 
 test("APP card redemption commits card, entitlement, free grant and catalog refresh in one batch",async()=>{
