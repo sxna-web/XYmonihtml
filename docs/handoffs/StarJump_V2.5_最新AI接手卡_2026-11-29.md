@@ -1352,3 +1352,18 @@
 - Worker仍未比较既有ACK result_hash；ack_count为请求长度。H2同generation异snapshot_hash独立挂账。
 - 下一批：先准备离线hash-aware mock测试patch（mock保存result_hash、验证唯一键冲突与batch rollback），不改变handler语义；补H3-15..22规格。只有APP跨重启稳定hash证据成立后才评审Worker异hash409。
 - 本批仅文档/内存模型；无代码/测试/DDL/DML/CI/真实D1/Android/Room/真机/部署/merge。
+
+
+---
+
+## 第696批续接｜Worker49 ACK hash-aware mock与153项集成测试（2026-11-30）
+
+- 第696批独立会话：`docs/handoffs/sessions/2026-11-30-696-worker-ack-hash-aware-mock-tests.md`。
+- 第696批报告：`docs/audits/StarJump_Worker49_ACK结果摘要持久化Mock与重放冲突集成测试_第696批_2026-11-30.md`。
+- 第696批main归档commit：报告 `a2bd07e3b207ab74fef76a12d8e39e6b40a33517`；会话 `3a569f70d7aed2759adfd012f05ba4105ae65059`；进度更新commit见该文件当前HEAD。
+- Worker候选分支 `feature/starjump-worker-dynamic-groups-ab` 最终HEAD：`5e46f294fa07752633159dfe267a80562484a923`；APP候选HEAD仍为 `bcb4a9b42ea59c59e734a20dfb48cca29ec58c89`。
+- Worker integration mock已从Set改为Map并保存result_hash；新增异hash重放、混合已有/新event、跨设备event隔离3项测试；ACK batch mock回滚恢复完整Map状态。CI workflow push触发已包含Worker候选分支。
+- Actions Run `46288254259` / Job `141425722773`，head与候选最终HEAD匹配，SUCCESS；Worker语法、adapter syntax、adapter tests通过；handler integration 153/153 PASS，0 FAIL。
+- **当前Worker行为被测试明确固定为“观察事实”而非认可的最终协议：**同device/event异hash重放仍被INSERT OR IGNORE静默忽略，保留首次hash，HTTP仍可返回成功；混合批次新event仍可插入；ack_count等于请求条数而非新增行数。
+- 本批没有修改Worker.js/APP/DDL/DML，没有执行真实D1、Worker runtime、Android/Room/真机、Staging/生产；未merge/deploy。
+- **第697批唯一优先：**审计ACK逐事件确认/响应契约与H2同generation snapshot_hash覆盖问题，形成最小兼容修复计划及测试矩阵；APP DEV-A2 H3 hash跨重启持久化未有新证据前，不实施异hash409，不重复旧DEV-A2路径扫描，不要求用户重传。
