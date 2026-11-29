@@ -111,6 +111,36 @@ jobs:
           print(f"Created {output} ({output.stat().st_size} bytes)")
           PY
 
+
+      - name: Print APP contract source excerpts to job log (read-only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          archive = Path("app/versions/6.00.50/StarJump-6.00.50-source.zip")
+          wanted = {
+              "StarJumpApi.kt",
+              "StarJumpEntitlementStore.kt",
+              "StarJumpGate.kt",
+              "StarJumpTokenVault.kt",
+              "StarJumpEntitlementEntity.kt",
+              "ActivationActivity.kt",
+          }
+          with zipfile.ZipFile(archive) as zf:
+              for name in zf.namelist():
+                  if name.rsplit("/", 1)[-1] not in wanted:
+                      continue
+                  try:
+                      source = zf.read(name).decode("utf-8")
+                  except UnicodeDecodeError:
+                      continue
+                  print(f"\n===== SOURCE BEGIN: {name} =====")
+                  for index, line in enumerate(source.splitlines(), 1):
+                      print(f"{index:04d}: {line}")
+                  print(f"===== SOURCE END: {name} =====\n")
+          PY
+
       - name: Upload source audit report (not an APK)
         uses: actions/upload-artifact@v4
         with:
