@@ -86,3 +86,23 @@ https://github.com/sxna-web/XYmonihtml/actions/runs/46223726077
 1. 获取用户上传/提供的 APP DEV1 ZIP 本体；收到后先核验 SHA-256、目录结构和 Room migration，再开始 APP V2 客户端实现。
 2. 在 APP 源码可用前，继续对 Worker 候选边缘路径做独立负面审计，重点核对 source status/approval 竞态、CARD mapping visibility、generation event writer 上限与 retry/idempotency。
 3. APP 客户端必须保留历史本地数据，只管理独立映射表明确标记为远端管理的记录；完整 snapshot 成功后才原子提交和推进 applied_generation，物理清理 24h 后才提交 ACK。
+
+
+## 追加复核：ACK applied_generation 必须 fail-closed（2026-11-29）
+
+在 149 项 CI 后继续检查 ACK 语义，发现原 ACK INSERT 使用 `INSERT OR IGNORE ... SELECT ... WHERE EXISTS(applied_generation >= event_generation)`。如果设备尚未应用该 tombstone generation，SELECT 会插入 0 行，但 Worker 仍可能返回 HTTP 200 和提交数量，形成“成功响应但没有 ACK”的静默无操作。
+
+已修复候选 Worker：
+- 在 ACK INSERT 前增加同批 `assertStmt`，强制要求 `app_device_admin_sync_state` 存在且 `applied_generation >= tombstone generation`。
+- 若同步进度缺失/不足，整个 D1 batch fail closed，返回 409 `ACK_STATE_CHANGED`，不会写 ACK。
+- 新增 handler integration test：`ACK fails closed when device has not applied the tombstone generation`，断言 batch 中存在 applied-generation guard、接口返回 409，且没有执行 ACK INSERT。
+
+随后候选分支又完成 FREE group 唯一性保护：超级管理员和 VIP 管理员创建 FREE group、将普通 group 改为 FREE 时，均在同一写批次检查该管理员尚无其他 FREE group；防止同一 VIP 管理员出现多个 FREE group，符合每管理员唯一 FREE group 的正式规则。
+
+最新候选代码/测试：
+- 候选分支 HEAD：`d4c326656d1a0cbf2e75d26a696bb89bcbcf678f`
+- Worker.js blob：`f22451abe06482e0ca5303b7cab2e11471fa074d`
+- Worker handler test blob：`1145d2abecc78c3e911524b7fbf67a16978ec47a`
+- ACK guard/test 先后提交：`f33d5a563424af506e3ec643a253eaa6e655360f`、`93f1b539b4ccf23a632a71e7c5189a6db9323205`
+- 最新 clean CI Run：`46224076844` success：SQLite 8/8、Worker bulk/selection 5/5、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 109/109、Worker syntax PASS，共 **150 项**。
+- 仍然只是 GitHub runner SQLite/mock-D1/Node 自动化测试，不是真实 D1/Worker/Staging/APP 真机/生产验证。
