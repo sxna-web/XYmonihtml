@@ -111,3 +111,10 @@
 - 从候选 fixture 移除 owner-transfer request table 定义，改由独立 APP-CARD-OWNER-TRANSFER-001.sql migration 创建，确保 Python SQLite 测试实际执行该 migration，而不是 fixture 预先建表。
 - 最新候选分支文件读回已看到 CORS 更新与 fixture/migration分离；最新已知提交：49671f9437c294e6212d2bc71b382a146a6fdcab。
 - 最新 combined status 仍为空，未取得 workflow run/job/log；测试仍为“已编写、CI待核验”。
+
+
+### 7.2 回滚备份分支
+
+- 已创建只读保留用途的备份分支：backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29。
+- 备份分支固定指向第656批撤回后、owner-transfer实施前的候选基线 commit：8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f。
+- 当前候选实现仍保留在 feature/starjump-worker-dynamic-groups-ab；需要回滚时可对候选实现提交逐项 revert，或以该备份分支对照恢复。未对 main 或生产执行回滚/覆盖。
