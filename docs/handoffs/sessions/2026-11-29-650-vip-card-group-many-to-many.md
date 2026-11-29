@@ -186,3 +186,12 @@
 - 主设计精确 delta/provenance 补充 commit：`f2944c27b44eb5a493923a6950195d14b9208cad`。
 - 所有测试仍为 GitHub runner SQLite/mock-D1/Node 验证；不等于真实 D1、Worker runtime、APP 真机、Staging/生产验证。
 
+## 11. 超级管理员卡密归属变更与历史保留边界（候选安全约束）
+
+- 候选 schema 将 mapping 唯一键明确为 `UNIQUE(admin_user_id, card_id, group_id)`，而不是全局 `UNIQUE(card_id, group_id)`；同一卡密/分组在历史管理员 scope 下的 removed mapping 可保留，转移后新管理员 scope 可建立新 mapping。
+- 候选 owner-transfer trigger 允许在旧管理员名下不存在 active CARD mapping 时转移 card/group owner；存在 active mapping 时拒绝，要求先由原管理员/超管按授权流程撤销 active mapping。removed mapping 与 append-only history 不删除，保留原 admin scope。
+- 这是当前候选 DDL 的安全约束与历史保留策略；“超级管理员是否必须先撤销全部 active mapping 才可改归属”尚未单独作为新业务规则向用户冻结，后续应由超管转移流程验收确认。
+- 本轮候选测试最初 Run `46229853692` failure，原因为 owner-scoped unique key 改动后 Python SQL fixture 的 ON CONFLICT key 与旧 schema 不一致，以及按 id 排序的期望顺序未同步；候选 fixture/test 已修正。
+- 最新 CI Run `46229928590` success；候选 branch HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e`。覆盖 SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；合计 **216 项**通过，Worker syntax PASS。
+- 仍未部署真实 D1 或 Worker；super-admin 跨管理员 CARD history 专用读取路由仍待后续设计/验收。
+
