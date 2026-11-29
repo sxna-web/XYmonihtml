@@ -128,6 +128,7 @@ jobs:
               "ActivationActivity.kt",
               "GroupFragment.kt", "ProxyGroup.kt", "RawUpdater.kt",
               "SagerDatabase.kt", "ReferenceSubscription.kt",
+              "AutoNodeStartup.kt", "GroupUpdater.kt", "GroupInterfaceAdapter.kt",
           }
           with zipfile.ZipFile(archive) as zf:
               for name in zf.namelist():
