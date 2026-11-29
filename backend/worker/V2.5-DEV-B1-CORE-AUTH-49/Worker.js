@@ -6015,7 +6015,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
 
   // Expired/purged rows remain device-bound revocation proof for the local 24h cleanup window.
   const entitlementResult = await db.prepare(
-    \`SELECT e.id, e.admin_user_id, e.card_id, e.expires_at, e.purge_at, e.status,
+    `SELECT e.id, e.admin_user_id, e.card_id, e.expires_at, e.purge_at, e.status,
             c.status AS card_status, COALESCE(c.manual_disabled, 0) AS card_manual_disabled,
             c.expires_at AS card_expires_at,
             CASE WHEN e.status = 'active'
@@ -6033,7 +6033,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
        FROM app_entitlements e
        JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
       WHERE e.device_id = ?
-      ORDER BY e.created_at DESC\`,
+      ORDER BY e.created_at DESC`,
   ).bind(deviceId).all();
   const entitlementRows = entitlementResult?.results || [];
   // Do not publish a changed entitlement view until scheduled expiry maintenance
@@ -6090,8 +6090,8 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
   if (activeAdminIds.length) {
     const placeholders = activeAdminIds.map(() => "?").join(",");
     const publicAssigned = await db.prepare(
-      \`SELECT g.* FROM app_groups g
-        WHERE g.admin_user_id IN (\${placeholders}) AND g.enabled = 1 AND (
+      `SELECT g.* FROM app_groups g
+        WHERE g.admin_user_id IN (${placeholders}) AND g.enabled = 1 AND (
           g.mode = 'public'
           OR (g.mode = 'assigned' AND EXISTS (
             SELECT 1 FROM app_group_members m
@@ -6100,7 +6100,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
         )
         ORDER BY g.admin_user_id,
           CASE g.mode WHEN 'public' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END,
-          g.sort ASC, g.created_at ASC\`,
+          g.sort ASC, g.created_at ASC`,
     ).bind(...activeAdminIds, deviceId).all();
     for (const group of publicAssigned.results || []) await addGroup(group);
 
@@ -6113,7 +6113,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
       if (table) {
         const authorizedIds = new Set(activeEntitlements.map(x => x.id));
         const mapped = await db.prepare(
-          \`SELECT g.*, m.card_id, e.id AS entitlement_id
+          `SELECT g.*, m.card_id, e.id AS entitlement_id
              FROM app_card_group_mappings m
              JOIN app_entitlements e
                ON e.card_id = m.card_id
@@ -6133,7 +6133,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
               AND g.mode = 'card'
               AND g.enabled = 1
             WHERE m.status = 'active'
-            ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id\`,
+            ORDER BY g.admin_user_id, g.sort ASC, g.created_at ASC, m.card_id`,
         ).bind(deviceId).all();
         for (const group of mapped.results || []) {
           if (authorizedIds.has(group.entitlement_id)) await addGroup(group, group.card_id, group.entitlement_id);
@@ -6147,10 +6147,10 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
     }
     for (const adminId of freeAdminIds) {
       const freeGroups = await db.prepare(
-        \`SELECT * FROM app_groups
+        `SELECT * FROM app_groups
           WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
             AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-          ORDER BY sort, created_at\`,
+          ORDER BY sort, created_at`,
       ).bind(adminId).all();
       for (const group of freeGroups.results || []) await addGroup(group);
     }
@@ -6187,10 +6187,10 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
   // previous admin scopes long enough to finish local 24h cleanup and ACK.
   for (const adminId of freeAdminIds) {
     const rows = await db.prepare(
-      \`SELECT * FROM app_groups
+      `SELECT * FROM app_groups
         WHERE admin_user_id = ? AND mode = 'free' AND enabled = 1
           AND EXISTS (SELECT 1 FROM admin_app_perms p WHERE p.admin_user_id = app_groups.admin_user_id AND p.free_group_enabled = 1)
-        ORDER BY sort, created_at\`,
+        ORDER BY sort, created_at`,
     ).bind(adminId).all();
     for (const group of rows.results || []) await addGroup(group);
   }
