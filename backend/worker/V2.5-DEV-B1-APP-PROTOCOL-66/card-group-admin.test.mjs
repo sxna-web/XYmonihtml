@@ -107,11 +107,11 @@ test("history cursor pages are stable across equal timestamps without duplicates
   const first=await service.getHistory({...scope,limit:2});
   assert.equal(first.ok,true);
   assert.deepEqual(first.events.map(e=>e.eventId),["evt_03","evt_02"]);
-  assert.equal(typeof first.nextCursor,"string");
-  const second=await service.getHistory({...scope,limit:2,cursor:first.nextCursor});
+  assert.equal(typeof first.next_cursor,"string");
+  const second=await service.getHistory({...scope,limit:2,cursor:first.next_cursor});
   assert.equal(second.ok,true);
   assert.deepEqual(second.events.map(e=>e.eventId),["evt_01"]);
-  assert.equal(second.nextCursor,null);
+  assert.equal(second.next_cursor,null);
 });
 
 test("history cursor rejects malformed and tampered values",async()=>{
@@ -292,12 +292,12 @@ test("handler forwards an opaque history cursor and returns the next page cursor
   const first=await firstResponse.json();
   assert.equal(firstResponse.status,200);
   assert.equal(first.events[0].eventId,"evt_02");
-  assert.equal(typeof first.nextCursor,"string");
-  const secondResponse=await handler(new Request("https://example.test/api/user/app-cards/card1/groups/history?limit=1&cursor="+encodeURIComponent(first.nextCursor)));
+  assert.equal(typeof first.next_cursor,"string");
+  const secondResponse=await handler(new Request("https://example.test/api/user/app-cards/card1/groups/history?limit=1&cursor="+encodeURIComponent(first.next_cursor)));
   const second=await secondResponse.json();
   assert.equal(secondResponse.status,200);
   assert.deepEqual(second.events.map(e=>e.eventId),["evt_01"]);
-  assert.equal(second.nextCursor,null);
+  assert.equal(second.next_cursor,null);
 });
 
 test("handler PUT rejects a missing idempotency key before calling service",async()=>{
