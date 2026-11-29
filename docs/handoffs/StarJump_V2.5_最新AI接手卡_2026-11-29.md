@@ -796,3 +796,9 @@
 
 - 已创建备份分支 backup/starjump-worker-dynamic-groups-ab-before-owner-transfer-2026-11-29，固定在实施前基线 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f；当前实现仍在 feature/starjump-worker-dynamic-groups-ab。
 - 详细记录 main commit 84376d9dc92ca670de4f645629076d8703551404。
+
+
+### 第657批测试覆盖补充
+
+- Python SQLite migration/idempotency test与Node fail-closed tests已增加；最新候选分支提交 c20c1f4203ff779297770c887fcce3583e577011。
+- CI尚无可核验run/job/log，测试未标记通过。最新独立记录 main commit 678bb9e41e98bc72132d9ec42f13217f8191b99e。
