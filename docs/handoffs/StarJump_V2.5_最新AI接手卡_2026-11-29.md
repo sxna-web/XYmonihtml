@@ -1471,3 +1471,8 @@
 - 当前Actions connector无法读取push runs；combined status空、PR-only runs空。容器Node v22.16.0可用，但raw GitHub下载因DNS失败，未执行本地测试。CI仍PENDING_EVIDENCE。
 - 未修改Worker.js、APP、DDL/API/workflow；未连接真实D1、未执行SQL、未部署、未merge；异hash409/H2 guard继续不实施。
 - **第704批唯一优先：**取得候选HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679的真实Actions run/job/log；优先通过可登录Actions UI；若无法取得，保持PENDING_EVIDENCE，并在源码可访问环境运行本地Node22 SQLite测试。随后评估本地Miniflare/workerd。
+
+### 第703批归档SHA补充
+- 第703批报告创建commit：e98acb789d4d1a27d13f4a2022047011f6923985；read-back blob：c71ba90ea35e9f5d7284aae06e0597f2f480ac85。
+- 第703批会话创建commit：e55729d111ab0e4871694bf07605bf3139e6d875；read-back blob：5369b67dba44fa021899813ed0bc03f01d7c188e。
+- 开发进度更新commit：9f2f215b406d51be09b4e2eaaf0c932900819d38；read-back blob：2f18fa7228da4c2d9a6b5e8acb0d0f1cb4c05c5f。
