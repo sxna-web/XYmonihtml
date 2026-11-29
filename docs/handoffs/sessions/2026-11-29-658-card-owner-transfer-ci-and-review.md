@@ -162,3 +162,13 @@ Run #217 实际测试结果：
 - 因随后新增 4 个 main 文档记录提交，最新 compare 结果更新为：候选分支 ahead 821 / behind 320，128 个文件差异，仍为 diverged；候选代码 head 仍为 `b1d33e6438e58fb3ddf130814e4cf1866f729e7b`。
 - PR #3 最终状态 closed、merged=false；Run `46245168557` 最终 completed/success。
 - 本节为最新 read-back 数字，覆盖本文件第8.4节中当时的 behind 316。
+
+
+### 8.6 Staging schema evidence 已归档到 main
+
+为遵守项目资料统一存放 main 的规则，将候选分支中已有的 2026-11-28 静态证据文件原样复制到 main（仅文档，不改写内容）：
+- `docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md`，main commit `1ba95294edd9fc024947ec4e2cbe1ff86bb69cfb`。
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.md`，main commit `dbbbc1f2fe605cce50b76cb310bf4d54bc12d449`。
+- `docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json`，main commit `93fdbb62b8b9b2d4292d29ddb2ade145d5cfcd88`。
+
+快照只代表 2026-11-28 的 starjump-staging schema-only 证据；不是实时或生产证明。后续 D1 任务必须先读取，不得重复要求用户提供同一份快照。
