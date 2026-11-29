@@ -82,12 +82,17 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
     };
   }
 
-  async function loadCardGroupHistory(adminId, cardId, limit = 50) {
+  async function loadCardGroupHistory(adminId, cardId, limit = 50, cursor = null) {
     if (!ID_RE.test(adminId || "") || !ID_RE.test(cardId || "") ||
-        !Number.isInteger(limit) || limit < 1 || limit > 100) return null;
+        !Number.isInteger(limit) || limit < 1 || limit > 101 ||
+        (cursor !== null && (!cursor || typeof cursor.createdAt !== "string" ||
+          cursor.createdAt.length > 64 || !ID_RE.test(cursor.eventId || "")))) return null;
     const card = await db.prepare(CARD_GROUP_READ_SQL.card).bind(cardId, adminId).first();
     if (!card || card.id !== cardId || card.admin_user_id !== adminId) return null;
-    const result = await db.prepare(CARD_GROUP_READ_SQL.history).bind(adminId, cardId, limit).all();
+    const createdAt = cursor?.createdAt ?? null;
+    const eventId = cursor?.eventId ?? null;
+    const result = await db.prepare(CARD_GROUP_READ_SQL.history)
+      .bind(adminId, cardId, createdAt, createdAt, createdAt, eventId, limit).all();
     return rows(result);
   }
 
