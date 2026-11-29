@@ -103,3 +103,13 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 - 超管 route 仍要求本人登录的有效 super_admin session，拒绝 legacy ADMIN_TOKEN 和 acting-as；admin_id 仅是目标范围，不是授权依据。
 - 对应候选代码 commit `d02eea8a329ccad3a9d5a8304ef351848f867630`；CI Run `46231327017` success，225 项通过（含 former-owner super read / VIP deny 与 audit-before-read integration）。当前 feature branch HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a` 的后续差异仅为 API protocol 文档。
 - 不代表真实 D1/Worker runtime/生产验证。
+
+
+## 2026-11-29｜APP CARD/FREE read-path isolation and current-card recheck
+
+- APP card entitlement alone must not grant an admin's FREE group. The legacy/public/assigned path no longer includes `mode='free'`; FREE groups are merged only from that device's persisted `app_free_grants`.
+- FREE group visibility requires both `admin_app_perms.free_group_enabled = 1` and `app_groups.enabled = 1`. Turning the switch off hides the FREE group but does not delete or revoke `app_free_grants`; re-enabling can restore the existing grant.
+- CARD group mapping read now joins current `app_cards` and rechecks owner, `status='used'`, `manual_disabled=0`, and card expiry in addition to active/unexpired entitlement, device binding, and token authorization.
+- Regression coverage: no implicit FREE grant from CARD entitlement; disabled FREE switch hides retained grant with no card; disabled FREE switch does not hide valid CARD group; card disabled after entitlement pre-read does not expose its mapping.
+- Candidate code HEAD `dfe65887378e777049a3e040caa41530211703ad`; Run `46232372949` success: SQLite schema 8, Worker bulk SQL 6, CARD mapping/admin SQLite 28, CARD SQL plan 12, CARD adapter 21, CARD service/handler 28, Worker integration 126; **229 total**; Worker syntax PASS.
+- Candidate only. No real D1 migration, Worker deployment/runtime, Staging/production or APP device verification.

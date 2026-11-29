@@ -394,3 +394,15 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - **审计字段修正**：2.4 中曾写入 event_count/has_more；由于当前实现为“先写审计、后读取历史”，这两个结果字段在写审计时尚不可得。该描述作废，以本节为准：审计仅记录目标 admin/card、limit 与 cursor_present。
 - 最新只读源码审计确认：当前 Worker49 没有 `UPDATE app_cards SET admin_user_id` 或 `UPDATE app_groups SET admin_user_id` 的管理路由；owner-transfer trigger 只是数据库保护栏，不会自动撤销 mapping，也不构成完整转移 workflow。超管 owner-transfer 原子服务/API 仍待实现。
 
+
+
+## 2.6 APP CARD/FREE 分组读取隔离与卡密状态复核（2026-11-29）
+
+- CARD 分组只由有效 entitlement token 对应的卡密映射授予；不能因为某管理员名下存在有效卡密，就隐式把该管理员 FREE 分组也加入该设备目录。
+- FREE 分组只通过设备已有 `app_free_grants` 授权，并且必须同时满足管理员 `admin_app_perms.free_group_enabled = 1` 与 FREE group 自身 `enabled = 1`。关闭开关只隐藏 FREE 分组，不删除/撤销 `app_free_grants`；重新开启后既有 grant 可继续生效。
+- APP groups 读取存在有效 CARD entitlement 时，FREE grants 仍独立合并；CARD 与 FREE 不能相互替代。仅有 CARD entitlement、没有 FREE grant 时，不返回 FREE group。
+- CARD mapping read 除验证设备对应 active entitlement/token 外，再 join 当前 `app_cards` 复核 `status='used'`、`manual_disabled=0`、卡密 expires_at 未到期，避免初始 entitlement 查询后卡密被停用/到期时，后续 mapping 查询仍返回节点组。
+- 多卡、多管理员授权仍按 `admin_user_id + card_id + group_id` 及 entitlement identity 精确隔离；共享 CARD group 只在至少一张当前有效且有 token 的卡仍映射该组时保留。
+- 新增回归：CARD token 不隐式获得 FREE group；关闭 FREE switch 后保留 grant 但隐藏 FREE；FREE 关闭不影响 CARD group；卡密在 token 校验后状态变化时不再返回 CARD mapping。
+- 候选代码 commit：`7e61ecbdc0e7961c34b4338783129663f664ae4a`（CARD/FREE 分离与 card-state recheck），`50ec953e332d365eb66abb188a7c7ccdad1dce28`（FREE switch SQL/测试），`dfe65887378e777049a3e040caa41530211703ad`（SQL template syntax correction）。最新 clean CI Run `46232372949` success，**229 项**通过，Worker syntax PASS。
+- 以上仅候选 Worker + SQLite/mock-D1/Node 验证；真实 D1、Cloudflare Worker runtime、APP 真机、Staging/生产仍未验证。
