@@ -5786,7 +5786,7 @@ async function appGroupsAckForDevice(req, env, url) {
   }
 
   const seenEvents = new Set();
-  const serverClock = await db.prepare("SELECT unixepoch() AS server_time").first();
+  const serverClock = await db.prepare("SELECT unixepoch() AS server_time").bind().first();
   const serverTime = Number(serverClock?.server_time || 0);
   for (const item of acks) {
     const eventId = s(item?.event_id, 80);
