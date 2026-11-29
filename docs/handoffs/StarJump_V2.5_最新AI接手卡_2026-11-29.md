@@ -643,3 +643,11 @@
 - 超管每页历史查询先写审计，再读取；审计失败时不读取历史并 fail closed。cursor 为严格校验的 base64url opaque token，keyset 顺序 created_at/event_id DESC，响应 next_cursor。
 - 旧 224 项 run 为早期分页批次，已由 225 项 run 覆盖；旧 cursor 正则问题和测试字段断言问题均已修复。
 - 真实 D1、Worker runtime、Cloudflare Secrets/bindings、部署、Staging/生产、APP 真机和 PR merge 均未执行；历史保留/归档政策仍待确认。
+
+## 2026-11-29｜owner-transfer API 缺口只读核查
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-651-super-admin-card-history.md`，main commit `83fafc0725c0dd1906a1c263d4af20e22c8e4448`。
+- 候选 Worker49 只读搜索未发现 `UPDATE app_cards SET admin_user_id` 或 `UPDATE app_groups SET admin_user_id` 的归属转移 API。owner-transfer trigger 只是阻止 active mapping 状态下直接改 owner，不会自动撤销 mapping 或写历史/目录事件/审计。
+- 超管完整 owner-transfer 原子 service/API 仍待实现；组归属转移必须单独评估共享组下其他卡密影响。
+- 候选协议修正 commit：`44a2c6724b68f0016521452b5a5f018b194fa3fc`。本次仅只读审计和文档更新，没有新增代码/测试或真实环境操作。
+
