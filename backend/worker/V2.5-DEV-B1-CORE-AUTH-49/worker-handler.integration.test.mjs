@@ -1134,6 +1134,49 @@ test("super-admin APP group delete appends a group tombstone in the same batch",
   assert.ok(batch.some(sql=>sql.startsWith("DELETE FROM app_group_members")));
 });
 
+test("VIP admin can create a CARD group for later card mapping",async()=>{
+  const db=mockDb({activations:activeTrial});
+  const {res,json}=await call(db,{path:"/api/user/app-groups",method:"POST",body:{name:"CARD group",mode:"card"}});
+  assert.equal(res.status,201,JSON.stringify(json));
+  const insert=businessWrites(db).find(x=>x.sql.startsWith("INSERT INTO app_groups"));
+  assert.ok(insert);
+  assert.equal(insert.args[3],"card");
+  const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(event);
+  assert.equal(event.args[1],"upsert");
+  assert.equal(JSON.parse(event.args[3]).mode,"card");
+});
+
+test("super-admin can create a CARD group for the target administrator",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/app-groups",method:"POST",body:{admin_user_id:"u1",name:"CARD group",mode:"card"}});
+  assert.equal(res.status,201,JSON.stringify(json));
+  const insert=businessWrites(db).find(x=>x.sql.startsWith("INSERT INTO app_groups"));
+  assert.ok(insert);
+  assert.equal(insert.args[3],"card");
+  const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(event);
+  assert.equal(event.args[1],"upsert");
+  assert.equal(JSON.parse(event.args[3]).mode,"card");
+});
+
+test("CARD group can change audience mode after all active mappings are removed",async()=>{
+  const db=mockDb({
+    activations:activeTrial,cardGroupMappingTable:true,
+    cardGroupMappings:[{status:"removed"}],
+    resource:{id:"g1",admin_user_id:"u1",name:"Card group",mode:"card",created_at:"2026-10-20 00:00:00"},
+  });
+  const {res,json}=await call(db,{path:"/api/user/app-groups/g1",method:"PUT",body:{mode:"assigned"}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  const update=businessWrites(db).find(x=>x.sql.startsWith("UPDATE app_groups SET name=?"));
+  assert.ok(update);
+  assert.equal(update.args[1],"assigned");
+  const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
+  assert.ok(event);
+  assert.equal(event.args[1],"upsert");
+  assert.equal(JSON.parse(event.args[3]).mode,"assigned");
+});
+
 test("super-admin FREE group creation uses target-admin uniqueness guard",async()=>{
   const db=mockDb({role:"super_admin"});
   const {res,json}=await call(db,{path:"/api/super/app-groups",method:"POST",body:{admin_user_id:"u1",name:"超管创建免费组",mode:"free"}});
