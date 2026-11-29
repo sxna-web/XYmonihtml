@@ -391,4 +391,6 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 最新候选代码提交：`d02eea8a329ccad3a9d5a8304ef351848f867630`；CI Run `46231327017` success。覆盖 SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 21、CARD service/handler 28、Worker integration 122；合计 **225 项**通过，Worker syntax PASS。
 - 后续候选文档提交/CI：Run `46231329491` success，覆盖同一 225 项；当前候选分支文档 HEAD 以 GitHub 最新分支状态为准。
 - 以上仅 GitHub runner SQLite/in-memory/mock-D1/Node 自动化验证；不代表真实 D1、Cloudflare Worker runtime、Staging/生产或 APP 真机验证。超管 owner-transfer 完整原子 service/API 仍未实现；真实 D1 migration、部署和 PR merge 未执行。
+- **审计字段修正**：2.4 中曾写入 event_count/has_more；由于当前实现为“先写审计、后读取历史”，这两个结果字段在写审计时尚不可得。该描述作废，以本节为准：审计仅记录目标 admin/card、limit 与 cursor_present。
+- 最新只读源码审计确认：当前 Worker49 没有 `UPDATE app_cards SET admin_user_id` 或 `UPDATE app_groups SET admin_user_id` 的管理路由；owner-transfer trigger 只是数据库保护栏，不会自动撤销 mapping，也不构成完整转移 workflow。超管 owner-transfer 原子服务/API 仍待实现。
 
