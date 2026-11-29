@@ -859,3 +859,15 @@
 - Run #256（`46246190133`）job `141293764604` success，但不是当前 HEAD 的 CI 证明；当前 HEAD 的关联 workflow run 查询为空。
 - APP ZIP 内部旧槽位/订阅 URL 尚未扫描；真实 D1、Worker runtime、部署、Staging/生产、PR merge、APP 真机均未验证。
 - 下一批唯一优先：下线旧 nodes/free feed 路由、保留新 groups V2/ACK 和无关授权能力，增加测试并核验当前 HEAD CI。
+
+
+## 第661批续接｜旧订阅 feed API 已在候选 Worker 下线（2026-11-29）
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-661-legacy-subscription-route-retirement.md`，main commit `4fd26fe0f0492624066bbfa9506bfd0611d6c030`。
+- 第660批审计报告（已追加本批实施与 CI）：`docs/backend/StarJump_APP动态分组A+B与旧订阅入口只读审计_第660批_2026-11-29.md`，main commit `e15547f16bfc79daae456e2b4d21c29a9dd106e5`。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` 当前 HEAD：`2c22084db5e433c7a0d3015eca3bd66caaf3b370`；相对 main ahead 342 / behind 850，禁止整体合并。
+- 候选 Worker 已移除旧 `/api/app/nodes` 与 `/api/app/free` 节点 feed 实现；两个路径统一返回 HTTP 410 / `LEGACY_SUBSCRIPTION_DISABLED`，并有集成测试确认不读取节点表、不返回 feed。
+- Run `46249893677`（#259）与 `46249898777`（#260）success；#260 对应当前 HEAD，覆盖 SQLite/mock-D1/Node/Worker integration 与 syntax。非真实 D1/Worker runtime/APP 真机/生产验证。
+- 新 `/api/app/groups` + `/api/app/groups/ack` 保留；`/api/app/links` 购买/入口链接与 `/api/app/resolve` 分享身份解析保留，未误删。
+- APP 6.00.50 ZIP 内部旧槽位/订阅 URL 尚未扫描；全链路旧订阅下线仍未完成。真实 D1/部署/PR merge 均未执行。
+- 下一批唯一优先：审计 APP 6.00.50 源码与后台 HTML 调用链，移除旧五槽位/订阅 URL、缓存、refresh/redirect；验证动态 groups V2/ACK 和手动节点/其他来源/历史本地数据保护。
