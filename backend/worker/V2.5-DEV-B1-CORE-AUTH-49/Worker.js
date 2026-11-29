@@ -4374,11 +4374,11 @@ async function runVipCardMaintenance(db, ctx) {
 async function userAppCardGroupsRoute(req, env, url, ctx) {
   // Protocol66 card-group endpoint is isolated. Fail closed until
   // both reviewed mapping/idempotency tables exist; never attempt implicit DDL.
-  const requiredTables = ["app_card_group_mappings", "app_card_group_admin_requests"];
+  const requiredTables = ["app_card_group_mappings", "app_card_group_admin_requests", "app_card_group_mapping_history"];
   let present;
   try {
     const result = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
     ).bind(...requiredTables).all();
     present = new Set((result?.results || []).map(row => row.name));
   } catch {
@@ -5081,7 +5081,7 @@ const APP_SCHEMA_DIAGNOSTIC_TABLES = Object.freeze([
   "app_cards", "app_entitlements", "app_groups", "app_group_sources",
   "app_group_members", "app_free_grants", "app_card_events",
   // Protocol66 candidate-only tables: observe if present; never create them here.
-  "app_card_group_mappings", "app_card_group_admin_requests",
+  "app_card_group_mappings", "app_card_group_admin_requests", "app_card_group_mapping_history",
 ]);
 
 function quoteSchemaIdentifier(value) {
@@ -7238,7 +7238,7 @@ export default {
         if (url.pathname.startsWith("/api/user/app-links")) {
           return withCors(await userAppLinksRoute(req, env, url, ctxWithReq));
         }
-        if (/^\/api\/user\/app-cards\/[A-Za-z0-9_-]{1,128}\/groups$/.test(url.pathname) &&
+        if (/^\/api\/user\/app-cards\/[A-Za-z0-9_-]{1,128}\/groups(?:\/history)?$/.test(url.pathname) &&
             ["GET", "PUT"].includes(req.method)) {
           return withCors(await userAppCardGroupsRoute(req, env, url, ctxWithReq));
         }

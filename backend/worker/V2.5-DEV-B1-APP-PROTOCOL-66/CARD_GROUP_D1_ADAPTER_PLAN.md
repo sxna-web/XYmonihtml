@@ -5,7 +5,7 @@
 ## 依赖的候选表
 
 - 历史表：`app_cards`、`app_groups`、`admin_vip_activations`、`admin_audit_events`。
-- 候选表：`app_card_group_mappings`、`app_card_group_admin_requests`。
+- 候选表：`app_card_group_mappings`、`app_card_group_admin_requests`、`app_card_group_mapping_history`（按卡密/管理员隔离的 append-only 变更日志）。
 - 新增的幂等表用于唯一约束 `(admin_user_id, request_id)`、保存 payload SHA-256 和成功响应摘要。未确认真实 D1 schema 前，不能部署这些表。
 
 ## 写入顺序
@@ -14,7 +14,7 @@
 2. 插入 request idempotency row；重复键让整个 batch 失败，调用方 reread 后比较 payload digest。相同 digest 返回已存结果，不同 digest 返回冲突。
 3. CAS 成功后软解绑本次未选择的旧映射。
 4. upsert 本次目标映射，恢复 removed 行，不物理删除。
-5. 同一 batch 插入审计事件。
+5. 同一 batch 对每个受影响 group 写入 append-only `app_card_group_mapping_history`（actor、request、action、before/after、created_at），并写入通用审计事件。
 6. 最后一条 SELECT 返回当前 active mapping rows。
 
 D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit insert 失败，mapping、request idempotency row 与 audit 必须整体回滚。
@@ -26,7 +26,8 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 - 使用 expectedGroupIds 做 compare-and-swap，避免基于旧 UI 快照覆盖另一管理员操作。
 - 不查询或返回 `app_cards.code`；序列号脱敏展示不在该 SQL 计划内。
 - 计划依赖候选 mapping/request tables 和真实 schema 尚未确认的字段；不允许直接挂入正式 Worker。
-- 当前还没有实现真实 D1 adapter 的异常恢复、并发重试、审计前后快照一致性、生产 trigger/foreign key 兼容测试。
+- 卡密分组历史使用独立 append-only 表；候选 API 提供 `GET /api/user/app-cards/:cardId/groups/history`，按管理员 scope 读取最近记录，默认 50、最多 100 条。
+- 当前仍未实现真实 D1 schema 对照、异常恢复、并发重试和生产 trigger/foreign key 兼容测试。
 
 ## A+B 生命周期 V2 增量目录事件接线（候选实现）
 
@@ -46,7 +47,7 @@ D1 batch 必须整体原子提交。若任何 assertion、唯一约束或 audit 
 
 CARD mapping replace 现在会在映射集合实际变化时，对 old/new group ID 并集逐个追加 `upsert/group` catalog events，并与 mapping 软解绑/恢复、幂等记录、审计和最终 mapping read 放在同一 D1 batch。事件 ID 由 adapter 使用 WebCrypto 生成；generation 由 V2 DDL 触发器分配。相同映射集合不生成事件。
 
-对应回归测试覆盖同一批次中的两个 group events 和 no-op 不增 generation。该 Protocol66 adapter 仍未导入 Batch49 Worker，且依赖候选 V2 表；真实 D1 未部署。
+对应回归测试覆盖同一批次中的两个 group events 和 no-op 不增 generation。该 Protocol66 adapter 已由 Batch49 候选 Worker 路由导入；历史表仍为隔离候选 schema，真实 D1 未部署或验证。
 
 
 ## 多对多关联规则核对（2026-11-29）
@@ -56,3 +57,12 @@ CARD mapping replace 现在会在映射集合实际变化时，对 old/new group
 - mapping replace 只按 `admin_user_id + card_id` 软解绑/恢复，不会删除同一组下其他卡密的关联；APP groups 查询按 `admin_user_id + group_id` 聚合，并收集多张卡密的 `card_ids`。
 - 现有 service/adapter 对单卡最多 100 个分组设有防御性上限；这是当前候选实现限制，不代表一对一规则。是否保留该技术上限需在最终容量评估中复核。
 - 本节仅记录候选源码静态核查，不代表真实 D1 schema 或生产 runtime 已验证。
+
+
+## 2026-11-29｜卡密分组 append-only 历史与读取接口
+
+- 新增候选表 `app_card_group_mapping_history`，每个受影响的 card/group 关系变化记录独立事件，保存 admin/card/group、action、actor、request_id、before_json、after_json 和 created_at。
+- 新增 UPDATE/DELETE 阻止触发器；历史事件只能追加，纠正通过后续新事件表达。
+- CARD mapping replace 将 history event 与 mapping 软解绑/恢复、catalog generation events、幂等请求和 admin audit 放在同一 D1 batch；任何一步失败整体回滚。
+- 新增 `GET /api/user/app-cards/:cardId/groups/history`，由服务端有效管理员身份 scope 读取；默认最近 50 条，最多 100 条，不返回卡密原文。
+- 新增 service/adapter/handler/Worker integration 和 SQLite schema 测试。候选表尚未部署真实 D1；当前仅为候选实现与测试夹具。

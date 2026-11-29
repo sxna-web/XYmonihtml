@@ -28,6 +28,8 @@ test("read plan scopes card and groups to one admin and never selects redeem cod
   assert.match(db.calls[2].sql,/admin_user_id = \? AND card_id = \? AND status = 'active'/);
   assert.equal(db.calls.some(x=>/\bcode\b|redeem/i.test(x.sql)),false);
   assert.equal(CARD_GROUP_READ_SQL.card.includes("code"),false);
+  assert.match(CARD_GROUP_READ_SQL.history,/admin_user_id = \? AND card_id = \?/);
+  assert.match(CARD_GROUP_READ_SQL.history,/ORDER BY created_at DESC/);
 });
 
 test("replace plan final assertion includes active VIP, card state, owner/mode and CAS",()=>{
@@ -72,7 +74,8 @@ test("replace plan uses soft removal, upsert restore and audit in one batch",()=
   assert.match(sql,/removed_at = NULL/);
   assert.match(sql,/INSERT INTO admin_audit_events/);
   assert.match(sql,/INSERT INTO app_card_group_admin_requests/);
-  assert.equal(plan.length,11);
+  assert.equal(plan.length,13);
+  assert.equal(db.calls.filter(x=>x.sql.includes("INSERT INTO app_card_group_mapping_history")).length,2);
   assert.equal(db.calls.filter(x=>x.sql.includes("INSERT INTO app_admin_catalog_events")).length,2);
 });
 

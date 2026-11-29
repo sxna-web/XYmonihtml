@@ -25,6 +25,7 @@ function validCard(card, adminId) {
  * Storage adapter contract:
  * - accessForAdmin(adminId) -> { canRead:boolean, canWrite:boolean }
  * - loadCardGroupState(adminId, cardId) -> { card, groups, mappings }
+ * - loadCardGroupHistory(adminId, cardId, limit) -> append-only history rows
  * - replaceCardGroupsAtomically(input) -> { ok:boolean, code?, mappings? }
  *
  * replaceCardGroupsAtomically MUST repeat current admin VIP/experience access,
@@ -35,6 +36,7 @@ function validCard(card, adminId) {
 export function createCardGroupAdminService({ storage }) {
   if (!storage || typeof storage.accessForAdmin !== "function" ||
       typeof storage.loadCardGroupState !== "function" ||
+      typeof storage.loadCardGroupHistory !== "function" ||
       typeof storage.replaceCardGroupsAtomically !== "function") {
     throw new TypeError("CARD_GROUP_STORAGE_ADAPTER_REQUIRED");
   }
@@ -87,6 +89,37 @@ export function createCardGroupAdminService({ storage }) {
   return Object.freeze({
     async get({ adminId, cardId }) {
       return loadState(adminId, cardId);
+    },
+
+    async getHistory({ adminId, cardId, limit = 50 }) {
+      if (!ID_RE.test(adminId || "") || !ID_RE.test(cardId || "") ||
+          !Number.isInteger(limit) || limit < 1 || limit > 100) return fail("INVALID_CARD_HISTORY_SCOPE", 400);
+      const access = await storage.accessForAdmin(adminId);
+      if (!access || access.canRead !== true) return fail("APP_CARD_READ_FORBIDDEN", 403);
+      const events = await storage.loadCardGroupHistory(adminId, cardId, limit);
+      if (events === null) return fail("CARD_NOT_FOUND", 404);
+      if (!Array.isArray(events)) return fail("CARD_GROUP_HISTORY_UNAVAILABLE", 503);
+      const safeEvents = [];
+      for (const event of events) {
+        if (!event || event.admin_user_id !== adminId || event.card_id !== cardId ||
+            !ID_RE.test(event.event_id || "") || !ID_RE.test(event.group_id || "") ||
+            !["mapping_added", "mapping_removed"].includes(event.action) ||
+            !ID_RE.test(event.actor_user_id || "") ||
+            typeof event.request_id !== "string" || !event.request_id ||
+            typeof event.created_at !== "string" || !event.created_at) return fail("CARD_GROUP_HISTORY_INVALID", 503);
+        let before, after;
+        try { before = JSON.parse(event.before_json); after = JSON.parse(event.after_json); }
+        catch { return fail("CARD_GROUP_HISTORY_INVALID", 503); }
+        if (!before || !after || before.group_id !== event.group_id || after.group_id !== event.group_id ||
+            !Array.isArray(before.active_group_ids) || !Array.isArray(after.active_group_ids) ||
+            typeof before.mapped !== "boolean" || typeof after.mapped !== "boolean") return fail("CARD_GROUP_HISTORY_INVALID", 503);
+        safeEvents.push({
+          eventId:event.event_id,groupId:event.group_id,action:event.action,
+          actorUserId:event.actor_user_id,requestId:event.request_id,createdAt:event.created_at,
+          before,after,
+        });
+      }
+      return {ok:true,cardId,events:safeEvents};
     },
 
     async replace({ adminId, actorId, scope = null, scopeId = null, isSuperAdmin = false, idempotencyKey, requestId, cardId, groupIds }) {

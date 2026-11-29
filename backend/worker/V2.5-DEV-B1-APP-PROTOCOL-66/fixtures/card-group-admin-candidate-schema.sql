@@ -46,6 +46,44 @@ CREATE INDEX IF NOT EXISTS ix_card_group_mappings_admin_card_status
 CREATE INDEX IF NOT EXISTS ix_card_group_mappings_group_status
   ON app_card_group_mappings(group_id, status);
 
+CREATE TABLE IF NOT EXISTS app_card_group_mapping_history (
+  event_id TEXT PRIMARY KEY,
+  admin_user_id TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  group_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK(action IN ('mapping_added','mapping_removed')),
+  actor_user_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  before_json TEXT NOT NULL,
+  after_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_card_group_history_admin_card_created
+  ON app_card_group_mapping_history(admin_user_id, card_id, created_at DESC, event_id DESC);
+CREATE INDEX IF NOT EXISTS ix_card_group_history_admin_group_created
+  ON app_card_group_mapping_history(admin_user_id, group_id, created_at DESC);
+CREATE TRIGGER IF NOT EXISTS app_card_group_history_owner_insert
+BEFORE INSERT ON app_card_group_mapping_history
+WHEN NOT EXISTS (
+  SELECT 1 FROM app_cards c JOIN app_groups g
+    ON g.id = NEW.group_id AND g.admin_user_id = NEW.admin_user_id
+   AND g.mode = 'card'
+  WHERE c.id = NEW.card_id AND c.admin_user_id = NEW.admin_user_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'CARD_GROUP_HISTORY_OWNER_OR_MODE_MISMATCH');
+END;
+CREATE TRIGGER IF NOT EXISTS app_card_group_history_no_update
+BEFORE UPDATE ON app_card_group_mapping_history
+BEGIN
+  SELECT RAISE(ABORT, 'CARD_GROUP_HISTORY_APPEND_ONLY');
+END;
+CREATE TRIGGER IF NOT EXISTS app_card_group_history_no_delete
+BEFORE DELETE ON app_card_group_mapping_history
+BEGIN
+  SELECT RAISE(ABORT, 'CARD_GROUP_HISTORY_APPEND_ONLY');
+END;
+
 CREATE TABLE IF NOT EXISTS app_card_group_admin_requests (
   admin_user_id TEXT NOT NULL,
   idempotency_key TEXT NOT NULL,

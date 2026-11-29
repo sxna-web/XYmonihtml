@@ -18,6 +18,13 @@ function fakeDb() {
       {id:"free",admin_user_id:"a1",name:"Free",mode:"free",enabled:1},
     ],
     mappings:[],
+    history:[{
+      event_id:"h1",admin_user_id:"a1",card_id:"c1",group_id:"g1",action:"mapping_added",
+      actor_user_id:"a1",request_id:"trace-1",
+      before_json:'{"active_group_ids":[],"group_id":"g1","mapped":false}',
+      after_json:'{"active_group_ids":["g1"],"group_id":"g1","mapped":true}',
+      created_at:"2026-11-29 00:00:00",
+    }],
     request:null,
     scope:{id:"scope-1",admin_user_id:"a1",target_user_id:"super1",scope:"operate",revoked_at:null,expires_at:null},
   };
@@ -44,6 +51,7 @@ function fakeDb() {
           calls.push({kind:"all",sql,binds:this.binds});
           if(sql.includes("FROM app_groups"))return {results:state.groups.filter(g=>g.mode==="card")};
           if(sql.includes("FROM app_card_group_mappings"))return {results:state.mappings};
+          if(sql.includes("FROM app_card_group_mapping_history"))return {results:state.history};
           return {results:[]};
         },
       };
@@ -74,6 +82,16 @@ test("scoped loader reads card, card-mode groups and active mappings without cod
   assert.equal(db.calls.some(x=>/\bcode\b|redeem/i.test(x.sql)),false);
 });
 
+test("history loader is scoped to the exact admin and card and returns timestamped events",async()=>{
+  const db=fakeDb();
+  const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:true})});
+  const history=await adapter.loadCardGroupHistory("a1","c1",50);
+  assert.equal(history.length,1);
+  assert.equal(history[0].created_at,"2026-11-29 00:00:00");
+  const read=db.calls.find(x=>x.sql.includes("FROM app_card_group_mapping_history"));
+  assert.deepEqual(read.binds,["a1","c1",50]);
+});
+
 test("replace executes prepared D1 batch and returns only safe mapping rows",async()=>{
   const db=fakeDb();
   const adapter=createCardGroupD1Adapter({db,resolveAccess:async()=>({canRead:true,canWrite:true})});
@@ -87,6 +105,9 @@ test("replace executes prepared D1 batch and returns only safe mapping rows",asy
   const mappingInsert=batch.stmts.find(x=>x.sql.startsWith("INSERT INTO app_card_group_mappings"));
   assert.match(mappingInsert.binds[0], /^cgm_[a-f0-9]{32}$/);
   assert.equal(mappingInsert.binds[0].length, 36);
+  const historyInserts=batch.stmts.filter(x=>x.sql.startsWith("INSERT INTO app_card_group_mapping_history"));
+  assert.equal(historyInserts.length,1);
+  assert.match(historyInserts[0].binds[0], /^cgh_[a-f0-9]{32}$/);
 });
 
 test("trusted direct super-admin flag reaches the final D1 assertion",async()=>{

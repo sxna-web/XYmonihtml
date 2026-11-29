@@ -1,6 +1,6 @@
 /**
  * Candidate D1 statement plan for Protocol 66.
- * Not imported by Batch 49 Worker. Requires schema review before runtime use.
+ * Imported by the Batch 49 candidate Worker route; not deployed or real-D1 verified.
  */
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -28,6 +28,12 @@ export const CARD_GROUP_READ_SQL = Object.freeze({
     FROM app_card_group_admin_requests
     WHERE admin_user_id = ? AND idempotency_key = ?
     LIMIT 1`,
+  history: `SELECT event_id, admin_user_id, card_id, group_id, action,
+      actor_user_id, request_id, before_json, after_json, created_at
+    FROM app_card_group_mapping_history
+    WHERE admin_user_id = ? AND card_id = ?
+    ORDER BY created_at DESC, event_id DESC
+    LIMIT ?`,
 });
 
 export function buildCardGroupReadStatements(db, { adminId, cardId }) {
@@ -49,7 +55,7 @@ export function buildCardGroupReadStatements(db, { adminId, cardId }) {
 export function buildCardGroupReplaceStatements(db, input) {
   const {
     adminId, actorId, scopeId = null, isSuperAdmin = false, idempotencyKey, requestId, cardId, groupIds,
-    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds, catalogEventIds = [],
+    expectedGroupIds, payloadSha256, beforeJson = "[]", mappingIds, catalogEventIds = [], historyEventIds = null,
   } = input || {};
   if (!db || typeof db.prepare !== "function" ||
       !ID_RE.test(adminId || "") || !ID_RE.test(actorId || "") ||
@@ -65,6 +71,9 @@ export function buildCardGroupReplaceStatements(db, input) {
       !Array.isArray(catalogEventIds) ||
       catalogEventIds.some(id => !ID_RE.test(id || "")) ||
       new Set(catalogEventIds).size !== catalogEventIds.length ||
+      (historyEventIds !== null && (!Array.isArray(historyEventIds) ||
+        historyEventIds.some(id => !ID_RE.test(id || "")) ||
+        new Set(historyEventIds).size !== historyEventIds.length)) ||
       !HASH_RE.test(payloadSha256 || "") ||
       groupIds.length > 100 || expectedGroupIds.length > 100 ||
       [...groupIds, ...expectedGroupIds].some(id => !ID_RE.test(id || "")) ||
@@ -114,6 +123,10 @@ export function buildCardGroupReplaceStatements(db, input) {
   if (catalogEventIds.length !== affectedGroupIds.length) {
     throw new TypeError("INVALID_CATALOG_EVENT_IDS");
   }
+  const resolvedHistoryEventIds = historyEventIds ?? catalogEventIds.map(id => `hist_${id}`);
+  if (resolvedHistoryEventIds.length !== affectedGroupIds.length) {
+    throw new TypeError("INVALID_MAPPING_HISTORY_EVENT_IDS");
+  }
   const catalogEvents = affectedGroupIds.length ? [
     db.prepare(`INSERT INTO app_admin_catalog_state
       (admin_user_id, current_generation, updated_at)
@@ -135,6 +148,19 @@ export function buildCardGroupReplaceStatements(db, input) {
         .bind(catalogEventIds[index], groupId, payload, adminId);
     }),
   ] : [];
+  const historyEvents = affectedGroupIds.map((groupId, index) => {
+    const wasMapped = expected.includes(groupId);
+    const willBeMapped = desired.includes(groupId);
+    const before = JSON.stringify({ active_group_ids: expected, group_id: groupId, mapped: wasMapped });
+    const after = JSON.stringify({ active_group_ids: desired, group_id: groupId, mapped: willBeMapped });
+    return db.prepare(`INSERT INTO app_card_group_mapping_history
+      (event_id, admin_user_id, card_id, group_id, action, actor_user_id,
+       request_id, before_json, after_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`)
+      .bind(resolvedHistoryEventIds[index], adminId, cardId, groupId,
+        willBeMapped ? "mapping_added" : "mapping_removed",
+        actorId, requestId, before, after);
+  });
   const batch = [
     db.prepare(assertSql).bind(
       isSuperAdmin ? 1 : 0, adminId, cardId, adminId, adminId, cardId,
@@ -169,6 +195,7 @@ export function buildCardGroupReplaceStatements(db, input) {
       WHERE app_card_group_mappings.admin_user_id = excluded.admin_user_id`)
       .bind(mappingIds[groupIds.indexOf(groupId)], cardId, adminId, groupId)),
     ...catalogEvents,
+    ...historyEvents,
     db.prepare(`INSERT INTO admin_audit_events
       (actor_user_id, effective_user_id, action, target_type, target_id,
        request_id, before_json, after_json, result, reason, detail)

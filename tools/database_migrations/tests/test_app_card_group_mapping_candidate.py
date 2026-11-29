@@ -126,7 +126,26 @@ class AppCardGroupMappingCandidateTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual((before, after), (1, 1))
 
-    def test_11_mapping_schema_never_copies_redeem_code(self):
+    def test_11_history_events_are_timestamped_and_append_only(self):
+        self.insert_mapping()
+        self.db.execute(
+            """INSERT INTO app_card_group_mapping_history
+               (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
+               VALUES('h1','a1','c1','g1','mapping_added','a1','req-1',
+                 '{"active_group_ids":[],"group_id":"g1","mapped":false}',
+                 '{"active_group_ids":["g1"],"group_id":"g1","mapped":true}')"""
+        )
+        row = self.db.execute(
+            "SELECT created_at,action FROM app_card_group_mapping_history WHERE event_id='h1'"
+        ).fetchone()
+        self.assertTrue(row[0])
+        self.assertEqual(row[1], "mapping_added")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_GROUP_HISTORY_APPEND_ONLY"):
+            self.db.execute("UPDATE app_card_group_mapping_history SET action='mapping_removed' WHERE event_id='h1'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CARD_GROUP_HISTORY_APPEND_ONLY"):
+            self.db.execute("DELETE FROM app_card_group_mapping_history WHERE event_id='h1'")
+
+    def test_12_mapping_schema_never_copies_redeem_code(self):
         columns = {row[1] for row in self.db.execute(
             "PRAGMA table_info(app_card_group_mappings)"
         )}

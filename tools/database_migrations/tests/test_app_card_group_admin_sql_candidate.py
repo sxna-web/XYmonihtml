@@ -117,6 +117,13 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
                SET status='removed',removed_at=CURRENT_TIMESTAMP
                WHERE card_id='c1' AND admin_user_id='a1' AND status='active'"""
         )
+        self.db.execute(
+            """INSERT INTO app_card_group_mapping_history
+               (event_id,admin_user_id,card_id,group_id,action,actor_user_id,request_id,before_json,after_json)
+               VALUES('hist-atomic','a1','c1','g1','mapping_removed','a1','req-atomic',
+                 '{"active_group_ids":["g1"],"group_id":"g1","mapped":true}',
+                 '{"active_group_ids":[],"group_id":"g1","mapped":false}')"""
+        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 """INSERT INTO admin_audit_events
@@ -134,6 +141,10 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
             self.db.execute(
                 "SELECT count(*) FROM app_card_group_admin_requests WHERE idempotency_key='req-atomic'"
             ).fetchone()[0], 0
+        )
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM app_card_group_mapping_history WHERE event_id='hist-atomic'").fetchone()[0],
+            0,
         )
 
     def test_mapping_history_blocks_parent_owner_transfer(self):

@@ -13,6 +13,13 @@ function fixture({canRead=true,canWrite=true,cardStatus="normal",manualDisabled=
       {id:"gx",admin_user_id:"admin2",name:"Other owner",mode:"card",enabled:true},
     ],
     mappings:[],
+    history:[{
+      event_id:"h1",admin_user_id:"admin1",card_id:"card1",group_id:"g1",
+      action:"mapping_added",actor_user_id:"admin1",request_id:"trace-req-123",
+      created_at:"2026-11-29 00:00:00",
+      before_json:'{"active_group_ids":[],"group_id":"g1","mapped":false}',
+      after_json:'{"active_group_ids":["g1"],"group_id":"g1","mapped":true}',
+    }],
   };
   const events=[];
   let failAtomic=false;
@@ -27,6 +34,11 @@ function fixture({canRead=true,canWrite=true,cardStatus="normal",manualDisabled=
       events.push(["load",adminId,cardId]);
       if(adminId!==state.card.admin_user_id||cardId!==state.card.id)return null;
       return {card:state.card,groups:state.groups.filter(g=>g.admin_user_id===adminId && g.mode==="card"),mappings:state.mappings};
+    },
+    async loadCardGroupHistory(adminId,cardId,limit) {
+      events.push(["history",adminId,cardId,limit]);
+      if(adminId!==state.card.admin_user_id||cardId!==state.card.id)return null;
+      return state.history.slice(0,limit);
     },
     async replaceCardGroupsAtomically(input) {
       events.push(["atomic",input]);
@@ -70,6 +82,24 @@ test("GET returns only card groups and never returns redeem code",async()=>{
   assert.equal(r.ok,true);
   assert.deepEqual(r.groups.map(g=>g.id),["g1","g2"]);
   assert.equal(JSON.stringify(r).includes("SECRET-REDEEM"),false);
+});
+
+test("history read returns timestamped mapping changes without card secrets",async()=>{
+  const {service}=fixture();
+  const r=await service.getHistory({...scope,limit:20});
+  assert.equal(r.ok,true);
+  assert.equal(r.events.length,1);
+  assert.equal(r.events[0].groupId,"g1");
+  assert.equal(r.events[0].createdAt,"2026-11-29 00:00:00");
+  assert.equal(JSON.stringify(r).includes("SECRET-REDEEM"),false);
+});
+
+test("history read is limited to the effective admin and rejects invalid limits",async()=>{
+  const {service}=fixture();
+  const forbidden=await service.getHistory({...scope,adminId:"admin2"});
+  assert.equal(forbidden.code,"APP_CARD_READ_FORBIDDEN");
+  const invalid=await service.getHistory({...scope,limit:1000});
+  assert.equal(invalid.code,"INVALID_CARD_HISTORY_SCOPE");
 });
 
 test("expired VIP remains readable but is read-only",async()=>{

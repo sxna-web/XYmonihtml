@@ -82,6 +82,15 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
     };
   }
 
+  async function loadCardGroupHistory(adminId, cardId, limit = 50) {
+    if (!ID_RE.test(adminId || "") || !ID_RE.test(cardId || "") ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) return null;
+    const card = await db.prepare(CARD_GROUP_READ_SQL.card).bind(cardId, adminId).first();
+    if (!card || card.id !== cardId || card.admin_user_id !== adminId) return null;
+    const result = await db.prepare(CARD_GROUP_READ_SQL.history).bind(adminId, cardId, limit).all();
+    return rows(result);
+  }
+
   async function findRequest(adminId, idempotencyKey) {
     return db.prepare(CARD_GROUP_READ_SQL.idempotency)
       .bind(adminId, idempotencyKey).first();
@@ -167,6 +176,7 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
   return Object.freeze({
     accessForAdmin,
     loadCardGroupState,
+    loadCardGroupHistory,
 
     async replaceCardGroupsAtomically(input) {
       const {
@@ -252,6 +262,10 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
           if (typeof globalThis.crypto?.randomUUID !== "function") throw new Error("WEB_CRYPTO_UNAVAILABLE");
           return `evt_${globalThis.crypto.randomUUID().replace(/-/g, "")}`;
         });
+        const historyEventIds = affectedGroupIds.map(() => {
+          if (typeof globalThis.crypto?.randomUUID !== "function") throw new Error("WEB_CRYPTO_UNAVAILABLE");
+          return `cgh_${globalThis.crypto.randomUUID().replace(/-/g, "")}`;
+        });
         batch = buildCardGroupReplaceStatements(db, {
           ...inputWithDigest,
           scopeId,
@@ -260,6 +274,7 @@ export function createCardGroupD1Adapter({ db, resolveAccess }) {
           beforeJson,
           mappingIds,
           catalogEventIds,
+          historyEventIds,
         });
         const results = await db.batch(batch);
         const last = Array.isArray(results) ? results[results.length - 1] : null;

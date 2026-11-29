@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,cardGroupHistory=[],serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -61,7 +61,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_users WHERE id = ?")) return {id:args[0]};
               if (sql.includes("FROM app_cards WHERE code = ?")) return cardLookupMissing ? null : (cardOverride || {id:"card-1",admin_user_id:"u1",days:30,status:"normal",manual_disabled:0,activated_at:null,used_at:null,expires_at:"2099-01-01 00:00:00"});
               if (sql.includes("FROM app_entitlements") && sql.includes("card_id = ? AND device_id = ?")) { reads.push({sql,args}); return replayEntitlement; }
-              if (sql.includes("FROM app_cards WHERE id = ? AND admin_user_id = ?")) return {id:args[0],status:"normal",activated_at:null,used_at:null};
+              if (sql.includes("FROM app_cards WHERE id = ? AND admin_user_id = ?")) return {id:args[0],admin_user_id:args[1],status:"normal",activated_at:null,used_at:null};
               if (sql.includes("FROM admin_app_perms WHERE admin_user_id = ?")) return {links_enabled:1,max_links:3,free_group_enabled:1};
               if (sql.includes("COUNT(*) AS n FROM app_links WHERE admin_user_id = ?")) return {n:0};
               if (sql.includes("COUNT(*) AS n FROM download_links")) return {n:0};
@@ -80,6 +80,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:activations};
               }
               if (sql.includes("FROM app_card_group_mappings WHERE admin_user_id = ? AND group_id = ?")) return {results:cardGroupMappings};
+              if (sql.includes("FROM app_card_group_mapping_history")) return {results:cardGroupHistory};
               if (sql.includes("FROM app_links WHERE admin_user_id = ? AND enabled = 1")) {
                 return {results:appLinks.filter(link=>link.admin_user_id===args[0])};
               }
@@ -121,7 +122,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM node_records n") && sql.includes("app_admin_catalog_events e")) return {results:catalogNodes};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
-                const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests"]) : new Set();
+                const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests","app_card_group_mapping_history"]) : new Set();
                 return {results:args.filter(name=>!missing.has(name)).map(name=>({name}))};
               }
               if (sql.startsWith("PRAGMA table_info(")) {
@@ -192,14 +193,17 @@ test("schema diagnostics expose APP metadata only to a direct super-admin sessio
   assert.equal(json.data.app_structure.verification,"OBSERVED_SCHEMA_ONLY");
   assert.equal(json.data.app_structure.baseline_comparison,"NOT_CONFIGURED");
   assert.equal(json.data.app_structure.compatibility_verdict,"NOT_EVALUATED");
-  assert.equal(json.data.app_structure.tables.length,9);
+  assert.equal(json.data.app_structure.tables.length,10);
   const diagnosticNames=json.data.app_structure.tables.map(table=>table.name);
   assert.ok(diagnosticNames.includes("app_card_group_mappings"));
   assert.ok(diagnosticNames.includes("app_card_group_admin_requests"));
+  assert.ok(diagnosticNames.includes("app_card_group_mapping_history"));
   assert.ok(db.reads.some(x=>x.sql.startsWith("PRAGMA table_info(") && x.sql.includes("app_card_group_mappings")));
   assert.ok(db.reads.some(x=>x.sql.startsWith("PRAGMA table_info(") && x.sql.includes("app_card_group_admin_requests")));
+  assert.ok(db.reads.some(x=>x.sql.startsWith("PRAGMA table_info(") && x.sql.includes("app_card_group_mapping_history")));
   assert.ok(db.reads.some(x=>x.sql.includes("type IN ('trigger','view')") &&
-    x.args.includes("app_card_group_mappings") && x.args.includes("app_card_group_admin_requests")));
+    x.args.includes("app_card_group_mappings") && x.args.includes("app_card_group_admin_requests") &&
+    x.args.includes("app_card_group_mapping_history")));
   assert.equal(db.reads.some(x=>/SELECT .*response_json|SELECT .*payload_sha256/i.test(x.sql)),false);
   assert.equal(json.data.app_structure.tables[0].columns[1].name,"admin_user_id");
   assert.equal(json.data.app_structure.tables[0].columns[1].default_present,true);
@@ -617,9 +621,28 @@ test("Protocol66 card-group route fails closed while mapping tables are absent",
   const {res,json}=await call(db,{path:"/api/user/app-cards/card-1/groups",method:"GET"});
   assert.equal(res.status,503);
   assert.equal(json.code,"CARD_GROUP_SCHEMA_NOT_READY");
-  assert.deepEqual(json.missing,["app_card_group_mappings","app_card_group_admin_requests"]);
+  assert.deepEqual(json.missing,["app_card_group_mappings","app_card_group_admin_requests","app_card_group_mapping_history"]);
   assert.equal(db.batches.length,0);
-  assert.ok(db.writes.every(x => !x.sql.includes("app_card_group_mappings") && !x.sql.includes("app_card_group_admin_requests")));
+  assert.ok(db.writes.every(x => !x.sql.includes("app_card_group_mappings") && !x.sql.includes("app_card_group_admin_requests") && !x.sql.includes("app_card_group_mapping_history")));
+});
+test("VIP admin can read its own card-group append-only history",async()=>{
+  const db=mockDb({
+    activations:activeTrial,cardGroupMappingTable:true,
+    cardGroupHistory:[{
+      event_id:"cgh_event_01",admin_user_id:"u1",card_id:"card-1",group_id:"group-1",
+      action:"mapping_added",actor_user_id:"u1",request_id:"trace-1",
+      before_json:'{"active_group_ids":[],"group_id":"group-1","mapped":false}',
+      after_json:'{"active_group_ids":["group-1"],"group_id":"group-1","mapped":true}',
+      created_at:"2026-11-29 05:00:00",
+    }],
+  });
+  const {res,json}=await call(db,{path:"/api/user/app-cards/card-1/groups/history",method:"GET"});
+  assert.equal(res.status,200);
+  assert.equal(json.events.length,1);
+  assert.equal(json.events[0].groupId,"group-1");
+  assert.equal(json.events[0].action,"mapping_added");
+  assert.equal(json.events[0].createdAt,"2026-11-29 05:00:00");
+  assert.equal(JSON.stringify(json).includes("redeem"),false);
 });
 test("active seven-day trial admins pass the VIP gate but schema absence remains isolated",async()=>{
   const db=mockDb({activations:activeTrial,missingCardGroupTables:true});
