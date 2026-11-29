@@ -90,7 +90,8 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         before = self.db.execute(
           "SELECT id,device_id,starts_at,expires_at,purge_at,status FROM app_entitlements WHERE card_id='card1'"
         ).fetchone()
-        self.transfer()
+        final_rows = self.transfer()
+        self.assertEqual(final_rows, [("card1","new",1)])
         after = self.db.execute(
           "SELECT id,device_id,starts_at,expires_at,purge_at,status FROM app_entitlements WHERE card_id='card1'"
         ).fetchone()
