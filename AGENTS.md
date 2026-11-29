@@ -172,3 +172,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - group source attach/detach 已有 group-scoped node upsert/tombstone，与 app_group_sources mutation 同批；不得误删同 source 在其他 group 的节点。
 - 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`（已追加本次补充）。继续前必须读取。
 - 真实 D1/Cloudflare/部署/合并仍未执行；APP 客户端同步闭环仍未完成。
+
+
+## 2026-11-29｜A+B snapshot completeness 与设备级 cleanup 规则
+
+- 最新候选代码验证 HEAD：`8a8c76bf65fdb7b308ef7377ed0c5876d565811b`；Run `46222693351` success，145 项 SQLite/mock-D1/Node 自动化测试通过。
+- GET V2 有 `snapshot_complete`；若卡密分组查询错误，APP 必须保留 last-known-good，不得将缺失组误判为删除。
+- assigned member/card mapping/entitlement 的设备级权限变化不得使用全局 node tombstone；APP 在完整 snapshot 下做 per-admin snapshot diff，并仅对本设备远端映射执行 server_time + 86400 的本地待清理逻辑。手动节点、其他订阅来源、历史本地组禁止纳入。
+- APP 端 snapshot diff / Room atomic snapshot / WorkManager cleanup 仍未实现；继续前读取最新独立会话记录。
