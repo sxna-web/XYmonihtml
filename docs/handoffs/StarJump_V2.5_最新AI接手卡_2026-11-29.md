@@ -892,3 +892,15 @@
 - A+B 基线与 DEV1 报告已追加纠正；6.00.50 原始 ZIP README 状态已纠正为已上传。原始 ZIP 只读保留。
 - 本批未修改 Kotlin/ZIP、未运行 Gradle/Room instrumentation/真机，未触碰真实 D1/Worker部署/Secrets/PR merge。
 - 下一批唯一优先：基于原始 6.00.50 ZIP 独立构建新的 DEV 源码副本，完整重建动态 A+B，并实现默认空分组/自动更新；保护手动节点、其他订阅来源和历史数据。
+
+## 2026-11-29｜第663批 APP DEV-A1 基础清理接续（最新）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-663-app-dev-a1-foundation.md`；commit `a867151646d27f347b4d1468db44be67bd6c65de`。
+- 实施报告：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV-A1_基础清理与默认空分组实施记录_2026-11-29.md`；commit `9cc21eb3bb14e371417882379185751248fd63dc`。
+- DEV-A1 从锁定的原始 6.00.50 ZIP 独立生成，不是缺失的 DEV1 ZIP；原始 ZIP 不变。源码包 2,414,739 bytes，SHA-256 `dae174155ce52ca539d5303b314bf38fd999157cfea23b24872e32c5d95bcfc7`，本轮 ZIP integrity PASS。
+- 已完成 APP 固定五槽/旧静态 URL 代码清除、启动不再创建旧槽、默认本地空分组显示、显式远端空组 UI 标记、Room 8→9 additive migration、普通订阅刷新拒绝处理 StarJump 保留组。
+- Python/SQLite 合成测试 6/6 PASS；patch 对原始解包目录应用检查通过。Gradle/Kotlin 编译、Room instrumentation、真机、Worker/D1/Staging/生产未测试。
+- APP 动态同步闭环仍未完成：groups V2 parser、全 entitlement token 聚合、完整快照校验、Room 原子同步、last-known-good、per-admin generation/tombstone、WorkManager 24h cleanup、ACK-after-commit、自动同步调度均待实现。
+- DEV-A1 ZIP 当前只在本轮工作容器，尚未上传 GitHub 二进制路径。原始 ZIP 保持只读。不得把本批称为完整 A+B 或可安装 APK。
+- 本批未操作真实 D1/Worker/Cloudflare/Secrets，没有部署或 PR merge。
+- 下一批唯一优先：核对候选 Worker V2 groups/ACK 真实代码与协议字段，再实现 APP V2 parser、全 token 聚合、admin-scoped complete snapshot 和 Room 原子 upsert/diff；之后接 WorkManager 24h cleanup 与 ACK-after-commit。
