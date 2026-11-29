@@ -1296,3 +1296,17 @@
   3. 检查是否有新的DEV-A2可读源码/Artifact线索；没有则不重复扫描旧路径、不要求用户重复上传。
   4. 聚焦APP实际响应数组处理、Room userOrder与H1/H2/H3 hash canonicalization，确认Worker稳定排序与APP hash/显示逻辑兼容。
   5. 保持feature候选分支，不merge/deploy；不连接真实D1，除非另有明确授权。
+
+
+---
+
+## 2026-11-30｜第692批 A+B 响应顺序与哈希边界复核（最新）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-30-692-worker-response-order-and-hash-boundary-audit.md`。
+- 审计报告：`docs/audits/StarJump_Worker49_V2目录数组输出顺序与H1H2H3哈希边界复核_第692批_2026-11-30.md`。
+- 第692批只读审计确认：Worker catalogs按admin ID排序、nodes按name/id、CARD provenance数组排序、tombstones按admin/generation（候选DDL已保证该键唯一）；但groups由public/assigned、CARD、FREE不同查询依次插入Map，输出保留首次插入顺序，没有统一全局group comparator。entitlement元数据created_at并列时无ID tie-break。
+- Worker stableJson只排序对象键、保持数组顺序；未被V2 GET/ACK调用。Worker ACK只校验客户端hash为64位hex，不重算内容；ack_count是请求数组长度。H1/H2/H3 canonicalization仍未冻结。
+- DEV-A2实施记录无canonicalizer细节；GitHub main的DEV-A2目录当前只有README，APP候选分支376 entries无Kotlin源码目录；本批未取得ZIP/PATCH字节、未解压/复算SHA，也未要求用户重复上传。
+- 既有CI #292 / run `46282341528`重新核验SUCCESS，head匹配Worker候选HEAD `45fab8d9034f32651a862c93569e14db6b943c69`；未重跑CI。
+- 下一批唯一优先：取得DEV-A2可读源码的新证据，核对Kotlin canonicalizer、Room DAO/UI排序、ACK DTO与pending/retry；源码仍不可读时，不改算法/不实施异hash409，继续维护响应排序契约与固定向量schema。
+- 本批未修改业务代码/测试/DDL/DML/Secrets；未执行真实D1、APP Gradle/Room/真机、Staging/生产；未merge/deploy。
