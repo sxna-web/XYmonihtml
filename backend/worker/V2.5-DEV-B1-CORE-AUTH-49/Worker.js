@@ -5059,6 +5059,10 @@ async function appRedeemRoute(req, env, url, ctx) {
 async function runEntitlementMaintenance(db) {
   const expiryPredicate = `e.status='active' AND (
     datetime(e.expires_at) <= datetime('now')
+    OR NOT EXISTS (
+      SELECT 1 FROM app_cards c
+       WHERE c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+    )
     OR EXISTS (
       SELECT 1 FROM app_cards c
        WHERE c.id = e.card_id AND c.admin_user_id = e.admin_user_id
@@ -5599,7 +5603,7 @@ async function appLinksForDevice(req, env, url) {
       JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
       WHERE e.device_id = ? AND e.status = 'active'
         AND datetime(e.expires_at) > datetime('now')
-        AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
+        AND c.id IS NOT NULL AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
         AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
       ORDER BY e.created_at DESC`,
   ).bind(deviceId).all();
@@ -6049,7 +6053,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
                  THEN 1 ELSE 0 END AS entitlement_current,
             CASE WHEN e.status = 'active'
                    AND (datetime(e.expires_at) <= datetime('now')
-                     OR c.status <> 'used' OR COALESCE(c.manual_disabled, 0) <> 0
+                     OR c.id IS NULL OR c.status <> 'used' OR COALESCE(c.manual_disabled, 0) <> 0
                      OR (c.expires_at IS NOT NULL AND datetime(c.expires_at) <= datetime('now')))
                  THEN 1 ELSE 0 END AS expiry_pending,
             unixepoch(e.expires_at) AS expires_at_epoch,
