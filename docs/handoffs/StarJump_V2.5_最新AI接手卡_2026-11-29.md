@@ -740,3 +740,15 @@
 - 只读审计确认目前没有 super CARD owner-transfer route/service。只改 `app_cards.admin_user_id` 会让已激活卡的 `app_entitlements.admin_user_id` 与 card owner JOIN 失配，设备 CARD 访问可能中断；FREE grant 独立保留旧 admin scope。
 - 已激活/已使用卡密能否转移、entitlement/device continuity 与 FREE grant 处理未得到用户确认。推荐默认先只允许未激活/未使用卡转移，但该建议尚未冻结。
 - 本批无代码/DDL/测试改动，无真实 D1/部署/生产操作。下一步需要用户确认“已激活/已使用卡密是否允许转移”；确认前不实施 owner-transfer mutation。
+
+
+
+
+## 2026-11-29｜第656批最新接手状态（CARD owner-transfer 阻断与撤回）
+
+- 最新独立记录：docs/handoffs/sessions/2026-11-29-656-card-owner-transfer-policy-block.md（main commit 88562317043cee0a5f84373121f55f09955271f0）。
+- 第655批已确认的业务阻断仍有效：用户未确认已激活/已使用卡密能否转移；只改 card owner 会造成旧 entitlement JOIN 失配，FREE grant 仍独立旧 admin scope。
+- 第656批短暂候选 owner-transfer SQL plan/adapter/migration/Worker route/tests 已全部撤回。当前候选分支无 owner-transfer route/service/DDL/migration/tests；规格草案仅 BLOCKED/DRAFT ONLY。
+- 临时实现 Run 46236666899 的 258 项通过不得作为交付/部署验收。撤回后当前 HEAD 8d968cdf4ca992ca27c0ebbacba5bd900a9e5c4f，Run 46236974945 SUCCESS，235 项 GitHub runner SQLite/Node/mock-D1 tests、Worker syntax PASS。
+- 未执行真实 D1、Worker 部署、Staging/生产、PR merge 或 APK build/sign。
+- 等待用户回答：超级管理员是否允许转移已激活/已使用卡密？确认前禁止重新实施任何 owner mutation。
