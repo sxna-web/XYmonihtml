@@ -904,7 +904,8 @@ test("APP card redemption commits card, entitlement, free grant and catalog refr
   const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_entitlements")));
   assert.ok(batch);
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET status='used'")));
-  assert.ok(batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_free_grants")));
+  const freeGrant=batch.find(sql=>sql.includes("INSERT INTO app_free_grants"));
+  assert.ok(freeGrant);assert.match(freeGrant,/NOT EXISTS/);
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_card_events")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
   const catalogEvent=db.writes.find(write=>write.sql.includes("INSERT INTO app_admin_catalog_events"));
