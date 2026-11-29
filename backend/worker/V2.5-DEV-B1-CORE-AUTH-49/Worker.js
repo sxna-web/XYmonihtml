@@ -6071,6 +6071,15 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     }
   }
   if (!authorizedEntitlements.length) return fail("授权令牌无效", 403, { code: "BAD_TOKEN" });
+  // V2 is an authoritative complete snapshot: every active entitlement bound
+  // to this device must be represented by a valid matching token. Legacy
+  // clients may still read only the card covered by their single token, but
+  // V2 must fail closed rather than silently omit another admin/card scope.
+  if (wantsV2 && authorizedEntitlements.length !== entitlements.length) {
+    return fail("部分有效卡密授权令牌缺失或无效，不能生成完整分组快照", 403, {
+      code: "INCOMPLETE_ENTITLEMENT_SET",
+    });
+  }
 
   const adminIds = [...new Set(authorizedEntitlements.map(x => x.admin_user_id).filter(Boolean))];
   if (!adminIds.length) return fail("授权数据无效", 403, { code: "ENTITLEMENT_INVALID" });
