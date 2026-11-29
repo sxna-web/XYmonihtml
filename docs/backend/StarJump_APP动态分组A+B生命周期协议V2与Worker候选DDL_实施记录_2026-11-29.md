@@ -90,3 +90,17 @@ V2 增加数据库约束/触发器：
 最终本地 SQLite in-memory 8 项测试全部通过（8/8 PASS），覆盖管理员隔离、generation 严格连续、设备进度独立且有界、24h deadline 与 NULL 拒绝、重复删除历史、ACK scope/generation/deadline、幂等重放、append-only 与触发器存在。测试运行使用与最终 GitHub DDL/测试脚本一致的完整断言集；不是 Cloudflare D1 测试。
 
 GitHub combined status 对最终 HEAD 返回空 statuses；当前没有可引用的 V2 Actions run 证据，因此 GitHub workflow 执行状态仍标记为待核验，不能声称 CI PASS。
+
+
+## 2026-11-29｜Worker 逐节点事件与来源/授权可见性续批
+
+- Worker 候选代码验证 HEAD：`59486a3bedad5df9d56f4f6071e1ed0c676aba4c`，分支 `feature/starjump-worker-dynamic-groups-ab`。
+- Clean CI Run：`46222099456` success；SQLite schema 8/8、Worker bulk event SQL 3/3、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 104/104，Worker syntax PASS，共 143 项。
+- commitTask 已从 group-only refresh 扩展为逐节点 upsert/tombstone 批量事件；disableMissing=true 才为缺失节点写 24h tombstone。
+- 来源停用/拒绝审核/归档/解除归属会追加 per-node tombstones；来源恢复只对 enabled nodes 追加 upsert。
+- 卡密激活、已激活卡密手动停用、entitlement rebind/expiry 会追加管理员目录 refresh events；FREE grant 仍永久保留。
+- GET V2 tombstone query 已排除被更高 generation 同资源 upsert 取代的旧 tombstone。
+- Protocol66 CARD mapping adapter 在 Worker49 候选路由已接入，mapping replace 与事件同 batch。
+- 自动化测试不代表真实 D1、Staging、APP 真机或生产验证。V2 DDL 未执行，Worker 未部署，PR 未合并。
+- APP DEV1 ZIP 本体仍待取得；APP V2 parser、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 未完成。
+- 详细会话归档：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`。
