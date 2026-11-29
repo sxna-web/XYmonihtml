@@ -234,3 +234,54 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 8. 对按设备授权变化的可见性（assigned member、card mapping、entitlement 失效等），不能写全局 node tombstone，否则会误删其他设备仍可见的节点。Worker 写 admin group refresh upsert，GET V2 返回该设备的完整有效 catalogs/groups；APP 必须按 admin scope 对比 last-known-good 的远端映射快照，将本设备快照中消失的远端映射标为本地待清理 tombstone，并以响应 server_time + 86400 秒作为 cleanup deadline。只有 snapshot 完整且无 card_groups_error 时才能执行差异；若卡密分组查询错误，保留 last-known-good，不得把缺失组当删除。手动节点、其他订阅来源和历史本地组不参与该差异。
 
 9. Entitlement 可见性以授权本身和卡密状态共同判定：entitlement 到期、卡密状态不再为 used、manual_disabled 非 0、或卡密 expires_at 到期，均视为 APP entitlement 不再有效。Worker 定时维护使用同一 predicate 标记 expired，并与管理员目录 refresh event 同一 D1 batch；FREE grant 不随卡密失效自动撤销。
+
+## 13. 2026-11-29｜Worker 逐节点事件、来源恢复与授权可见性补充
+
+本节记录候选实现，不改变第 1–10 节的授权、历史数据保护和 24 小时语义。
+
+### 13.1 逐节点目录事件
+
+- commitTask 已改为受控 bulk SQL：按管理员把本次真实新增/更新节点与 disableMissing 缺失节点编码为有序 JSON，使用单条 CTE + json_each(?) 批量插入 node events。
+- 每条事件在同一管理员 generation 序列中严格递增；节点 upsert/disableMissing、目录事件、sync task/log/audit 处于同一 D1 batch。
+- disableMissing=false 不产生缺失节点 tombstone；disableMissing=true 才对确实缺失的远端映射节点产生 tombstone。
+- 同资源仍处于最新状态的 tombstone 不会因重复同步被重复追加；资源后续 upsert 恢复后，GET V2 会抑制更高 generation upsert 已取代的旧 tombstone。
+- 单管理员单批超过 10,000 条 node events 当前 fail-closed；未实现跨批拆分，以免破坏 generation 连续性和业务同批原子性。
+
+### 13.2 来源可见性与恢复
+
+- source disable、approval reject、archive、ownership unassign 等可见性变化，为关联 group 写 refresh event，并为该 source 下对应节点写 node tombstones。
+- source re-enable / approval restore 时，只对当前 enabled=1 且来源可见的节点写 node upsert；不会复活已停用节点。
+- group source attach/detach 按目标 group 精确写 node upsert/tombstone；同一 source 在其他 group 的节点不受 detach 影响。
+- source group 关联集合通过 snapshot CAS guard 防止并发 attach/detach 漏记事件。
+
+### 13.3 卡密与 entitlement 变化
+
+- 新卡密激活、已激活卡密手动停用、entitlement rebind、entitlement expiry 会为管理员目录追加 refresh event；事件与相应业务写入同一 D1 batch。
+- entitlement expiry predicate 同时检查 entitlement 自身 expiry，以及关联卡密是否已停用、manual_disabled 或卡密 expiry；过期候选列表、CAS guard、status update 和目录 refresh 在一个 batch 内完成。
+- 这些属于管理员目录 refresh，不等同于对所有设备广播全局 node tombstone。卡密/成员/授权造成的设备级可见性变化仍必须由 APP 在 snapshot_complete=true 的完整 V2 snapshot 下按 device_id + admin_user_id 比较远端映射；对当前设备不再可见的 StarJump Remote 映射本地创建 server_time + 86400 cleanup deadline。snapshot 不完整时必须保留 last-known-good。
+- FREE grant 当前无撤销路由，既有 FREE grant 继续按正式规则永久保留；不能为方便实现增加撤销或到期语义。
+
+### 13.4 定时任务可靠性
+
+- scheduled handler 将 VIP card maintenance、node lifecycle、entitlement maintenance 分别包装为独立的 Promise 任务；某一任务同步抛错或异步失败不再跳过后续维护任务。
+- entitlement expiry candidate 查询与批量 UPDATE 使用显式空参数 bind()，保证 D1 statement 在 batch 中有稳定 SQL/bind 形态，也便于 mock-D1 验证。
+
+### 13.5 最新候选验证证据
+
+- 候选分支：feature/starjump-worker-dynamic-groups-ab。
+- 验证 HEAD：dd878150e66570bed90682accd8de113bb91cff2。
+- Worker.js blob：153aeaeea83f37cdfb58767ba57e0f5730ae096d。
+- Worker integration tests blob：fd0e11af39c8723ed6827eddd3a03ceaa80d0748。
+- Worker bulk SQL SQLite tests blob：35fc24241f613a89e117d8a89fca92ce9bad4cab。
+- V2 DDL blob：6fd62f714d28aa867a55d98aa3f44a57b13db23e；workflow blob：21e9637625456ddcf6167ef489cc30a987a29fa6。
+- GitHub Actions Run 46223417470 success：V2 schema SQLite 8/8、Worker bulk event SQL SQLite 4/4、Protocol66 CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler integration 108/108、Worker syntax PASS；合计 148 项自动化测试/断言通过。
+- 上述仅是 GitHub runner SQLite in-memory / mock-D1 / Node handler integration；不是 Cloudflare 真实 D1、Staging、APP 真机或生产验证。
+
+### 13.6 仍未完成
+
+- APP DEV1 ZIP 本体仍待用户提供/上传；不能凭旧报告重建或回退到 6.00.47/6.00.48。
+- APP V2 parser、Room 原子 snapshot、last-known-good、设备级 snapshot diff、独立远端映射保护、WorkManager 24h cleanup、cleanup ACK-after-commit 尚未实现/验证。
+- Room instrumentation、Kotlin/Gradle build、真机安装升级均未完成。
+- 真实 D1 DDL/DML 未执行；Worker 未部署；Cloudflare 未修改；Staging/生产未验证；PR #2 未合并。
+- 仍需独立审计影响 APP 可见性的边缘 mutation paths，尤其管理员权限/免费组配置、未来 grant revoke，以及 node/source status mutation。不能因为本批 CI 全绿就宣称 mutation coverage 已完全闭环。
+- 所有生产边界不变：真实 D1 migration、Worker/Staging/生产部署、Cloudflare Secrets 修改和 PR merge 均需用户另行明确授权。
