@@ -1339,3 +1339,16 @@
 - APP DEV-A2 H3持久化/重试实现仍不可读。**不得现在启用异hash409**，避免旧客户端重试不兼容。先核实APP重启后是否复用同一持久化result hash。
 - 下一批：核对DEV-A2实施记录中pending tombstone/H3持久化语义；若无源码，则设计hash-aware SQLite mock与A1–A14回归用例。H2另立任务。
 - 本批只更新文档；无代码/测试/DDL/DML、无真实D1/部署/merge。
+
+
+---
+
+## 2026-11-30｜第695批 A+B APP H3持久化证据与ACK模型（最新）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2_H3持久化证据缺口与ACK摘要冲突SQLite模型_第695批_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-695-app-h3-persistence-evidence-and-ack-sqlite-model.md`。
+- DEV-A2实施文档只证明Room v10有墓碑映射、WorkManager延迟清理、ACK可重试、服务端确认后标记本地ACK；未说明result_hash存储字段、canonicalization version、cleanup outcome和进程重启后hash复用。不能认定APP一定未实现，但证据不足以启用异hash409。
+- main DEV-A2目录仍只有README；APP候选branch 376 entries无Kotlin/Java源码；未重复旧搜索，不要求用户重传。
+- 本地Python内存SQLite模型4/4：复现当前INSERT OR IGNORE异hash静默忽略；验证候选同hash幂等及同batch冲突回滚。仅合成模型，不是仓库测试或真实D1。
+- Worker仍未比较既有ACK result_hash；ack_count为请求长度。H2同generation异snapshot_hash独立挂账。
+- 下一批：先准备离线hash-aware mock测试patch（mock保存result_hash、验证唯一键冲突与batch rollback），不改变handler语义；补H3-15..22规格。只有APP跨重启稳定hash证据成立后才评审Worker异hash409。
+- 本批仅文档/内存模型；无代码/测试/DDL/DML/CI/真实D1/Android/Room/真机/部署/merge。
