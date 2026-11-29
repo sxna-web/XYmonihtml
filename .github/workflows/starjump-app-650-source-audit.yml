@@ -127,7 +127,7 @@ jobs:
               "StarJumpEntitlementEntity.kt",
               "ActivationActivity.kt",
               "GroupFragment.kt", "ProxyGroup.kt", "RawUpdater.kt",
-              "SagerDatabase.kt",
+              "SagerDatabase.kt", "ReferenceSubscription.kt",
           }
           with zipfile.ZipFile(archive) as zf:
               for name in zf.namelist():
@@ -174,7 +174,9 @@ jobs:
           terms = ("proxy_groups", "ProxyGroupEntity", "ProxyGroupDao", "groupDao()",
                    "SagerDatabase.instance", "groupList", "groupListAdapter",
                    "GroupFragment", "GroupViewModel", "subscription group",
-                   "StarJumpEntitlementStore.readAll")
+                   "StarJumpEntitlementStore.readAll", "isStarJumpReservedGroup",
+                   "starJumpBuiltIn", "ReferenceSubscription", "sourceUrlFor",
+                   "starjumpReserved", "StarJumpGroup")
           hits = []
           with zipfile.ZipFile(archive) as zf:
               for name in zf.namelist():
