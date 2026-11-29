@@ -1,0 +1,765 @@
+diff --git a/6.00.50-DEV-A1-CHANGELOG.md b/6.00.50-DEV-A1-CHANGELOG.md
+new file mode 100644
+index 0000000..f887af9
+--- /dev/null
++++ b/6.00.50-DEV-A1-CHANGELOG.md
+@@ -0,0 +1,16 @@
++# StarJump APP 6.00.50 DEV-A1｜动态分组基础清理
++
++- 基线：`StarJump-6.00.50-source.zip`（原始 ZIP 保持只读）
++- 类型：从原始 6.00.50 独立建立的 DEV-A1 源码副本；不是缺失的 DEV1 ZIP，也不覆盖任何历史包。
++- 本批完成：
++  1. 移除五个固定槽位的 `ReferenceSubscription` 实现和固定 Paste.gg / starjump scheme 源码 URL。
++  2. 启动流程不再创建五个固定组、不再按旧 URL 刷新；仅确保本地默认空分组并执行已有节点测速。
++  3. `ProxyGroup` 增加显式 `starJumpRemote` 标记；旧 `starJumpBuiltIn` 仅作为历史本地记录保护标记，不再通过 URL 或显示名推断远端身份。
++  4. Room 8→9 仅增加 `starJumpRemote` 列，迁移不删除/清空任何历史 group、node、rule 或 entitlement。
++  5. 默认本地空分组在 DataStore、GroupFragment 和主配置分组页始终可见；明确标记的远端空分组也不会因零节点被 UI 过滤。
++  6. 普通订阅更新器拒绝处理 StarJump 远端/历史保留组，防止回退到旧静态订阅或旧 URL。
++  7. 新增 6 项 Python 静态/SQLite 回归测试。
++- 本批未完成：groups V2 网络请求与解析、完整快照校验、Room 远端映射表和原子同步、last-known-good、per-admin generation/tombstone、WorkManager 24h cleanup、ACK-after-commit、启动/激活/前台自动同步触发。
++- 测试：`python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v`，6/6 PASS。
++- 未执行：Gradle/Kotlin 编译（环境无 Android SDK 且无 Gradle wrapper 缓存）、Room instrumentation、真机、Worker/D1 联调。
++- 不代表 APK 可安装/已签名；不代表 APP 动态同步闭环完成。
+diff --git a/6.00.50-DEV-A1-STATUS.md b/6.00.50-DEV-A1-STATUS.md
+new file mode 100644
+index 0000000..c2d99d5
+--- /dev/null
++++ b/6.00.50-DEV-A1-STATUS.md
+@@ -0,0 +1,20 @@
++# DEV-A1 状态边界
++
++此源码包是从锁定的 6.00.50 原始 ZIP 独立派生的第一个基础开发副本。此前报告中的 DEV1 ZIP 字节未取得，因此没有把 DEV1 报告冒充为当前源码。
++
++## 已编码
++- 五槽位初始化/静态源逻辑删除。
++- 旧静态 URL 常量和 ReferenceSubscription 源文件删除。
++- 默认本地空分组保留显示。
++- 显式远端分组标记和 Room 8→9 additive migration。
++- 普通订阅刷新不能处理 StarJump 保留组。
++
++## 已测试
++- Python 3.13 环境下 6 项静态与 SQLite 合成迁移测试通过。
++
++## 未测试
++- Kotlin/Gradle 编译、Room instrumentation、Android 设备升级与真机行为。
++- Worker API、真实 D1、Staging、生产。
++
++## 下一阶段
++实现 API V2 parser、全授权 token 聚合读取、admin-scoped 完整快照校验、Room 原子 upsert/diff、last-known-good、WorkManager deadline cleanup 和 ACK-after-commit。必须先逐字段核对候选 Worker 当前响应契约。
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
+index 5fee797..4859bac 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
+@@ -5,8 +5,6 @@ import io.nekohasekai.sagernet.database.DataStore
+ import io.nekohasekai.sagernet.database.GroupManager
+ import io.nekohasekai.sagernet.database.ProfileManager
+ import io.nekohasekai.sagernet.database.SagerDatabase
+-import io.nekohasekai.sagernet.group.GroupUpdater
+-import io.nekohasekai.sagernet.group.ReferenceSubscription
+ import io.nekohasekai.sagernet.bg.proto.UrlTest
+ import io.nekohasekai.sagernet.ktx.Logs
+ import kotlinx.coroutines.Dispatchers
+@@ -18,7 +16,7 @@ import kotlinx.coroutines.sync.withPermit
+ import kotlinx.coroutines.withContext
+ import kotlinx.coroutines.delay
+ 
+-/** Refreshes every configured remote subscription, then tests the selected group once per app process start. */
++/** Keeps the local empty-state group available, then tests saved nodes once per app process start. */
+ object AutoNodeStartup {
+     suspend fun refreshAndTestSelectedGroup() {
+         // A manual test may already own the shared gate when MainActivity starts.
+@@ -38,16 +36,12 @@ object AutoNodeStartup {
+         }
+         try {
+             withContext(Dispatchers.IO) {
+-                // Ensure the normal ungrouped/basic bucket exists first (fresh installs
+-                // rely on it for ordinary imports), then create the reference subscription
+-                // bucket and select it only on first creation.
+-                DataStore.currentGroup()
+-                val referenceGroups = ReferenceSubscription.ensureGroups()
++                // Ensure the local empty-state bucket exists. This is not one of the
++                // retired fixed slots and has no URL, token, admin or card binding.
+                 val group = DataStore.currentGroup()
+                 val groupId = group.id
+ 
+                 // Apply delay sorting to groups that predate this default exactly once.
+-                // After migration, a user's explicit sorting choice remains persistent.
+                 if (!DataStore.delaySortDefaultsApplied) {
+                     val existingGroups = SagerDatabase.groupDao.allGroups()
+                     for (existingGroup in existingGroups) {
+@@ -62,54 +56,6 @@ object AutoNodeStartup {
+                 // Remember the user's choice. If it changes while testing, never override it.
+                 val selectedAtStart = DataStore.selectedProxy
+ 
+-                // Only the dedicated built-in group uses the EightDegree-compatible source.
+-                // Do not overwrite or refresh unrelated user subscriptions.
+-                val configuredSubscriptions = referenceGroups.filter {
+-                    !ReferenceSubscription.sourceUrlFor(it).isNullOrBlank()
+-                }
+-                if (configuredSubscriptions.isNotEmpty()) {
+-                    GroupManager.userInterface?.onStartupRefreshProgress(
+-                        "正在更新星跃节点（${configuredSubscriptions.size}/5）…"
+-                    )
+-                }
+-                var refreshedCount = 0
+-                var failedCount = 0
+-                for (subscriptionGroup in configuredSubscriptions) {
+-                    try {
+-                        // Atomic claim: never invoke executeUpdate() for a group already
+-                        // being refreshed, because that API intentionally cancels duplicates.
+-                        if (GroupUpdater.executeUpdateIfIdle(subscriptionGroup, false)) {
+-                            refreshedCount++
+-                        } else if (GroupUpdater.updating.contains(subscriptionGroup.id)) {
+-                            // A user/background refresh already owns this group; do not cancel it
+-                            // and do not misreport it as a failed network download.
+-                            Logs.d("Startup subscription refresh already running; leaving it untouched")
+-                        } else {
+-                            // executeUpdateIfIdle returns false after GroupUpdater has handled
+-                            // and reported a download/parse failure. Count it so the startup
+-                            // status accurately says that saved nodes are being used as fallback.
+-                            failedCount++
+-                            Logs.w("Startup subscription refresh returned failure for group ${subscriptionGroup.id}")
+-                        }
+-                    } catch (e: kotlinx.coroutines.CancellationException) {
+-                        throw e
+-                    } catch (e: Exception) {
+-                        failedCount++
+-                        // One unavailable source must not block the other StarJump slots
+-                        // or prevent testing the last saved nodes in the selected group.
+-                        Logs.w("Automatic subscription refresh failed for group ${subscriptionGroup.id}", e)
+-                    }
+-                }
+-                if (configuredSubscriptions.isNotEmpty()) {
+-                    val resultMessage = when {
+-                        refreshedCount > 0 && failedCount > 0 -> "星跃节点更新完成：成功 $refreshedCount 组，失败 $failedCount 组；正在测试节点…"
+-                        refreshedCount > 0 -> "星跃节点更新完成：成功 $refreshedCount 组，正在测试节点…"
+-                        failedCount > 0 -> "星跃节点更新失败，正在使用各组本地已有节点…"
+-                        else -> "没有已配置的星跃备用链接，正在测试本地节点…"
+-                    }
+-                    GroupManager.userInterface?.onStartupRefreshProgress(resultMessage)
+-                }
+-
+                 // Do not test a different group if the user changed groups during refresh.
+                 if (DataStore.currentGroupId() != groupId) {
+                     GroupManager.userInterface?.onStartupRefreshProgress(
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt b/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
+index b362999..170de11 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
+@@ -63,12 +63,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
+     fun isRunningTest(): Boolean = runningTestGate.get()
+ 
+     private fun canRestoreGroup(group: ProxyGroup, allGroups: List<ProxyGroup>): Boolean {
+-        if (group.isStarJumpReservedGroup() && group.name == "星跃节点 01") return true
+-        val nodeCount = SagerDatabase.proxyDao.countByGroup(group.id)
+-        if (nodeCount > 0L) return true
+-        // Keep the sole basic bucket usable on a fresh database. Empty secondary
+-        // groups are hidden and must not remain the active group after restart.
+-        return group.ungrouped && allGroups.size == 1
++        // The ordinary local empty bucket is always available as the APP empty-state
++        // container. It is not a remote group and has no server identity or URL.
++        if (group.ungrouped || group.isStarJumpManagedGroup()) return true
++        return SagerDatabase.proxyDao.countByGroup(group.id) > 0L
+     }
+ 
+     fun currentGroupId(): Long {
+@@ -78,9 +76,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
+             val selected = SagerDatabase.groupDao.getById(currentSelected)
+             if (selected != null && canRestoreGroup(selected, groups)) return selected.id
+         }
+-        val group = groups.firstOrNull {
+-            it.isStarJumpReservedGroup() && it.name == "星跃节点 01"
+-        } ?: groups.firstOrNull { canRestoreGroup(it, groups) }
++        val group = groups.firstOrNull { it.ungrouped }
++            ?: groups.firstOrNull { canRestoreGroup(it, groups) }
+         val groupId = group?.id ?: SagerDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+         selectedGroup = groupId
+         return groupId
+@@ -93,9 +90,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
+             val selected = SagerDatabase.groupDao.getById(currentSelected)
+             if (selected != null && canRestoreGroup(selected, groups)) return selected
+         }
+-        val group = groups.firstOrNull {
+-            it.isStarJumpReservedGroup() && it.name == "星跃节点 01"
+-        } ?: groups.firstOrNull { canRestoreGroup(it, groups) }
++        val group = groups.firstOrNull { it.ungrouped }
++            ?: groups.firstOrNull { canRestoreGroup(it, groups) }
+             ?: ProxyGroup(ungrouped = true).apply {
+                 id = SagerDatabase.groupDao.createGroup(this)
+             }
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
+index 3a8868d..aae05bd 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
+@@ -24,7 +24,10 @@ data class ProxyGroup(
+     var landingProxy: Long = -1L,
+     /** Reserved app-managed group; its source identifier is never stored in the subscription URL field. */
+     @ColumnInfo(defaultValue = "0")
+-    var starJumpBuiltIn: Boolean = false
++    var starJumpBuiltIn: Boolean = false,
++    /** A server-owned dynamic StarJump group; never inferred from its display name or URL. */
++    @ColumnInfo(defaultValue = "0")
++    var starJumpRemote: Boolean = false
+ ) : Serializable() {
+ 
+     @Transient
+@@ -92,14 +95,14 @@ data class ProxyGroup(
+         }
+     }
+ 
+-    /** True only for StarJump's reserved built-in subscription; never infer by display name. */
+-    fun isStarJumpReservedGroup(): Boolean {
+-        if (type != GroupType.SUBSCRIPTION) return false
+-        if (starJumpBuiltIn) return true
+-        // One-time compatibility detection for groups created by older versions.
+-        val link = subscription?.link?.trim() ?: return false
+-        return link == STARJUMP_BUILTIN_LINK || link == STARJUMP_LEGACY_LINK
+-    }
++    /** Legacy local records remain protected, but are no longer treated as remote subscriptions. */
++    fun isStarJumpLegacyGroup(): Boolean = starJumpBuiltIn
++
++    /** True only for an explicitly marked remote group or a protected legacy record. */
++    fun isStarJumpReservedGroup(): Boolean = starJumpBuiltIn || starJumpRemote
++
++    /** True only for a group synchronized from the new server-side dynamic catalog. */
++    fun isStarJumpManagedGroup(): Boolean = starJumpRemote
+ 
+     fun displayName(): String {
+         return name.takeIf { !it.isNullOrBlank() } ?: app.getString(R.string.group_default)
+@@ -144,9 +147,6 @@ data class ProxyGroup(
+     }
+ 
+     companion object {
+-        const val STARJUMP_BUILTIN_LINK = "starjump://eight-degree"
+-        const val STARJUMP_LEGACY_LINK = "https://paste.gg/p/xh/e08d0acaa7af4e7ca654cd938e0ba623/files/1940d97d791e432c960a5190d533abba/raw"
+-
+         @JvmField
+         val CREATOR = object : Serializable.CREATOR<ProxyGroup>() {
+ 
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt b/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt
+index 51845ec..6571ca2 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt
+@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
+ 
+ @Database(
+     entities = [ProxyGroup::class, ProxyEntity::class, RuleEntity::class, StarJumpEntitlementEntity::class],
+-    version = 8,
++    version = 9,
+     autoMigrations = [
+         AutoMigration(from = 3, to = 4),
+         AutoMigration(from = 4, to = 5),
+@@ -36,7 +36,7 @@ abstract class SagerDatabase : RoomDatabase() {
+             SagerNet.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
+             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
+ //                .addMigrations(*SagerDatabase_Migrations.build())
+-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
++                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                 .setJournalMode(JournalMode.TRUNCATE)
+                 .allowMainThreadQueries()
+                 .enableMultiInstanceInvalidation()
+@@ -59,6 +59,13 @@ abstract class SagerDatabase : RoomDatabase() {
+             }
+         }
+ 
++        val MIGRATION_8_9 = object : Migration(8, 9) {
++            override fun migrate(database: SupportSQLiteDatabase) {
++                // Additive only: retain every historical group, node, rule and entitlement.
++                database.execSQL("ALTER TABLE proxy_groups ADD COLUMN starJumpRemote INTEGER NOT NULL DEFAULT 0")
++            }
++        }
++
+         val groupDao get() = instance.groupDao()
+         val proxyDao get() = instance.proxyDao()
+         val rulesDao get() = instance.rulesDao()
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/group/GroupUpdater.kt b/app/src/main/java/io/nekohasekai/sagernet/group/GroupUpdater.kt
+index 4d8e229..6e9b168 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/group/GroupUpdater.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/group/GroupUpdater.kt
+@@ -168,6 +168,11 @@ abstract class GroupUpdater {
+             byUser: Boolean
+         ): Boolean {
+             try {
++                // Remote/legacy StarJump groups cannot be refreshed through ordinary
++                // subscription URLs. The V2 catalog synchronizer owns that lifecycle.
++                if (proxyGroup.isStarJumpReservedGroup()) {
++                    throw IllegalStateException("星跃分组仅支持动态目录同步")
++                }
+                 // Everything after the update claim belongs inside this protected
+                 // lifecycle, including UI confirmation and the initial reload event.
+                 GroupManager.postReload(proxyGroup.id)
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt b/app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt
+index 6f9f734..af64b4d 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt
+@@ -46,19 +46,16 @@ object RawUpdater : GroupUpdater() {
+         byUser: Boolean
+     ) {
+ 
+-        // Each reserved StarJump group has its own APK-configured source slot.
+-        // Unconfigured slots are intentionally skipped by startup and must never
+-        // fall through to a stale/user-controlled subscription URL.
+-        val isReferenceGroup = proxyGroup.isStarJumpReservedGroup()
+-        val endpoints = if (isReferenceGroup) {
+-            listOfNotNull(ReferenceSubscription.sourceUrlFor(proxyGroup))
+-        } else {
+-            listOf(subscription.link, subscription.backupLink)
+-                .filterNotNull()
+-                .map { it.trim() }
+-                .filter { it.isNotEmpty() }
+-                .distinct()
++        // StarJump-owned groups are populated only by the authenticated dynamic-catalog
++        // synchronizer. Never fall back to a legacy/static URL or ordinary subscription.
++        if (proxyGroup.isStarJumpReservedGroup()) {
++            error("星跃分组由动态目录同步管理，不能使用普通订阅刷新")
+         }
++        val endpoints = listOf(subscription.link, subscription.backupLink)
++            .filterNotNull()
++            .map { it.trim() }
++            .filter { it.isNotEmpty() }
++            .distinct()
+         if (endpoints.isEmpty()) {
+             error("Subscription URL is empty")
+         }
+@@ -85,16 +82,16 @@ object RawUpdater : GroupUpdater() {
+                         error("Invalid content subscription URI")
+                     }
+                 } else {
+-                    if (!isReferenceGroup && endpointScheme != "https" && endpointScheme != "http") {
++                    if (endpointScheme != "https" && endpointScheme != "http") {
+                         error("Subscription endpoint must use HTTPS or an approved content URI")
+                     }
+-                    if (!isReferenceGroup && endpointUri.host.isNullOrBlank()) {
++                    if (endpointUri.host.isNullOrBlank()) {
+                         error("Subscription endpoint has no valid host")
+                     }
+                     // Startup/background refresh has no interactive consent dialog.
+                     // Never send subscription tokens over cleartext HTTP automatically;
+                     // a configured HTTPS backup can still be tried next.
+-                    if (!isReferenceGroup && endpointScheme == "http" && !byUser) {
++                    if (endpointScheme == "http" && !byUser) {
+                         error("Automatic subscription refresh requires HTTPS; HTTP was skipped")
+                     }
+                 }
+@@ -297,7 +294,7 @@ object RawUpdater : GroupUpdater() {
+                         toUpdate.add(entity)
+                         updated[entity.displayName()] = name
+ 
+-                        Logs.d(if (isReferenceGroup) "Updated StarJump node" else "Updated profile: $name")
++                        Logs.d("Updated profile: $name")
+                     }
+ 
+                     entity.userOrder != userOrder -> {
+@@ -305,11 +302,11 @@ object RawUpdater : GroupUpdater() {
+                         toUpdate.add(entity)
+                         entity.userOrder = userOrder
+ 
+-                        Logs.d(if (isReferenceGroup) "Reordered StarJump node" else "Reordered profile: $name")
++                        Logs.d("Reordered profile: $name")
+                     }
+ 
+                     else -> {
+-                        Logs.d(if (isReferenceGroup) "Ignored StarJump node" else "Ignored profile: $name")
++                        Logs.d("Ignored profile: $name")
+                     }
+                 }
+             } else {
+@@ -321,7 +318,7 @@ object RawUpdater : GroupUpdater() {
+                         putBean(bean)
+                     })
+                 added.add(name)
+-                Logs.d(if (isReferenceGroup) "Inserted StarJump node" else "Inserted profile: $name")
++                Logs.d("Inserted profile: $name")
+             }
+             userOrder++
+         }
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/group/ReferenceSubscription.kt b/app/src/main/java/io/nekohasekai/sagernet/group/ReferenceSubscription.kt
+deleted file mode 100644
+index ccd1848..0000000
+--- a/app/src/main/java/io/nekohasekai/sagernet/group/ReferenceSubscription.kt
++++ /dev/null
+@@ -1,114 +0,0 @@
+-package io.nekohasekai.sagernet.group
+-
+-import io.nekohasekai.sagernet.GroupOrder
+-import io.nekohasekai.sagernet.GroupType
+-import io.nekohasekai.sagernet.database.DataStore
+-import io.nekohasekai.sagernet.database.GroupManager
+-import io.nekohasekai.sagernet.database.ProxyGroup
+-import io.nekohasekai.sagernet.database.SagerDatabase
+-import io.nekohasekai.sagernet.database.SubscriptionBean
+-
+-/** Five independent app-managed StarJump subscription slots. */
+-object ReferenceSubscription {
+-    // Keep these as obvious, one-line constants so they can be replaced in the APK
+-    // with MT Manager when the remaining Paste.gg sources are supplied.
+-    private const val SLOT_01_URL =
+-        "https://paste.gg/p/xh/e08d0acaa7af4e7ca654cd938e0ba623/files/1940d97d791e432c960a5190d533abba/raw"
+-    private const val SLOT_02_URL = "PASTE_GG_URL_SLOT_02"
+-    private const val SLOT_03_URL = "PASTE_GG_URL_SLOT_03"
+-    private const val SLOT_04_URL = "PASTE_GG_URL_SLOT_04"
+-    private const val SLOT_05_URL = "PASTE_GG_URL_SLOT_05"
+-
+-    private data class Slot(val number: Int, val name: String, val url: String)
+-
+-    private val slots = listOf(
+-        Slot(1, "星跃节点 01", SLOT_01_URL),
+-        Slot(2, "星跃节点 02", SLOT_02_URL),
+-        Slot(3, "星跃节点 03", SLOT_03_URL),
+-        Slot(4, "星跃节点 04", SLOT_04_URL),
+-        Slot(5, "星跃节点 05", SLOT_05_URL)
+-    )
+-
+-    // Exact legacy marker from previous builds. Match the URL only for migration;
+-    // never claim an unrelated user-created group based on its display name.
+-    private const val LEGACY_RAW_URL = ProxyGroup.STARJUMP_LEGACY_LINK
+-
+-    /** Returns the immutable source assigned to this reserved group, or blank if not configured. */
+-    fun sourceUrlFor(group: ProxyGroup): String? {
+-        if (!group.isStarJumpReservedGroup()) return null
+-        return slots.firstOrNull { it.name == group.name }?.url
+-            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+-    }
+-
+-    /** True for one of the five reserved StarJump slots, including unconfigured slots. */
+-    fun isSlot(group: ProxyGroup): Boolean =
+-        group.isStarJumpReservedGroup() && slots.any { it.name == group.name }
+-
+-    /**
+-     * Idempotently creates all five independent groups. The former single
+-     * "星跃节点" group is renamed to slot 01 in place, preserving its ID and nodes.
+-     */
+-    suspend fun ensureGroups(): List<ProxyGroup> {
+-        val allSubscriptions = SagerDatabase.groupDao.subscriptions()
+-        val reserved = allSubscriptions.filter { it.isStarJumpReservedGroup() }
+-        val legacy = allSubscriptions.firstOrNull { it.subscription?.link?.trim() == LEGACY_RAW_URL }
+-
+-        val byName = reserved.associateBy { it.name }
+-        val firstExisting = byName[slots[0].name]
+-            ?: legacy
+-            ?: reserved.firstOrNull { it.name == "星跃节点" }
+-        val result = ArrayList<ProxyGroup>(slots.size)
+-        val usedGroupIds = HashSet<Long>()
+-        var createdFirst = false
+-
+-        for (slot in slots) {
+-            val candidate = if (slot.number == 1) firstExisting else byName[slot.name]
+-            val existing = candidate?.takeIf { usedGroupIds.add(it.id) }
+-            val group = if (existing != null) {
+-                existing.name = slot.name
+-                existing.type = GroupType.SUBSCRIPTION
+-                existing.starJumpBuiltIn = true
+-                val bean = existing.subscription ?: SubscriptionBean()
+-                bean.apply {
+-                    // Sources live in this APK configuration, not editable DB URLs.
+-                    // This prevents stale legacy URLs or user edits from cross-wiring slots.
+-                    link = ""
+-                    backupLink = ""
+-                    autoUpdate = false
+-                    updateWhenConnectedOnly = false
+-                }
+-                existing.subscription = bean
+-                SagerDatabase.groupDao.updateGroup(existing)
+-                existing
+-            } else {
+-                val bean = SubscriptionBean().apply {
+-                    link = ""
+-                    backupLink = ""
+-                    autoUpdate = false
+-                    updateWhenConnectedOnly = false
+-                }
+-                GroupManager.createGroup(
+-                    ProxyGroup(
+-                        name = slot.name,
+-                        type = GroupType.SUBSCRIPTION,
+-                        starJumpBuiltIn = true,
+-                        order = GroupOrder.BY_DELAY,
+-                        subscription = bean
+-                    )
+-                ).also {
+-                    if (slot.number == 1) createdFirst = true
+-                }
+-            }
+-            usedGroupIds.add(group.id)
+-            result += group
+-        }
+-
+-        // Match previous first-install behavior without overriding a user's later choice.
+-        if (createdFirst) {
+-            DataStore.selectedGroup = result.first().id
+-            DataStore.selectedProxy = 0L
+-            DataStore.selectedProxyManuallyChosen = false
+-        }
+-        return result
+-    }
+-}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+index 9ae8ddd..0ba68fa 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+@@ -972,12 +972,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+                     allGroups = ArrayList(SagerDatabase.groupDao.allGroups())
+                 }
+ 
+-                // Keep the first built-in slot available for first launch. Hide every
+-                // other empty group from the main tabs without deleting its DB record.
++                // Keep the local empty-state bucket and valid remote empty groups visible.
++                // Other empty historical/local groups remain stored but are not forced into tabs.
+                 val newGroupList = ArrayList(allGroups.filter { group ->
+-                    val isFirstStarJumpSlot =
+-                        group.isStarJumpReservedGroup() && group.name == "星跃节点 01"
+-                    isFirstStarJumpSlot || SagerDatabase.proxyDao.countByGroup(group.id) > 0L
++                    group.ungrouped || group.isStarJumpManagedGroup() ||
++                        SagerDatabase.proxyDao.countByGroup(group.id) > 0L
+                 })
+                 if (newGroupList.isEmpty()) {
+                     val fallback = allGroups.firstOrNull { it.ungrouped } ?: allGroups.first()
+@@ -987,10 +986,8 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 var selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()
+                 selectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }
+                 if (selectedGroupIndex < 0) {
+-                    val firstSlotIndex = newGroupList.indexOfFirst {
+-                        it.isStarJumpReservedGroup() && it.name == "星跃节点 01"
+-                    }
+-                    selectedGroupIndex = if (firstSlotIndex >= 0) firstSlotIndex else 0
++                    val emptyGroupIndex = newGroupList.indexOfFirst { it.ungrouped }
++                    selectedGroupIndex = if (emptyGroupIndex >= 0) emptyGroupIndex else 0
+                     selectedGroup = newGroupList[selectedGroupIndex].id
+                 }
+                 val set = true
+@@ -1045,9 +1042,8 @@ class ConfigurationFragment @JvmOverloads constructor(
+         }
+ 
+         override suspend fun groupAdd(group: ProxyGroup) {
+-            val isFirstStarJumpSlot =
+-                group.isStarJumpReservedGroup() && group.name == "星跃节点 01"
+-            if (!isFirstStarJumpSlot && SagerDatabase.proxyDao.countByGroup(group.id) == 0L) return
++            if (!group.ungrouped && !group.isStarJumpManagedGroup() &&
++                SagerDatabase.proxyDao.countByGroup(group.id) == 0L) return
+ 
+             tabLayout.post {
+                 if (groupList.any { it.id == group.id }) return@post
+@@ -1076,9 +1072,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+             // Subscription completion may happen after the first asynchronous pager snapshot.
+             // Reconcile both directions: show newly populated groups and hide groups that
+             // have just become empty, without refreshing for every progress callback.
+-            val isFirstStarJumpSlot =
+-                group.isStarJumpReservedGroup() && group.name == "星跃节点 01"
+-            val shouldShow = isFirstStarJumpSlot ||
++            val shouldShow = group.ungrouped || group.isStarJumpManagedGroup() ||
+                 SagerDatabase.proxyDao.countByGroup(group.id) > 0L
+             tabLayout.post {
+                 val index = groupList.indexOfFirst { it.id == group.id }
+@@ -1095,7 +1089,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+             // group. Reconcile the adapter with the current database visibility in either case.
+             val group = SagerDatabase.groupDao.getById(groupId)
+             val shouldShow = group?.let {
+-                (it.isStarJumpReservedGroup() && it.name == "星跃节点 01") ||
++                it.ungrouped || it.isStarJumpManagedGroup() ||
+                     SagerDatabase.proxyDao.countByGroup(groupId) > 0L
+             } ?: false
+             refreshGroupListIfVisibilityChanged(groupId, shouldShow)
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
+index c089c3a..46b7262 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
+@@ -19,7 +19,6 @@ import io.nekohasekai.sagernet.R
+ import io.nekohasekai.sagernet.database.*
+ import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
+ import io.nekohasekai.sagernet.group.GroupUpdater
+-import io.nekohasekai.sagernet.group.ReferenceSubscription
+ import io.nekohasekai.sagernet.ktx.*
+ import io.nekohasekai.sagernet.widget.ListListener
+ import io.nekohasekai.sagernet.widget.UndoSnackbarManager
+@@ -117,7 +116,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                     .setMessage(R.string.update_all_subscription)
+                     .setPositiveButton(R.string.yes) { _, _ ->
+                         SagerDatabase.groupDao.allGroups()
+-                            .filter { it.type == GroupType.SUBSCRIPTION }
++                            .filter { it.type == GroupType.SUBSCRIPTION && !it.isStarJumpReservedGroup() }
+                             .forEach {
+                                 GroupUpdater.startUpdate(it, true)
+                             }
+@@ -138,16 +137,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+         suspend fun reload() {
+             val groups = SagerDatabase.groupDao.allGroups().toMutableList()
++            if (groups.none { it.ungrouped }) {
++                DataStore.currentGroup()
++                groups.clear()
++                groups.addAll(SagerDatabase.groupDao.allGroups())
++            }
+             groups.removeAll { group ->
+-                val isFirstStarJumpSlot =
+-                    group.isStarJumpReservedGroup() && group.name == "星跃节点 01"
+-                !isFirstStarJumpSlot && !group.ungrouped &&
++                !group.ungrouped && !group.isStarJumpManagedGroup() &&
+                     SagerDatabase.proxyDao.countByGroup(group.id) == 0L
+             }
+-            val ungrouped = groups.firstOrNull { it.ungrouped }
+-            if (groups.size > 1 && ungrouped != null && SagerDatabase.proxyDao.countByGroup(ungrouped.id) == 0L) {
+-                groups.remove(ungrouped)
+-            }
+             groupList.clear()
+             groupList.addAll(groups)
+             groupListView.post {
+@@ -228,9 +226,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         }
+ 
+         override suspend fun groupAdd(group: ProxyGroup) {
+-            val isFirstStarJumpSlot =
+-                group.isStarJumpReservedGroup() && group.name == "星跃节点 01"
+-            val shouldShow = isFirstStarJumpSlot ||
++            val shouldShow = group.ungrouped || group.isStarJumpManagedGroup() ||
+                 SagerDatabase.proxyDao.countByGroup(group.id) > 0L
+             if (shouldShow && groupList.none { it.id == group.id }) {
+                 groupList.add(group)
+@@ -243,7 +239,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+             // Do not skip the first subscription refresh just because the new
+             // group is empty; it becomes visible after a successful update/reload.
+-            if (group.type == GroupType.SUBSCRIPTION) {
++            if (group.type == GroupType.SUBSCRIPTION && !group.isStarJumpReservedGroup()) {
+                 GroupUpdater.startUpdate(group, true)
+             }
+         }
+@@ -341,7 +337,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+             editButton.isGone = proxyGroup.ungrouped || proxyGroup.isStarJumpReservedGroup()
+             optionsButton.isGone = proxyGroup.isStarJumpReservedGroup()
+             updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION ||
+-                (proxyGroup.isStarJumpReservedGroup() && ReferenceSubscription.sourceUrlFor(proxyGroup).isNullOrBlank())
++                proxyGroup.isStarJumpReservedGroup()
+             groupName.text = proxyGroup.displayName()
+ 
+             editButton.setOnClickListener {
+@@ -388,7 +384,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+                 subscriptionUpdateProgress.isVisible = false
+                 updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION ||
+-                (proxyGroup.isStarJumpReservedGroup() && ReferenceSubscription.sourceUrlFor(proxyGroup).isNullOrBlank())
++                proxyGroup.isStarJumpReservedGroup()
+                 editButton.isGone = proxyGroup.ungrouped || proxyGroup.isStarJumpReservedGroup()
+                 optionsButton.isGone = proxyGroup.isStarJumpReservedGroup()
+             }
+diff --git a/app/versions/6.00.50/dev-a1-tests/__pycache__/test_dynamic_group_empty_state_retirement.cpython-313.pyc b/app/versions/6.00.50/dev-a1-tests/__pycache__/test_dynamic_group_empty_state_retirement.cpython-313.pyc
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fffccbff2b9c0664a2958d2a6702058fb5c1014
+GIT binary patch
+literal 5315
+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
+X8C&<+_`UI!&?<ZMg%h!D)_(j4xWRBm
+
+literal 0
+HcmV?d00001
+
+diff --git a/app/versions/6.00.50/dev-a1-tests/test_dynamic_group_empty_state_retirement.py b/app/versions/6.00.50/dev-a1-tests/test_dynamic_group_empty_state_retirement.py
+new file mode 100644
+index 0000000..c64feba
+--- /dev/null
++++ b/app/versions/6.00.50/dev-a1-tests/test_dynamic_group_empty_state_retirement.py
+@@ -0,0 +1,58 @@
++from pathlib import Path
++import sqlite3
++import unittest
++
++ROOT = Path(__file__).resolve().parents[4]
++JAVA = ROOT / "app/src/main/java/io/nekohasekai/sagernet"
++
++
++class DynamicGroupEmptyStateRetirementTests(unittest.TestCase):
++    def test_fixed_slot_source_and_static_urls_are_absent(self):
++        source = "\n".join(p.read_text(errors="ignore") for p in (ROOT / "app/src/main").rglob("*.kt"))
++        for forbidden in (
++            "ReferenceSubscription",
++            "paste.gg/p/xh/",
++            "星跃节点 01",
++            "星跃节点 02",
++            "星跃节点 03",
++            "星跃节点 04",
++            "星跃节点 05",
++            "STARJUMP_LEGACY_LINK",
++            "SLOT_01_URL",
++        ):
++            self.assertNotIn(forbidden, source)
++
++    def test_startup_no_longer_initializes_or_refreshes_fixed_slots(self):
++        source = (JAVA / "bg/AutoNodeStartup.kt").read_text()
++        self.assertNotIn("ReferenceSubscription", source)
++        self.assertNotIn("executeUpdateIfIdle", source)
++        self.assertIn("DataStore.currentGroup()", source)
++
++    def test_default_empty_group_is_unconditionally_restorable(self):
++        source = (JAVA / "database/DataStore.kt").read_text()
++        self.assertIn("if (group.ungrouped || group.isStarJumpManagedGroup()) return true", source)
++        self.assertIn("groups.firstOrNull { it.ungrouped }", source)
++
++    def test_group_lists_keep_default_and_remote_empty_groups(self):
++        fragment = (JAVA / "ui/GroupFragment.kt").read_text()
++        configuration = (JAVA / "ui/ConfigurationFragment.kt").read_text()
++        self.assertIn("!group.ungrouped && !group.isStarJumpManagedGroup()", fragment)
++        self.assertIn("group.ungrouped || group.isStarJumpManagedGroup()", configuration)
++
++    def test_room_8_to_9_migration_is_additive_and_keeps_legacy_column(self):
++        db = sqlite3.connect(":memory:")
++        db.execute("CREATE TABLE proxy_groups (id INTEGER PRIMARY KEY, starJumpBuiltIn INTEGER NOT NULL DEFAULT 0)")
++        db.execute("INSERT INTO proxy_groups(id, starJumpBuiltIn) VALUES (1, 1), (2, 0)")
++        db.execute("ALTER TABLE proxy_groups ADD COLUMN starJumpRemote INTEGER NOT NULL DEFAULT 0")
++        rows = db.execute("SELECT id, starJumpBuiltIn, starJumpRemote FROM proxy_groups ORDER BY id").fetchall()
++        self.assertEqual(rows, [(1, 1, 0), (2, 0, 0)])
++
++    def test_remote_group_marker_is_explicit_and_not_name_or_url_based(self):
++        source = (JAVA / "database/ProxyGroup.kt").read_text()
++        self.assertIn("fun isStarJumpManagedGroup(): Boolean = starJumpRemote", source)
++        self.assertNotIn("STARJUMP_LEGACY_LINK", source)
++        self.assertNotIn("paste.gg", source.lower())
++
++
++if __name__ == "__main__":
++    unittest.main(verbosity=2)
