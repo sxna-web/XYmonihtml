@@ -5,3 +5,5 @@
 - 不向 main 提交、不合并、不部署。
 - 验证范围：候选分支中 CARD owner-transfer Python SQLite、Node SQL plan/adapter、Worker49 syntax/integration tests。
 - 本文件只是 CI 触发标记，不是测试结果或验收报告。
+
+本轮 CI 首次执行已触发，首次失败定位为测试夹具幂等键长度不足（7字符，接口要求至少8字符）；候选分支已修复，更新此标记以触发第二次验证。
