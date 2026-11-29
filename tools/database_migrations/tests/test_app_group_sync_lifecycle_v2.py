@@ -59,6 +59,8 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             self.event(event_id="e-zero", generation=0)
         with self.assertRaises(sqlite3.IntegrityError):
             self.event(event_id="e-gap", generation=3)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE app_admin_catalog_state SET current_generation=9 WHERE admin_user_id='admin-a'")
 
     def test_device_progress_is_independent_for_same_admin(self):
         self.catalog("admin-a")
@@ -75,6 +77,8 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             "SELECT device_id,applied_generation FROM app_device_admin_sync_state ORDER BY device_id"
         ).fetchall()
         self.assertEqual(rows, [("device-1", 2), ("device-2", 0)])
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE app_device_admin_sync_state SET applied_generation=1 WHERE device_id='device-1'")
 
     def test_tombstone_requires_exact_server_deadline_of_24_hours(self):
         self.catalog("admin-a")
@@ -210,6 +214,9 @@ class DynamicGroupsLifecycleV2Tests(unittest.TestCase):
             "trg_app_device_event_acks_no_delete",
             "trg_app_device_sync_generation_guard_insert",
             "trg_app_device_sync_generation_guard_update",
+            "trg_app_catalog_state_generation_guard",
+            "trg_app_catalog_state_no_delete",
+            "trg_app_device_sync_no_generation_rollback",
         } <= names)
 
 
