@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -149,6 +149,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               }
               if (failCapacityAssertion && sql.includes("COUNT(*) FROM app_cards")) throw new Error("assert-failed");
               if (failCardDeleteAssertion && sql.includes("activated_at IS NULL AND used_at IS NULL AND status <> 'used'")) throw new Error("assert-failed");
+              if (failCatalogAppliedAckAssertion && sql.includes("FROM app_device_admin_sync_state") && sql.includes("applied_generation >= ?")) throw new Error("assert-failed");
               if (failAppLinkCapacityAssertion && sql.includes("COUNT(*) FROM app_links WHERE admin_user_id = ?")) throw new Error("assert-failed");
               if (failDownloadQuotaAssertion && sql.includes("COUNT(*) FROM download_links WHERE scope = ?")) throw new Error("assert-failed");
               if (failNodeOwnerAssertion && (sql.includes("EXISTS (SELECT 1 FROM user_manual_nodes WHERE id = ? AND user_id = ?)") || sql.includes("EXISTS (SELECT 1 FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id"))) throw new Error("assert-failed");
@@ -503,6 +504,24 @@ test("ACK is rejected before the server tombstone deadline",async()=>{
   });
   assert.equal(res.status,409);assert.equal(json.code,"ACK_BEFORE_DELETE_DEADLINE");
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"))),false);
+});
+
+test("ACK fails closed when device has not applied the tombstone generation",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvent:{event_id:"evt-not-applied",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500},
+    serverTime:2000,failCatalogAppliedAckAssertion:true,
+  });
+  const {res,json}=await call(db,{
+    path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,acks:[{event_id:"evt-not-applied",generation:4,result_hash:"f".repeat(64)}]},
+  });
+  assert.equal(res.status,409);assert.equal(json.code,"ACK_STATE_CHANGED");
+  const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")));
+  assert.ok(batch);
+  assert.ok(batch.some(sql=>sql.includes("FROM app_device_admin_sync_state") && sql.includes("applied_generation >= ?")));
+  assert.equal(db.writes.some(write=>write.sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")),false);
 });
 
 test("ACK rejects applied generation newer than the server catalog",async()=>{
