@@ -75,7 +75,9 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         sql_end = source.find(").bind(deviceId, ...ids).all();", sql_start)
         if sql_end < 0:
             self.fail("Could not find end of Worker V2 tombstone query")
-        sql = source[sql_start:sql_end]
+        sql = source[sql_start:sql_end].rstrip()
+        if sql.endswith("`"):
+            sql = sql[:-1]
         sql = sql.replace('${ids.map(() => "?").join(",")}', "?")
         def add_event(event_id, generation, kind, node_id, created, delete_after):
             self.db.execute(
