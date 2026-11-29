@@ -1524,3 +1524,13 @@ APP v2 D1 兼容验证准备与 6.00.48 源码只读审计（不接生产、不�
 - 新增 scoped alias 模型与测试、manifest schema/validator/tests、Batch 85 workflow。CI 通过状态须由 Actions 实际日志另行确认；不把 workflow 文件存在等同于测试通过。
 - 未连接 D1、未读取 Secrets、未执行 SQL/迁移、未修改 Worker/HTML/APK/Room/Cloudflare 配置、未部署。
 - **第八十六批唯一接手卡：**建立持久化 backfill checkpoint 离线状态机；复核 scoped alias 在 owner/tenant 迁移、软删除、重放及 dimension_type 版本演进下的唯一性；将 manifest metadata 与八方法 statement matrix、D1-001..034 对齐；继续验证 K1 重算证据；保持离线不部署。
+
+
+---
+
+## 第698批连续性补充（2026-11-30）
+
+- 本批完成H1/H2/H3跨端冻结证据清单（APP-E01..E12、WRK-E01..E08）及ACK逐事件回执向后兼容提案，详细内容见`docs/audits/StarJump_APP_Worker_H1H2H3双端冻结证据清单与ACK逐事件回执兼容提案_第698批_2026-11-30.md`。
+- 明确ACK旧字段`ack_count`保持请求条目数语义；未来新客户端可opt-in逐event receipt，异hash冲突仅在APP证明跨重启稳定H3 hash、并确保同一原子batch整批回滚后再考虑启用。
+- H1/H2/H3 canonicalization仍未冻结；本批未修改业务代码/测试/DDL/API，未运行新CI，未连接真实D1/Worker runtime/APP/Room/真机，未merge/deploy。
+- 第699批：先核验任何新DEV-A2源码/Artifact证据；无新证据时不重复扫描，审查ACK-C01..C10候选mock测试与向量schema规范，不改变handler语义。
