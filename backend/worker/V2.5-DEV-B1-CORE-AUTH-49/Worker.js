@@ -4418,7 +4418,7 @@ async function userAppCardGroupsRoute(req, env, url, ctx) {
 }
 
 async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
-  const match = url.pathname.match(/^\\/api\\/super\\/app-cards\\/([A-Za-z0-9_-]{1,80})\\/transfer-owner$/);
+  const match = url.pathname.match(/^\/api\/super\/app-cards\/([A-Za-z0-9_-]{1,80})\/transfer-owner$/);
   if (!match || req.method !== "POST") return fail("接口不存在", 404);
   if (!ctx || ctx.isSuper !== true || ctx.legacy === true || ctx.actorId !== ctx.effectiveId ||
       !validId(ctx.actorId) || !validId(ctx.effectiveId) || !validId(ctx.requestId)) {
@@ -7378,7 +7378,7 @@ export default {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
         return withCors(await superDownloadsRoute(req, env, url, ctxWithReq));
       }
-      if (/^\\/api\\/super\\/app-cards\\/[A-Za-z0-9_-]{1,80}\\/transfer-owner$/.test(url.pathname) && req.method === "POST") {
+      if (/^\/api\/super\/app-cards\/[A-Za-z0-9_-]{1,80}\/transfer-owner$/.test(url.pathname) && req.method === "POST") {
         if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
           return withCors(fail("需要本人登录的超级管理员会话", 403));
         }
