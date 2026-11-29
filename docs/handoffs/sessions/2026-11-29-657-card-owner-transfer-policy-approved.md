@@ -101,3 +101,13 @@
 - 真实 D1 schema/trigger 与 Cloudflare Worker runtime未验证；候选 migration 未执行。
 - 没有 APP 管理后台 UI/交互接入；没有 APP Room/真机验证；DEV1 ZIP仍缺。
 - 未执行真实 D1 DDL/DML、Secrets/bindings、Worker部署、Staging/生产、PR merge或APK构建。
+
+
+### 7.1 后续复核补充（2026-11-29）
+
+- 检查 Worker requestId 生成逻辑：ctx.requestId 由 requestId(req) 生成，非法用户传入值会回退到服务端 newId，符合本接口 ID 校验。
+- 检查 appGroupsForDevice 后续逻辑：设备 FREE grant 会独立读取并 merge，即使设备同时存在其他管理员 active CARD entitlement；因此保留 old-owner FREE grant 在现有 Worker 路径下仍可见，前提是旧管理员 free_group_enabled 与 FREE group enabled。
+- 新接口使用 Idempotency-Key header；发现 CORS allow-headers 原先未包含该 header，已在候选 Worker49 加入 Idempotency-Key，并新增 OPTIONS preflight regression。
+- 从候选 fixture 移除 owner-transfer request table 定义，改由独立 APP-CARD-OWNER-TRANSFER-001.sql migration 创建，确保 Python SQLite 测试实际执行该 migration，而不是 fixture 预先建表。
+- 最新候选分支文件读回已看到 CORS 更新与 fixture/migration分离；最新已知提交：49671f9437c294e6212d2bc71b382a146a6fdcab。
+- 最新 combined status 仍为空，未取得 workflow run/job/log；测试仍为“已编写、CI待核验”。
