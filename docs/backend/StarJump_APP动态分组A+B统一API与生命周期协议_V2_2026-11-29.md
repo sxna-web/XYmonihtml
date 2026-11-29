@@ -285,3 +285,9 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 - 真实 D1 DDL/DML 未执行；Worker 未部署；Cloudflare 未修改；Staging/生产未验证；PR #2 未合并。
 - 仍需独立审计影响 APP 可见性的边缘 mutation paths，尤其管理员权限/免费组配置、未来 grant revoke，以及 node/source status mutation。不能因为本批 CI 全绿就宣称 mutation coverage 已完全闭环。
 - 所有生产边界不变：真实 D1 migration、Worker/Staging/生产部署、Cloudflare Secrets 修改和 PR merge 均需用户另行明确授权。
+
+### 13.7 FREE group permission 开关边界复核
+
+- 已复核 Worker49 的 `admin_app_perms.free_group_enabled` 引用：该开关控制 legacy `/api/app/free-group` 获取与 `/api/app/resolve` 状态返回；动态 `/api/app/groups` 仍按设备现存 `app_free_grants` 返回 FREE group。
+- 当前无 `app_free_grants` revoke/delete route；关闭开关不会删除既有 grant，不会撤销永久 FREE 授权，因此不应生成对既有设备的全局删除 tombstone。
+- 若未来要求开关关闭时撤销既有 grant，需先确认产品规则，再设计设备级撤销/快照差异；不得直接用全局 node tombstone。
