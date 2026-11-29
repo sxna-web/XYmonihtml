@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[]}={}) {
+  catalogGroupsForSource=[],catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -349,6 +349,41 @@ test("APP group source removal checks group ownership in the final SQL and scope
   assert.ok(db.writes.some(x=>x.sql.includes("FROM admin_user_scopes") && x.sql.includes("revoked_at IS NULL")));
 });
 
+
+
+test("APP groups schema v2 returns separate admin catalogs and generation for FREE-only device",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    appGroups:[{id:"free-g1",admin_user_id:"u1",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:7}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2"});
+  assert.equal(res.status,200);assert.equal(json.data.schema_version,2);
+  assert.equal(json.data.catalogs.length,1);
+  assert.equal(json.data.catalogs[0].admin_user_id,"u1");
+  assert.equal(json.data.catalogs[0].generation,7);
+  assert.equal(json.data.catalogs[0].groups[0].id,"free-g1");
+  assert.deepEqual(json.data.tombstones,[]);
+});
+
+test("APP groups schema v2 includes only supplied unacknowledged tombstone rows",async()=>{
+  const tombstone={event_id:"evt-delete-1",admin_user_id:"u1",generation:8,resource_type:"node",group_id:"free-g1",node_id:"node-1",created_at:1795910000,delete_after:1795996400};
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    appGroups:[{id:"free-g1",admin_user_id:"u1",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:8}],
+    catalogTombstones:[tombstone],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=2"});
+  assert.equal(res.status,200);
+  assert.deepEqual(json.data.tombstones,[tombstone]);
+});
+
+test("APP groups schema version rejects unsupported explicit versions",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/groups?device_id=device12345678&schema_version=3"});
+  assert.equal(res.status,400);assert.equal(json.code,"UNSUPPORTED_GROUP_SCHEMA");
+});
 
 test("APP card generation rechecks total and unactivated stock limits inside its batch",async()=>{
   const db=mockDb({activations:activeTrial});
