@@ -224,7 +224,7 @@
 - 不能简单把每个服务端 group 塞入现有 5 个静态槽；也不能删除/覆盖用户现有本地分组。
 
 ### 9.3 推荐客户端改造边界（设计建议，未实施）
-1. 保留当前 5 个静态保留槽作为历史兼容/固定源入口，不把它们直接改造成动态 APP 分组容器。
+1. 用户最新决策覆盖本审计此前建议：旧 5 个固定槽位及 APK 内静态订阅 URL/Paste.gg 机制彻底废弃，不保留为用户可用兼容入口、不复用、不恢复、不作为 fallback。只保留历史资料与原始本地数据，不继续让旧槽逻辑管理动态节点。
 2. 新增独立的 StarJump 动态分组 Room 元数据/映射层，至少保存服务端 group ID、admin ID、card/source provenance、mode、generation、lastAppliedGeneration、tombstone/expiry state 与本地 ProxyGroup ID。
 3. 每个服务端分组使用稳定身份键，不能用显示名称作为主键；同名不同管理员/卡密必须分开；每个管理员 FREE 组按服务端稳定身份只展示一次。
 4. 服务端返回的每个 group/node 应以独立授权 token 请求并验证；APP groups API 目前尚未接入，候选 Worker49 已有 query-token groups 读取逻辑，但 APP 客户端缺少对应调用。
@@ -249,3 +249,10 @@
 建议后续把 APP 客户端接入拆成两个阶段：
 1. 先按当前 Worker49 response shape 完成只读拉取、稳定 group/node identity mapping、Room 原子 upsert/delete（只操作有远端映射的节点）、UI 展示与用户手动节点保护。
 2. 再由 Worker 与 APP 一起扩展 generation/tombstone/ACK；在 ACK 协议上线前，客户端不能声称具备严格的 24h 删除确认闭环。离线超时清理策略必须由服务端 lease 和客户端持久化时间共同约束，不能由客户端自行延长授权。
+
+## 11. 用户最新决策纠正（2026-11-29）
+
+- 本审计 9.3 第 1 条原建议“保留五槽兼容入口”已被用户最新明确决定覆盖；不得继续引用旧建议。
+- 旧五槽与 APK 固定订阅 URL 方法彻底废弃，不恢复、不复用、不作为动态分组容器或 fallback。
+- 历史本地分组、节点、规则完整保留；不覆盖、不删除、不自动认领为远端动态组。动态组使用独立 Room 映射和稳定服务端 ID。
+- 本文 9.1 仅描述锁定 ZIP 中当时存在的旧实现事实，不构成保留该旧方案的建议。
