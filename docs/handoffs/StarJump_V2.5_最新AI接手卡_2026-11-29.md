@@ -394,3 +394,21 @@
 - APP 6.00.50 DEV1 ZIP 本体仍待取得；APP V2 parser、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 未实现。
 - 真实 D1 DDL/DML 未执行，Cloudflare 未修改，Worker/Staging/生产未部署，PR 未合并。
 - 下一会话第一优先：设计和接入 commitTask 逐节点 upsert/tombstone 的受控批量 SQL，确保 generation 连续、同一 D1 batch、事件数量/批次上限和不覆盖历史数据；再接入 entitlement/card/FREE grant visibility events。
+
+
+## 2026-11-29｜A+B Worker 逐节点事件与恢复语义最新续接状态
+
+- Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`。
+- 最终代码验证 HEAD：`59486a3bedad5df9d56f4f6071e1ed0c676aba4c`。
+- Worker.js blob：`a066096f048cf4c2d933cd1e4650b8d19ce751f1`；Worker handler tests blob：`471cd26ff8921db4b7d05159688a7feab7719fb7`；bulk SQL SQLite test blob：`3d17e838c14f7988afa12794bf434158e24dae38`。
+- Clean CI Run：`46222099456` success；SQLite schema 8/8、Worker bulk SQL 3/3、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler 104/104、Worker syntax PASS，共 **143 项通过**。
+- 独立会话归档：`docs/handoffs/sessions/2026-11-29-650-worker-node-visibility-events-and-tombstone-restore.md`，commit `6eb83ad1e12fdcc5a8d62d210d7735941f581585`。下一会话必须读取。
+- 本轮已接入 commitTask per-node upsert/tombstone bulk SQL；disableMissing 仅对缺失节点写 24h tombstones；业务 mutation 与事件同一 D1 batch。
+- 来源停用/拒绝审核/归档/解除归属写关联 node tombstones；来源恢复只为 enabled 节点写 upsert。
+- 卡密激活、已激活卡密手动停用、entitlement 换绑和到期维护写管理员目录 refresh events；FREE grant 仍永久保留。
+- GET V2 已过滤被更高 generation 同资源 upsert 取代的旧 tombstone，防止恢复节点被历史删除事件误清理。
+- Protocol66 CARD mapping adapter 已接入 Worker49 候选路由；mapping 变更 events 与 mapping mutation 同 batch。
+- 测试仅为 GitHub runner SQLite/mock-D1/Node handler integration；不是真实 D1/Worker/Staging/APP 真机/生产验证。
+- **仍未闭环**：APP DEV1 ZIP 本体缺失；APP V2 parser、Room atomic snapshot、last-known-good、remote mapping protection、WorkManager 24h cleanup、ACK-after-commit 未实现；Room instrumentation、Kotlin build、真机验证未做。
+- V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；PR 未合并。禁止未经用户明确授权执行真实 D1、Staging、生产部署或 PR merge。
+- 需最后独立审计 permission/free-group configuration 和未来 grant revoke 等边缘 APP-visible mutation paths。单管理员批量超过 10,000 node events 当前 fail-closed，后续需评估有界分批方案。
