@@ -94,3 +94,12 @@ CARD mapping replace 现在会在映射集合实际变化时，仅对 old/new gr
 - 超管仍必须使用本人登录的有效 super_admin 会话，不接受 legacy ADMIN_TOKEN 或 acting-as 会话；显式 admin_id 仅作为查询目标，数据库仍按 `admin_user_id + card_id` 严格限定。每一页都追加 `app_card_groups.history.super_read` 审计，审计写入失败则不返回历史数据。
 - 最新候选 CI Run `46231257218`，HEAD `84128886c435d705331407127da08e06d0214745` success：SQLite schema 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 20、CARD service/handler 28、Worker integration 122；合计 **224 项**通过，Batch49 Worker syntax PASS。
 - 以上均为 GitHub runner SQLite/mock-D1/Node 候选验证；不代表真实 D1 schema、Worker runtime 或部署已验证。
+
+
+## 2026-11-29｜超管前 owner 历史读取与审计前置修正
+
+- 卡密转移后，`app_cards.admin_user_id` 代表当前 owner；mapping history 的 `admin_user_id` 保留事件发生时的 owner。超管 adapter 先按 card ID 读取当前 owner，再验证查询目标 admin/card；只有显式由 Worker 超管路由注入 `isSuperAdmin: true` 的 adapter 才能读取旧 owner scope history。VIP adapter 必须要求目标 admin 与当前 card owner 一致。
+- Worker super history route 在执行 history SELECT 之前写 `app_card_groups.history.super_read` 审计；审计失败即终止，不读取/返回历史。审计记录目标 admin/card、limit、cursor_present，不记录 cursor token 内容或卡密原文。
+- 超管 route 仍要求本人登录的有效 super_admin session，拒绝 legacy ADMIN_TOKEN 和 acting-as；admin_id 仅是目标范围，不是授权依据。
+- 对应候选代码 commit `d02eea8a329ccad3a9d5a8304ef351848f867630`；CI Run `46231327017` success，225 项通过（含 former-owner super read / VIP deny 与 audit-before-read integration）。当前 feature branch HEAD `dbb11b70a70fa635356d0f2bd16cdef19a10d29a` 的后续差异仅为 API protocol 文档。
+- 不代表真实 D1/Worker runtime/生产验证。
