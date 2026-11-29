@@ -157,8 +157,12 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
 
     def test_real_candidate_sql_plan_rejects_stale_mapping_snapshot_atomically(self):
         self.db.execute("""
+          INSERT INTO app_groups(id,admin_user_id,name,mode,enabled)
+          VALUES('g3','old','Late group','card',1)
+        """)
+        self.db.execute("""
           INSERT INTO app_card_group_mappings(id,card_id,admin_user_id,group_id,status)
-          VALUES('late-map','card1','old','g1','active')
+          VALUES('late-map','card1','old','g3','active')
         """)
         self.db.commit()
         with self.assertRaises(sqlite3.OperationalError):
