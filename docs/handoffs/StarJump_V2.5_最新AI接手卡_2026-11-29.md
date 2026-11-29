@@ -594,3 +594,11 @@
 - 主设计精确 delta/provenance commit：`f2944c27b44eb5a493923a6950195d14b9208cad`；协议 commit：`f17430ea3cfc2b8989030c9e1b3542b2f848aff1`。
 - 下一步只读审计每卡 100 组技术上限、历史分页/保留策略、超管跨管理员 history scope；APP DEV1 ZIP 与 APP V2 客户端闭环仍待处理。真实 D1、部署、Secrets、Staging/生产、PR merge 仍需用户明确授权。
 
+## 2026-11-29｜CARD owner transfer guard 最新补充
+
+- 最新会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `ed46fa1faf2322ad77bb7f2c532aa8ff230955d3`。
+- 候选 mapping 唯一键为 `admin_user_id + card_id + group_id`，旧管理员 removed mapping/history 可保留；新 owner scope 可新建映射。
+- 候选 owner transfer trigger 在存在 active CARD mapping 时拒绝转移；全部 active mapping 软撤销后允许超管改归属，旧 removed mapping/history 不删除。此为候选安全约束，尚未单独冻结为最终业务规则。
+- 最新候选 branch HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e`；CI Run `46229928590` success，**216 项**通过（SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；Worker syntax PASS）。
+- 超管跨管理员 CARD history 专用读取路由仍待后续设计；真实 D1、部署、Staging/生产、PR merge 未执行。
+
