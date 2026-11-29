@@ -5715,6 +5715,9 @@ async function superAppGroupsRoute(req, env, url, ctx) {
   if (seg.length === 4 && req.method === "DELETE") {
     const row = await db.prepare("SELECT * FROM app_groups WHERE id = ?").bind(id).first();
     if (!row) return fail("分组不存在", 404);
+    const mappings = await cardGroupMappingHistory(db, row.admin_user_id, id);
+    if (mappings.unavailable) return fail("无法确认卡密分组关联状态，请稍后重试", 503, { code: "APP_GROUP_MAPPING_CHECK_UNAVAILABLE" });
+    if (mappings.hasHistory) return fail("该分组曾关联卡密，当前版本暂不允许物理删除；待 APP 增量同步与清理确认机制完成后再开放删除", 409, { code: "APP_GROUP_HAS_CARD_MAPPING_HISTORY" });
     await db.batch([
       assertStmt(db, "EXISTS (SELECT 1 FROM app_groups WHERE id = ?)", [id]),
       db.prepare("DELETE FROM app_group_sources WHERE group_id = ? AND EXISTS (SELECT 1 FROM app_groups WHERE id = ?)").bind(id, id),
