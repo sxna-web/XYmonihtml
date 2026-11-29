@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = ROOT / "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/fixtures/card-group-admin-candidate-schema.sql"
+MAPPING_MIGRATION = ROOT / "tools/database_migrations/migrations/APP-CARD-GROUP-MAPPING-001.sql"
 
 
 class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
@@ -11,6 +12,7 @@ class AppCardGroupAdminSqlCandidateTests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA.read_text(encoding="utf-8"))
+        self.db.executescript(MAPPING_MIGRATION.read_text(encoding="utf-8"))
         self.db.execute("INSERT INTO app_cards(id,admin_user_id,status) VALUES('c1','a1','used')")
         self.db.execute("INSERT INTO app_cards(id,admin_user_id,status) VALUES('c3','a1','used')")
         self.db.execute("INSERT INTO app_groups(id,admin_user_id,name,mode,enabled) VALUES('g1','a1','Group 1','card',1)")
