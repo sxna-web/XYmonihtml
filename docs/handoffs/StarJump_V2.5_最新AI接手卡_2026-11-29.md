@@ -471,3 +471,14 @@
 - CI Run 46223726077 success：SQLite 8/8、bulk/selection SQL 5/5、CARD SQL 11/11、CARD adapter 17/17、Worker handler 108/108、Worker syntax PASS，共 149 项。
 - 最新独立会话归档 commit：c3b3a0f5c4afdce495aa183f3a03b33c22b7fe20。
 - 下一步继续核查 permission/free-group/CARD mapping/node status 等 APP-visible mutation paths；随后取得 APP DEV1 ZIP 本体，推进 APP V2 parser/Room/WorkManager/ACK-after-commit。真实 D1、部署、PR merge 均需另行明确授权。
+
+### 2026-11-29｜A+B Worker 最后可见性审计与 149 项 clean CI
+
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-worker-final-visibility-audit-and-149-ci.md`，main 归档 commit `5e877ffa9c5f7c54efea61569801084fe97d8265`。
+- 候选分支当前 HEAD：`1482ca85933851589e5ba3ee29156ed851d120e3`；本轮代码验证 HEAD：`04bac2717f488fafe56823ff3b5bffdf5dc49365`。
+- 最新 Worker clean CI Run `46223726077` success：V2 SQLite 8、Worker bulk/selection SQLite 5、CARD SQL plan 11、CARD adapter 17、Worker handler 108，Worker syntax PASS，共 **149 项**。
+- 最后审计确认：group CRUD/source/member、CARD mapping、source sync per-node changed/upsert/tombstone、source visibility transitions、card activation/disable、entitlement rebind/expiry、node lifecycle purge 等目录事件路径已接线并有自动化覆盖。
+- FREE grant 目前没有 revoke/delete 路由；`free_group_enabled` 关闭不撤销既有永久 FREE grant。手动节点使用独立表，不纳入远端动态目录清理；用户级 subscription enabled override 也不应写全局 tombstone。
+- 仍未完成 APP DEV1 ZIP、APP V2 parser/Room 原子 snapshot/last-known-good/snapshot diff/WorkManager 24h cleanup/ACK-after-commit；Room instrumentation、Kotlin build、真机验证未做。
+- V2 DDL 未执行真实 D1；Worker 未部署；Cloudflare 未修改；Staging/生产未验证；PR #2 仍 Draft/Open/Unmerged，动态分组分支未合并。
+- 下一步先取得 APP DEV1 ZIP 本体，核验 SHA 与 Room migration 后实施 APP 端；ZIP 缺失时不得从 47/48 还原或重造。
