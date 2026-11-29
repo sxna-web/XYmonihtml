@@ -151,3 +151,22 @@ GitHub Actions Run：`46222099456`
 - 新增 Python SQLite 测试直接执行 Worker expiry predicate，覆盖卡密过期、手动禁用、entitlement 到期、有效卡密四种情况；新增 Worker scheduled maintenance integration test 检查 expiry mutation 与 catalog refresh 同批。
 - 候选协议文档最新补充 blob：`2d1112986d15034ac254076e451d95b936db40ab`。
 - 以上仍是 GitHub runner SQLite/mock-D1/Node 自动化，不代表真实 D1/Worker/Staging/APP/生产验证。
+
+## 11. 续批补充：定时维护隔离与最终 clean CI
+
+- 最终候选代码 HEAD：dd878150e66570bed90682accd8de113bb91cff2（feature/starjump-worker-dynamic-groups-ab）。
+- Worker.js blob：153aeaeea83f37cdfb58767ba57e0f5730ae096d；Worker integration tests blob：fd0e11af39c8723ed6827eddd3a03ceaa80d0748；Worker bulk/expiry SQLite test blob：35fc24241f613a89e117d8a89fca92ce9bad4cab。
+- 最终 clean CI Run：46223417470，success。SQLite V2 schema 8/8；Worker bulk event/expiry SQL 4/4；CARD SQL plan 11/11；CARD adapter 17/17；Worker handler integration 108/108；Worker node --check PASS。合计 148 项自动化测试/断言通过。
+- 定时任务中 VIP card maintenance、node lifecycle、entitlement maintenance 分别通过 Promise.resolve().then(...) 隔离，避免某个维护函数同步抛错导致后续维护被跳过。
+- entitlement expiry candidate 查询使用 bind().all()；expired UPDATE 使用 bind() 后加入同一 D1 batch，确保 mock-D1 可正确检查批次 SQL。测试也补齐了 expiredEntitlements fixture 和真实 SQL 前缀断言。
+- 排障记录：曾出现 mock 缺失 expiredEntitlements 参数、误将 unbound D1 statement 的 SQL 记录为空、source re-enable fixture 未反映源行状态等问题；均已修复，最终 108/108 Worker handler tests 全通过。
+- 最终 CI 只证明 GitHub runner 的 SQLite in-memory / mock-D1 / Node integration；不是 Cloudflare 真实 D1、真实 Worker runtime、Staging、APP 真机或生产验证。
+- 生产边界未变：V2 DDL 未在真实 D1 执行；Worker 未部署；Cloudflare 未修改；PR #2 未合并；没有执行任何生产数据操作。
+
+## 12. 当前下一步
+
+1. 以当前候选 Worker HEAD 重新盘点全部 APP-visible mutation paths，重点核对管理员权限配置、FREE/CARD 分组授权变化、节点启停/审批、未来 grant revoke 等边缘写路径。
+2. 明确区分 admin-wide catalog refresh 与 device-scoped snapshot diff：卡密/成员/entitlement 权限变化不能误发全局 node tombstone；APP 必须在 snapshot_complete=true 时按 device_id + admin_user_id 做完整快照差异。
+3. 获取用户手中的 APP DEV1 ZIP 本体并核对 SHA；没有 ZIP 本体不得从报告重建，不得回退到 6.00.47/6.00.48。
+4. 取得 DEV1 后才开始 APP V2 parser、Room 原子 snapshot、last-known-good、远端映射保护、WorkManager 24h cleanup 与 ACK-after-commit；随后补 Room instrumentation/Kotlin build/真机验证。
+5. 真实 D1 migration、Staging/生产部署、Cloudflare Secrets 修改、PR merge 均必须另获用户明确授权。
