@@ -5709,6 +5709,138 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     ? appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations, metadata, attempt,
         next => appGroupsForDevice(req, env, url, next))
     : json({ ok: true, data: { ...metadata, groups } });
+
+async function appGroupsAckForDevice(req, env, url) {
+  const db = env.DB;
+  const deviceId = s(url.searchParams.get("device_id"), 80);
+  const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
+  if (tokens.length > 100) return fail("授权令牌数量过多", 400, { code: "TOO_MANY_ENTITLEMENT_TOKENS" });
+  const body = await readJson(req);
+  if (Number(body.schema_version) !== 2) return fail("ACK schema_version 必须为 2", 400, { code: "INVALID_ACK_SCHEMA" });
+  const applied = Array.isArray(body.applied_generations) ? body.applied_generations : [];
+  const acks = Array.isArray(body.acks) ? body.acks : [];
+  if (!applied.length && !acks.length) return fail("没有可提交的同步进度或 ACK", 400, { code: "EMPTY_ACK_REQUEST" });
+  if (applied.length > 100 || acks.length > 100) return fail("单次 ACK 数量过多", 400, { code: "ACK_BATCH_TOO_LARGE" });
+
+  const entResult = await db.prepare(
+    `SELECT e.id, e.admin_user_id
+       FROM app_entitlements e
+       JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+      WHERE e.device_id = ? AND e.status = 'active'
+        AND datetime(e.expires_at) > datetime('now')
+        AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
+        AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
+      ORDER BY e.created_at DESC`,
+  ).bind(deviceId).all();
+  const authorizedAdminIds = new Set();
+  for (const entitlement of entResult.results || []) {
+    for (const token of tokens) {
+      if (await verifyEntToken(env, entitlement.id, deviceId, token)) {
+        authorizedAdminIds.add(entitlement.admin_user_id);
+        break;
+      }
+    }
+  }
+  const grants = await db.prepare(
+    "SELECT admin_user_id FROM app_free_grants WHERE device_id = ? ORDER BY admin_user_id",
+  ).bind(deviceId).all();
+  for (const grant of grants.results || []) authorizedAdminIds.add(grant.admin_user_id);
+  const scopes = [...authorizedAdminIds].filter(validId).sort();
+  if (!scopes.length) return fail("设备没有可确认的管理员授权范围", 403, { code: "ACK_SCOPE_DENIED" });
+
+  const generations = await readAppCatalogGenerations(db, scopes);
+  const scopeSet = new Set(scopes);
+  const statements = [];
+  const seenAdmins = new Set();
+  for (const item of applied) {
+    const adminId = s(item?.admin_user_id, 80);
+    const generation = Number(item?.generation);
+    const snapshotHash = s(item?.snapshot_hash, 64).toLowerCase();
+    if (!validId(adminId) || !scopeSet.has(adminId)) return fail("同步进度超出设备授权范围", 403, { code: "ACK_SCOPE_DENIED" });
+    if (seenAdmins.has(adminId)) return fail("同一管理员同步进度不能重复", 400, { code: "DUPLICATE_ADMIN_PROGRESS" });
+    seenAdmins.add(adminId);
+    if (!Number.isSafeInteger(generation) || generation < 0 || generation > (generations.get(adminId) || 0)) {
+      return fail("applied_generation 无效或超出服务端目录版本", 409, { code: "INVALID_APPLIED_GENERATION" });
+    }
+    if (!/^[a-f0-9]{64}$/.test(snapshotHash)) return fail("snapshot_hash 必须是 SHA-256", 400, { code: "INVALID_SNAPSHOT_HASH" });
+    statements.push(assertStmt(db,
+      `EXISTS (SELECT 1 FROM app_admin_catalog_state WHERE admin_user_id = ? AND current_generation >= ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM app_device_admin_sync_state
+          WHERE device_id = ? AND admin_user_id = ? AND applied_generation > ?
+       )`,
+      [adminId, generation, deviceId, adminId, generation]));
+    statements.push(db.prepare(
+      `INSERT INTO app_device_admin_sync_state
+        (device_id, admin_user_id, applied_generation, snapshot_hash, last_applied_at, last_seen_at)
+       VALUES(?,?,?,?,unixepoch(),unixepoch())
+       ON CONFLICT(device_id, admin_user_id) DO UPDATE SET
+         applied_generation=excluded.applied_generation,
+         snapshot_hash=excluded.snapshot_hash,
+         last_applied_at=unixepoch(), last_seen_at=unixepoch()
+       WHERE excluded.applied_generation >= app_device_admin_sync_state.applied_generation`,
+    ).bind(deviceId, adminId, generation, snapshotHash));
+  }
+
+  const seenEvents = new Set();
+  const serverClock = await db.prepare("SELECT unixepoch() AS server_time").first();
+  const serverTime = Number(serverClock?.server_time || 0);
+  for (const item of acks) {
+    const eventId = s(item?.event_id, 80);
+    const generation = Number(item?.generation);
+    const resultHash = s(item?.result_hash, 64).toLowerCase();
+    if (!validId(eventId)) return fail("event_id 无效", 400, { code: "INVALID_ACK_EVENT" });
+    if (seenEvents.has(eventId)) return fail("同一请求不能重复提交 event_id", 400, { code: "DUPLICATE_ACK_EVENT" });
+    seenEvents.add(eventId);
+    if (!Number.isSafeInteger(generation) || generation < 1 || !/^[a-f0-9]{64}$/.test(resultHash)) {
+      return fail("ACK generation 或 result_hash 无效", 400, { code: "INVALID_ACK_EVENT" });
+    }
+    const event = await db.prepare(
+      `SELECT event_id, admin_user_id, generation, event_kind, delete_after
+         FROM app_admin_catalog_events WHERE event_id = ?`,
+    ).bind(eventId).first();
+    if (!event) return fail("目录事件不存在", 404, { code: "ACK_EVENT_NOT_FOUND" });
+    if (!scopeSet.has(event.admin_user_id)) return fail("目录事件超出设备授权范围", 403, { code: "ACK_SCOPE_DENIED" });
+    if (event.event_kind !== "tombstone" || Number(event.generation) !== generation) {
+      return fail("ACK 必须精确对应 tombstone event 与 generation", 409, { code: "ACK_EVENT_MISMATCH" });
+    }
+    if (serverTime < Number(event.delete_after || 0)) {
+      return fail("节点清理期限尚未到达，不能 ACK", 409, { code: "ACK_BEFORE_DELETE_DEADLINE", delete_after: event.delete_after });
+    }
+    statements.push(assertStmt(db,
+      `EXISTS (
+         SELECT 1 FROM app_admin_catalog_events e
+          WHERE e.event_id = ? AND e.admin_user_id = ? AND e.generation = ?
+            AND e.event_kind = 'tombstone' AND unixepoch() >= e.delete_after
+       )`,
+      [eventId, event.admin_user_id, generation]));
+    statements.push(db.prepare(
+      `INSERT OR IGNORE INTO app_device_catalog_event_acks
+        (device_id, event_id, admin_user_id, generation, acked_at, result_hash)
+       SELECT ?, ?, ?, ?, unixepoch(), ?
+        WHERE EXISTS (
+          SELECT 1 FROM app_device_admin_sync_state
+           WHERE device_id = ? AND admin_user_id = ? AND applied_generation >= ?
+        )`,
+    ).bind(deviceId, eventId, event.admin_user_id, generation, resultHash,
+      deviceId, event.admin_user_id, generation));
+  }
+  try {
+    if (statements.length) await db.batch(statements);
+  } catch (error) {
+    if (/assert-failed|ACK requires applied tombstone|catalog generation/i.test(String(error?.message || ""))) {
+      return fail("目录状态已变化或本地同步进度不足，未确认任何 ACK", 409, { code: "ACK_STATE_CHANGED" });
+    }
+    throw error;
+  }
+  return json({ ok: true, data: {
+    device_id: deviceId,
+    applied_admin_count: applied.length,
+    ack_count: acks.length,
+  } });
+}
+
 }
 
 /* ────────────────────────────── 管理员分享编号 ────────────────────────────── */
@@ -6569,6 +6701,10 @@ export default {
       if (url.pathname === "/api/app/groups" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appGroupsForDevice(req, env, url));
+      }
+      if (url.pathname === "/api/app/groups/ack" && req.method === "POST") {
+        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
+        return withCors(await appGroupsAckForDevice(req, env, url));
       }
       if (url.pathname === "/api/app/free" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
