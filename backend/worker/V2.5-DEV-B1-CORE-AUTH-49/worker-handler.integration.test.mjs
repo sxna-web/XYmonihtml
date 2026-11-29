@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], appCards=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceApprovalStatus="pending",catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,serverTime=1795910400}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -31,6 +31,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async first() {
               if (sql.includes("SELECT unixepoch() AS server_time")) return {server_time:serverTime};
               if (sql.includes("FROM app_admin_catalog_events WHERE event_id = ?")) return catalogAckEvent;
+              if (sql.includes("SELECT enabled FROM subscription_sources WHERE id = ?")) return {enabled:sourceEnabled};
               if (sql.includes("FROM rate_limits WHERE bucket = ?")) {
                 if (rateLimitFailure) throw new Error("rate limit store unavailable");
                 return rateBuckets.has(args[0]) ? {count:rateBuckets.get(args[0]),updated_at:"2099-01-01 00:00:00"} : null;
@@ -54,7 +55,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("SELECT * FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",url:"https://example.com/sub",tier:"free",enabled:1,priority:100,remark:""};
               if (sql.includes("SELECT id, name, enabled FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source",enabled:1};
               if (sql.includes("SELECT id, name FROM subscription_sources WHERE id = ?")) return {id:args[0],name:"Source"};
-              if (sql.includes("SELECT status FROM source_approvals WHERE source_id = ?")) return {status:"pending"};
+              if (sql.includes("SELECT status FROM source_approvals WHERE source_id = ?")) return {status:sourceApprovalStatus};
               if (sql.includes("FROM app_users WHERE id = ?")) return {id:args[0]};
               if (sql.includes("FROM app_cards WHERE code = ?")) return cardLookupMissing ? null : (cardOverride || {id:"card-1",admin_user_id:"u1",days:30,status:"normal",manual_disabled:0,activated_at:null,used_at:null,expires_at:"2099-01-01 00:00:00"});
               if (sql.includes("FROM app_entitlements") && sql.includes("card_id = ? AND device_id = ?")) { reads.push({sql,args}); return replayEntitlement; }
@@ -111,6 +112,8 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
+              if (sql.includes("SELECT id AS node_id, fingerprint FROM node_records WHERE source_id = ? ORDER BY id")) return {results:catalogNodes};
+              if (sql.includes("FROM node_records n") && sql.includes("app_admin_catalog_events e")) return {results:catalogNodes};
               if (sql.includes("FROM app_group_sources gs")) return {results:appGroupNodes.filter(n=>!n.group_id || n.group_id===args[0])};
               if (sql.includes("sqlite_master") && /type\s*=\s*'table'/.test(sql)) {
                 const missing = missingCardGroupTables ? new Set(["app_card_group_mappings","app_card_group_admin_requests"]) : new Set();
@@ -758,8 +761,8 @@ test("APP redemption fails closed when rate limit storage is unavailable",async(
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("UPDATE app_cards SET status='used'"))),false);
 });
 
-test("APP card redemption commits card, entitlement, free grant and activation event in one batch",async()=>{
-  const db=mockDb();
+test("APP card redemption commits card, entitlement, free grant and catalog refresh in one batch",async()=>{
+  const db=mockDb({appGroups:[{id:"group-1",admin_user_id:"u1",name:"Card group",mode:"card",enabled:1}]});
   const {res,json}=await call(db,{path:"/api/app/redeem",method:"POST",body:{code:"ABCD12345678",device_id:"device-12345678"}});
   assert.equal(res.status,201);assert.equal(json.ok,true);
   const batch=db.batches.find(items=>items.some(sql=>sql.includes("INSERT INTO app_entitlements")));
@@ -767,6 +770,8 @@ test("APP card redemption commits card, entitlement, free grant and activation e
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE app_cards SET status='used'")));
   assert.ok(batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_free_grants")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_card_events")));
+  assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(batch.some(sql=>sql.includes("entitlement_created")));
   const update=db.writes.find(x=>x.sql.startsWith("UPDATE app_cards SET status='used'"));
   assert.match(update.sql,/admin_user_id = \? AND days = \?/);
   assert.match(update.sql,/manual_disabled=0/);
@@ -1041,18 +1046,27 @@ test("super source unassignment compare-and-swaps ownership and enabled state at
 
 
 
-test("source disable appends admin-scoped group refresh event in the same ownership batch",async()=>{
-  const db=mockDb({catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}]});
+test("source disable appends group refresh and per-node tombstone events in the same batch",async()=>{
+  const db=mockDb({
+    catalogGroupsForSource:[{group_id:"g1",admin_user_id:"u1"}],
+    catalogNodes:[{node_id:"node-1",fingerprint:"fp-1"}],
+    sourceEnabled:1,sourceApprovalStatus:"approved",
+  });
   const {res}=await call(db,{path:"/api/user/sources/src1/enabled",method:"PATCH",body:{enabled:false}});
   assert.equal(res.status,200);
   const batch=db.batches.find(items=>items.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
   assert.ok(batch);
-  assert.ok(batch.some(sql=>sql.includes("json_each(?)")));
   assert.ok(batch.some(sql=>sql.includes("INSERT INTO app_admin_catalog_events")));
+  assert.ok(batch.some(sql=>sql.includes("WITH base AS") && sql.includes("json_each(?)")));
   assert.ok(batch.some(sql=>sql.startsWith("UPDATE subscription_sources SET enabled = ?")));
   const event=db.writes.find(x=>x.sql.includes("INSERT INTO app_admin_catalog_events"));
   assert.ok(event);assert.ok(event.args.includes("upsert"));
   assert.ok(event.args.includes(JSON.stringify({source_enabled:0,source_id:"src1"})));
+  const nodeEvent=db.writes.find(x=>x.sql.includes("WITH base AS") && x.sql.includes("json_each(?)"));
+  assert.ok(nodeEvent);
+  const rows=JSON.parse(nodeEvent.args[1]);
+  assert.equal(rows.length,1);assert.equal(rows[0].kind,"tombstone");
+  assert.equal(rows[0].group_id,"g1");assert.equal(rows[0].node_id,"node-1");
 });
 
 test("source edit appends catalog refresh for all attached groups after URL and approval mutation",async()=>{
