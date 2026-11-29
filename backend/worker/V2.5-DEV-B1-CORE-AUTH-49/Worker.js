@@ -6106,7 +6106,6 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
     `SELECT g.* FROM app_groups g
       WHERE g.admin_user_id IN (${adminPlaceholders}) AND g.enabled = 1 AND (
         g.mode = 'public'
-        OR g.mode = 'free'
         OR (g.mode = 'assigned' AND EXISTS (
           SELECT 1 FROM app_group_members m
            WHERE m.group_id = g.id AND m.device_id = ?
@@ -6166,6 +6165,12 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
             AND e.device_id = ?
             AND e.status = 'active'
             AND datetime(e.expires_at) > datetime('now')
+           JOIN app_cards c
+             ON c.id = m.card_id
+            AND c.admin_user_id = m.admin_user_id
+            AND c.status = 'used'
+            AND COALESCE(c.manual_disabled, 0) = 0
+            AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
            JOIN app_groups g
              ON g.id = m.group_id
             AND g.admin_user_id = m.admin_user_id
