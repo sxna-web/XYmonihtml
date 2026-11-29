@@ -29,7 +29,9 @@ test("read plan scopes card and groups to one admin and never selects redeem cod
   assert.equal(db.calls.some(x=>/\bcode\b|redeem/i.test(x.sql)),false);
   assert.equal(CARD_GROUP_READ_SQL.card.includes("code"),false);
   assert.match(CARD_GROUP_READ_SQL.history,/admin_user_id = \? AND card_id = \?/);
-  assert.match(CARD_GROUP_READ_SQL.history,/ORDER BY created_at DESC/);
+  assert.match(CARD_GROUP_READ_SQL.history,/created_at < \?/);
+  assert.match(CARD_GROUP_READ_SQL.history,/created_at = \? AND event_id < \?/);
+  assert.match(CARD_GROUP_READ_SQL.history,/ORDER BY created_at DESC, event_id DESC/);
 });
 
 test("replace plan final assertion includes active VIP, card state, owner/mode and CAS",()=>{
