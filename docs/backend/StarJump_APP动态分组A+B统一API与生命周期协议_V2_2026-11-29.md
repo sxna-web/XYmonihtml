@@ -294,3 +294,19 @@ DDL 内部触发器负责 generation 连续递增、阻止事件/ACK 更新删�
 
 - 后续优化：commitTask 的 staged-node 选择 SQL 现在仅对新节点、重新启用节点或实际可见字段变化的节点写 upsert event；不会因为单个节点变更而给该 source 的全部未变化节点重复推进 generation。
 - 新增 SQLite 实际执行 Worker staged-node selection SQL 的测试，验证 unchanged node 不产生 event，而 changed/new node 被准确选中。
+## 14. 2026-11-29｜FREE 分组唯一性约束补充
+
+- 正式业务规则：每个 VIP 管理员全局只能拥有/配置一个 FREE APP 分组；该唯一分组可授权给该管理员名下多个 APP 用户。每个 APP 用户对同一管理员的 FREE grant 只领取一次；卡密激活后写入的 FREE grant 永久保留，不随卡密到期或禁用撤销。
+- Worker49 新增 appFreeGroupAlreadyExists() 预检查，以及 appFreeGroupUniquenessGuard() 原子断言；已接入超级管理员与 VIP 管理员的 FREE group create，以及非 FREE group 转为 FREE 的更新路径。断言与 group mutation 同一 D1 batch，防止并发请求创建第二个 FREE group。
+- 对已有 FREE group 的改名/普通属性更新不额外占用第二个槽位；从 FREE 改为其他 mode 不需要唯一性检查。
+- 本次不删除、不合并、不覆盖任何历史 FREE group。若真实 D1 已有重复 FREE groups，必须先做只读数据审计，再由用户确认数据处置；当前 guard 只阻止新增重复，不擅自清理历史记录。
+- 已复核 free_group_enabled 当前只影响 legacy /api/app/free-group 获取与 /api/app/resolve 中的提示状态；动态 /api/app/groups 读取设备已有 app_free_grants。关闭开关不会撤销既有永久 FREE grant；当前没有 grant revoke/delete route。不得将开关变化解释成全局 FREE 资源删除。
+
+### 14.1 最新代码与测试证据
+
+- 候选代码 HEAD：55fe3425f21bf291af0a6b71f7511dcaefbb6d1a。
+- Worker.js blob：9544c25781302e7102846f2aa58013b14543a08c。
+- Worker handler test blob：8b3dd61ff2d6bf5594a2091f4ad9ddc84efe43d8。
+- 最新 Actions Run：46224288328 success：SQLite V2 schema 8/8、Worker bulk/selection SQL 5/5、CARD SQL plan 11/11、CARD D1 adapter 17/17、Worker handler 115/115、Worker syntax PASS；合计 **156 项自动化测试/断言通过**。
+- 测试仍为 GitHub runner SQLite in-memory / mock-D1 / Node integration；不是真实 D1、Staging、APP 真机或生产验证。
+- APP DEV1 ZIP、APP V2 parser/Room atomic snapshot/snapshot diff/WorkManager cleanup/ACK-after-commit 仍未完成；真实 D1 migration、Worker deployment、Cloudflare changes、PR merge 均未执行。
