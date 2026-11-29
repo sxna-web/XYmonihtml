@@ -11,3 +11,4 @@
 第三轮候选安全加固：owner-transfer SQL batch 增加 user_sessions 原子校验，要求本人 active super_admin、session 未撤销/未过期且非 acting-as；Python SQLite 增加对应拒绝测试，Node 增加契约断言。触发下一轮 CI。
 第四轮回归补充：SQLite 测试进一步覆盖 actor 被降级为普通用户、账号被停用时，同一原子 session guard 必须拒绝转移。
 第五轮回归：新增独立候选迁移 APP-CARD-GROUP-MAPPING-001.sql，移除基础 fixture 中映射表/历史表/管理员幂等表及触发器定义，相关 SQLite tests 改为实际执行该 migration；owner-transfer tests 也按 mapping → A+B catalog → owner-transfer 的顺序执行。
+第六轮回归：候选 migrations 已从 tools/database_migrations/migrations/ 移至 candidate_migrations/，避免被本地正式迁移校验器自动加载；CI 增加 test_runner.py 回归，确认 active migrations 清单仍仅 CORE-MIG-001/NTF-001/NTF-002。
