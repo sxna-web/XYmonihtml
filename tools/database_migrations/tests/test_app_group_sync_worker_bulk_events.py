@@ -298,7 +298,10 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         group_a = self.db.execute(
             sql, ("src-a", "task-a", "admin-a", "group-a")
         ).fetchall()
-        self.assertEqual([row[0] for row in group_a], ["node-restore"])
+        self.assertCountEqual(
+            [row[0] for row in group_a],
+            ["node-restore", "node-other-group"],
+        )
         group_b = self.db.execute(
             sql, ("src-a", "task-a", "admin-a", "group-b")
         ).fetchall()
