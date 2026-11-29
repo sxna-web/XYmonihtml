@@ -175,13 +175,19 @@ class CardOwnerTransferCandidateTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT status FROM app_card_group_mappings WHERE id='m1'").fetchone()[0],"active")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
-    def test_revoked_or_impersonating_super_admin_session_blocks_transfer_atomically(self):
-        self.db.execute("UPDATE user_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id='session1'")
-        self.db.commit()
-        with self.assertRaises(sqlite3.OperationalError):
-            self.transfer()
-        self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],"old")
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
+    def test_revoked_impersonating_or_expired_super_admin_session_blocks_transfer_atomically(self):
+        invalid_session_updates = [
+            "UPDATE user_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id='session1'",
+            "UPDATE user_sessions SET revoked_at=NULL, acting_as_user_id='old' WHERE id='session1'",
+            "UPDATE user_sessions SET acting_as_user_id=NULL, expires_at='2000-01-01' WHERE id='session1'",
+        ]
+        for update_sql in invalid_session_updates:
+            self.db.execute(update_sql)
+            self.db.commit()
+            with self.assertRaises(sqlite3.OperationalError):
+                self.transfer()
+            self.assertEqual(self.db.execute("SELECT admin_user_id FROM app_cards WHERE id='card1'").fetchone()[0],"old")
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM app_card_owner_transfer_requests").fetchone()[0],0)
 
     def test_candidate_sql_plan_contains_atomic_scope_and_preservation_contract(self):
         source=PLAN.read_text(encoding="utf-8")
