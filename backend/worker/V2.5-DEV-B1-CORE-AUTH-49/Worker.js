@@ -4421,7 +4421,8 @@ async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
   const match = url.pathname.match(/^\/api\/super\/app-cards\/([A-Za-z0-9_-]{1,80})\/transfer-owner$/);
   if (!match || req.method !== "POST") return fail("接口不存在", 404);
   if (!ctx || ctx.isSuper !== true || ctx.legacy === true || ctx.actorId !== ctx.effectiveId ||
-      !validId(ctx.actorId) || !validId(ctx.effectiveId) || !validId(ctx.requestId)) {
+      !validId(ctx.actorId) || !validId(ctx.effectiveId) || !validId(ctx.requestId) ||
+      !validId(ctx.session?.id)) {
     return fail("需要本人登录的超级管理员会话", 403);
   }
   let body;
@@ -4444,6 +4445,7 @@ async function superAppCardOwnerTransferRoute(req, env, url, ctx) {
     const adapter = createCardOwnerTransferAdapter({ db: env.DB });
     const result = await adapter.transfer({
       actorId: ctx.actorId,
+      sessionId: ctx.session.id,
       requestId: ctx.requestId,
       idempotencyKey,
       cardId: match[1],
