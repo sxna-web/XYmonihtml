@@ -11,12 +11,12 @@ export function canonicalOwnerTransferPayload(cardId, targetAdminId) {
 
 export function buildCardOwnerTransferStatements(db, input) {
   const {
-    actorId, requestId, idempotencyKey, payloadSha256, responseJson,
+    actorId, sessionId, requestId, idempotencyKey, payloadSha256, responseJson,
     cardId, oldAdminId, targetAdminId, expectedCardStatus, expectedManualDisabled, expectedCardExpiresAt,
     entitlements, mappings, historyEventIds, catalogEventIds,
   } = input || {};
   if (!db || typeof db.prepare !== "function" ||
-      ![actorId, requestId, cardId, oldAdminId, targetAdminId].every(v => ID_RE.test(v || "")) ||
+      ![actorId, sessionId, requestId, cardId, oldAdminId, targetAdminId].every(v => ID_RE.test(v || "")) ||
       oldAdminId === targetAdminId ||
       typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey) ||
       !HASH_RE.test(payloadSha256 || "") ||
@@ -61,6 +61,11 @@ export function buildCardOwnerTransferStatements(db, input) {
         AND c.expires_at IS ?
         AND (c.expires_at IS NULL OR datetime(c.expires_at)>datetime('now')))
       AND EXISTS (SELECT 1 FROM app_users u WHERE u.id = ? AND u.status='active')
+      AND EXISTS (SELECT 1 FROM user_sessions s
+        JOIN app_users actor ON actor.id = s.user_id
+        WHERE s.id = ? AND s.user_id = ? AND s.acting_as_user_id IS NULL
+          AND s.revoked_at IS NULL AND datetime(s.expires_at)>datetime('now')
+          AND actor.role='super_admin' AND actor.status='active')
       AND (SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = ?) = ${entitlements.length}
       AND (SELECT COUNT(*) FROM app_card_group_mappings m WHERE m.card_id = ? AND m.status='active') = ${mappings.length}
       ${entitlementChecks}
@@ -68,7 +73,7 @@ export function buildCardOwnerTransferStatements(db, input) {
     THEN 1 ELSE json_extract('card-owner-transfer-assert-failed', '$') END`;
   const assertBinds = [
     cardId, oldAdminId, expectedCardStatus, expectedManualDisabled, expectedCardExpiresAt,
-    targetAdminId, cardId, cardId,
+    targetAdminId, sessionId, actorId, cardId, cardId,
     ...entitlements.flatMap(e => [e.id, cardId, oldAdminId, e.device_id, e.starts_at, e.expires_at, e.purge_at, e.status]),
     ...mappings.flatMap(m => [m.id, cardId, oldAdminId, m.group_id, oldAdminId]),
   ];
