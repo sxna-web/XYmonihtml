@@ -73,3 +73,16 @@
 - 本会话记录：`docs/handoffs/sessions/2026-11-29-650-dynamic-groups-ab-baseline-recovery.md`
 - 下一会话读取补充：`docs/handoffs/StarJump_V2.5_接手补充_6.00.50动态分组AB_2026-11-29.md`
 - 当前 GitHub branch / PR 状态仍以读取时结果为准；下次开始必须重新检查最新 SHA。
+
+
+## 10. 读取纠正补记（2026-11-29，发生于本会话稍后）
+
+首次按宽泛关键词搜索分支/代码时没有结果；随后读取总进度文件完整尾段，发现已有先前 A+B 设计、DEV1 补丁报告和 Worker B 候选 DDL 报告。再按精确路径读取并核验：
+
+- 既有联合设计：`docs/app/versions/6.00.50/APP_动态分组与服务端生命周期A+B联合实施设计_V1_2026-11-29.md`，blob SHA `ceaa941287906d663757df3d2878c01720edc1d4`。
+- APP DEV1 报告：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV1_源码补丁与静态验收记录_2026-11-29.md`，blob SHA `ea40937c0682a52cf68b5419cc52defef48f6deb`。记录本地 ZIP SHA-256 `e486a034ff8b618302b361d81595249e61b4cdd662a8a500d1626afbad81d32c`、2,389,676 bytes；仍未上传 GitHub。本次未取得 ZIP 字节，未独立重跑其 18/18 Python tests。
+- Worker B DDL 报告：`docs/backend/StarJump_V2.5_APP动态分组生命周期同步表DDL候选与SQLite验收记录_2026-11-29.md`，blob SHA `3e7bc2fe791ef6305f2eb46b08a234f1339a5229`。
+- 候选分支 `feature/starjump-worker-dynamic-groups-ab` 存在。已读取 SQL blob `5d3e810e6710d5a29999b04919782c3cc329286c`、测试 blob `b2298df569bb98fc499684e39b2434c0cb013c53`、workflow blob `e0a701fff2248d65a8707a8571fad445a24cdd55`。Worker49 文件在该分支可读取，blob `a5710637ec03e9a40045de50d825b7f87f4dceb5`，但本次尚未核对它与候选分支 HEAD 的完整关系。
+- CI Run `46213859240` 的 job `141193335550`（local-sqlite-only）success。
+
+更正：本会话第3节“未发现 A+B DEV1 交付证据”只代表首次宽泛搜索结果，不代表仓库没有这些记录；以本节精确路径读取结果为准。APP DEV1 有基础补丁记录，Worker B 有候选 DDL + SQLite-only CI；完整 APP 同步和 Worker generation/tombstone/ACK handler 仍未完成。此前创建的补充设计不能替代早先主设计，也不能作为已实现证据。
