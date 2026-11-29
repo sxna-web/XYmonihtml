@@ -6757,12 +6757,60 @@ async function appFreeGrantRoute(req, env) {
   const existing = await db.prepare(
     "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
   ).bind(deviceId, adminId).first();
-  const insertResult = await db.prepare(
-    `INSERT OR IGNORE INTO app_free_grants(device_id, admin_user_id)
-       SELECT ?, ?
-        WHERE EXISTS (SELECT 1 FROM admin_share_codes WHERE code = ? AND admin_user_id = ?)
-          AND EXISTS (SELECT 1 FROM admin_app_perms WHERE admin_user_id = ? AND free_group_enabled = 1)`,
-  ).bind(deviceId, adminId, code, adminId, adminId).run();
+  if (existing) return json({ ok: true, data: {
+    device_id: deviceId,
+    admin_user_id: adminId,
+    admin_name: share.username || null,
+    granted: true,
+    already_granted: true,
+    free_group_enabled: true,
+  } });
+
+  // A first-time device grant changes this device's APP-visible catalog. Publish
+  // the grant and its admin-scoped refresh generation atomically so an existing
+  // entitlement scope never observes changed content under the same generation.
+  const catalogPlan = await appCatalogAdminGroupsEventPlan(db, adminId, {
+    free_grant_created: true,
+  });
+  try {
+    await db.batch([
+      catalogPlan.guard,
+      assertStmt(db,
+        `NOT EXISTS (SELECT 1 FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?)
+         AND EXISTS (SELECT 1 FROM admin_share_codes WHERE code = ? AND admin_user_id = ?)
+         AND EXISTS (SELECT 1 FROM admin_app_perms WHERE admin_user_id = ? AND free_group_enabled = 1)`,
+        [deviceId, adminId, code, adminId, adminId]),
+      db.prepare(
+        `INSERT OR IGNORE INTO app_free_grants(device_id, admin_user_id)
+           SELECT ?, ?
+            WHERE EXISTS (SELECT 1 FROM admin_share_codes WHERE code = ? AND admin_user_id = ?)
+              AND EXISTS (SELECT 1 FROM admin_app_perms WHERE admin_user_id = ? AND free_group_enabled = 1)`,
+      ).bind(deviceId, adminId, code, adminId, adminId),
+      ...catalogPlan.statements,
+    ]);
+  } catch (error) {
+    if (/assert-failed/i.test(String(error?.message || ""))) {
+      const racedGrant = await db.prepare(
+        "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
+      ).bind(deviceId, adminId).first();
+      if (racedGrant) return json({ ok: true, data: {
+        device_id: deviceId,
+        admin_user_id: adminId,
+        admin_name: share.username || null,
+        granted: true,
+        already_granted: true,
+        free_group_enabled: true,
+      } });
+      const currentPerms = await db.prepare(
+        "SELECT free_group_enabled FROM admin_app_perms WHERE admin_user_id = ?",
+      ).bind(adminId).first();
+      if (!currentPerms || Number(currentPerms.free_group_enabled) !== 1) {
+        return fail("该管理员尚未开放免费分组", 403, { code: "FREE_GROUP_DISABLED" });
+      }
+      return fail("免费分组授权状态已变化，请重新尝试", 409, { code: "FREE_GRANT_STATE_CHANGED" });
+    }
+    throw error;
+  }
   const grant = await db.prepare(
     "SELECT device_id, admin_user_id, created_at FROM app_free_grants WHERE device_id = ? AND admin_user_id = ?",
   ).bind(deviceId, adminId).first();
@@ -6773,7 +6821,7 @@ async function appFreeGrantRoute(req, env) {
     admin_user_id: adminId,
     admin_name: share.username || null,
     granted: true,
-    already_granted: !!existing || Number(insertResult?.meta?.changes || 0) === 0,
+    already_granted: false,
     free_group_enabled: true,
   } });
 }
