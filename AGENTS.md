@@ -244,3 +244,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 ## 2026-11-29｜第 652 批最新独立会话指针
 
 后续继续 APP FREE/CARD 动态分组读取时，必须读取 `docs/handoffs/sessions/2026-11-29-652-free-card-read-path-isolation.md`。候选代码 HEAD `dfe65887378e777049a3e040caa41530211703ad`，Run `46232372949` success，229 项通过。FREE 仅由 grant + free_group_enabled 开关授权，CARD entitlement 不隐式授予 FREE；CARD mapping read 会复核当前卡密状态。真实 D1、Worker runtime、部署、APP 真机未验证。
+
+
+## 2026-11-29｜第 652 批最终文档 CI 复核
+
+- 候选代码验证：Run `46232372949` success，HEAD `dfe65887378e777049a3e040caa41530211703ad`，229 项通过。
+- 候选协议/adapter plan 文档提交：`1cd27010fec1871a851f0b1d1df9f2aafa92f927`；文档批次 Run `46232532482` success，同样 229 项通过，Worker syntax PASS。
+- main 本批归档 commit：`871708f008be5e03be4bafd104545921ec72f6a8`。
+- 本轮仍未操作真实 D1、Cloudflare Secrets/bindings、Worker 部署、Staging/生产或 PR merge。
