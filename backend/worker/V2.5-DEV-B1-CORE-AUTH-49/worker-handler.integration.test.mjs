@@ -304,7 +304,7 @@ test("Worker handler allows expired formal deletion only through owner and cutof
   assert.equal(tombstone.args[2],"g1");
   assert.equal(tombstone.args[4],"tombstone");
   assert.equal(tombstone.args[5],"u1");
-  assert.match(tombstone.sql,/SELECT \?, c\.admin_user_id, c\.current_generation \+ 1, \?, 'group',[\\s\\S]*?\?, NULL/);
+  assert.match(tombstone.sql,/SELECT \?, c\.admin_user_id, c\.current_generation \+ 1, \?, 'group',[\s\S]*?\?, NULL/);
   assert.match(tombstone.sql,/clock\.now \+ 86400/);
   const payload=JSON.parse(tombstone.args[3]);
   assert.equal(payload.deleted,true);
