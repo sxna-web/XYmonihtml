@@ -72,7 +72,7 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         if start < 0:
             self.fail("Could not find Worker V2 tombstone query")
         sql_start = start + 1
-        sql_end = source.find("`.bind(deviceId, ...ids).all();", sql_start)
+        sql_end = source.find(").bind(deviceId, ...ids).all();", sql_start)
         if sql_end < 0:
             self.fail("Could not find end of Worker V2 tombstone query")
         sql = source[sql_start:sql_end]
