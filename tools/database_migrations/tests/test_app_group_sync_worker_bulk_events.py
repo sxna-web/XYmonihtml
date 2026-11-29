@@ -65,6 +65,36 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
             3,
         )
 
+    def test_worker_tombstone_query_suppresses_restored_resources(self):
+        source = WORKER.read_text(encoding="utf-8")
+        marker = "`SELECT e.event_id, e.admin_user_id, e.generation, e.resource_type,"
+        start = source.find(marker)
+        if start < 0:
+            self.fail("Could not find Worker V2 tombstone query")
+        sql_start = start + 1
+        sql_end = source.find("`.bind(deviceId, ...ids).all();", sql_start)
+        if sql_end < 0:
+            self.fail("Could not find end of Worker V2 tombstone query")
+        sql = source[sql_start:sql_end]
+        sql = sql.replace('${ids.map(() => "?").join(",")}', "?")
+        self.catalog("admin-a")
+        self.event(event_id="node-delete-1", generation=1, kind="tombstone",
+                   resource="node", group="group-a", node="node-a",
+                   created=1000, delete_after=87400)
+        self.event(event_id="node-restore-1", generation=2, kind="upsert",
+                   resource="node", group="group-a", node="node-a", created=2000)
+        self.event(event_id="node-delete-2", generation=3, kind="tombstone",
+                   resource="node", group="group-a", node="node-b",
+                   created=3000, delete_after=89400)
+        self.db.execute(
+            """INSERT INTO app_device_admin_sync_state
+               (device_id,admin_user_id,applied_generation,last_seen_at)
+               VALUES('device-1','admin-a',3,90000)"""
+        )
+        rows = self.db.execute(sql, ("device-1", "admin-a")).fetchall()
+        self.assertEqual([row[0] for row in rows], ["node-delete-2"])
+        self.assertIn("newer.generation > e.generation", sql)
+
     def test_worker_bulk_insert_keeps_admin_generations_isolated(self):
         self.db.execute(
             """INSERT INTO app_admin_catalog_state
