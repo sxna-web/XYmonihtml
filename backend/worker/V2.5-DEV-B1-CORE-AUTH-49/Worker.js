@@ -6048,7 +6048,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
             c.expires_at AS card_expires_at,
             CASE WHEN e.status = 'active'
                    AND datetime(e.expires_at) > datetime('now')
-                   AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
+                   AND c.id IS NOT NULL AND c.status = 'used' AND COALESCE(c.manual_disabled, 0) = 0
                    AND (c.expires_at IS NULL OR datetime(c.expires_at) > datetime('now'))
                  THEN 1 ELSE 0 END AS entitlement_current,
             CASE WHEN e.status = 'active'
@@ -6059,7 +6059,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
             unixepoch(e.expires_at) AS expires_at_epoch,
             unixepoch(e.purge_at) AS purge_at_epoch
        FROM app_entitlements e
-       JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
+       LEFT JOIN app_cards c ON c.id = e.card_id AND c.admin_user_id = e.admin_user_id
       WHERE e.device_id = ?
       ORDER BY e.created_at DESC`,
   ).bind(deviceId).all();
