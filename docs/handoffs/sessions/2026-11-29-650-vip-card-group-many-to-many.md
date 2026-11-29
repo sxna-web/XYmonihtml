@@ -99,3 +99,40 @@
 - 测试文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs`；候选分支 commit：`b9a07cc0d89ee8d2b57830a8ad0a200bbbb86960`。
 - 该测试已写入候选分支但本轮未运行；需在对应 CI/本地 Node harness 执行后才能标记测试通过。
 
+## 8. 续批：共享授权回归测试修复与 V2 snapshot 缺表 fail-closed（2026-11-29）
+
+### 8.1 本轮起始状态与发现
+
+- 开始前按仓库规则重新读取 AGENTS、功能基线、工具可靠性总方案、最新 AI 接手卡、进度、A+B 主设计、候选 V2 协议和本会话记录。
+- 候选分支初始 HEAD 为 `b9a07cc0d89ee8d2b57830a8ad0a200bbbb86960`。
+- 上轮新增共享 CARD group 测试触发 Run `46226034736`，结果 failure：Worker handler 116 项中 115 pass、1 fail。失败在新测试 fixture：mock 查询返回 `g.*`，测试却把 mapping row id 当成 mapping ID，而不是 group ID，导致断言找不到 group。此为测试夹具错误，不是已证明的 Worker 业务缺陷。
+- 修正 fixture：将返回的 id 改为 group ID，并补充完整 appGroups 与 purge_at 字段。修正 commit：`0810f7ab775e60dd90876578191fed86df13f43b`；Run `46226478939` success。
+
+### 8.2 发现并修复 V2 缺表快照完整性问题
+
+- 对照候选 Worker 与 V2 协议发现：当 `app_card_group_mappings` 表不存在时，Worker 会返回 `card_groups_ready=false`，但此前没有设置 `card_groups_error=true`；V2 decorator 因而可能错误输出 `snapshot_complete=true`。
+- 风险：APP V2 客户端可能把缺少 CARD 目录误当成完整空目录，进而对 last-known-good 进行错误差异清理。
+- 最小修复：仅当请求 `schema_version=2` 且 CARD mapping 表缺失时设置 `cardGroupsError=true`。legacy groups 响应保持原样，不增加错误字段，不破坏旧客户端兼容。
+- 新增 Worker integration test：`APP groups V2 marks a missing CARD mapping table incomplete while preserving legacy groups`。断言 V2 返回 `card_groups_ready=false`、`card_groups_error=true`、`snapshot_complete=false`，同时仍返回可用的 public catalog group。
+- 该测试与现有 legacy 缺表测试一起确保：旧协议兼容，新协议缺表 fail closed。
+
+### 8.3 候选分支提交与 CI 证据
+
+1. 共享 CARD group fixture 修正：
+   - commit：`0810f7ab775e60dd90876578191fed86df13f43b`
+   - Worker handler integration Run：`46226478939` success。
+2. V2 missing CARD table completeness 修复 + 新回归测试（同一原子 Git tree commit）：
+   - commit：`394e04675126efb01a384e571f489d93eb543beb`
+   - Worker.js blob：`2d7867b77877aa43ae0768917767b105063d07e8`
+   - Worker handler test blob：`ffb993ef4bc8188194605bdbcd4e4dcf895fd082`
+   - GitHub Actions Run：`46226712938`，结论 success；Job：`141233301318`。
+   - SQLite lifecycle schema 8/8；Worker bulk/expiry SQL 6/6；CARD SQL plan 11/11；CARD adapter 17/17；Worker handler integration 117/117；Worker syntax PASS。合计 **159 项**测试/断言通过（8+6+11+17+117）。
+   - 运行环境为 GitHub runner 的 SQLite in-memory / mock-D1 / Node integration；不是 Cloudflare 真实 D1、Worker runtime、Staging、APP 真机或生产验证。
+
+### 8.4 本批范围、边界和后续
+
+- 本批修改候选 Worker.js 与 integration test；没有修改 APP Kotlin/Room 源码、数据库 migration、真实 D1、Cloudflare Secrets/bindings、部署或 PR 状态。
+- 不执行真实 D1 DDL/DML、Worker 部署、Staging/生产部署或 PR merge，除非用户另行明确授权。
+- APP DEV1 ZIP 本体仍需按仓库记录核实；未取得本体不能实施 APP V2 parser/Room atomic snapshot/last-known-good/WorkManager/ACK-after-commit。
+- 下一步继续只读审计 CARD mapping 的历史审计字段、重复关联幂等、共享组移除/卡密失效后的设备级 snapshot diff，以及当前每卡 100 组防御性上限的容量依据；不擅自放宽容量阈值或引入新业务限制。
+
