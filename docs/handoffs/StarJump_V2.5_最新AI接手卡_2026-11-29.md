@@ -540,3 +540,14 @@
 - 明确保留既有规则：卡密激活后归属发行管理员；VIP 到期不自动改变卡密归属；超级管理员可按权限调整；卡密失效不撤销独立 FREE grant；VIP 管理员只管理自己名下卡密，超管可全局查看/管理；卡密原文不得进入公开 URL/分享链接/日志，分享链接使用独立随机令牌。
 - **仍待用户确认的唯一业务基数项**：一张卡密能否关联多个 CARD 分组，以及一个 CARD 分组能否关联多张卡密。不得擅自按一对一实现。
 - 本轮仅更新设计/协议文档，未修改 Worker/APP 业务代码、数据库、Secrets 或 Cloudflare；未执行 D1、未部署、未合并 PR、未运行新测试。真实实现仍待 DEV1 ZIP 源码可用后接续。
+
+## 2026-11-29｜VIP 卡密与 CARD 分组多对多规则（最新补充）
+
+- 用户本轮确认采用管理员分配/建议方案：同一 VIP 管理员 scope 内，CARD 卡密与 CARD 节点分组正式采用**多对多**。一张卡密可分配多个组，一个组可分配给该管理员名下多张卡密。
+- 新卡密默认先分配一个组仅是 UI 默认行为，不是业务上限；mapping 只防止完全相同的 admin/card/group 关系重复。
+- APP 按 admin + server_group 聚合展示同一组，同时保留全部 card/entitlement provenance。移除一条关联或一张卡密失效时，若设备仍有其他有效卡密授权该组，不得撤销该设备对该组的访问。
+- FREE 分组/grant 继续独立，不进入 CARD mapping。管理员归属服务端验证、跨管理员隔离、卡密原文保护、generation/event 和关联历史审计要求不变。
+- 主设计 commit：`21f6bc0e852411c09b6e9a29f7c760e026118f9b`；Worker 候选协议 commit：`3743ae0212f39ee26482c8fc044449018e2f538f`。
+- 最新独立会话记录：`docs/handoffs/sessions/2026-11-29-650-vip-card-group-many-to-many.md`，main commit `d58acfeb16258f4a6f7e49024144964ac209bd84`。
+- 当前只完成规则/文档归档，不代表 Worker/APP 业务代码已实现或测试。下一步先审计 Worker CARD mapping SQL/adapter/handler 对多对多与共享授权撤权的实际支持情况。
+
