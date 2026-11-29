@@ -1161,3 +1161,15 @@
 - 未找到重复event ACK重放、100/101边界、响应丢失恢复、APP重启/WorkManager并发和部分批次成功测试。建议APP只有验证HTTP成功、ok=true、device_id匹配、计数与本批条目数一致后标记本批；超时/5xx保留pending；409状态变化重新同步。此为待核验验收建议。
 - 本批只读静态审计，无Node tests/node --check/新CI、APP Gradle/Room/真机、真实D1/Worker runtime/Cloudflare logs/Staging/生产验证；无业务代码/DDL/DML/Secrets/bindings/部署/merge变更。
 - **下一步：**补齐Worker重复ACK、100/101边界、混合批次失败原子性与响应契约测试；DEV-A2可读后核验APP状态机与hash canonicalization。
+
+
+## 第682批续接｜Worker49 ACK重放、数量边界与混合批次原子性测试
+
+- 会话记录：`docs/handoffs/sessions/2026-11-29-682-worker-ack-replay-boundary-atomicity-tests.md`，commit `1048c5a14d3d56e38f885b12127032741a841c2e`。
+- 报告：`docs/audits/StarJump_Worker49_ACK重放数量边界与混合批次原子性测试_第682批_2026-11-29.md`，commit `cd5b902ce8f7b8a40c55b3bc1ff4e612bc3a2f37`。
+- 开发进度更新commit：`3eaf30c7e22114da4803a920c6d2c68498f919d6`。
+- Worker候选HEAD：`f5bf5c02b71c4dc381e72531da4ec3bf09573b40`；仅修改integration test文件，blob `709ca3d316a5de69bc0f19b57cbd78fa205aa7de`；Worker业务源码未修改。
+- 新增重复event ACK幂等重放、ACK数组100/101、applied_generations 100/101、混合批次断言失败回滚4项测试。重复重放两次均200、ack_count=1、模拟event记录仅一条；100通过、101返回400；混合失败409且ACK mock事务无部分写入。
+- mock batch回滚仅限定ACK batch，避免影响其他业务测试。首次#285因回滚模拟范围过宽导致既有非ACK测试失败；修正后Actions #286 / run `46273082184` SUCCESS，Worker syntax PASS，Worker handler integration 150/150 PASS、0 FAIL，其他步骤全绿。
+- 本批不证明真实Cloudflare D1事务/并发或Worker runtime；APP Kotlin/Room/WorkManager、Gradle/真机、Staging/生产未验证。未修改业务代码/DDL/DML/Secrets/bindings，未部署、merge。
+- **下一步：**评估相同event不同result_hash重放冲突策略；补充相同generation重提、旧generation回退与响应契约边界测试；DEV-A2源码可读后核验APP重试与本地状态机。
