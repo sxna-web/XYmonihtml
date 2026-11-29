@@ -278,6 +278,14 @@ class WorkerDynamicGroupOrderingTests(unittest.TestCase):
             "ORDER BY admin_user_id, sort ASC, created_at ASC, id ASC",
             self.worker_source,
         )
+        self.assertIn(
+            "ORDER BY sort ASC, created_at ASC, id ASC",
+            self.worker_source,
+        )
+        self.assertIn(
+            "ORDER BY admin_user_id, sort ASC, id ASC LIMIT 500",
+            self.worker_source,
+        )
         self.db.executemany(
             "INSERT INTO app_groups(id,admin_user_id,name,mode,sort,created_at) "
             "VALUES(?,?,?,?,?,?)",
