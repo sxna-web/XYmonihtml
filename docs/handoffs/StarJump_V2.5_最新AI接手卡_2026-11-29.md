@@ -378,3 +378,19 @@
 
 
 - 本轮最新会话归档：`docs/handoffs/sessions/2026-11-29-650-catalog-event-first-worker-wiring.md`，commit `fa9214dc64c542d348dc6e06a57b9a0ffc818b99`。下一会话必须读取此记录，尤其 generation coverage 未完成清单，不能误以为 Worker 所有目录变更已接线。
+
+
+
+## 2026-11-29｜A+B 来源目录事件与 GET V2 / ACK 候选接线（最新续接状态）
+
+- 候选分支：`feature/starjump-worker-dynamic-groups-ab`。
+- 最新候选分支 HEAD（含候选协议文档更新）：`007d68a23dc41ae012f22ac42ef1efd5c5f2fab8`。
+- 最终 clean CI 验证代码 HEAD：`ecf812851357f8fd1da22fee6c158caffb225158`。
+- clean CI Run：`46219341575`，结论 success：SQLite schema 8/8、CARD SQL plan 11/11、CARD adapter 17/17、Worker handler integration 104/104、Worker syntax PASS；共 140 项通过。
+- 本轮独立会话归档：`docs/handoffs/sessions/2026-11-29-650-worker-source-events-groups-v2-ack.md`，commit `2d5fcab0f8ed0d81405cb7c818c62e74ac9a6412`。下一位 AI 必须读取。
+- 已接入来源 enable/edit/approval/ownership/archive 的关联 group refresh events；commitTask source sync 的 added/updated/missing 会追加 group refresh event；node lifecycle 30 天 purge 会追加逐 group/node tombstone。
+- 已实现候选 GET `/api/app/groups?schema_version=2` 与 POST `/api/app/groups/ack`，包括 per-admin generation、未 ACK tombstones、snapshot generation consistency、FREE grant ACK scope、deadline 与幂等校验。
+- **仍未闭环**：commitTask 尚未逐节点产生 node upsert/tombstone；disableMissing 逐节点 tombstones 缺失；entitlement/card/FREE grant visibility events 未接入；Protocol66 CARD adapter 未导入 Batch49 Worker 路由。
+- APP 6.00.50 DEV1 ZIP 本体仍待取得；APP V2 parser、Room atomic snapshot、WorkManager cleanup、ACK-after-commit 未实现。
+- 真实 D1 DDL/DML 未执行，Cloudflare 未修改，Worker/Staging/生产未部署，PR 未合并。
+- 下一会话第一优先：设计和接入 commitTask 逐节点 upsert/tombstone 的受控批量 SQL，确保 generation 连续、同一 D1 batch、事件数量/批次上限和不覆盖历史数据；再接入 entitlement/card/FREE grant visibility events。
