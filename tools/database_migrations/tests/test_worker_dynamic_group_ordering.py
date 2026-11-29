@@ -150,7 +150,7 @@ class WorkerDynamicGroupOrderingTests(unittest.TestCase):
         self.db.executemany(
             "INSERT INTO node_records(id,source_id,name,fingerprint) VALUES(?,?,?,?)",
             [
-                (f"NX{i:04d}", "S1", f"Node {i:04d}", f"FX{i:04d}")
+                (f"NX{i:04d}", "S1", f"Z Node {i:04d}", f"FX{i:04d}")
                 for i in range(2000)
             ],
         )
