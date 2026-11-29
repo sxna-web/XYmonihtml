@@ -80,7 +80,16 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:activations};
               }
               if (sql.includes("FROM app_card_group_mappings WHERE admin_user_id = ? AND group_id = ?")) return {results:cardGroupMappings};
-              if (sql.includes("FROM app_card_group_mapping_history")) return {results:cardGroupHistory};
+              if (sql.includes("FROM app_card_group_mapping_history")) {
+                const [adminId,cardId,cursorCreatedAt,, ,cursorEventId,limit]=args;
+                let rows=cardGroupHistory.filter(e=>e.admin_user_id===adminId&&e.card_id===cardId)
+                  .sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.event_id.localeCompare(a.event_id));
+                if(cursorCreatedAt!==null&&cursorCreatedAt!==undefined) {
+                  rows=rows.filter(e=>e.created_at<cursorCreatedAt||
+                    (e.created_at===cursorCreatedAt&&e.event_id<cursorEventId));
+                }
+                return {results:rows.slice(0,limit)};
+              }
               if (sql.includes("FROM app_links WHERE admin_user_id = ? AND enabled = 1")) {
                 return {results:appLinks.filter(link=>link.admin_user_id===args[0])};
               }
@@ -645,6 +654,26 @@ test("direct super-admin can read cross-admin CARD history with audit",async()=>
   assert.ok(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT INTO admin_audit_events"))));
   assert.ok(db.writes.some(x=>x.sql.includes("INSERT INTO admin_audit_events") && x.args.includes("app_card_groups.history.super_read")));
   assert.equal(JSON.stringify(json).includes("redeem"),false);
+});
+
+test("super-admin CARD history supports stable cursor pagination and audits each page",async()=>{
+  const event=(id)=>({
+    event_id:id,admin_user_id:"u1",card_id:"card-1",group_id:"group-1",
+    action:"mapping_added",actor_user_id:"u1",request_id:"trace-super-page",
+    before_json:'{"active_group_ids":[],"group_id":"group-1","mapped":false}',
+    after_json:'{"active_group_ids":["group-1"],"group_id":"group-1","mapped":true}',
+    created_at:"2026-11-29 06:00:00",
+  });
+  const db=mockDb({role:"super_admin",cardGroupHistory:[event("cgh_01"),event("cgh_02")]});
+  const first=await call(db,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1&limit=1",method:"GET"});
+  assert.equal(first.res.status,200);
+  assert.deepEqual(first.json.data.events.map(e=>e.eventId),["cgh_02"]);
+  assert.equal(typeof first.json.data.next_cursor,"string");
+  const second=await call(db,{path:"/api/super/app-cards/card-1/groups/history?admin_id=u1&limit=1&cursor="+encodeURIComponent(first.json.data.next_cursor),method:"GET"});
+  assert.equal(second.res.status,200);
+  assert.deepEqual(second.json.data.events.map(e=>e.eventId),["cgh_01"]);
+  assert.equal(second.json.data.next_cursor,null);
+  assert.equal(db.writes.filter(x=>x.args.includes("app_card_groups.history.super_read")).length,2);
 });
 
 test("super-admin CARD history fails closed when its audit write is unavailable",async()=>{
