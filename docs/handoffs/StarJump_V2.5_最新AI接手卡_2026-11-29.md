@@ -904,3 +904,5 @@
 - DEV-A1 ZIP 当前只在本轮工作容器，尚未上传 GitHub 二进制路径。原始 ZIP 保持只读。不得把本批称为完整 A+B 或可安装 APK。
 - 本批未操作真实 D1/Worker/Cloudflare/Secrets，没有部署或 PR merge。
 - 下一批唯一优先：核对候选 Worker V2 groups/ACK 真实代码与协议字段，再实现 APP V2 parser、全 token 聚合、admin-scoped complete snapshot 和 Room 原子 upsert/diff；之后接 WorkManager 24h cleanup 与 ACK-after-commit。
+
+- 文件备份状态补充：本轮 Library 上传 DEV-A1 ZIP/patch 因存储空间达到上限失败；GitHub main 当前保存报告和会话记录，但没有 DEV-A1 ZIP/patch 二进制。完整 ZIP/patch 可从本会话下载；要跨会话续用，用户需将 DEV-A1 ZIP 上传至 `app/versions/6.00.50/DEV-A1/`。不得声称 Library/GitHub 已备份该 ZIP。
