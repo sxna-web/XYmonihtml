@@ -5193,6 +5193,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     await userBatch(db, ctx, [
       db.prepare("INSERT INTO app_groups(id, admin_user_id, name, mode, sort) VALUES(?,?,?,?,?)")
         .bind(gid, ctx.effectiveId, name, mode, num(body.sort, 100)),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:gid,payload:{name,mode,enabled:1,sort:num(body.sort,100)}}]),
       auditStmt(db, ctx, { action: "app_group.create", targetType: "app_group", targetId: gid, after: { name, mode } }),
     ]);
     return json({ ok: true, data: { id: gid, name, mode } }, 201);
@@ -5212,6 +5213,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
     const updated = await userBatch(db, ctx, [
       db.prepare("UPDATE app_groups SET name=?, mode=? WHERE id=? AND admin_user_id=?")
         .bind(name, mode, id, ctx.effectiveId),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{name,mode,enabled:row.enabled,sort:row.sort}}]),
       auditStmt(db, ctx, { action: "app_group.update", targetType: "app_group", targetId: id, before: { name: row.name, mode: row.mode }, after: { name, mode } }),
     ]);
     if (!updated[0]?.meta?.changes) return fail("分组已变化或不属于你", 409);
@@ -5238,13 +5240,15 @@ async function userAppGroupsRoute(req, env, url, ctx) {
             .bind(id, ctx.effectiveId, cutoff)
         : db.prepare("DELETE FROM app_groups WHERE id = ? AND admin_user_id = ?")
             .bind(id, ctx.effectiveId),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"tombstone",groupId:id,payload:{deleted:true,name:row.name,mode:row.mode}}]),
       auditStmt(db, ctx, { action: "app_group.delete", targetType: "app_group", targetId: id, before: { name: row.name, mode: row.mode } }),
     ]);
     if (!deleted[3]?.meta?.changes) return fail("分组已变化或不符合历史删除范围", 409);
     return json({ ok: true, data: { deleted: true } });
   }
   if (seg.length === 5 && seg[4] === "sources" && req.method === "POST") {
-    if (!(await own(id))) return fail("分组不存在", 404);
+    const groupRow = await own(id);
+    if (!groupRow) return fail("分组不存在", 404);
     const body = await readJson(req);
     const sourceId = s(body.source_id, 80);
     const src = await db.prepare(
@@ -5260,24 +5264,28 @@ async function userAppGroupsRoute(req, env, url, ctx) {
            SELECT 1 FROM source_ownership WHERE source_id = ? AND user_id = ?
          )`,
       ).bind(id, sourceId, id, ctx.effectiveId, sourceId, ctx.effectiveId),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:true}}]),
       auditStmt(db, ctx, { action: "app_group.source.add", targetType: "app_group", targetId: id, after: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, source_id: sourceId } }, 201);
   }
   if (seg.length === 6 && seg[4] === "sources" && req.method === "DELETE") {
-    if (!(await own(id))) return fail("分组不存在", 404);
+    const groupRow = await own(id);
+    if (!groupRow) return fail("分组不存在", 404);
     const sourceId = s(seg[5], 80);
     const deleted = await userBatch(db, ctx, [
       db.prepare(
         `DELETE FROM app_group_sources WHERE group_id = ? AND source_id = ?
           AND EXISTS (SELECT 1 FROM app_groups WHERE id = ? AND admin_user_id = ?)`,
       ).bind(id, sourceId, id, ctx.effectiveId),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{source_changed:true,source_id:sourceId,attached:false}}]),
       auditStmt(db, ctx, { action: "app_group.source.remove", targetType: "app_group", targetId: id, before: { source_id: sourceId } }),
     ]);
     return json({ ok: true, data: { removed: !!deleted[0]?.meta?.changes } });
   }
   if (seg.length === 5 && seg[4] === "members" && req.method === "POST") {
-    if (!(await own(id))) return fail("分组不存在", 404);
+    const groupRow = await own(id);
+    if (!groupRow) return fail("分组不存在", 404);
     const body = await readJson(req);
     const deviceId = s(body.device_id, 80);
     if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
@@ -5288,6 +5296,7 @@ async function userAppGroupsRoute(req, env, url, ctx) {
            SELECT 1 FROM app_groups WHERE id = ? AND admin_user_id = ?
          )`,
       ).bind(id, deviceId, id, ctx.effectiveId),
+      ...appCatalogEventStatements(db, ctx.effectiveId, [{kind:"upsert",groupId:id,payload:{member_changed:true,device_id:deviceId,member:true}}]),
       auditStmt(db, ctx, { action: "app_group.member.add", targetType: "app_group", targetId: id, after: { device_id: deviceId } }),
     ]);
     return json({ ok: true, data: { group_id: id, device_id: deviceId } }, 201);
