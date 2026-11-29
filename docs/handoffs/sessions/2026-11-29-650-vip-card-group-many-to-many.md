@@ -195,3 +195,13 @@
 - 最新 CI Run `46229928590` success；候选 branch HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e`。覆盖 SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；合计 **216 项**通过，Worker syntax PASS。
 - 仍未部署真实 D1 或 Worker；super-admin 跨管理员 CARD history 专用读取路由仍待后续设计/验收。
 
+## 12. 超管归属转移合同与最新分支/CI 校准（2026-11-29）
+
+- 候选实现把 mapping 唯一键调整为 `UNIQUE(admin_user_id, card_id, group_id)`，支持旧 owner 的 removed mapping/history 保留，并在新 owner scope 下创建新的关系行。
+- API 协议进一步明确：超级管理员变更卡密归属前，必须在同一原子管理事务中软撤销旧 owner 下全部 active mappings、逐条追加 history/catalog/audit event，再修改 owner；不能把旧 mapping/history 的 admin scope 改写成新管理员。当前候选 trigger 只拒绝仍有 active mapping 的直接 owner transfer；完整超管转移 service/API 尚未实现。
+- VIP history API 仅允许当前 effective admin 读取自己名下卡密；超级管理员跨管理员 history 读取需独立超管 scope 与审计，尚未实现。当前历史接口 limit 1–100，无 cursor 分页；历史保留/归档策略待设计，不得擅自删除。
+- 候选协议最新文档 commit：`7de0cea5471aaecb4d702d43841645b3b877d7c7`；候选 adapter plan 最新文档 commit：`d468666dad630685fbb7e905671cf6a304f946f6`。
+- 当前候选分支 HEAD：`7de0cea5471aaecb4d702d43841645b3b877d7c7`（其父级代码/测试 HEAD 为 `440500413aadee76d57657ebdd8f47ed6cf32b3e`）。最新 workflow Run `46229989278` success，**216 项**通过：SQLite lifecycle 8、Worker bulk SQL 6、CARD mapping/admin SQLite 28、CARD SQL plan 12、CARD adapter 19、CARD service/handler 25、Worker integration 118；Worker syntax PASS。该 run 对应文档 HEAD `d468666dad630685fbb7e905671cf6a304f946f6`，功能代码测试证据由 Run `46229928590` 对代码 HEAD `440500413aadee76d57657ebdd8f47ed6cf32b3e` 提供。
+- 主设计新增超管 owner transfer history guard commit：`edf7eae795db4bd6a564bbaae7e542870a7ae711`。
+- 本批仍未执行真实 D1 migration、Cloudflare Secrets/bindings 修改、Worker 部署、Staging/生产或 PR merge。APP DEV1 ZIP 与 APP V2 客户端 snapshot/last-known-good/ACK-after-commit 仍未闭环。
+
