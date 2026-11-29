@@ -5260,10 +5260,16 @@ async function superAppLinksRoute(req, env, url, ctx) {
     const row = await db.prepare("SELECT id, admin_user_id, device_id FROM app_entitlements WHERE id = ?").bind(id).first();
     if (!row) return fail("授权不存在", 404);
     const token = await entToken(env, id, deviceId);
+    const catalogPlan = await appCatalogAdminGroupsEventPlan(db, row.admin_user_id, {
+      entitlement_rebound: true, entitlement_id: id,
+      previous_device_id: row.device_id, device_id: deviceId,
+    });
     const updated = await db.batch([
+      catalogPlan.guard,
       assertStmt(db, "EXISTS (SELECT 1 FROM app_entitlements WHERE id = ? AND device_id = ?)", [id, row.device_id]),
       db.prepare("UPDATE app_entitlements SET device_id = ? WHERE id = ? AND device_id = ?")
         .bind(deviceId, id, row.device_id),
+      ...catalogPlan.statements,
       auditStmt(db, ctx, {
         action: "app_entitlement.rebind", targetType: "app_entitlement", targetId: id,
         before: { admin_user_id: row.admin_user_id, device_id: row.device_id },
