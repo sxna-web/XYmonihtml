@@ -375,3 +375,6 @@
 - 重要未覆盖：subscription source edit/enable/approval/ownership changes、node_records sync/update/delete、node lifecycle delete、entitlement/free-grant revoke 等 APP 可见目录变化尚未接入 generation event。GET groups 仍未返回 schema_version=2 catalogs/generation/tombstones；ACK route 未实现。
 - Worker event helper 依赖 V2 DDL；真实 D1 尚未迁移。若未先审核并部署 V2 schema，相关 mutation batch 会因缺表失败关闭。不得提前部署此 Worker。
 - 本批未执行真实 D1 DDL/DML、未部署、未修改 Cloudflare Secrets、未合并 PR。
+
+
+- 本轮最新会话归档：`docs/handoffs/sessions/2026-11-29-650-catalog-event-first-worker-wiring.md`，commit `fa9214dc64c542d348dc6e06a57b9a0ffc818b99`。下一会话必须读取此记录，尤其 generation coverage 未完成清单，不能误以为 Worker 所有目录变更已接线。
