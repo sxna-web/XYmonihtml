@@ -4969,7 +4969,7 @@ async function runEntitlementMaintenance(db) {
     `SELECT e.id, e.admin_user_id FROM app_entitlements e
       WHERE ${expiryPredicate}
       ORDER BY e.admin_user_id, e.id`,
-  ).all();
+  ).bind().all();
   const expiredRows = candidates.results || [];
   const statements = [];
   let expiredIndex = -1;
