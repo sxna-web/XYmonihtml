@@ -29,15 +29,15 @@ APP 唯一基线：6.00.50 DEV
 - 更新 `DataStore.kt`、`GroupFragment.kt`、`ConfigurationFragment.kt`：默认 ungrouped 空分组始终可恢复/显示；显式 remote 空组不因零节点隐藏。
 - 更新 `AutoNodeStartup.kt`：移除五槽初始化和旧源刷新，保留本地默认组创建及现有测速流程。
 - 更新 `RawUpdater.kt`、`GroupUpdater.kt`：StarJump 保留组不再走普通订阅 URL 刷新。
-- 新增 `app/versions/6.00.50/dev2-tests/test_dynamic_group_empty_state_retirement.py`、DEV-A1 changelog/status 文件。
+- 新增 `app/versions/6.00.50/dev-a1-tests/test_dynamic_group_empty_state_retirement.py`、DEV-A1 changelog/status 文件。
 
 产物：
-- `/mnt/data/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-source.zip`，2,414,739 bytes，SHA-256 `dae174155ce52ca539d5303b314bf38fd999157cfea23b24872e32c5d95bcfc7`，ZIP integrity PASS。
-- `/mnt/data/StarJump-6.00.50-DynamicGroups-AB-DEV-A1.patch`，42,944 bytes，SHA-256 `73abcee373fc668cc7d77650368b9650dee1f5ad243e49d3f5b7d974888283f8`。在原始解包副本上 `git apply --check` 与 apply 均成功。
+- `/mnt/data/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-source.zip`，2,414,756 bytes，SHA-256 `a34056f93b8f41f56690093cdc874ab11c8144fa8141fb7823e5a6bbd507fb0c`，ZIP integrity PASS。
+- `/mnt/data/StarJump-6.00.50-DynamicGroups-AB-DEV-A1.patch`，42,956 bytes，SHA-256 `3fac68ab361b4a02d56bad6ebcc83068159ce150665c25daa6c859748f136184`。在原始解包副本上 `git apply --check` 与 apply 均成功。
 
 ## 4. 测试证据
 
-命令：`python3 -m unittest discover -s app/versions/6.00.50/dev2-tests -v`
+命令：`python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v`
 结果：6/6 PASS。
 - 固定槽位/静态 URL 关键词清除；
 - 启动不再初始化或刷新固定槽；
