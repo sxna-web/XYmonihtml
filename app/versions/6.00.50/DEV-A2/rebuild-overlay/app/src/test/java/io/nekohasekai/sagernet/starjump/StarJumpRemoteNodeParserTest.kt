@@ -93,11 +93,12 @@ class StarJumpRemoteNodeParserTest {
         val parsed = StarJumpRemoteNodeParser.parseAll(
             listOf(node(
                 "vmess-json",
-                "vmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdmVjdG9yIiwiYWRkIjoidm1lc3MuZXhhbXBsZSIsInBvcnQiOiI4NDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwibmV0IjoidGNwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiIiwicGF0aCI6IiIsInRscyI6IiJ9"
+                "vmess://eyJ2IjoiMiIsInBzIjoi8J-YgMO_IiwiYWRkIjoidm1lc3MuZXhhbXBsZSIsInBvcnQiOiI4NDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwibmV0IjoidGNwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiIiwicGF0aCI6IiIsInRscyI6IiJ9"
             ))
         ).single().bean
         assertEquals("vmess.example", parsed.serverAddress)
         assertEquals(8443, parsed.serverPort)
+        assertEquals("😀ÿ", parsed.name)
     }
 
     @Test
