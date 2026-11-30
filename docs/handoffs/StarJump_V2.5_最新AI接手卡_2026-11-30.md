@@ -306,3 +306,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 2. 设计chain引用扫描、remote map清理、ProxyEntity/ProxyGroup处理与H3 outbox hash在同一Room事务中的顺序。
 3. 补充H1 safe integer边界负向样例与parser Long边界一致性要求。
 4. 继续不改业务代码、不触碰Worker/D1/生产。
+
+
+### 第742批补充｜UI与当前选中节点保护
+
+- GroupFragment/GroupSettingsActivity/ConfigurationFragment/ProfileManager均对reserved group提供编辑/删除/拖动保护。
+- proxy_entities.groupId没有group FK；DataStore.selectedProxy和ChainBean BLOB引用也没有Room FK。删除当前选中proxy或被chain引用的proxy必须显式保护。
+- 不能复用普通GroupManager/ProfileManager删除流程；H3需专用精确事务与选择状态处理。
+- 补充报告commit：`e429beb899b7ca7caba1bef49729eda058e86883`；P2候选文档补充commit：`a32ec97ec85158628ae81176b2ccb6f01b2f74a6`。
