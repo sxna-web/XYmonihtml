@@ -118,3 +118,12 @@
 - APP/Worker H1-01..07 golden vectors与候选CI通过；APP Coordinator无生产caller、Room apply/H2 ACK/H3 caller均未实现。
 - 推荐APP生成H1、Worker存储opaque caller receipt；Worker canonicalizer仅用于独立互操作测试。该职责待项目负责人确认，H1仍NOT FROZEN。
 - Room instrumentation、旧profile backup restore A/B决策仍阻塞；未写Room、未ACK、未cleanup。
+
+
+## 第781批｜Room instrumentation测试基础（2026-12-01）
+
+- 新增Android Room instrumentation测试源码：StarJumpRoomAtomicTransactionTest.kt。
+- DEV-A2验证workflow加入AndroidJUnitRunner、Room Testing依赖、API35 x86_64 emulator与connectedOssDebugAndroidTest。
+- Run #174 / 46534288281：JVM unit tests与Release Kotlin compile已通过；Room instrumentation仍运行中，尚未标记通过。
+- 已验证旧profile import删除proxy_entities/proxy_groups会级联删除remote maps，但独立sync_state/pending/outbox可能残留；BackupFragment尚未修改，恢复策略待确认。
+- 第781批报告：docs/audits/StarJump_APP_DEV-A2第781批RoomInstrumentation基础与备份级联风险实测_2026-12-01.md。
