@@ -504,15 +504,11 @@
       ]
     },
     "nullableNonBlankString": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/null"
-        },
-        {
-          "type": "string",
-          "pattern": "\\S"
-        }
-      ]
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S"
     }
   }
 }
