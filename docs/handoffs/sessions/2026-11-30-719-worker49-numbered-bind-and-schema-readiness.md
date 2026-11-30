@@ -67,3 +67,9 @@ candidate：
 ## 7. 回滚
 
 本批仅更新审计文档、会话记录、开发进度和handoff，不改业务源码、DDL、test/workflow或线上资源。可revert文档提交，不需要数据库回滚。
+
+
+## GitHub归档身份
+
+- 审计报告创建commit：abf104704b5d61cc573ed7ac40993e254abc56b8
+- 会话记录创建commit：3db671c8b98c20350ad41e85717af187d3b526b4
