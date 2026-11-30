@@ -92,12 +92,18 @@ class StarJumpH1CanonicalizerTest {
     }
 
     @Test
-    fun pendingH101ThroughH105FixturesProduceCanonicalBytes() {
+    fun verifiedH101ThroughH105FixturesMatchCanonicalBytesAndSha() {
         val ids = listOf("H1-01", "H1-02", "H1-03", "H1-04", "H1-05")
         val outputs = ids.associateWith { id ->
+            val vector = fixture(id)
             val bytes = StarJumpH1Canonicalizer.canonicalBytes(catalog(id))
             val hash = StarJumpH1Canonicalizer.sha256Hex(bytes)
-            println("H1_VECTOR_PENDING $id ${hex(bytes)} $hash")
+            val bytesHex = hex(bytes)
+            assertEquals("verified", vector.get("status").asString)
+            assertEquals("h1-jcs-v1", vector.get("canonicalization_version").asString)
+            assertEquals(vector.get("expected_canonical_bytes_hex").asString, bytesHex)
+            assertEquals(vector.get("expected_sha256").asString, hash)
+            println("H1_VECTOR_VERIFIED $id $bytesHex $hash")
             bytes
         }
         assertNotEquals(hex(outputs.getValue("H1-01")), hex(outputs.getValue("H1-04")))
