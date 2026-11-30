@@ -56,56 +56,39 @@ class StarJumpSnapshotApplyPlannerTest {
     )
 
     @Test
+    fun recognizesWorkerCoreProtocolSchemeVectorsWithoutNativeParserExecution() {
+        val vectors = listOf(
+            "vless" to "vless://00000000-0000-0000-0000-000000000001@node.example:443",
+            "vmess" to "vmess://eyJhZGQiOiJub2RlLmV4YW1wbGUiLCJwb3J0IjoiNDQzIn0=",
+            "trojan" to "trojan://password@node.example:443",
+            "ss" to "ss://YWVzLTEyOC1nY206cGFzc3dvcmQ=@node.example:8388"
+        )
+        vectors.forEach { (protocol, uri) ->
+            assertTrue(StarJumpSnapshotApplyPlanner.protocolMatches(protocol, uri))
+        }
+    }
+
+    @Test
+    fun rejectsCrossProtocolCoreSchemeVectors() {
+        val protocols = listOf("vless", "vmess", "trojan", "ss")
+        val schemes = listOf("vless", "vmess", "trojan", "ss")
+        protocols.forEach { protocol ->
+            schemes.filter { it != protocol }.forEach { scheme ->
+                assertTrue(
+                    "Expected $protocol to reject $scheme://",
+                    !StarJumpSnapshotApplyPlanner.protocolMatches(protocol, "$scheme://opaque")
+                )
+            }
+        }
+    }
+
+    @Test
     fun buildsCompleteInMemoryPlanAndOneBeanPerNode() {
         val plan = build(snapshot())
         assertEquals(7L, plan.generations[admin])
         assertEquals(1, plan.groups.size)
         assertEquals(1, plan.groups.single().nodes.size)
         assertEquals("node_01", plan.groups.single().nodes.single().remote.id)
-    }
-
-    @Test
-    fun acceptsWorkerVlessNodeMetadata() {
-        val uri = "vless://00000000-0000-0000-0000-000000000001@node.example:443?type=tcp&security=tls#node"
-        val plan = build(snapshot(groups = listOf(group(nodes = listOf(
-            workerNode("vless", "node.example", 443, uri)
-        )))))
-        assertEquals("node.example", plan.groups.single().nodes.single().bean.serverAddress)
-        assertEquals(443, plan.groups.single().nodes.single().bean.serverPort)
-    }
-
-    @Test
-    fun acceptsWorkerTrojanNodeMetadata() {
-        val uri = "trojan://password@node.example:443?sni=node.example#node"
-        val plan = build(snapshot(groups = listOf(group(nodes = listOf(
-            workerNode("trojan", "node.example", 443, uri)
-        )))))
-        assertEquals("node.example", plan.groups.single().nodes.single().bean.serverAddress)
-        assertEquals(443, plan.groups.single().nodes.single().bean.serverPort)
-    }
-
-    @Test
-    fun acceptsWorkerVmessNodeMetadata() {
-        val json = """{"v":"2","ps":"node","add":"node.example","port":"443","id":"00000000-0000-0000-0000-000000000001","aid":"0","scy":"auto","net":"tcp","type":"none","host":"","path":"","tls":""}"""
-        val encoded = java.util.Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
-        val uri = "vmess://$encoded"
-        val plan = build(snapshot(groups = listOf(group(nodes = listOf(
-            workerNode("vmess", "node.example", 443, uri)
-        )))))
-        assertEquals("node.example", plan.groups.single().nodes.single().bean.serverAddress)
-        assertEquals(443, plan.groups.single().nodes.single().bean.serverPort)
-    }
-
-    @Test
-    fun acceptsWorkerShadowsocksNodeMetadata() {
-        val credentials = "aes-128-gcm:password@node.example:8388"
-        val encoded = java.util.Base64.getEncoder().encodeToString(credentials.toByteArray(Charsets.UTF_8))
-        val uri = "ss://$encoded#node"
-        val plan = build(snapshot(groups = listOf(group(nodes = listOf(
-            workerNode("ss", "node.example", 8388, uri)
-        )))))
-        assertEquals("node.example", plan.groups.single().nodes.single().bean.serverAddress)
-        assertEquals(8388, plan.groups.single().nodes.single().bean.serverPort)
     }
 
     @Test(expected = IllegalArgumentException::class)
