@@ -67,3 +67,18 @@
 - H3首次缺失精确remote mapping时blocked_by_mapping_conflict，不生成already_absent成功hash或ACK；已有terminal outbox仅原样重放。
 - H2 receipt fixtures与H1/H3 hash fixtures已分离；所有新旧有效向量仍pending，未完成双端实现验证。
 - 详见：docs/audits/StarJump_APP_DEV-A2第752批H2回执向量拆分与H3缺失映射FailClosed协议修订_2026-11-30.md。P2仍BLOCKED / NOT FROZEN。
+
+## 第776批｜DEV-A2 ownership loader CI验证完成（2026-12-01）
+
+- 当前APP候选分支：feature/starjump-app-dev-a2-rebuild。
+- 当前HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1。
+- Actions Run #157：46525538238；Job：142225476001；SUCCESS。
+- JUnit：93 tests，0 failures / 0 errors / 0 skipped；其中StarJumpRemoteOwnershipStoreTest为7/7 PASS。
+- Room schema/KSP、compileOssReleaseKotlin、source/patch round-trip、ZIP integrity与Artifact上传均SUCCESS。Build LibCore AAR因缓存命中SKIPPED。
+- Candidate Artifact ID：15429302450；外层ZIP 2,336,273 bytes，SHA-256：54b3d52a0bcb3ce53cdf322c83b30bb7ed572e83333bb6fd55255b260deb0af8。
+- 内层DEV-A2源码ZIP 2,436,978 bytes，SHA-256：74582567d38135d80031eb1fa6546f1167fd29334e9137443389b9da9889c170；805个条目。
+- DEV-A1→DEV-A2 PATCH 205,075 bytes，SHA-256：fa3c9f35b8977de13c9c09cd96d008400b69b9c2686745e10fb470ed3bd64cb5。
+- 测试报告Artifact ID：15429337311；下载后已解析全部JUnit XML并核对SHA256SUMS。
+- 此Artifact是DEV-A2源码ZIP/PATCH，不是APK；没有执行真机安装、Room instrumentation、真实D1或APP↔Worker生产端到端验证。
+- 第776批新增显式remote ownership只读DAO projection/store与Coordinator接线；无Entity/字段/索引/migration变化，Room schema保持v11。
+- 下一阶段先完成Room原子应用影响分析、备份导入/恢复兼容策略、事务故障注入与回滚计划；未经独立审查不写Room业务数据。H1仍CANDIDATE / NOT FROZEN；H2 ACK/H3 cleanup未开始。
