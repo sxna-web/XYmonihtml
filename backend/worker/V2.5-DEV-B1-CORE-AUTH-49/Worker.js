@@ -6061,7 +6061,7 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
   } });
 }
 
-function parseAppBodyCredentials(body, url) {
+function parseAppBodyCredentials(body, url, { requireTokens = false } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body) || body.transport_version !== 1) {
     return { response: fail("请求凭证传输版本无效", 400, { code: "INVALID_CREDENTIAL_TRANSPORT" }) };
   }
@@ -6093,7 +6093,7 @@ async function appGroupsSnapshotBodyRoute(req, env, url) {
 
 async function appLinksBodyRoute(req, env, url) {
   const body = await readJson(req, { requireContentType: true });
-  const credentials = parseAppBodyCredentials(body, url);
+  const credentials = parseAppBodyCredentials(body, url, { requireTokens: true });
   if (credentials.response) return credentials.response;
   return appLinksForDevice(req, env, url, credentials);
 }
