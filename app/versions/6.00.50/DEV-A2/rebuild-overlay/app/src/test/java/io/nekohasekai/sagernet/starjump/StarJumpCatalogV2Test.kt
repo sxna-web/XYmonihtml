@@ -74,4 +74,63 @@ class StarJumpCatalogV2Test {
         val t = """[{"event_id":"event-A","admin_user_id":"admin-B","generation":8,"resource_type":"group","group_id":"group-A","node_id":null,"created_at":1795910400,"delete_after":1795996800}]"""
         StarJumpCatalogV2.parseResponse(response(tombstones = t))
     }
+
+    @Test
+    fun groupWithIncompleteNodeListIsNotApplicable() {
+        val raw = response().replace("\"nodes_complete\": true", "\"nodes_complete\": false")
+        assertFalse(StarJumpCatalogV2.parseResponse(raw).applicable)
+    }
+
+    @Test
+    fun cardGroupsErrorMakesSnapshotNotApplicable() {
+        val raw = response().replace("\"card_groups_ready\": true", "\"card_groups_ready\": true, \"card_groups_error\": true")
+        assertFalse(StarJumpCatalogV2.parseResponse(raw).applicable)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateCatalogAdmin() {
+        val raw = response().replace(
+            "\"catalogs\": [{",
+            "\"catalogs\": [{"
+        ).replace(
+            "\"catalogs\": [{\n              \"admin_user_id\": \"admin-A\",",
+            "\"catalogs\": [{\n              \"admin_user_id\": \"admin-A\","
+        )
+        val duplicate = raw.replace(
+            "\"groups\": [{",
+            "\"groups\": [{"
+        ).replace(
+            "\"tombstones\": [],",
+            "\"tombstones\": [],"
+        )
+        // Duplicate the single catalog object while retaining its complete field shape.
+        val catalogStart = duplicate.indexOf("\"catalogs\": [") + "\"catalogs\": [".length
+        val catalogEnd = duplicate.indexOf("],\n            \"tombstones\"", catalogStart)
+        val catalog = duplicate.substring(catalogStart, catalogEnd)
+        val duplicated = duplicate.substring(0, catalogStart) + catalog + "," + catalog +
+            duplicate.substring(catalogEnd)
+        StarJumpCatalogV2.parseResponse(duplicated)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsLongOverflow() {
+        StarJumpCatalogV2.parseResponse(response().replace("1795910400", "9223372036854775808"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnsupportedGroupMode() {
+        StarJumpCatalogV2.parseResponse(response().replace("\"mode\": \"public\"", "\"mode\": \"unknown\""))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateNodeIdentity() {
+        val raw = response().replace(
+            "\"id\": \"node-A\", \"name\": \"节点\"",
+            "\"id\": \"node-A\", \"name\": \"节点\""
+        )
+        val node = raw.substringAfter("\"nodes\": [").substringBefore("],\n                \"nodes_complete\"")
+        val duplicated = raw.replace(node, "$node, $node")
+        StarJumpCatalogV2.parseResponse(duplicated)
+    }
+
 }
