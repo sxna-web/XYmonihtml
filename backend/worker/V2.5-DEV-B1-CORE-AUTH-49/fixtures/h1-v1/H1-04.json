@@ -1,0 +1,37 @@
+{
+  "vector_id": "H1-04",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "groups": [
+      {
+        "id": "group_a",
+        "admin_user_id": "admin_26",
+        "name": "主线路",
+        "mode": "public",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_a",
+            "source_name": "源一",
+            "name": "东京节点",
+            "protocol": "vless",
+            "server": "example.test",
+            "port": 443,
+            "uri": "vless://node-a@example.test:443#%E4%B8%9C%E4%BA%AC%E8%8A%82%E7%82%B9",
+            "tier": "free"
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "与 H1-01 仅 generation 不同；generation 纳入 H1，因此规范化输入应不同。"
+  ]
+}
