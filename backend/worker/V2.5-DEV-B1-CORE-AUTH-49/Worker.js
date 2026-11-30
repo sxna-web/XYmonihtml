@@ -1081,11 +1081,13 @@ async function routeAuth(req, env, url, ctx) {
 
 /* ────────────────────────────── 请求体与 URL 校验 ────────────────────────────── */
 
-async function readJson(req, { allowEmpty = false } = {}) {
+async function readJson(req, { allowEmpty = false, maxBytes = MAX_BODY, requireContentType = false } = {}) {
   const ct = req.headers.get("content-type") || "";
-  if (ct && !/^application\/json(?:\s*;|$)/i.test(ct)) throw new Error("请求必须使用 application/json");
+  if ((requireContentType && !ct) || (ct && !/^application\/json(?:\s*;|$)/i.test(ct))) {
+    throw new Error("请求必须使用 application/json");
+  }
   const declared = Number(req.headers.get("content-length") || 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY) throw new Error("请求体超过 32 KiB 限制");
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`请求体超过 ${Math.floor(maxBytes / 1024)} KiB 限制`);
 
   // 边读边计数：不依赖 Content-Length（可能缺失或被伪造），超限立刻取消并拒绝
   let raw = "";
@@ -1098,9 +1100,9 @@ async function readJson(req, { allowEmpty = false } = {}) {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.byteLength;
-        if (total > MAX_BODY) {
+        if (total > maxBytes) {
           try { await reader.cancel(); } catch { /* ignore */ }
-          throw new Error("请求体超过 32 KiB 限制");
+          throw new Error(`请求体超过 ${Math.floor(maxBytes / 1024)} KiB 限制`);
         }
         chunks.push(value);
       }
@@ -6060,27 +6062,28 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
 }
 
 function parseAppBodyCredentials(body, url) {
-  if (!body || typeof body !== "object" || Array.isArray(body) || Number(body.transport_version) !== 1) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || body.transport_version !== 1) {
     return { response: fail("请求凭证传输版本无效", 400, { code: "INVALID_CREDENTIAL_TRANSPORT" }) };
   }
   if (url.searchParams.has("device_id") || url.searchParams.has("token")) {
-    return { response: fail("请求不能混用 URL 与 JSON body 凭证", 400, { code: "MIXED_CREDENTIAL_TRANSPORT" }) };
+    return { response: fail("请求不能混用 URL 与 JSON body 凭证", 400, { code: "CREDENTIAL_TRANSPORT_CONFLICT" }) };
   }
-  if (typeof body.device_id !== "string" || body.device_id.length > 80 ||
-      !/^[A-Za-z0-9_-]{8,80}$/.test(body.device_id.trim())) {
+  if (typeof body.device_id !== "string" ||
+      !/^[A-Za-z0-9_-]{8,80}$/.test(body.device_id)) {
     return { response: fail("设备标识无效", 400, { code: "INVALID_DEVICE_ID" }) };
   }
-  if (!Array.isArray(body.tokens) || body.tokens.length > 100 ||
-      body.tokens.some(value => typeof value !== "string" || !value.trim() || value.length > 200)) {
+  if (!Array.isArray(body.tokens) || body.tokens.length < 1 || body.tokens.length > 100 ||
+      body.tokens.some(value => typeof value !== "string" || !value ||
+        value.length > 200 || value !== value.trim())) {
     return { response: fail("授权令牌集合无效", 400, { code: "INVALID_ENTITLEMENT_TOKENS" }) };
   }
-  const tokens = [...new Set(body.tokens.map(value => value.trim()))];
-  return { deviceId: body.device_id.trim(), tokens };
+  const tokens = [...new Set(body.tokens)];
+  return { deviceId: body.device_id, tokens };
 }
 
 async function appGroupsSnapshotBodyRoute(req, env, url) {
-  const body = await readJson(req);
-  if (Number(body.schema_version) !== 2) {
+  const body = await readJson(req, { requireContentType: true });
+  if (body.schema_version !== 2) {
     return fail("目录快照 schema_version 必须为 2", 400, { code: "INVALID_GROUP_SCHEMA" });
   }
   const credentials = parseAppBodyCredentials(body, url);
@@ -6089,7 +6092,7 @@ async function appGroupsSnapshotBodyRoute(req, env, url) {
 }
 
 async function appLinksBodyRoute(req, env, url) {
-  const body = await readJson(req);
+  const body = await readJson(req, { requireContentType: true });
   const credentials = parseAppBodyCredentials(body, url);
   if (credentials.response) return credentials.response;
   return appLinksForDevice(req, env, url, credentials);
@@ -6517,7 +6520,7 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
 
 async function appGroupsAckForDevice(req, env, url) {
   const db = env.DB;
-  const body = await readJson(req);
+  const body = await readJson(req, { maxBytes: 64 * 1024, requireContentType: true });
   let deviceId;
   let tokens;
   if (body.transport_version !== undefined) {
