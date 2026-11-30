@@ -677,3 +677,8 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 `docs/protocols/app-groups-v2/H1-CANONICALIZATION-V1-IMPLEMENTATION-CONTRACT-CANDIDATE.md`
 
 该文件仅细化候选root envelope、字段白名单、数组排序、JCS/Unicode/数字规则、APP/Worker映射与双端fixture测试入口；**不代表H1冻结或已有canonicalizer实现**。H1-01..05继续pending，未填写canonical bytes/SHA。
+
+
+### 第772批向量扩展
+
+H1-06/H1-07已作为真正的排列不变性成对fixture加入`hash-vectors/pending/`：两份输入业务数据相同，仅groups、nodes、card_ids、entitlement_ids数组顺序反转。两者仍为pending，必须由APP与Worker独立canonicalizer逐字节输出相同后才可填写expected bytes/SHA。
