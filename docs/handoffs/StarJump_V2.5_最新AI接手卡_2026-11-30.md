@@ -174,3 +174,9 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - DEV-A1恢复Artifact SHA `aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c`；不要覆盖历史DEV-A1或原始6.00.50 ZIP。
 - Room v10没有已批准downgrade；不得把清空用户数据当默认回滚。
 - 当前P1是候选实现，不是已交付APK或完整DEV-A2。
+
+
+### 第736批补充｜Roomigrant兼容性修正
+- DEV-A1基线的 `SagerDatabase.kt` 原有 `@GenerateRoomMigrations`（Roomigrant 0.3.4）；DEV-A2 overlay早期覆盖时遗漏，已恢复import与annotation，并在Python migration test增加断言。
+- 报告补记commit：`7ee88c269fc838d9e58f193a3999fc1e29f93d88`；会话补记commit：`d26a07aa316c1a73b08f85f3b047470bbed33292`。
+- 最新APP候选HEAD：`a11e5423dbafd7b6b0677c0f1c17f4259707d56c`；Actions Run `46370814201` queued。Run `46370218000` 已因并发策略取消，不作通过/失败证据。
