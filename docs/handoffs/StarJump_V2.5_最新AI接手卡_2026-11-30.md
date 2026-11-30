@@ -145,3 +145,32 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 5. 完整Gradle/Room instrumentation/真机/真实APP↔Worker测试保持单独待验；Batch77真实D1 default-deny、不连接D1、不执行SQL、不读取Secrets、不部署、不merge/cherry-pick。
 
 DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在当前工作环境，并保留GitHub Actions Artifact 30天。
+
+
+## 第736批续接｜DEV-A2隔离重建P1（2026-11-30）
+
+- 第736批报告：`docs/audits/StarJump_APP_DEV-A2隔离重建P1实施与安全复核_第736批_2026-11-30.md`，commit `72a729eec5c99b0a7f69695ca6cd9e8c3d60bffa`。
+- 第736批会话：`docs/handoffs/sessions/2026-11-30-736-app-dev-a2-phase1-rebuild.md`，commit `82f41d92c8cbf8b7fb8bd4529aa4bfc28ac64753`。
+- APP候选分支 `feature/starjump-app-dev-a2-rebuild` HEAD：`7deee52288e6ba9988548a0fa680b69b15f5fac4`。
+- 候选overlay计划：`app/versions/6.00.50/DEV-A2/rebuild-overlay/IMPLEMENTATION-PLAN.md`。
+
+### P1状态
+- 已编码严格V2 parser、Room v9→v10 additive migration、5张设备/管理员作用域表、DAO、Python SQLite migration test、Kotlin parser tests。
+- 初始DAO的SQLite REPLACE级联删除风险已修复：ABORT + @Update；pending读取/更新限定device/admin/event。
+- workflow加入并发组和Python bytecode清理。
+- 本地DEV-A1 6/6 PASS；Actions Run `46369745265` 的DEV-A1与DEV-A2 Python migration测试步骤SUCCESS。
+- 最新HEAD对应Run `46370218000` pending；Kotlin/Room compiler、Gradle测试/compile、source/patch round-trip尚未完成。链接：https://github.com/sxna-web/XYmonihtml/actions/runs/46370218000
+
+### 第737批唯一首要任务
+1. 先核验Run `46370218000` 最新状态、Job、Logs和Artifacts；失败时按首个失败步骤修复。
+2. 完成Room annotation processor、exported schema与v9→v10 migration一致性验证；手写SQLite模拟不能替代Room验证。
+3. Kotlin parser tests与compileOssReleaseKotlin通过后，确认是否生成P1 overlay ZIP/PATCH；不将P1冒充全功能DEV-A2。
+4. 再继续原子快照/LKG/H2、24h tombstone/H3持久化/WorkManager/ACK及FREE/CARD/expiry/手动节点保护。
+5. H1/H2/H3 canonicalization未双端冻结前不猜测、不生成固定hash、不启用异hash409；token query transport需双端兼容，不单边改APP。
+6. 真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets、不部署、不merge/cherry-pick。
+
+### 永久提醒
+- APP基线仅6.00.50 DEV。
+- DEV-A1恢复Artifact SHA `aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c`；不要覆盖历史DEV-A1或原始6.00.50 ZIP。
+- Room v10没有已批准downgrade；不得把清空用户数据当默认回滚。
+- 当前P1是候选实现，不是已交付APK或完整DEV-A2。
