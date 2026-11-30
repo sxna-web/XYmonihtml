@@ -196,7 +196,13 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               if (sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")) {
                 if (args[1]===failAckInsertEventId) throw new Error(failAckInsertError || "injected ACK insert failure");
                 const key=`${args[0]}|${args[1]}`;
-                if(!eventAckRows.has(key)) eventAckRows.set(key,{device_id:args[0],event_id:args[1],admin_user_id:args[2],generation:args[3],result_hash:args[4]});
+                const previous = eventAckRows.get(key);
+                if (previous && (
+                  previous.admin_user_id !== args[2] ||
+                  Number(previous.generation) !== Number(args[3]) ||
+                  previous.result_hash !== args[4]
+                )) throw new Error("H3_ACK_RESULT_HASH_CONFLICT");
+                if (!previous) eventAckRows.set(key,{device_id:args[0],event_id:args[1],admin_user_id:args[2],generation:args[3],result_hash:args[4]});
               }
               if (sql.includes("INSERT INTO app_device_admin_sync_state")) { const key=`${args[0]}|${args[1]}`; const previous=deviceAdminSyncState.get(key); if(previous && Number(args[2])===Number(previous.applied_generation) && String(args[3])!==String(previous.snapshot_hash)) throw new Error("H2_RECEIPT_HASH_CONFLICT"); if(!previous || Number(args[2])>=Number(previous.applied_generation)) deviceAdminSyncState.set(key,{device_id:args[0],admin_user_id:args[1],applied_generation:Number(args[2]),snapshot_hash:args[3]}); }
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
@@ -676,7 +682,7 @@ test("ACK duplicate event replay is idempotent and returns the request count",as
   assert.equal(db.eventAckRows.size,1);
 });
 
-test("ACK different result_hash replay is currently silently ignored and keeps the first stored hash",async()=>{
+test("ACK different result_hash replay returns H3 conflict and preserves the first stored hash",async()=>{
   const db=mockDb({
     appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
     catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
@@ -686,13 +692,14 @@ test("ACK different result_hash replay is currently silently ignored and keeps t
   const path="/api/app/groups/ack?device_id=device12345678";
   const first=await call(db,{path,method:"POST",body:{schema_version:2,acks:[{event_id:"evt-hash-conflict",generation:4,result_hash:"a".repeat(64)}]}});
   const replay=await call(db,{path,method:"POST",body:{schema_version:2,acks:[{event_id:"evt-hash-conflict",generation:4,result_hash:"b".repeat(64)}]}});
-  assert.equal(first.res.status,200);assert.equal(replay.res.status,200);
-  assert.equal(replay.json.data.ack_count,1);
+  assert.equal(first.res.status,200);
+  assert.equal(replay.res.status,409);
+  assert.equal(replay.json.code,"H3_ACK_RESULT_HASH_CONFLICT");
   assert.equal(db.eventAckRows.size,1);
   assert.equal(db.eventAckRows.get("device12345678|evt-hash-conflict").result_hash,"a".repeat(64));
 });
 
-test("ACK mixed replay with a new event stores the new row but ack_count remains request count",async()=>{
+test("ACK mixed batch with a different-hash replay fails atomically and does not store a new event",async()=>{
   const db=mockDb({
     appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
     catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
@@ -709,11 +716,11 @@ test("ACK mixed replay with a new event stores the new row but ack_count remains
     {event_id:"evt-existing",generation:4,result_hash:"b".repeat(64)},
     {event_id:"evt-new",generation:4,result_hash:"c".repeat(64)},
   ]}});
-  assert.equal(mixed.res.status,200,JSON.stringify(mixed.json));
-  assert.equal(mixed.json.data.ack_count,2);
-  assert.equal(db.eventAckRows.size,2);
+  assert.equal(mixed.res.status,409,JSON.stringify(mixed.json));
+  assert.equal(mixed.json.code,"H3_ACK_RESULT_HASH_CONFLICT");
+  assert.equal(db.eventAckRows.size,1);
   assert.equal(db.eventAckRows.get("device12345678|evt-existing").result_hash,"a".repeat(64));
-  assert.equal(db.eventAckRows.get("device12345678|evt-new").result_hash,"c".repeat(64));
+  assert.equal(db.eventAckRows.has("device12345678|evt-new"),false);
 });
 
 test("ACK uniqueness is device/event scoped and stores independent hashes per device",async()=>{
