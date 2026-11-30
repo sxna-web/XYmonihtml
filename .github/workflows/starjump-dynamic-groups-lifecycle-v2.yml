@@ -7,6 +7,7 @@ on:
       - 'tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql'
       - 'tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql'
       - 'tools/database_migrations/tests/test_app_group_sync_lifecycle_v2.py'
+      - 'tools/database_migrations/tests/test_app_group_sync_h2_h3_conflict_guards.py'
       - 'tools/database_migrations/tests/test_app_group_sync_worker_bulk_events.py'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.mjs'
       - 'backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.test.mjs'
@@ -49,6 +50,8 @@ jobs:
         run: python -m unittest tools.database_migrations.tests.test_runner -v
       - name: Run isolated SQLite schema invariants
         run: python -m unittest tools.database_migrations.tests.test_app_group_sync_lifecycle_v2 -v
+      - name: Verify immutable H2/H3 receipt conflict guards in candidate DDL
+        run: python -m unittest tools.database_migrations.tests.test_app_group_sync_h2_h3_conflict_guards -v
       - name: Execute Worker bulk catalog event SQL against isolated SQLite
         run: python -m unittest tools.database_migrations.tests.test_app_group_sync_worker_bulk_events -v
       - name: Run isolated CARD mapping schema and audit-history invariants

@@ -187,3 +187,43 @@ WHEN NEW.applied_generation < OLD.applied_generation
 BEGIN
     SELECT RAISE(ABORT, 'device applied generation cannot move backwards');
 END;
+
+
+-- Batch 760: protect H2 same-generation receipt identity and H3 ACK result identity.
+-- Exact replay is idempotent; same key with different immutable evidence fails closed.
+CREATE TRIGGER IF NOT EXISTS trg_app_device_sync_same_generation_hash_guard
+BEFORE UPDATE OF applied_generation, snapshot_hash ON app_device_admin_sync_state
+WHEN NEW.applied_generation = OLD.applied_generation
+ AND NEW.snapshot_hash IS NOT OLD.snapshot_hash
+BEGIN
+  SELECT RAISE(ABORT, 'H2_RECEIPT_HASH_CONFLICT');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_device_sync_same_generation_identity_guard
+BEFORE INSERT ON app_device_admin_sync_state
+WHEN EXISTS (
+  SELECT 1 FROM app_device_admin_sync_state old
+   WHERE old.device_id = NEW.device_id
+     AND old.admin_user_id = NEW.admin_user_id
+     AND old.applied_generation = NEW.applied_generation
+     AND old.snapshot_hash IS NOT NEW.snapshot_hash
+)
+BEGIN
+  SELECT RAISE(ABORT, 'H2_RECEIPT_HASH_CONFLICT');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_app_device_event_ack_result_hash_guard
+BEFORE INSERT ON app_device_catalog_event_acks
+WHEN EXISTS (
+  SELECT 1 FROM app_device_catalog_event_acks old
+   WHERE old.device_id = NEW.device_id
+     AND old.event_id = NEW.event_id
+     AND (
+       old.admin_user_id IS NOT NEW.admin_user_id
+       OR old.generation IS NOT NEW.generation
+       OR old.result_hash IS NOT NEW.result_hash
+     )
+)
+BEGIN
+  SELECT RAISE(ABORT, 'H3_ACK_RESULT_HASH_CONFLICT');
+END;

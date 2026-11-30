@@ -6600,6 +6600,12 @@ async function appGroupsAckForDevice(req, env, url) {
   try {
     if (statements.length) await db.batch(statements);
   } catch (error) {
+    if (/H2_RECEIPT_HASH_CONFLICT/i.test(String(error?.message || ""))) {
+      return fail("同一设备与管理员的同一代次已存在不同目录摘要，拒绝覆盖回执", 409, { code: "H2_RECEIPT_HASH_CONFLICT" });
+    }
+    if (/H3_ACK_RESULT_HASH_CONFLICT/i.test(String(error?.message || ""))) {
+      return fail("同一墓碑事件已存在不同清理结果摘要，拒绝覆盖 ACK", 409, { code: "H3_ACK_RESULT_HASH_CONFLICT" });
+    }
     if (/assert-failed|ACK requires applied tombstone|catalog generation/i.test(String(error?.message || ""))) {
       return fail("目录状态已变化或本地同步进度不足，未确认任何 ACK", 409, { code: "ACK_STATE_CHANGED" });
     }
