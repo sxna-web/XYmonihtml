@@ -154,7 +154,7 @@ jobs:
           }
           trap restore_db_file EXIT
           # Room and Roomigrant share the exported-schema directory. Generate the
-          # version-10 Room schema in an isolated Room-only KSP pass first, so
+          # version-11 Room schema in an isolated Room-only KSP pass first, so
           # Roomigrant never reads a partially written schema from the same KSP round.
           python3 - "$DB_FILE" <<'PY'
           import pathlib, sys
@@ -169,9 +169,9 @@ jobs:
           ./gradlew --no-daemon app:kspOssReleaseKotlin
           python3 - <<'PY'
           import json, pathlib
-          schema = pathlib.Path("app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/10.json")
+          schema = pathlib.Path("app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json")
           data = json.loads(schema.read_text())
-          assert data["database"]["version"] == 10, "Room schema version is not 10"
+          assert data["database"]["version"] == 11, "Room schema version is not 11"
           print(f"Validated complete Room schema: {schema} ({schema.stat().st_size} bytes)")
           PY
           restore_db_file
