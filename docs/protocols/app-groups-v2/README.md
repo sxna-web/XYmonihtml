@@ -6,3 +6,5 @@
 
 当前状态：协议候选待双端源码实现与独立复算；所有向量均为 pending，未生成/声称任何 golden SHA。
 - [Canonicalization / Transport 负向拒绝样例](rejection-cases.md)
+
+- [H3清理状态机与Room事务/Outbox候选设计（第744批）](P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md#13-第744批补充h3持久化状态机room事务与ack-outbox候选设计)
