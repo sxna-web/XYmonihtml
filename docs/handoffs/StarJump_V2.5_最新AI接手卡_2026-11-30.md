@@ -57,3 +57,28 @@
 - 人工采集模板：docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1.1_2026-11-30.md
 - Manifest：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
 - Runtime record：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.2.json
+
+## 第732批续接｜B/C字段闭包反向核对与Worker Route Gate合取（2026-11-30）
+
+- 第732批报告：docs/audits/StarJump_Worker49第732批B字段闭包C转移依赖与WorkerRouteGate合取审计_2026-11-30.md
+- 第732批会话：docs/handoffs/sessions/2026-11-30-732-worker49-bc-field-closure-route-gate-audit.md
+- 报告 create commit：0c2995d3675878a4ea485638167b664e7c208b9e
+- 会话 create commit：87b92f5b2ce2dd1ec11991cf45eda59eccbc6a08
+- 总进度 update commit：c1f3899bf598f32feb85cec56ce8212bf465d276
+
+### 第732批结论
+- B ACK六张表字段闭包与Worker49 SQL静态匹配；不依赖GET-only groups/nodes/sources/CARD mapping表。003/H2/H3仍缺，result_hash跨进程稳定性未证明，B BLOCKED。
+- C owner-transfer十一张表字段闭包与adapter/SQL plan静态匹配；完整old/new snapshot CAS、固定16 JSON binds、双边catalog events仍缺，C BLOCKED。
+- shared catalog两表与六个共享trigger名称和Manifest候选002匹配；runtime UNKNOWN。
+- A活跃CARD entitlement mapping失败会返回card_groups_error=true并令snapshot_complete=false；FREE-only/expired-only不会误报。APP客户端是否保留last-known-good仍UNKNOWN。
+- Worker49包含sync commit和sync log routes，使用node_sync_logs三列；schema UNKNOWN、sync-route BLOCKED。整体Worker bundle仍BLOCKED。
+- 无可确认Worker部署配置/线上bundle commit证据；CARD admin/history仅表名preflight，非完整schema gate。
+
+### 永久边界保持
+Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不读取Secrets/bindings；不修改业务源码/DDL/tests/workflow；不部署、不merge/cherry-pick；不擅自新增node_sync_logs迁移。APP基线6.00.50 DEV。
+
+### 第733批唯一首要任务
+1. 只读检查CARD admin/history独立schema gate与A/B/C gate的依赖边界。
+2. 从Worker49完整提取sync commit/log routes的表/列闭包，梳理整体bundle route gate合取。
+3. 核对APP DEV-A2源码工件是否已在GitHub可读取；没有源码时不推测客户端snapshot_complete/last-known-good行为。
+4. 保持只读，不实现readiness gate、不连接D1、不运行迁移。
