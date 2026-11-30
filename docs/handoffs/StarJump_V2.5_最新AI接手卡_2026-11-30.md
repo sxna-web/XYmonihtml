@@ -703,3 +703,21 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 主profile候选`docs/protocols/app-groups-v2/H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`已明确`canonicalization_version=h1-jcs-v1`，root payload使用数值`version:1`。
 - 第771批实施契约/报告/会话已修正为同一标识；协议README已链接主profile与实施契约。主profile commit `9a24efd8a26de68c4853f39c390f25d82f5b0ee4`；契约修订commit `3f1cfc5d3e3bd5460e5623fa503e69db4d62a253`。
 - 该版本标识仍为candidate，未双端验证/冻结；不生成golden bytes/SHA。
+
+
+## 第772批完成｜H1双端纯函数实现与H1-06/07排列向量验证（2026-12-01）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第772批H1双端Canonicalizer实现_排列向量验证与Unicode空白一致性CI验收_2026-12-01.md`。
+- 会话：`docs/handoffs/sessions/2026-12-01-772-h1-dual-canonicalizer-whitespace-ci.md`。
+- APP候选HEAD：`976e91ff1f074ae6011df16d95ed1189f0e38f6f`；Worker候选HEAD：`6abd6241b7310377bd43d091b2a6b79b9b0a9a3e`。
+- APP已新增纯Kotlin `StarJumpH1Canonicalizer.kt`；Worker已新增纯ES module `app-groups-h1-canonicalizer.mjs`。两端独立实现白名单projection、root domain/version、ID稳定排序、safe integer、Unicode与SHA，不访问D1/env/request，不写Room、不ACK。
+- H1-06/H1-07同一业务数据、仅数组顺序反转；两端canonical bytes均930 bytes且逐字节相同，SHA-256：`832bc9d048c84b04dc95d424c188729bb52d2fbb778d9b9d72cf35b302946290`。两向量status=verified、version=h1-jcs-v1。
+- APP Run #118 `46462413766` / Job `142002106761` SUCCESS：JUnit 55/55，0 failures/errors/skipped；Release Kotlin compile-only、Room schema、patch round-trip、ZIP/SHA和Artifact成功。
+- Worker Run #54 `46462422797` / Job `142001956314` SUCCESS：H1 11/11，0 fail/cancel/skip；Worker adapter、handler integration、SQLite local compatibility成功。
+- 主分支Schema/fixture Runs #47/#48（`46463465755`/`46463642396`）SUCCESS。
+- 已修复Kotlin/ECMAScript Unicode空白语义差异，U+FEFF/U+00A0名称及URI空白测试通过；profile修订commit `565b47fdef4c7c405630c0370406858f3ef09b28`。
+- Candidate Artifact `15399922424`为源码ZIP+patch+checksums，不是APK；内层source ZIP SHA `35fe6b4fb66287c66b4a5cbec1ff325972aa5523f0eea10ab8566e8d5a5d6c97`；patch SHA `45b58197e70cdbb3d1b527d727591dd2ee08f8835ddacd0f5f8abde97e87bb71`；测试报告Artifact `15400330404`。
+- 报告commit `97cea69bea8b346df1ba00e3b59279cc8ee7b90e`；会话commit `dddbc6f446d8b90c67d717aad18088c11134fcb5`；H1契约补充commit `f910f352c3613c36dba2303ea45308aec2c45ad1`。
+- **不可越级：**APP API/Planner尚未调用H1 canonicalizer，Worker.js尚未调用H1模块；无完整Groups snapshot -> Planner -> Room原子应用 -> H2 receipt/outbox -> ACK链。H1-01..05仍pending；H1整体NOT FROZEN；H2不启动；H3 cleanup BLOCKED。
+- **下一步唯一首要任务：第773批**，补齐H1-01..05双端golden bytes及MAX_SAFE合法上界、port null/边界、FREE、NFD/NFC、percent-encoded URI、unknown fields测试；逐字节一致后再比较SHA。完成所有向量和调用链审计前不冻结H1、不写Room、不创建H2 receipt、不ACK、不cleanup。
+- 永久安全边界：真实D1 default-deny；不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载/上传文件。
