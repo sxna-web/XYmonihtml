@@ -64,3 +64,17 @@
 ## 安全边界
 
 本目录不存放真实授权token、卡密、订阅URL、私钥或生产用户数据。fixture只使用合成、无秘密的最小输入。
+
+
+## 第741批补充
+
+P2 候选协议文档：`../P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md`
+
+Pending 语义输入向量：
+- `pending/H1-01.json` 至 `pending/H1-04.json`
+- `pending/H2-01.json` 至 `pending/H2-04.json`
+- `pending/H3-01.json` 至 `pending/H3-05.json`
+
+负向拒绝样例：`../rejection-cases.md`
+
+这些 fixture 当前全部为 `pending_cross_implementation` 且 `canonicalization_version=null`；没有 expected canonical bytes/SHA，也没有 APP/Worker 双端证据。不得将 pending 文件称为 golden vector 或 verified。
