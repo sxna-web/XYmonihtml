@@ -63,4 +63,53 @@ class StarJumpRemoteNodeParserTest {
             )
         )
     }
+
+    @Test
+    fun parsesWorkerCoreVlessVectorWithIpv6AndDefaultPort() {
+        val parsed = StarJumpRemoteNodeParser.parseAll(
+            listOf(node(
+                "vless-ipv6",
+                "vless://00000000-0000-0000-0000-000000000001@[2001:db8::1]#vless-ipv6"
+            ))
+        ).single().bean
+        assertEquals("2001:db8::1", parsed.serverAddress)
+        assertEquals(443, parsed.serverPort)
+    }
+
+    @Test
+    fun parsesWorkerCoreTrojanVectorWithPercentEncodedCredentialAndDefaultPort() {
+        val parsed = StarJumpRemoteNodeParser.parseAll(
+            listOf(node(
+                "trojan-encoded",
+                "trojan://p%40ss%3Aword@trojan.example#trojan%20vector"
+            ))
+        ).single().bean
+        assertEquals("trojan.example", parsed.serverAddress)
+        assertEquals(443, parsed.serverPort)
+    }
+
+    @Test
+    fun parsesWorkerCoreVmessBase64JsonVector() {
+        val parsed = StarJumpRemoteNodeParser.parseAll(
+            listOf(node(
+                "vmess-json",
+                "vmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdmVjdG9yIiwiYWRkIjoidm1lc3MuZXhhbXBsZSIsInBvcnQiOiI4NDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwibmV0IjoidGNwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiIiwicGF0aCI6IiIsInRscyI6IiJ9"
+            ))
+        ).single().bean
+        assertEquals("vmess.example", parsed.serverAddress)
+        assertEquals(8443, parsed.serverPort)
+    }
+
+    @Test
+    fun parsesWorkerCoreShadowsocksBase64CredentialWithIpv6() {
+        val parsed = StarJumpRemoteNodeParser.parseAll(
+            listOf(node(
+                "ss-ipv6",
+                "ss://YWVzLTEyOC1nY206cGFzcw==@[2001:db8::2]:8388#ss-vector"
+            ))
+        ).single().bean
+        assertEquals("2001:db8::2", parsed.serverAddress)
+        assertEquals(8388, parsed.serverPort)
+    }
+
 }
