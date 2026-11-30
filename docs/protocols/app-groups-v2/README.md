@@ -5,3 +5,4 @@
 - [Pending 语义输入向量](hash-vectors/pending/)
 
 当前状态：协议候选待双端源码实现与独立复算；所有向量均为 pending，未生成/声称任何 golden SHA。
+- [Canonicalization / Transport 负向拒绝样例](rejection-cases.md)
