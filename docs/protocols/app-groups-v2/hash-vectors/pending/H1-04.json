@@ -1,0 +1,14 @@
+{
+  "vector_id": "H1-04",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 9,
+    "groups": []
+  },
+  "notes": [
+    "与 H1-01 内容不同的 generation；generation 纳入 H1，因此摘要输入必须变化。"
+  ]
+}
