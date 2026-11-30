@@ -430,3 +430,8 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - H3首次缺失精确remote mapping必须blocked_by_mapping_conflict，不新生成already_absent成功hash/ACK；已有terminal outbox原样重放。
 - H2旧hash fixtures已退役；新receipt schema要求APP与Worker双端证据。H1/H3 hash schema仅接受H1/H3。
 - H1/H2/H3仍BLOCKED / NOT FROZEN；第753批先机器校验schema/fixtures与兼容矩阵，再决定业务实现，不把文档修改当成功能完成。
+
+### 第752批read-back状态
+- 协议/schema/README/报告/会话/DEV-A2 README/进度/接手卡均已read-back。
+- 11/11 active fixtures基础JSON解析与字段结构检查通过；6个旧hash路径已确认退役。
+- 未运行正式JSON Schema validator，未执行APP/Worker/Room/D1/WorkManager/真机测试。
