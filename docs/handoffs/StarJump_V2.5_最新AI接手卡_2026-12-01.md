@@ -2,26 +2,34 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 第781批最新状态补充（Run #174诊断后）
+# 星跃管理平台 V2.5｜最新 AI 接手卡（2026-12-01）
 
-- 当前APP候选分支HEAD：`9e8f01888a09d7576f2f55966b84dc0e6dda6409`。
-- Run #174 / 46534288281最终FAIL原因为模拟器环境：默认`-accel off`时emulator拒绝软件CPU仿真，ADB设备不存在，instrumentation用例未执行；JVM tests与Release Kotlin compile均通过。
-- 已修正workflow，在模拟器步骤设置`ANDROID_I_WANT_MY_TCG: yes`以允许TCG软件仿真；Run #175 / 46536867437当前IN_PROGRESS，现已完成源码恢复、overlay、迁移测试、Room schema/KSP步骤正在执行，instrumentation步骤尚未开始。
-- Run #174诊断Artifact：15435160569（仅测试报告，不是源码包/APK）；源码/PATCH构建因instrumentation失败跳过。
-- 第781批报告、会话、DEV-A2 README和总进度已补记Run #174根因与Run #175重试。
-- 下一步：等待Run #175，重点检查模拟器是否成功启动以及三项Room instrumentation的真实结果；成功后核验源码/PATCH Artifact。不得将模拟器启动失败写成Room测试失败，也不得将未执行写成通过。
+> 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第781批，优先于下方历史批次记录）
+## 第782批最新状态（Run #175诊断与Run #176重试）
 
-- APP DEV-A2候选HEAD：67ec5790b37d14db3698a23c210357514c4074fc；Run #174 / 46534288281 IN_PROGRESS。
-- Run #174 overlay、JVM unit tests与Release Kotlin compile已通过；Room Android instrumentation当前运行中，尚无通过结论。
-- 新增3项Room instrumentation：原子事务回滚、ownership marker投影、旧profile式group删除后maps cascade与独立协议状态残留。
-- DEV-A2 workflow已增加AndroidJUnitRunner/Room Testing依赖注入、API35 x86_64 emulator与connectedOssDebugAndroidTest，并把androidTest纳入源码/PATCH。
-- 原Run #173失败因其在androidTest文件提交前触发，copy目标目录不存在；Run #174已包含测试文件。
-- BackupFragment旧profile import重置proxy_entities/proxy_groups，可能删除remote maps而留下独立sync_state/pending/outbox；未改import行为，策略A/B待确认。
-- H1-01..07向量与候选CI仍已验证；H1职责推荐待项目负责人确认，H1 profile仍CANDIDATE / NOT FROZEN。
-- 真实多进程AtomicFile锁/恢复未验证；无Room schema/migration变化、无Room业务写入/H2 ACK/H3 cleanup。
-- 下一步：取得Run #174最终instrumentation结果与候选Artifact，修复首个真实失败点；通过后继续AtomicFile与多进程测试。
+- APP候选分支：`feature/starjump-app-dev-a2-rebuild`。
+- 当前候选HEAD：`d6ad2899716f22d7fb53a99200d83cbfaad8d783`。
+- Run #175 / 46536867437最终FAIL；JVM单元测试106/106通过，Room schema/KSP和Release Kotlin compile通过。
+- Room instrumentation实际0 tests：模拟器ADB可见，但Android Framework的package/activity服务未就绪；被测APK安装失败，报`cmd: Can't find service: package`。这是模拟器系统服务启动故障，不是Room测试断言失败，不能记为通过。
+- Run #175诊断Artifact 15434794565，SHA-256 `75494f8c258d586440eeb87ee7720c1c4f482376e655e34ad1fd51a4a54b8bd3`；仅测试报告，不是源码ZIP/PATCH/APK。
+- 已在候选workflow提交修正：API 30、TCG轻量启动参数、120秒等待、package/activity服务就绪探测。Commit `d6ad2899716f22d7fb53a99200d83cbfaad8d783`。
+- Run #176 / 46541003828由该提交触发；最近核验状态IN_PROGRESS，等待检查模拟器服务就绪与Room instrumentation真实结果。
+- 第782批报告：`docs/audits/StarJump_APP_DEV-A2第782批RoomInstrumentation模拟器服务未就绪诊断与重试_2026-12-01.md`。
+- 第782批会话：`docs/handoffs/sessions/2026-12-01-782-room-emulator-framework-readiness.md`。
+- 报告commit：`feeb17cf62a5a29c5d7fe8366b3e0c488677ea72`；会话commit：`97d727c993ef785505a21b3da83fe497af1ed586`。
+- 总进度已更新commit：`822b70530092491a2e96aee82d07b346aab089d2`；DEV-A2 README更新commit：`80b2c174200f2f8a20bd9cba71fb2fd70ce1dc1b`。
+- 本批未修改APP业务逻辑/Room schema/migration/Worker；未连接真实D1、未执行SQL、未读取Secrets、未部署、未合并；未生成新源码ZIP/PATCH/APK。
+
+## 当前接手状态（以第782批为准）
+
+- H1 profile仍CANDIDATE / NOT FROZEN；职责边界建议仍待项目负责人确认。
+- Room atomic business apply/H2 ACK/H3 cleanup均未实现；不得提前写Room业务数据或ACK。
+- BackupFragment旧profile import存在级联删除remote maps、独立sync_state/pending/outbox残留风险；恢复策略A/B待用户确认，未修改导入行为。
+- device identity使用noBackupFilesDir AtomicFile + FileChannel.lock；JVM测试通过，但重启持久化、损坏fail-closed和真正跨进程竞争仍缺设备级instrumentation证据。
+- Run #175的三项Room instrumentation未执行（0 tests）；Run #176正在验证更轻量模拟器与Framework服务就绪门禁。
+- 下一步唯一首要任务：轮询Run #176，检查模拟器服务探测、APK安装、三项Room测试执行数量与断言结果。若通过，再核验候选源码ZIP/PATCH和SHA；若仍失败，停止盲目调参，评估Robolectric替代测试，同时保留设备级多进程测试门槛。
+- 用户无需下载或上传已在GitHub上的文件；候选源码Artifact与APK必须严格区分。
 
 ## 最新批次
 - 第781批报告：docs/audits/StarJump_APP_DEV-A2第781批RoomInstrumentation基础与备份级联风险实测_2026-12-01.md
