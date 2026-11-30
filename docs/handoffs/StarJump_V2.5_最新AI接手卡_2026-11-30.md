@@ -496,3 +496,20 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 2. 若失败，按第一处真实失败日志修复，不放宽Schema字段白名单。
 3. 不因Actions查询受限而虚报通过；APP-GROUP-SYNC-003/Worker handler改动仍需单独授权。
 4. P2/H1/H2/H3继续BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED，直到Chain strict BLOB scan、跨进程SelectionCoordinator、Room canonical bytes outbox及Worker冲突语义均有证据。
+
+
+## 第758批续接｜Worker冲突保护SQLite语义验证（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第758批Worker冲突保护SQLite语义验证与候选实现准入审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-758-worker-conflict-sqlite-semantics.md`。
+- 报告commit：`9a01a0cf01cdc7a879daeab6995f20e21c0706c9`；会话commit：`b6b31cd90149e726600e40599b59a50afd6fc0fb`；进度commit：`1af7974de45f7e1dc61ec1de885b96b084445469`。
+- Worker候选HEAD `69e6d87861c065d03075be92b98b7bd32f7e8679`。已复核Worker H2 UPSERT、H3 ACK、候选002 migration及SQLite集成测试：H2同代异hash仍可覆盖；H3缺专用异hash冲突保护与409映射；候选002不含ACK hash guard；现有测试通过setup临时trigger，不是候选DDL自身的证据。
+- 独立内存SQLite trigger微测试通过：精确重复幂等，异hash/异admin/异generation均触发ACK_RESULT_HASH_CONFLICT并保留原行。仅为SQLite语义验证，不代表完整migration、Worker handler、D1/workerd或生产通过。
+- 本批未创建APP-GROUP-SYNC-003，未改Worker/DDL/API/APP/Room业务代码；未连接真实D1、执行SQL、读Secrets、部署、merge或cherry-pick。
+- 官方Schema Actions仍PENDING / UNVERIFIED；未获得run ID/job/log。P2/H1/H2/H3与H3 cleanup继续BLOCKED / NOT FROZEN。
+
+### 第759批唯一首要任务
+1. 在不触碰真实D1的前提下，继续只读核对APP端H2回执持久化/重放与Worker旧客户端query传输兼容协商的实现缺口，形成端到端差异清单。
+2. APP-GROUP-SYNC-003及Worker handler业务代码修改仍需用户单独明确授权；获得授权后仅在隔离候选分支实施。
+3. 若用户/有权限操作者提供Schema Actions run ID/URL，读取jobs、steps和完整日志；否则官方Draft 2020-12验证继续PENDING。
+4. H3 cleanup在Chain raw BLOB strict scan、跨进程SelectionCoordinator、Room canonical bytes outbox、Worker冲突语义及端到端恢复测试全部有证据前保持BLOCKED。
