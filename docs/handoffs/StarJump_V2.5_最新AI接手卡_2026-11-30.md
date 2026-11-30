@@ -180,3 +180,26 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - DEV-A1基线的 `SagerDatabase.kt` 原有 `@GenerateRoomMigrations`（Roomigrant 0.3.4）；DEV-A2 overlay早期覆盖时遗漏，已恢复import与annotation，并在Python migration test增加断言。
 - 报告补记commit：`7ee88c269fc838d9e58f193a3999fc1e29f93d88`；会话补记commit：`d26a07aa316c1a73b08f85f3b047470bbed33292`。
 - 最新APP候选HEAD：`a11e5423dbafd7b6b0677c0f1c17f4259707d56c`；Actions Run `46370814201` queued。Run `46370218000` 已因并发策略取消，不作通过/失败证据。
+
+
+## 第736批续接｜APP DEV-A2 P1 parser / Room v10候选（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2重建第736批P1解析器与Room10候选实施记录_2026-11-30.md`
+- 会话：`docs/handoffs/sessions/2026-11-30-736-app-dev-a2-phase1-parser-room10.md`
+- 报告commit：`05f25d74b789f3defb2709f95c023ee95a6a1276`；会话commit：`7b14ffa1f72eef1c58194db0c70a86d4484e9184`。
+- APP候选分支：`feature/starjump-app-dev-a2-rebuild`；当前HEAD：`a11e5423dbafd7b6b0677c0f1c17f4259707d56c`。
+
+### P1当前内容
+- overlay新增Worker49 schema_version=2严格parser；Room v10五表、device/admin/resource复合隔离键、墓碑/ACK持久化列和DAO；DAO使用ABORT+显式UPDATE，禁止REPLACE级联删除。
+- 新增JUnit parser tests（当前扩展11项）和SQLite迁移测试；测试脚本仅在CI使用，不进入源码ZIP。
+- 实施计划：`app/versions/6.00.50/DEV-A2/rebuild-overlay/IMPLEMENTATION-PLAN.md`。
+- 最新Actions Run `46370814201` 当前在Build LibCore AAR，尚未验证最新11项JUnit/Roomigrant/KSP/compile和patch/ZIP round-trip；不要声称已生成新DEV-A2 ZIP/PATCH。
+- 早期Run `46368517130` 的JUnit 6/6 PASS、`compileOssReleaseKotlin` PASS；Artifact `15354021259` 为测试报告。早期patch round-trip因构建副产物污染失败，workflow已修正清理与显式stage逻辑。
+
+### 下一批唯一首要任务
+1. 等待并核验Run `46370814201`：最新11项JUnit、Roomigrant/KSP/Room compiler、Python迁移测试、patch apply round-trip、ZIP integrity和新SHA。
+2. 若成功，下载候选Artifact并校验ZIP/PATCH本体，更新`app/versions/6.00.50/DEV-A2/README.md`，不复用历史SHA。
+3. P1完成后，先冻结H1/H2/H3 canonicalization和固定向量，再做原子快照/LKG/H2、24h tombstone/H3、WorkManager/逐事件ACK。
+4. APP现有API尚无groups V2/ACK调用链；token仍走URL query，需双端迁移，不得单边改APP。
+
+永久边界不变：Batch77真实D1 default-deny；不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；完整Room instrumentation、真机与APP↔Worker端到端仍待验。
