@@ -156,7 +156,7 @@ APP与Worker必须独立实现相同规则，不得让一端调用另一端结�
 - duplicate IDs、admin scope mismatch、unsupported scheme、metadata mismatch；
 - unpaired surrogate拒绝。
 
-H1-01..07目前仍为pending_cross_implementation，canonicalization_version仍为null，没有expected bytes/SHA。不得伪造golden值。
+H1-01..05仍为pending_cross_implementation；H1-06/H1-07已完成APP/Worker双端canonical bytes逐字节一致验证，状态为verified。H1整体仍未冻结。，canonicalization_version仍为null，没有expected bytes/SHA。不得伪造golden值。
 
 ## 10. 与H2/H3关系
 
