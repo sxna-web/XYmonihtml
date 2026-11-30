@@ -25,6 +25,15 @@ class StarJumpRemoteNodeParserTest {
         assertEquals("node-1", parsed.single().remote.id)
     }
 
+    @Test
+    fun acceptsUppercaseUriSchemeLikeWorkerParser() {
+        val parsed = StarJumpRemoteNodeParser.parseAll(
+            listOf(node("node-1", "SOCKS5://127.0.0.1:1080#node"))
+        )
+        assertEquals(1, parsed.size)
+        assertEquals("node-1", parsed.single().remote.id)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsupportedScheme() {
         StarJumpRemoteNodeParser.parseAll(listOf(node("node-1", "custom://opaque")))
