@@ -608,3 +608,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 候选源码Artifact `15388486535`（2,289,940 bytes，非APK）；JUnit报告Artifact `15387706953`。
 - 下一步：为Worker当前四种导入协议建立APP正向解析及server/port/protocol一致性测试向量，核对默认端口、IPv6、编码边界；再冻结H1 canonical JSON/JCS字段白名单、排序/编码规则及APP/Worker双端golden vectors。
 - H1/H2继续未冻结，H3 cleanup继续BLOCKED；禁止真实D1、生产SQL/PRAGMA、Secrets、部署、merge main或cherry-pick。当前验证不代表真机或端到端验证。
+
+
+## 第768批续接｜Worker四协议解析向量与JVM兼容修复（2026-11-30）
+
+- 第768批报告：`docs/audits/StarJump_APP_DEV-A2第768批Worker四协议解析向量与JVM兼容修复记录_2026-11-30.md`
+- 第768批会话：`docs/handoffs/sessions/2026-11-30-768-app-protocol-parser-vectors-jvm-compat-repair.md`
+- 报告commit：`96a686270b6f3917cb1cffd7925d6d570b68f95f`；会话commit：`1bae3393605354bd0a020795928a09f4980bf62d`；总进度更新commit：`f763f7f982193198f1c860d2046cf4c47a68172b`。
+- APP候选HEAD：`242796268e1c2db24ead96afd26109e720c1447a`；最新Actions Run #94：`46443900498`，URL：https://github.com/sxna-web/XYmonihtml/actions/runs/46443900498。
+- Run #87/#92失败根因和已实施修复详见会话记录；最新Run #94在归档时仍in_progress，Room schema生成进行中，Kotlin测试/Release compile/patch round-trip/Artifact尚未验收。
+- **下一步唯一首要任务：**核验Run #94最终结果与JUnit XML。四协议实际解析全通过后，再核验Release compile、patch apply/round-trip、ZIP完整性/SHA和Artifact；失败按首个真实异常修复。
+- 四协议正向解析未得到最终CI PASS前不得宣布通过；不得删除失败测试或以scheme-only测试替代真实解析。
+- 永久边界不变：真实D1 default-deny；不连接D1、不执行生产SQL/PRAGMA/DDL/DML、不读取Secrets、不部署、不merge/cherry-pick。H1/H2/H3仍未冻结；不写Room、不hash、不ACK、不H3 cleanup。候选Artifact若生成仍是源码ZIP/PATCH，不是APK。
