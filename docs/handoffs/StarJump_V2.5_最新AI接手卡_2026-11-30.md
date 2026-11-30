@@ -10,37 +10,36 @@
 
 ## 最新批次
 
-- 第726批报告：docs/audits/StarJump_Worker49第726批RuntimeEvidence目标绑定哈希确定性与FailClosed审计_2026-11-30.md
-- 第726批会话：docs/handoffs/sessions/2026-11-30-726-worker49-runtime-evidence-hardening.md
-- Manifest v0.2.2：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.2.json
-- Runtime Evidence record v0.1.1：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.1.json
-- 报告创建commit：7df9140725eca9fcb3ac26c03313f1959ce2c8b4
-- 会话创建commit：21c826b77a6a060ed95b36c76ccca9a86f94d209
+- 第727批报告：docs/audits/StarJump_Worker49第727批Manifest版本兼容信任链与Readiness状态传播审计_2026-11-30.md
+- 第727批会话：docs/handoffs/sessions/2026-11-30-727-worker49-manifest-trust-lineage-readiness.md
+- Manifest v0.2.3：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.3.json
+- Runtime Evidence record v0.1.2：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.2.json
+- 报告创建commit：b8966212e7cfd85038073a86b2c82a17f6168086
+- 会话创建commit：1aeb9c29f0ed31bf89aa5c1a1770803f742c66e8
 
-## 第726批结论
+## 第727批结论
 
-- 目标身份必须绑定environment、opaque target ref、expected/observed binding alias和target fingerprint；fingerprint只作关联，不作认证。
-- 加入one-time challenge/nonce/expiry/verifier ledger及trusted collector detached signature；缺失时UNATTESTED/UNKNOWN。
-- 规范化采用RFC8785 JCS；定义数组排序和精确SQL字节保留；schema payload hash与完整evidence record hash分开。
-- Trigger SQL脱敏后不能独立证明语义；没有trusted raw-digest attestation时必需trigger gate阻断。
-- query-by-query结果、COMPLETE/PARTIAL/FAILED、views/unknown objects和collector errors必须完整；部分采集一律UNKNOWN_FAIL_CLOSED。
-- v0.2.2和runtime record v0.1.1仅设计草案；没有D1连接、SQL执行或生产验证。
+- Manifest版本链已核对；0.2.3固定Runtime record 0.1.1精确blob SHA。消费者必须pin path/version/blob SHA，禁止implicit latest/fallback/downgrade。
+- 新增离线trust root/collector key registry/key rotation/revocation/签名payload设计；没有创建密钥、registry或读取Secrets。
+- 修正node_sync_logs与A/B/C的过度耦合：它属于Worker sync-route compatibility gate，不属于GET V2 catalog A/B/C依赖；但若Worker bundle包含sync routes，整体部署必须满足该gate。
+- 所有非TRUSTED_CURRENT状态均fail closed；能力依赖按各自闭包传播，Worker整体部署另按bundle route闭包计算。
+- node_sync_logs三列当前真实数据库状态UNKNOWN，Worker sync-route gate仍BLOCKED。
 
 ## 永久安全边界
 
 - Batch77真实D1 default-deny；不连接/读写/迁移真实D1。
 - 不读取Secrets/bindings，不部署Worker/APP，不merge/cherry-pick候选分支。
 - 未经用户明确授权，不改候选Worker/API/APP/DDL/tests/workflow。
-- 不擅自新增node_sync_logs扩列迁移；trigger_kind/duration_ms/missing_nodes当前状态未知，持续BLOCKED_FAIL_CLOSED。
-- APP唯一开发基线仍为6.00.50 DEV。
+- 不擅自新增node_sync_logs扩列迁移。
+- APP版本基线仍为6.00.50 DEV。
 
-## 第727批唯一首要任务
+## 第728批唯一首要任务
 
-跨版本一致性审计：
-1. 核对v0.2.2引用的runtime record版本与路径/blob SHA。
-2. 设计manifest版本迁移/兼容规则，避免接手者误用v0.2/v0.2.1。
-3. 离线设计collector trust root与key rotation，不创建密钥、不读取Secrets。
-4. 检查A/B/C对UNATTESTED/EXPIRED/REPLAYED/PARTIAL/REDACTED/UNKNOWN的状态传播。
+独立复核v0.2.3/runtime record v0.1.2：
+1. source refs、runtime record精确blob SHA、trust registry pin和签名payload闭包。
+2. 版本pin/兼容规则和禁止降级策略。
+3. A/B/C与Worker overall deployment gate完整状态真值表。
+4. 保持离线，不连接D1、不创建密钥、不实现collector/readiness代码。
 5. node_sync_logs继续BLOCKED_FAIL_CLOSED。
 
 ## 基础入口
@@ -49,5 +48,5 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-11-30-726-worker49-runtime-evidence-hardening.md
-- 第725批报告：docs/audits/StarJump_Worker49第725批Manifest证据来源负面复核与RuntimeEvidence记录设计_2026-11-30.md
+- 最近会话：docs/handoffs/sessions/2026-11-30-727-worker49-manifest-trust-lineage-readiness.md
+- 第726批报告：docs/audits/StarJump_Worker49第726批RuntimeEvidence目标绑定哈希确定性与FailClosed审计_2026-11-30.md
