@@ -457,3 +457,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 14/14 active fixtures通过本批自编关键schema规则检查；5项负面变异被拒绝。未运行官方Draft 2020-12 validator。所有向量保持pending，未证明双端实现。
 - P2/H3继续BLOCKED / NOT FROZEN。第755批先做官方schema meta-validation与跨字段/数字词法测试，再重新核查Worker冲突保护/旧客户端协商。SelectionCoordinator、Chain strict scan、Room canonical bytes未解决前不实施H3清理。
 - 本批未改APP/Worker业务代码、API、DDL、Room migration、workflow/Secrets；未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未部署/merge/cherry-pick。
+
+
+## 第755批续接｜Draft 2020-12验证入口与H1/H2/H3剩余语义阻塞（2026-11-30）
+
+- 第755批报告：`docs/audits/StarJump_APP_DEV-A2第755批Draft2020-12验证入口与H1H2H3剩余语义阻塞审计_2026-11-30.md`
+- 第755批会话：`docs/handoffs/sessions/2026-11-30-755-app-dev-a2-draft2020-12-and-protocol-blockers.md`
+- 新增官方Schema验证脚本：`tools/protocol_validation/app_groups_v2/validate_schemas.py`；Workflow：`.github/workflows/app-groups-v2-schema-validation.yml`；jsonschema固定4.26.0。
+- workflow文件已read-back；官方Draft 2020-12实际Actions run/job/log尚未取得，状态PENDING，不得声称官方验证通过。
+- Worker候选HEAD重新核验：`69e6d87861c065d03075be92b98b7bd32f7e8679`。H2同代异snapshot_hash仍可覆盖；H3 ACK仍INSERT OR IGNORE且缺显式异result_hash冲突保护；token query迁移/旧客户端能力协商未冻结。
+- H1/H2/H3仍BLOCKED / NOT FROZEN；H3 cleanup保持禁止。Chain strict BLOB scan、跨进程SelectionCoordinator、Room canonical bytes outbox、Worker H2/H3冲突保护仍为硬阻塞。
+- 第756批第一优先：核实Schema验证workflow实际run/job/log；然后推进Worker H2/H3冲突保护候选测试与兼容契约，只做隔离候选，不连接真实D1、不部署、不merge/cherry-pick。
