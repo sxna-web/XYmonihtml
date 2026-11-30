@@ -89,3 +89,18 @@
 - APP已新增`H1_MULTIPLE_FREE_GROUPS`拒绝门禁与JUnit测试；Worker已新增同一门禁与Node测试。
 - Worker Run #64 `46465535011`在重复FREE guard清理前通过；最终去重后的Worker Run #66 `46465803166`和新增边界Run #67 `46465833338`均SUCCESS。APP对应代码/测试已提交，最新Run #127 `46465871364`尚待最终验收。
 - 本规则在每个admin catalog范围内判断；不同管理员各自可以拥有自己的唯一FREE group。不得跨管理员全局只允许一个。
+
+
+## 10. Worker单端预计算（仅候选，不是golden）
+
+Worker Run #67 `46465833338`已打印H1-01..05 canonical bytes/SHA，H1测试14/14通过。以下仅作为APP对照的临时基准，**未与APP逐字节比较前不得写入main fixture expected字段**：
+
+| 向量 | Worker provisional SHA-256 | canonical bytes |
+|---|---|---:|
+| H1-01 | `9b84b179f52e3f9f9935a64a3a798406787d5f8ba855cd82a3863c939736216f` | 457 bytes |
+| H1-02 | `048ac3abaac20ac72dc4445ec3262c3b27fe633c3b0b5ed1b693af0ef85b49ba` | 616 bytes |
+| H1-03 | `560bb5d3116e9e461d3b257a000fd3e9a6957b3e5cacdd959b50723d5fe39eef` | 488 bytes |
+| H1-04 | `e2128df7b42daf1b43daf00cd916de17f0d48cc8ceea46e623a3b3ba334c869a` | 457 bytes |
+| H1-05 | `8d3d429a4ce1157a2f343a9a8d37a6d242bc20baa2869af9c4f45729d820130f` | 464 bytes |
+
+APP Run #127 `46465871364`在Room schema生成阶段因Maven Central返回HTTP 429（Kotlin 1.9.24 artifacts）失败，尚未执行Kotlin tests。已对失败Job `142014462294`发起retry；该失败归类为依赖仓库限流，不是源码/测试失败。
