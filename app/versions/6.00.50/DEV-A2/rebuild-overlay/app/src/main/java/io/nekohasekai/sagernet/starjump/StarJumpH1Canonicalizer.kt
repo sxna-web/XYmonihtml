@@ -141,7 +141,7 @@ internal object StarJumpH1Canonicalizer {
                     }
                     index += 2
                 }
-                Character.isLowSurrogate(ch) -> error("H1_UNPAIRED_SURROGATE")
+                Character.isLowSurrogate(ch) -> throw IllegalArgumentException("H1_UNPAIRED_SURROGATE")
                 else -> index++
             }
         }
