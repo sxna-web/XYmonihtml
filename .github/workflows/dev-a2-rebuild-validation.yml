@@ -133,6 +133,15 @@ jobs:
           BUILD_PLUGIN: none
         run: ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin
 
+      - name: Upload Kotlin test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEV-A2-Kotlin-Test-Reports
+          path: ${{ env.project_dir }}/app/build/test-results/testOssDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build and verify DEV-A2 source and patch
         shell: bash
         run: |
