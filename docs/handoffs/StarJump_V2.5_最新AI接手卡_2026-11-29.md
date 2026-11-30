@@ -1702,3 +1702,19 @@
 - 第717批开发进度本轮最后更新 commit：`151c0ea3d96931ad19e13eb9b366c9b3346c63a9`。
 
 - 第717批会话记录最终补充commit：`f661f2374cb2cfc8980f90e38d3c522b9d7acd6f`；开发进度最终更新commit：`c4fa12e917841ac64f9bde08d077d381649e87e2`。
+
+
+---
+
+## 第718批最新接手更新｜JSON CAS与H2/H3 trigger设计（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第718批JSON_CAS绑定闭包与H2H3_003触发器草案审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-718-worker49-json-cas-and-hash-trigger-design.md`。
+- main起始HEAD：`875caef9f9d3f7f904771b026f3148a433af8c93`；candidate：`69e6d87861c065d03075be92b98b7bd32f7e8679`；diverged，candidate ahead894/behind621，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- Owner-transfer固定bind草案为16项：10项基础身份/状态字段调整为必要字段，加四个JSON快照与四个count；entitlement、active mapping、old groups、new groups均使用count+anti-join完整集合CAS。当前候选仍未实施，仍有10+8E+5M超限问题。
+- 候选adapter尚未读取old/new管理员完整app_groups；当前只刷新old admin mapping关联groups。必须双边完整snapshot、双边state init、每组逐条event，同一个batch。
+- APP-GROUP-SYNC-003仅有设计草案：H2同generation异snapshot_hash专用RAISE marker；H3同device/event admin/generation/result_hash冲突专用marker。002不覆盖；未创建SQL文件、未执行。
+- 当前Worker H2仍覆盖同代hash、H3仍INSERT OR IGNORE、ack_count仍是请求数。DEV-A2跨重启result_hash稳定性未证明，不得启用异hash409。
+- 四竞态仍未修：group PUT update result index不稳定；member POST/source attach条件INSERT 0行后仍可能写event；activated-card disable缺少全字段CAS与changes assert。
+- 第719批优先：16 binds SQL静态占位符/JSON null/集合等价验证；schema readiness fail-closed契约；再评估候选分支最小实现。禁止整体merge/cherry-pick；真实D1按Batch77 default-deny；不得运行当前无OS级禁网条件下的Miniflare/workerd。
+- 本批未改业务源码/DDL/API/test/workflow；未运行测试或SQL；未连接真实D1；未修改Secrets/bindings；未部署/merge。
