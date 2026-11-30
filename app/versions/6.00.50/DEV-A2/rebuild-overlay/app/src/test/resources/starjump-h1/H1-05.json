@@ -1,0 +1,37 @@
+{
+  "vector_id": "H1-05",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 9,
+    "groups": [
+      {
+        "id": "group_free",
+        "admin_user_id": "admin_26",
+        "name": "免费分组",
+        "mode": "free",
+        "locked": true,
+        "free": true,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_free",
+            "source_name": "免费源",
+            "name": "免费节点",
+            "protocol": "vless",
+            "server": "free.example",
+            "port": 443,
+            "uri": "vless://free@free.example:443#%E5%85%8D%E8%B4%B9%E8%8A%82%E7%82%B9",
+            "tier": "free"
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "覆盖Worker/APP当前FREE组输出：mode=free、locked=true、free=true，card_ids和entitlement_ids为空；保持pending，不填写golden bytes/hash。"
+  ]
+}
