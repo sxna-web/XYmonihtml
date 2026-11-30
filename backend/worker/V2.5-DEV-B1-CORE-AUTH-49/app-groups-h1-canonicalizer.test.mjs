@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { canonicalizeH1Catalog, sha256Hex } from "./app-groups-h1-canonicalizer.mjs";
+
+async function fixture(name) {
+  return JSON.parse(await readFile(new URL(`./fixtures/h1-v1/${name}.json`, import.meta.url), "utf8"));
+}
+
+function hex(bytes) {
+  return Buffer.from(bytes).toString("hex");
+}
+
+test("H1-06/H1-07 are a true permutation pair with identical canonical bytes and SHA", async () => {
+  const a = (await fixture("H1-06")).input;
+  const b = (await fixture("H1-07")).input;
+  const bytesA = canonicalizeH1Catalog(a);
+  const bytesB = canonicalizeH1Catalog(b);
+  assert.deepEqual(bytesA, bytesB);
+  const hashA = await sha256Hex(bytesA);
+  const hashB = await sha256Hex(bytesB);
+  assert.equal(hashA, hashB);
+  assert.match(hashA, /^[a-f0-9]{64}$/);
+  console.log(`H1_VECTOR H1-06 ${hex(bytesA)} ${hashA}`);
+  console.log(`H1_VECTOR H1-07 ${hex(bytesB)} ${hashB}`);
+});
+
+test("H1 canonical root and nested objects use the fixed JCS key set", async () => {
+  const input = (await fixture("H1-06")).input;
+  const text = new TextDecoder().decode(canonicalizeH1Catalog(input));
+  const root = JSON.parse(text);
+  assert.deepEqual(Object.keys(root), ["admin_user_id", "domain", "generation", "groups", "version"]);
+  assert.equal(root.domain, "starjump.app.groups.h1");
+  assert.equal(root.version, 1);
+  assert.deepEqual(Object.keys(root.groups[0]), [
+    "admin_user_id", "card_ids", "entitlement_ids", "free", "id", "locked", "mode", "name", "nodes",
+  ]);
+  assert.deepEqual(Object.keys(root.groups[0].nodes[0]), [
+    "id", "name", "port", "protocol", "server", "source_name", "tier", "uri",
+  ]);
+});
+
+test("unknown response properties do not enter the H1 whitelist projection", async () => {
+  const input = structuredClone((await fixture("H1-06")).input);
+  const expected = canonicalizeH1Catalog(input);
+  input.untrusted_metadata = { request_id: "ignored", unexpected: true };
+  input.groups[0].created_at = 123;
+  input.groups[0].nodes[0].extra_field = "ignored";
+  assert.deepEqual(canonicalizeH1Catalog(input), expected);
+});
+
+test("missing and null optional node fields normalize identically", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  const missing = structuredClone(base);
+  const explicitNull = structuredClone(base);
+  delete missing.groups[0].nodes[0].source_name;
+  explicitNull.groups[0].nodes[0].source_name = null;
+  assert.deepEqual(canonicalizeH1Catalog(missing), canonicalizeH1Catalog(explicitNull));
+});
+
+test("empty optional string remains distinct from null", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  const empty = structuredClone(base);
+  const nil = structuredClone(base);
+  empty.groups[0].nodes[0].source_name = "";
+  nil.groups[0].nodes[0].source_name = null;
+  assert.notDeepEqual(canonicalizeH1Catalog(empty), canonicalizeH1Catalog(nil));
+});
+
+test("JCS string escaping preserves valid Unicode and does not normalize", async () => {
+  const input = structuredClone((await fixture("H1-06")).input);
+  const value = 'quote" slash/ backslash\\ line\n control\u0001 e\u0301 🚀 \u2028\u2029';
+  input.groups[0].nodes[0].source_name = value;
+  const bytes = canonicalizeH1Catalog(input);
+  const json = new TextDecoder().decode(bytes);
+  assert.match(json, /\\n/);
+  assert.match(json, /\\u0001/);
+  assert.equal(JSON.parse(json).groups[0].nodes[0].source_name, value);
+});
+
+test("rejects unsafe or non-integer generation values", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  for (const generation of [Number.MAX_SAFE_INTEGER + 1, -1, 1.5, "12"]) {
+    const input = structuredClone(base);
+    input.generation = generation;
+    assert.throws(() => canonicalizeH1Catalog(input));
+  }
+});
+
+test("rejects invalid and duplicate card/entitlement IDs", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  const invalid = structuredClone(base);
+  invalid.groups[0].card_ids = ["bad id"];
+  assert.throws(() => canonicalizeH1Catalog(invalid));
+  const duplicate = structuredClone(base);
+  duplicate.groups[0].entitlement_ids.push(duplicate.groups[0].entitlement_ids[0]);
+  assert.throws(() => canonicalizeH1Catalog(duplicate));
+});
+
+test("rejects duplicate group/node identity and cross-admin groups", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  const duplicateGroup = structuredClone(base);
+  duplicateGroup.groups.push(structuredClone(duplicateGroup.groups[0]));
+  assert.throws(() => canonicalizeH1Catalog(duplicateGroup));
+  const duplicateNode = structuredClone(base);
+  duplicateNode.groups[0].nodes.push(structuredClone(duplicateNode.groups[0].nodes[0]));
+  assert.throws(() => canonicalizeH1Catalog(duplicateNode));
+  const crossAdmin = structuredClone(base);
+  crossAdmin.groups[0].admin_user_id = "admin_other";
+  assert.throws(() => canonicalizeH1Catalog(crossAdmin));
+});
+
+test("rejects unpaired surrogate and whitespace URI", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  const surrogate = structuredClone(base);
+  surrogate.groups[0].nodes[0].source_name = "\ud800";
+  assert.throws(() => canonicalizeH1Catalog(surrogate), /H1_UNPAIRED_SURROGATE/);
+  const whitespaceUri = structuredClone(base);
+  whitespaceUri.groups[0].nodes[0].uri = "vless://host with-space";
+  assert.throws(() => canonicalizeH1Catalog(whitespaceUri));
+});
