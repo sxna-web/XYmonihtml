@@ -341,3 +341,16 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ### 安全边界
 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不修改Worker/生产、不部署、不merge/cherry-pick；不覆盖6.00.50原始ZIP或DEV-A1历史归档。P1 Artifact是源码候选，不是APK或完整DEV-A2。
+
+
+## 第745批续接｜DEV-A2 P1源码H3依赖路径与Room字段缺口（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第745批P1源码H3依赖路径与Room字段缺口审计_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-745-app-dev-a2-source-h3-dependency-audit.md。
+- 已下载并复核Artifact 15356875728；外层ZIP SHA 4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374、内层源码ZIP SHA 229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6、PATCH SHA 928500955634bdb31a4afb315a14b642b252abfd918345f4fdf0615e074c4c80均核验一致。
+- 源码结论：ChainBean在ProxyEntity Kryo BLOB中；KryoConverters吞掉KryoException后返回默认对象，H3不能用现有converter结果判定扫描完整，必须raw BLOB + strict decoder。selectedProxy散落多条写入路径，SelectionCoordinator全仓0处。Room v10 pending/outbox缺少完整pending reason/重试/原始canonical bytes证据；主键(deviceId,eventId)未含adminUserId，须确认Worker event_id唯一性。未发现H3 Worker/ACK replay及Groups V2/ACK API调用链。
+- H3继续BLOCKED / NOT FROZEN；本批未改业务代码/schema/migration。
+- 第746批：确认Worker event_id唯一性与ACK幂等契约；设计Chain raw scanner/strict decoder；设计SelectionCoordinator覆盖所有写入点；形成schema 11最小迁移草案及回滚/测试计划，不执行迁移。
+
+### 当前安全边界
+不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不修改Worker/生产、不部署、不merge/cherry-pick；不覆盖6.00.50原始ZIP或DEV-A1历史归档。P1 Artifact是源码候选ZIP/PATCH，不是APK或完整DEV-A2。
