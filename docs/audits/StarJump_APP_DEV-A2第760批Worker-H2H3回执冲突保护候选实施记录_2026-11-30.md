@@ -51,3 +51,9 @@
 2. APP DEV-A2 已开始 Room v11 H2/H3 持久化基础；但快照 apply transaction、last-known-good、事务提交后 H2 发送、H3 cleanup、WorkManager 持久重放及 ACK sender 仍未实现。
 3. APP 候选分支已在 `StarJumpApi.kt` 接入 POST snapshot、POST links、POST ACK 的 body credential transport v1；APP run `46422188244` PASS。尚未完成目录快照持久应用/ACK outbox 调用链，因此只是 transport client integration，不等于动态分组完整双端联通。
 4. P2/H1/H2/H3 canonicalization 双端固定算法/向量仍 BLOCKED / NOT FROZEN；不得猜测算法。H3 cleanup 仍 BLOCKED。
+
+
+### APP 客户端 transport 进展（2026-11-30）
+- APP 候选分支 `feature/starjump-app-dev-a2-rebuild` 在 commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57` 增加 body transport v1 API。
+- Worker 对应 body transport handler 的集成测试在 Worker Auth49 run `46419243897`、Schema run `46419244006` 均 PASS；APP DEV-A2 run `46422188244` Kotlin tests、Release Kotlin compile、patch round-trip 均 PASS。
+- APP API methods 已提供 groups snapshot / ACK / links POST；groups 与 ACK 尚未连接 Room 事务、LKG、H2/H3 cleanup/outbox worker，因此端到端同步仍 BLOCKED。
