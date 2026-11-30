@@ -10,21 +10,21 @@
 
 ## 最新批次
 
-- 第728批报告：docs/audits/StarJump_Worker49第728批Manifest版本链签名闭包与Readiness真值表复核_2026-11-30.md
-- 第728批会话：docs/handoffs/sessions/2026-11-30-728-worker49-manifest-version-trust-readiness-matrix.md
+- 第729批报告：docs/audits/StarJump_Worker49第729批EvidenceContract跨文档一致性与采集交接模板审计_2026-11-30.md
+- 第729批会话：docs/handoffs/sessions/2026-11-30-729-worker49-evidence-contract-cross-doc-review.md
+- 人工只读Schema Evidence采集模板：docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1_2026-11-30.md
 - Manifest v0.2.4：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
 - Runtime Evidence record v0.1.2：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.2.json
-- 报告创建commit：cc8ac0460e5252401a24b715a0ece3dd9aa36621
-- 会话创建commit：5dbb87535d22b4fb009e0cc753eb907872966440
+- 报告创建commit：bb60421c599cef028441deafa803380309bdec57
+- 会话创建commit：e0e3345a2715448eaa268de55d5088c6d7f04586
 
-## 第728批结论
+## 第729批结论
 
-- v0.2.4修正runtime record版本引用，精确pin 0.1.2 blob SHA ddadc88fee6601427eb6753f4f0baaf0a920abe5。
-- 增加Manifest与Runtime record版本链及精确blob pin策略；禁止implicit latest/fallback/downgrade。
-- 增加A/B/C和Worker sync-route/overall deploy readiness真值表。
-- node_sync_logs不属于GET V2 catalog A/B/C依赖；单独阻断sync-route兼容，且若Worker bundle包含同步routes则阻断整体部署。
-- trust root/key registry仍未配置；没有生成密钥；没有签名runtime evidence。
-- node_sync_logs三列当前真实D1状态UNKNOWN，Worker sync-route gate BLOCKED。
+- 跨文档一致性通过：manifest v0.2.4精确pin runtime record v0.1.2；AGENTS/README均指向本接手卡。
+- A/B/C gate与Worker overall deploy gate分离；node_sync_logs只阻断sync-route兼容及包含这些routes的Worker bundle，不自动阻断A/B/C catalog readiness。
+- 新增人工schema-only只读证据采集交接模板；不构成连接D1授权。手工证据默认UNATTESTED。
+- trust root/key registry仍未配置；未创建密钥；未连接D1；未读取Secrets。
+- node_sync_logs三列当前真实数据库状态UNKNOWN，Worker sync-route gate BLOCKED。
 
 ## 永久安全边界
 
@@ -34,13 +34,13 @@
 - 不擅自新增node_sync_logs扩列迁移。
 - APP版本基线仍为6.00.50 DEV。
 
-## 第729批唯一首要任务
+## 第730批唯一首要任务
 
-最终跨文档一致性审计：
-1. 统一manifest 0.2.4、runtime record 0.1.2、A/B/C/Worker gate和Batch77 default-deny引用。
-2. 检查状态真值表是否有不可能READY组合或遗漏状态。
-3. 定义只读证据采集的人工操作/输出交接模板，但不连接D1、不创建密钥。
-4. node_sync_logs继续BLOCKED_FAIL_CLOSED。
+最终一致性与静态差距矩阵：
+1. 核对Manifest 0.2.4、Runtime record 0.1.2、人工采集模板字段名/必填条件。
+2. 建立A/B/C schema readiness静态差距矩阵，不实施代码。
+3. 复核node_sync_logs与Worker整体部署门禁的适用路由。
+4. 保持Batch77 default-deny，不连接D1、不创建密钥、不部署。
 
 ## 基础入口
 
@@ -48,5 +48,5 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-11-30-728-worker49-manifest-version-trust-readiness-matrix.md
-- 第727批报告：docs/audits/StarJump_Worker49第727批Manifest版本兼容信任链与Readiness状态传播审计_2026-11-30.md
+- 最近会话：docs/handoffs/sessions/2026-11-30-729-worker49-evidence-contract-cross-doc-review.md
+- 第728批报告：docs/audits/StarJump_Worker49第728批Manifest版本链签名闭包与Readiness真值表复核_2026-11-30.md
