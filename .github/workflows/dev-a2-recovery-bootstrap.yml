@@ -1,0 +1,54 @@
+name: DEV-A1 Recovery Bootstrap for DEV-A2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dev-a1-recovery-bootstrap
+  cancel-in-progress: true
+jobs:
+  rebuild-dev-a1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+      - name: Verify immutable 6.00.50 baseline and DEV-A1 patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "1a031e2dc18115e2448b42873d9ace957dc256a2daeb050468fbb9ec3bcbe018  app/versions/6.00.50/StarJump-6.00.50-source.zip" | sha256sum -c -
+          echo "3fac68ab361b4a02d56bad6ebcc83068159ce150665c25daa6c859748f136184  app/versions/6.00.50/DEV-A1/StarJump-6.00.50-DynamicGroups-AB-DEV-A1.patch" | sha256sum -c -
+          unzip -t app/versions/6.00.50/StarJump-6.00.50-source.zip
+      - name: Rebuild DEV-A1 from immutable baseline plus archived patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dev-a1"
+          unzip -q app/versions/6.00.50/StarJump-6.00.50-source.zip -d "$RUNNER_TEMP/dev-a1"
+          ROOT="$(find "$RUNNER_TEMP/dev-a1" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
+          if [[ -z "$ROOT" || ! -f "$ROOT/settings.gradle" && ! -f "$ROOT/settings.gradle.kts" ]]; then
+            echo "Could not locate Gradle project root in immutable source ZIP" >&2
+            exit 1
+          fi
+          PATCH="$GITHUB_WORKSPACE/app/versions/6.00.50/DEV-A1/StarJump-6.00.50-DynamicGroups-AB-DEV-A1.patch"
+          git -C "$ROOT" apply --check "$PATCH"
+          git -C "$ROOT" apply "$PATCH"
+          python3 -m unittest discover -s "$ROOT/app/versions/6.00.50/dev-a1-tests" -v
+          find "$ROOT" -type d -name __pycache__ -prune -exec rm -rf {} +
+          find "$ROOT" -type f -name '*.pyc' -delete
+          cd "$ROOT"
+          zip -qr "$RUNNER_TEMP/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-recovered.zip" .
+          unzip -t "$RUNNER_TEMP/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-recovered.zip"
+          sha256sum "$RUNNER_TEMP/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-recovered.zip" | tee "$RUNNER_TEMP/DEV-A1-RECOVERY-SHA256.txt"
+          stat -c '%s bytes' "$RUNNER_TEMP/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-recovered.zip" | tee "$RUNNER_TEMP/DEV-A1-RECOVERY-SIZE.txt"
+      - name: Upload recovered DEV-A1 source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StarJump-6.00.50-DEV-A1-Recovered-Source
+          path: |
+            ${{ runner.temp }}/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-recovered.zip
+            ${{ runner.temp }}/DEV-A1-RECOVERY-SHA256.txt
+            ${{ runner.temp }}/DEV-A1-RECOVERY-SIZE.txt
+          if-no-files-found: error
+          retention-days: 30
