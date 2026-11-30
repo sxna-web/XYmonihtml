@@ -1,0 +1,77 @@
+package io.nekohasekai.sagernet.starjump
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class StarJumpCatalogV2Test {
+    private fun response(
+        complete: String = "true",
+        generation: String = "7",
+        groupAdmin: String = "\"admin-A\"",
+        port: String = "443",
+        tombstones: String = "[]"
+    ) = """
+        {
+          "ok": true,
+          "data": {
+            "schema_version": 2,
+            "snapshot_complete": $complete,
+            "server_time": 1795910400,
+            "catalogs": [{
+              "admin_user_id": "admin-A",
+              "generation": $generation,
+              "groups": [{
+                "id": "group-A", "admin_user_id": $groupAdmin,
+                "name": "测试分组", "mode": "public", "locked": true, "free": false,
+                "card_ids": [], "entitlement_ids": [],
+                "nodes": [{
+                  "source_name": "来源", "id": "node-A", "name": "节点",
+                  "protocol": "vmess", "server": "example.invalid", "port": $port,
+                  "uri": "vmess://example", "tier": null
+                }],
+                "nodes_complete": true
+              }]
+            }],
+            "tombstones": $tombstones,
+            "entitled": true, "admin_user_id": "admin-A",
+            "admin_user_ids": ["admin-A"], "active_admin_user_ids": ["admin-A"],
+            "expired_admin_user_ids": [], "free_admin_user_ids": [],
+            "entitlements": [], "expired_entitlements": [], "card_groups_ready": true
+          }
+        }
+    """.trimIndent()
+
+    @Test fun completeSnapshotParses() {
+        val parsed = StarJumpCatalogV2.parseResponse(response())
+        assertTrue(parsed.applicable)
+        assertEquals(1, parsed.catalogs.size)
+        assertEquals(7L, parsed.catalogs.single().generation)
+        assertEquals("node-A", parsed.catalogs.single().groups.single().nodes.single().id)
+        assertEquals(443, parsed.catalogs.single().groups.single().nodes.single().port ?: -1)
+    }
+
+    @Test fun incompleteSnapshotIsNeverApplicable() {
+        assertFalse(StarJumpCatalogV2.parseResponse(response(complete = "false")).applicable)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsStringGeneration() {
+        StarJumpCatalogV2.parseResponse(response(generation = "\"7\""))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsFractionalPort() {
+        StarJumpCatalogV2.parseResponse(response(port = "443.5"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsCrossAdminGroup() {
+        StarJumpCatalogV2.parseResponse(response(groupAdmin = "\"admin-B\""))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsTombstoneOutsideAdminScope() {
+        val t = """[{"event_id":"event-A","admin_user_id":"admin-B","generation":8,"resource_type":"group","group_id":"group-A","node_id":null,"created_at":1795910400,"delete_after":1795996800}]"""
+        StarJumpCatalogV2.parseResponse(response(tombstones = t))
+    }
+}
