@@ -553,3 +553,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 源码实证：`StarJumpApi.groups()/acknowledge()`没有业务调用方；无Catalog Repository/Applier/Sync Worker；Room DAO为基础原语，没有完整快照事务应用入口。ActivationActivity只调用redeem/resolve/links/version。
 - 第764批：先实现无副作用URI预解析、单节点一对一校验、整批fail-closed与纯内存apply plan，不落Room、不生成hash、不ACK、不清理。H1双端profile冻结且golden vectors逐字节一致后，才进入Room事务+H2。H3仍BLOCKED。
 - 严格禁止：真实D1、生产SQL、Secrets读取、部署、合并main、Cherry-pick候选分支。
+
+
+## 第764批续接｜APP远端节点URI预解析实现（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第764批远端节点URI无日志预解析与构建接入_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-764-app-remote-node-uri-preflight.md`。
+- 新增`StarJumpRemoteNodeParser.kt`和5项JUnit，整批fail-closed，不写Room、不记录原始URI。
+- 更新`.github/workflows/dev-a2-rebuild-validation.yml`的copy/stage清单； read-back确认新文件进入构建和patch/source ZIP。
+- 候选业务代码最新提交`d27a1df7b97cb12d6f0914c9ab55775aa5fd88b4`；workflow更新提交`089bd7ddca52da6a0a6c8fd3c2ca331324d525a4`。
+- 本批Actions最终状态尚未取得。下一步先确认新增测试和Release compile实际结果；失败按首个失败点修复。
+- 通过后再设计纯内存apply plan；H1 profile未双端冻结前，不落Room、不推进H2、不ACK。H3 cleanup保持BLOCKED。
+- 禁止真实D1、生产SQL、Secrets读取、部署、merge main或cherry-pick。
