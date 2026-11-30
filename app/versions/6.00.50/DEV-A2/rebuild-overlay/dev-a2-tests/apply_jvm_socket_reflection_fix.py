@@ -14,8 +14,8 @@ source = target.read_text()
 replacements = {
     'private val socketGetFileDescriptor = Socket::class.java.getDeclaredMethod("getFileDescriptor\\$")':
         'private val socketGetFileDescriptor by lazy { Socket::class.java.getDeclaredMethod("getFileDescriptor\\$") }',
-    'private val getInt = FileDescriptor::class.java.getDeclaredMethod("getInt\\$")':
-        'private val getInt by lazy { FileDescriptor::class.java.getDeclaredMethod("getInt\\$") }',
+    'private val getInt = FileDescriptor::class.java.getDeclaredMethod("getInt$")':
+        'private val getInt by lazy { FileDescriptor::class.java.getDeclaredMethod("getInt$") }',
 }
 for old, new in replacements.items():
     if source.count(old) != 1:
