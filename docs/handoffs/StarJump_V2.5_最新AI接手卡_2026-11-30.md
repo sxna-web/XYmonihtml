@@ -399,3 +399,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 锁顺序：本地Mutex→跨进程FileLock→PublicDatabase事务→SagerDatabase事务；H3 Chain scan/preflight/delete/outbox/pending CAS必须同一Room事务。
 - Room v11候选字段与旧outbox canonicalBytes缺失阻断策略见报告；本批未创建代码/migration/测试。
 - H3继续BLOCKED / NOT FROZEN。第750批核对canonical bytes双端冻结证据，形成具体改动清单、兼容与回滚方案。
+
+
+## 第750批续接｜H1/H2/H3双端冻结证据与P1实现缺口审计（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第750批H1H2H3双端冻结证据与P1实现缺口审计_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-750-app-dev-a2-hash-freeze-evidence-audit.md。
+- P1 APP没有Groups V2/ACK API调用或canonicalizer；Room hash列是预留，无业务调用链。
+- parser仅限制Long范围，未限制JS safe integer；2^53+1需补拒绝测试。
+- Worker GET V2不生成snapshot_hash；ACK只校验64hex；H2同代异hash可覆盖；H3异hash静默忽略风险仍在。
+- 13个H1/H2/H3向量全部pending，无golden bytes/SHA或双端verified证据。
+- P2继续BLOCKED / NOT FROZEN。第751批形成H1/H2/H3字段白名单逐字段评审表及待用户确认项，不猜hash、不改业务代码。
