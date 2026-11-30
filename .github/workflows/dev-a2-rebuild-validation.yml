@@ -160,11 +160,11 @@ jobs:
           import pathlib, sys
           path = pathlib.Path(sys.argv[1])
           source = path.read_text()
-          source = source.replace(
-              "import dev.matrix.roomigrant.GenerateRoomMigrations\\n", "", 1
-          )
-          source = source.replace("@GenerateRoomMigrations\\n", "", 1)
-          path.write_text(source)
+          import_line = "import dev.matrix.roomigrant.GenerateRoomMigrations\\n"
+          annotation_line = "@GenerateRoomMigrations\\n"
+          assert source.count(import_line) == 1, "Roomigrant import not found exactly once"
+          assert source.count(annotation_line) == 1, "Roomigrant annotation not found exactly once"
+          path.write_text(source.replace(import_line, "", 1).replace(annotation_line, "", 1))
           PY
           ./gradlew --no-daemon app:kspOssReleaseKotlin
           python3 - <<'PY'
