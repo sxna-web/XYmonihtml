@@ -339,3 +339,141 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 9. 同一资源出现更高 generation upsert：旧墓碑不删除新资源，结果仅可为 superseded_by_newer_generation。
 
 **规则状态：用户已选择采用“引用存在则暂缓清理”的安全方案；本节是产品行为候选规则已确认，不代表 APP/Worker 已实现或测试通过。P2 整体仍 BLOCKED / NOT FROZEN。**
+
+
+## 13. 第744批补充｜H3持久化状态机、Room事务与ACK Outbox候选设计
+
+本节严格继承第743批已确认规则：node tombstone引用阻塞时暂缓；group tombstone执行整组fail-closed preflight，任一Chain引用、selectedProxy、未映射本地节点或mapping不一致均整组不删除、不部分清理、不ACK；不自动demote、不移动本地节点、不修改reserved标记。
+
+### 13.1 每事件状态机
+
+| 状态 | 进入条件 | 持久化内容 | 允许的下一步 |
+|---|---|---|---|
+| received | V2响应通过严格parser，事件身份完整 | device/admin/event/generation/resource scope/delete_after | waiting_delete_after 或 preflight |
+| waiting_delete_after | 当前可信server_time早于delete_after | 原始delete_after、最近可信server_time观察值 | 时间到期后preflight |
+| preflight | 到期且准备核验本地状态 | 不先做破坏性修改 | ready_to_commit 或 blocked |
+| blocked | 存在一个或多个阻塞原因 | reason集合、受阻本地对象ID（仅本地DB）、attempt/error class | 任一相关本地状态变化后重新preflight |
+| ready_to_commit | 所有身份、代次、映射、Chain、选择与本地对象检查均通过 | 精确目标身份与本次检查结果 | 单个Room事务提交 |
+| terminal_outbox_pending | 删除结果与H3 outbox同一Room事务成功提交 | outcome、canonicalization version、canonical payload/bytes、result_hash、ACK状态 | 发送ACK |
+| ack_in_flight | 已发送outbox中固定的event_id/result_hash | 原始outbox不变、发送尝试元数据 | ack_confirmed或保持pending重放 |
+| ack_confirmed | 服务端明确确认该event ACK | confirmed时间/响应分类；保留可审计回执 | 终态 |
+| superseded | preflight发现同一精确资源更高generation已upsert/恢复 | superseded outcome及固定outbox | 发送ACK并等待确认 |
+
+状态机必须单调且幂等。blocked原因采用集合而不是单个枚举，至少支持 blocked_by_chain_reference、blocked_by_selected_proxy、blocked_by_unmapped_local_nodes、mapping_inconsistent、chain_scan_failed、selected_state_unavailable、not_yet_delete_after、transaction_failed。一个事件可同时存在多个原因；解除其中一个原因不能清除其他仍成立的原因。
+
+### 13.2 Node 与 Group preflight 差异
+
+**Node tombstone：**
+1. 按 device_id + admin_user_id + remote_group_id + remote_node_id 精确读取 node map。
+2. 确认 map 指向的 localProxyId 对应的 ProxyEntity仍存在且身份关系一致。
+3. 扫描所有 ChainBean BLOB，任何解码失败/扫描不完整均阻断。
+4. 读取当前 selectedProxy；只要仍指向目标 ProxyEntity就阻断，不自动清空或替换。
+5. 在选择状态协调保护下重新验证上述条件；只有全部通过才可删除精确 ProxyEntity/map并固定H3 outbox。
+6. map不存在且无关系不一致时才可 already_absent；不按名称、URI或节点内容寻找替代对象。
+
+**Group tombstone：**
+1. 按 device_id + admin_user_id + remote_group_id 精确读取 group map与ProxyGroup。
+2. 枚举该localGroupId下全部ProxyEntity及其node map，检查每个节点的映射是否精确且完整。
+3. 扫描全部ChainBean BLOB，并检查selectedProxy。
+4. 只要任一节点被Chain引用/当前选中、存在未映射本地节点、存在孤儿/错配map、组或父映射不一致，整组进入blocked；不删除任何ProxyEntity、node map、group map或ProxyGroup。
+5. 只有整组全部节点均由本事件精确映射、没有Chain引用、没有selectedProxy引用、映射闭合且没有本地/历史对象时，才允许一次性删除整组远端资源并写H3 outbox。
+6. 不允许先删安全节点再留下被阻塞节点；不调用GroupManager.deleteGroup()/clearGroup()。
+
+### 13.3 Room DAO / Repository候选边界
+
+下列为接口职责草案，不是现有源码事实，也不是已批准migration：
+
+- Pending event DAO：按device/admin/event复合键读取事件；按状态/next_attempt查询待处理事件；以CAS条件更新状态和reason集合。
+- Group map DAO：按device/admin/remoteGroup精确读取；读取时校验localGroupId唯一性。
+- Node map DAO：按device/admin/remoteGroup/remoteNode精确读取；按remoteGroup列出完整node map集合；校验localProxyId唯一性。
+- Proxy DAO：按localGroupId枚举全部ProxyEntity；按精确localProxyId读取/删除；禁止按name/server/URI删除。
+- Chain repository：枚举所有持久化ChainBean记录并解码BLOB，返回完整引用ID集合及scan_complete标记；任何单条解码失败都返回不完整，不得返回“无引用”。
+- Selection repository：读取selectedProxy及selectedProxyManuallyChosen；选择读取失败时返回不可判定，不能默认为未选中。
+- H3 outbox DAO：按device/admin/event唯一键插入或读取固定canonical payload/bytes、canonicalization_version、result_hash、pending/confirmed状态；已存在outbox只允许逐字节相同幂等重放，不同bytes/hash视为冲突并停止。
+- Cleanup repository：只暴露node/group专用事务方法；不向调用方暴露通用“删除某组全部节点”入口。
+
+Room DAO方法应只表达精确查询/写入。跨DAO的preflight和删除由repository在同一个database.withTransaction中组织；不得把多个DAO调用拆成事务外的“先查再删”。
+
+### 13.4 单事务执行顺序
+
+1. 取得同一device/admin/event的持久化互斥权或CAS lease，避免多个Worker并发处理同一事件。
+2. 在统一SelectionCoordinator保护下读取当前selectedProxy状态；所有会修改selectedProxy的入口必须经过同一协调器。无法证明所有写入点都遵循协调器时，保持blocked_by_selected_proxy/selected_state_unavailable，不删除。
+3. 进入Room transaction，重新读取pending event并确认未ACK、generation未被更新、delete_after已到。
+4. 精确读取group/node map、ProxyGroup、ProxyEntity集合；核验所有映射唯一性、外键父子关系和所有权闭包。
+5. 在同一Room transaction内枚举并解码所有ChainBean；任何异常即写入blocked reason并结束事务，不执行删除。
+6. 再确认选择状态仍与本次preflight一致；选择协调器必须在整个Room事务提交前保持锁定。
+7. Node事件只删除精确映射的单个ProxyEntity及其node map；Group事件只有全部preflight通过才批量精确删除所有ProxyEntity、node maps、group map和ProxyGroup。
+8. 生成终态H3 canonical payload/bytes/hash；插入或更新outbox必须与第7步在同一Room transaction。outbox唯一键冲突时，只有已存bytes/hash完全相同才允许幂等继续；不同则整个事务回滚。
+9. Room transaction commit后释放协调器/lease；此时才允许发送ACK。任何步骤异常均回滚所有本事务删除和outbox写入。
+10. 网络发送不放在Room transaction内部；成功响应后另开Room transaction将outbox标记confirmed。响应丢失/超时不改变outbox内容，后续重放同一event_id/result_hash。
+
+### 13.5 DataStore与Room竞态边界
+
+DataStore.selectedProxy不属于Room事务。不得在文档或实现中声称一次Room transaction原子覆盖DataStore。安全实现必须满足：
+- 所有selectedProxy和selectedProxyManuallyChosen写入口统一通过SelectionCoordinator；
+- Cleanup从读取选择状态到Room事务commit全程持有同一协调保护；
+- 用户手动选择目标节点时，preflight返回blocked_by_selected_proxy；不自动清空/替换；
+- 如果存在绕过协调器的旧写入点、跨进程写入或协调器无法覆盖所有路径，当前版本不具备安全删除条件，H3保持BLOCKED；
+- 选择状态不可读/异常时按阻塞处理，不按null/false推断。
+
+### 13.6 Pending与Outbox持久化字段需求
+
+候选字段按职责分组，必须先对照Room schema v10已有实体逐字段映射，不能直接假设全部缺失或直接新增迁移：
+
+- 事件身份：device_id、admin_user_id、event_id、generation、resource_type、group_id、node_id、delete_after。
+- 工作状态：cleanup_state、pending_reasons、attempt_count、next_attempt_at、last_attempt_at、last_error_class。
+- preflight摘要：目标localGroupId/localProxyId、mapping fingerprint或精确map引用、preflight版本/时间；不得存订阅token或敏感URI副本。
+- outbox：canonicalization_version、canonical_payload或canonical_bytes、result_hash、outbox_state、ack_attempt_count、last_ack_attempt_at、ack_confirmed_at。
+- 唯一性：pending事件以device/admin/event唯一；outbox以device/admin/event唯一。状态更新使用期望旧状态/版本号CAS，避免并发覆盖。
+
+若Room v10当前只保存result_hash而未保存canonical bytes，实施前必须决定采用持久化canonical bytes，或证明可由不可变事件字段按固定旧canonicalizer逐字节重建；不得在重试时使用新版本canonicalizer覆盖旧结果。任何字段差异先列migration impact、用户数据保留和回滚方案，未获批准不执行migration。
+
+### 13.7 Retry与WorkManager恢复规则
+
+- Room pending表/实体是事实来源；WorkManager只负责唤醒和执行，不是唯一队列。
+- 唤醒来源：delete_after到期、Chain配置保存成功、用户切换selectedProxy成功、完整目录同步完成、APP启动恢复、显式用户重试、周期性带退避扫描。
+- 所有触发均按device/admin/event去重；同事件已在运行时不并发执行。
+- 进程在Room事务commit前死亡：事务回滚，pending保持，可重新preflight。
+- 进程在commit后、发送ACK前死亡：outbox仍pending，启动恢复后发送原outbox。
+- 进程在ACK发送后、收到响应前死亡：重放同一event_id/result_hash。
+- 收到ACK成功后、写confirmed前死亡：再次重放同一ACK，服务端必须按既有幂等契约返回稳定确认；APP不生成新hash。
+- 退避参数、最大尝试和用户提示策略需在实现前确定；不能因超过尝试次数自动丢弃pending或ACK。
+
+### 13.8 第744批对抗性验收矩阵（待实现、待运行）
+
+| ID | 输入/故障注入 | 必须观察到的结果 |
+|---|---|---|
+| H3-AT-01 | node tombstone且Chain引用存在 | ProxyEntity/map/Chain不变；blocked_by_chain_reference；无H3/ACK |
+| H3-AT-02 | 移除Chain引用后重试 | 重新preflight后精确删除；H3/outbox同事务提交 |
+| H3-AT-03 | node仍为selectedProxy | 节点/map不变；blocked_by_selected_proxy；不清空/替换选择 |
+| H3-AT-04 | selectedProxy在preflight期间并发变化 | SelectionCoordinator阻止竞态；无法协调则fail closed |
+| H3-AT-05 | group内一个节点被Chain引用 | 整组无任何部分删除；所有节点/map/group保持 |
+| H3-AT-06 | group内存在无node map的本地节点 | 整组保留；不得按名称/URI认领或删除 |
+| H3-AT-07 | group内map缺失父项/重复localProxyId/错配 | mapping_inconsistent；整组不变、不ACK |
+| H3-AT-08 | 任一ChainBean BLOB损坏或解码异常 | chain_scan_failed；整组/节点目标均不删除 |
+| H3-AT-09 | delete_after前执行worker | waiting_delete_after；无删除/H3/ACK |
+| H3-AT-10 | Room删除中途或outbox insert故障 | 整个事务回滚；无部分删除、无outbox、无ACK |
+| H3-AT-11 | 两个Worker同时处理同一event | 唯一lease/CAS使一个执行；无双删/冲突outbox |
+| H3-AT-12 | 进程在事务commit前崩溃 | 回滚后重启可再次preflight |
+| H3-AT-13 | 进程在commit后、ACK前崩溃 | outbox保留pending；重启发送原内容 |
+| H3-AT-14 | ACK请求已到服务端但响应丢失 | APP重放相同event_id/result_hash，不重算 |
+| H3-AT-15 | 服务端成功响应后APP写confirmed前崩溃 | 重启重放相同ACK；随后confirmed |
+| H3-AT-16 | outbox相同唯一键但hash/bytes不同 | 冲突失败并停止，不覆盖旧outbox |
+| H3-AT-17 | canonicalizer升级后重放旧outbox | 使用原canonicalization_version和原bytes/hash |
+| H3-AT-18 | 同ID资源出现更高generation upsert | 旧墓碑不删除新资源，终态仅可superseded |
+| H3-AT-19 | 两管理员/两设备使用相同remote IDs | scope隔离，不跨设备/管理员读取或删除 |
+| H3-AT-20 | map不存在但出现同名ProxyEntity | 不按名称匹配；只按精确map判定，不删除同名对象 |
+| H3-AT-21 | selectedProxy读取失败/协调器缺失 | selected_state_unavailable；不删除、不ACK |
+| H3-AT-22 | 多个阻塞原因同时存在 | pending_reasons完整保存；解除一个后仍保留其他原因 |
+| H3-AT-23 | 重复Chain变更/启动/WorkManager触发 | 同事件幂等，不重复创建不同outbox |
+| H3-AT-24 | ACK批量中一项失败/部分响应 | 未确认项保持pending并按协议重放；不误标全部confirmed |
+
+测试层次：纯Kotlin状态机单测；Room instrumentation验证真实DAO/事务回滚/唯一约束；WorkManager测试验证重启与重复调度；Mock API测试验证ACK丢包重放。任何Python/SQLite模型只能作为补充，不能替代Room instrumentation或真实APP↔Worker互操作。
+
+### 13.9 第744批结论与阻塞
+
+- 已形成与第743批整组fail-closed规则一致的状态机、DAO职责、Room事务顺序、DataStore竞态门禁、持久化字段需求、重试时序和24项对抗测试矩阵。
+- 本节是设计候选，不是Room v10源码字段逐项验证，也不是实现/测试证据。
+- 当前尚未证明所有selectedProxy写入均可纳入统一SelectionCoordinator；尚未证明ChainBean全量扫描DAO/解码路径和Room transaction覆盖范围；尚未证明canonical bytes是否已在Room v10持久化。
+- 在上述源码核验完成前，H3业务实现继续BLOCKED；不创建migration、不修改APP/Worker业务代码。
+- P2整体仍 BLOCKED / NOT FROZEN。
