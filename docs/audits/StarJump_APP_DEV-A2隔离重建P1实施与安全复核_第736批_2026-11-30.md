@@ -70,3 +70,12 @@ APP基线：6.00.50 DEV
 4. 分阶段实现H3持久化/outbox、WorkManager与24h清理，新增进程重启和同event重放测试。
 5. 通过所有阶段后才生成新DEV-A2 ZIP/PATCH和SHA；本批不交付APK。
 
+
+
+## 第736批补充复核｜Roomigrant注解保留
+
+- 在DEV-A1基线源码中发现 `SagerDatabase` 使用 `@GenerateRoomMigrations`（Roomigrant 0.3.4）。早期overlay曾遗漏该注解，属于潜在的迁移生成兼容性回归。
+- 已在overlay恢复 `import dev.matrix.roomigrant.GenerateRoomMigrations` 与 `@GenerateRoomMigrations`；Python migration test增加对应静态断言。
+- 补充实施计划：`app/versions/6.00.50/DEV-A2/rebuild-overlay/IMPLEMENTATION-PLAN.md`。
+- 新增候选提交：`2036251ac7eb4efa4a3591c83c0779f137bfa825`（保留Roomigrant注解）、`b811e30f3972676fdeb6fc60ce3ab7ed22ee808e`（测试断言）、`a11e5423dbafd7b6b0677c0f1c17f4259707d56c`（计划补充）。当前候选HEAD为 `a11e5423dbafd7b6b0677c0f1c17f4259707d56c`。
+- Run `46370218000` 被并发策略取消；最新HEAD Run `46370814201` 当前queued。Roomigrant/KSP/Room compiler最终结果仍待该run。
