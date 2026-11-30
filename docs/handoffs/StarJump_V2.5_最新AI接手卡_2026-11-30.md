@@ -666,14 +666,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - H1/H2/H3仍NOT FROZEN；H1未双端逐字节验证前不写Room、不生成H2 receipt/ACK、不做H3 cleanup。真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
 
 
-### 第770批复验与第769批源码判断纠正（2026-11-30）
+### 第770批源码差异复核（2026-11-30）
 
-- 第769批报告关于Worker generation safe-integer读取门禁和APP-GROUP-SYNC-002.sql上限缺失的描述不准确。复核当前Worker候选分支：readAppCatalogGenerations原本已有Number.isSafeInteger/非负/ID完整性检查；候选DDL原本已有state/event/applied/ACK generation的MAX_SAFE_INTEGER CHECK与generation exhausted触发器。详见第770批报告第1节纠正。
-- 第770批本次追加的SQLite边界/同批资源写入回滚测试已通过Run #38：46452717230 / Job 141967271155 SUCCESS；adapter mock 15/15、Worker handler 173/173、SQLite compatibility 6/6，194项PASS。
-- 当前Worker候选HEAD：516f979e79bf7f9043dd2dba2f40d9959b5cd4af。Run #36/#37仅测试断言文本不匹配SQLite trigger实际错误，修正后Run #38通过。
-- **下一步唯一首要任务仍为第771批H1 canonical JSON/JCS实施契约与双端独立测试入口设计。** 不得直接使用stableJson/JSON.stringify伪造golden hash；必须明确domain/version、字段白名单、数组排序、JCS数字/字符串/Unicode/null/缺失语义，再建立APP/Worker逐字节golden测试。H1未冻结前不写Room、不H2 ACK、不H3 cleanup。
-- 真实D1 default-deny；上述均为候选Worker与Node内置SQLite/D1 API形状适配器CI，不代表Cloudflare D1/workerd或生产验证。
-
+- 曾有补记称第769批对generation门禁的判断不准确；经核对Git提交差异，该补记**不正确，现予纠正**。
+- Worker原始代码在提交`2eca00bef4722c72ddea382beb56bca952077435`之前，确实使用`Number(row.current_generation || 0)`直接转换；该提交才首次改为`Number.isSafeInteger`、非负、admin ID、重复/缺失行校验。
+- 候选DDL在提交`9df95f1e489b79d547f5f77214b63bbb41c18850`之前，`current_generation`仅检查`>=0`、event generation仅检查`>0`，没有MAX_SAFE_INTEGER上限；该提交才增加state/event/applied/ACK字段上限与generation exhausted触发器。
+- 因此第769批发现的Worker读取/DDL上限缺口是准确的；第770批确实补入了实现和测试，并非仅增加稳定错误码/测试。
+- Run #34 `46451916193` / Job `141964428805`与Dynamic Groups Run #321 `46451916303` / Job `141964428355`验证实现与隔离测试通过；Run #38 `46452717230` / Job `141967271155`追加SQLite D1-shape adapter边界与batch回滚验证通过。
+- 当前Worker候选HEAD：`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`。Run #36/#37是测试断言文本与SQLite trigger实际错误不一致，修正后Run #38通过；不是generation安全门禁失效。
+- 真实D1 default-deny；上述为候选Worker、GitHub Actions与Node内置SQLite/D1 API形状适配器测试，不代表Cloudflare D1/workerd或生产验证。
 
 ### 第770批追加SQLite D1-shape验收
 
