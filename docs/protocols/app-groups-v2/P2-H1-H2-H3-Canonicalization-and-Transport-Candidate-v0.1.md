@@ -291,3 +291,51 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 - `DataStore.selectedProxy`与`selectedProxyManuallyChosen`在独立配置存储中，没有数据库FK；删除当前选中远端节点时必须显式清除或安全重选。
 - ChainBean BLOB引用、当前选中节点与remote map都必须纳入H3删除前检查；通用GroupManager/ProfileManager删除方法不能作为墓碑内部执行器。
 - 这进一步证明H3必须由专用精确作用域Room事务实现，并对本地引用/选择状态有明确策略；当前无该实现，H3仍NOT FROZEN。
+
+## 12. H3 tombstone 引用阻塞与暂缓清理规则（第743批产品规则确认，候选协议补充）
+
+### 12.1 已确认的安全默认行为
+
+- 远端墓碑命中仍被任一 ChainBean.proxies 引用的 ProxyEntity 时，**暂缓该清理**：不删除 ProxyEntity、不删除对应 remote node map、不改写/删除 ChainBean、不将节点静默转成本地节点。
+- APP 本地必须持久化待处理状态，原因码使用 blocked_by_chain_reference。该状态是本地 cleanup pending reason，不是 H3 成功 outcome；不得生成成功 H3 result_hash，不得发送该 event ACK。
+- 用户移除 Chain 引用后，APP 重新扫描引用并重试；重试触发至少覆盖 Chain 配置变更后、下次目录同步/应用启动恢复、WorkManager durable retry，以及用户主动重试入口。重复触发必须幂等。
+- 在引用解除前，远端节点与对应映射保持原状；Chain 配置始终保持用户当前内容，不因远端墓碑而被静默改写。
+
+### 12.2 node tombstone 处理
+
+1. 按 device/admin/group/node 的完整复合身份读取精确 remote node map。
+2. 检查 ProxyEntity 是否被任何 ChainBean 引用；同时检查它是否为 DataStore 当前 selectedProxy。
+3. 若被 Chain 引用，持久化 blocked_by_chain_reference；若仍是当前选中节点，持久化 blocked_by_selected_proxy。任一阻塞均不删除 ProxyEntity/map、不生成成功 H3、不 ACK。
+4. 阻塞解除后重新执行完整 preflight；仅当精确 map 仍指向同一 ProxyEntity、没有 Chain 引用、也不再是当前 selectedProxy 时，才可在专用 Room transaction 中删除该远端 ProxyEntity/map，并在同一事务中固定 H3 canonicalization version、result_hash 与 ACK outbox。
+5. 精确 map 不存在时，不按名称/URI寻找替代节点；只有排除映射不一致后才可候选 already_absent。
+
+### 12.3 group tombstone 处理
+
+- group tombstone 采用**整组 fail-closed preflight**，不做部分删除：先检查该 remote group map、组内全部 ProxyEntity、全部精确 remote node map、ChainBean 引用和当前 selectedProxy。
+- 只要任一远端节点被 Chain 引用/当前选中，或组内存在无 remote node map 的本地/手动/历史节点，或发现 map/实体关系不一致，整组暂缓；不删除任何组内节点、group、group map 或 node map。
+- 待处理原因分别为 blocked_by_chain_reference、blocked_by_selected_proxy、blocked_by_unmapped_local_nodes、mapping_inconsistent。可同时记录多个原因；不能只保留一个而丢失其他阻塞证据。
+- 用户移除 Chain 引用、切换当前节点，或通过未来明确的用户操作将本地节点移出远端组后，重新 preflight。**不自动 demote group、不自动移动本地节点、不自动改写 reserved 标记。**
+- 只有整组全部节点均有精确远端映射、无 Chain 引用、无 selectedProxy 引用、映射完整一致时，才可在一个专用 Room transaction 中精确清理远端 ProxyEntity、group 与映射，并同时持久化 H3 result_hash/outbox。
+- 不得调用会无差别删除组内节点的通用 GroupManager.deleteGroup() / clearGroup()。
+
+### 12.4 ACK、重试与持久化约束
+
+- blocked_* / mapping_inconsistent 是待处理状态，不属于 deleted、already_absent 或 superseded_by_newer_generation。
+- 只要清理未完整完成、结果不确定或存在阻塞，就不创建成功 H3、不发送 event ACK；不允许把“远端 map 暂时隐藏/删除”伪装成资源清理完成。
+- pending reason、目标复合身份、generation/event_id、阻塞对象 ID（仅本地持久化，不写日志）与重试状态必须可跨进程重启恢复。重试不能重新计算或覆盖已经固定的 H3 bytes/hash。
+- 清理成功、H3 outbox 固定必须在同一 Room transaction；服务端 ACK 确认后才将 outbox 标记 confirmed。ACK 响应丢失时重放同一个 event_id/result_hash。
+- 任何 map 不一致、缺失父映射、无法反序列化 ChainBean、引用扫描异常、DataStore 状态读取失败或事务失败均 fail closed：保留本地对象、pending、不 ACK。
+
+### 12.5 第743批验收用例（待实现、待测试）
+
+1. node tombstone + Chain 引用：节点/map/Chain 全部不变；pending reason 正确；无 H3/ACK。
+2. 删除 Chain 引用后重试：精确节点删除、H3/outbox 同事务持久化；ACK 只在服务端确认后完成。
+3. node tombstone + selectedProxy：不静默清除选择、不删除节点、不 ACK；用户切换后重试。
+4. group tombstone + 任一 Chain 引用：整组无部分删除，所有 map/proxy 保留。
+5. group tombstone + 未映射本地节点：整组保留；不得按名称/URI猜归属或自动 demote。
+6. group tombstone + selectedProxy：整组保留，直到用户切换选择。
+7. group tombstone + 全部远端拥有且无引用：专用事务精确删除；本地事务失败时全部回滚且无 ACK。
+8. ChainBean 无法解析、mapping不一致、进程重启、WorkManager重复执行、ACK响应丢失：均可恢复且不产生错误成功 outcome。
+9. 同一资源出现更高 generation upsert：旧墓碑不删除新资源，结果仅可为 superseded_by_newer_generation。
+
+**规则状态：用户已选择采用“引用存在则暂缓清理”的安全方案；本节是产品行为候选规则已确认，不代表 APP/Worker 已实现或测试通过。P2 整体仍 BLOCKED / NOT FROZEN。**
