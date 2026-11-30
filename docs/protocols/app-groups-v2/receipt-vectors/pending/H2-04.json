@@ -1,0 +1,24 @@
+{
+  "vector_id": "H2-04",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "snapshot_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "prior_receipt": {
+      "generation": 7,
+      "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "expected_behavior": {
+    "result": "conflict_same_generation_different_hash",
+    "stored_generation": 7,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": true
+  },
+  "notes": [
+    "同设备/管理员/代次、不同H1摘要；新能力协商启用后必须冲突，不得静默覆盖已提交回执。"
+  ]
+}
