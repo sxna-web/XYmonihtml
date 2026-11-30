@@ -150,7 +150,8 @@ def main() -> int:
     bad["input"]["groups"][0]["nodes"].append(copy.deepcopy(bad["input"]["groups"][0]["nodes"][0]))
     expect_semantic_rejected("H1 duplicate node identity", bad)
 
-    bad = copy.deepcopy(h1)
+    h1_multi = load(BASE / "hash-vectors/pending/H1-06.json")
+    bad = copy.deepcopy(h1_multi)
     bad["input"]["groups"][0]["card_ids"].append(bad["input"]["groups"][0]["card_ids"][0])
     expect_semantic_rejected("H1 duplicate card ID", bad)
 
