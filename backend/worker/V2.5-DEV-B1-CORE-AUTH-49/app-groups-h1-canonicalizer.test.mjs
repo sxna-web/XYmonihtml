@@ -31,15 +31,20 @@ test("H1-06/H1-07 are a verified permutation pair with identical canonical bytes
   console.log(`H1_VECTOR H1-07 ${hex(bytesB)} ${hashB}`);
 });
 
-test("pending H1-01 through H1-05 fixtures produce canonical bytes", async () => {
+test("verified H1-01 through H1-05 fixtures match canonical bytes and SHA", async () => {
   const ids = ["H1-01", "H1-02", "H1-03", "H1-04", "H1-05"];
   const outputs = new Map();
   for (const id of ids) {
     const vector = await fixture(id);
     const bytes = canonicalizeH1Catalog(vector.input);
     const hash = await sha256Hex(bytes);
+    const bytesHex = hex(bytes);
+    assert.equal(vector.status, "verified", `${id} status`);
+    assert.equal(vector.canonicalization_version, "h1-jcs-v1", `${id} canonicalization version`);
+    assert.equal(bytesHex, vector.expected_canonical_bytes_hex, `${id} canonical bytes`);
+    assert.equal(hash, vector.expected_sha256, `${id} SHA-256`);
     outputs.set(id, bytes);
-    console.log(`H1_VECTOR_PENDING ${id} ${hex(bytes)} ${hash}`);
+    console.log(`H1_VECTOR_VERIFIED ${id} ${bytesHex} ${hash}`);
   }
   assert.notDeepEqual(outputs.get("H1-01"), outputs.get("H1-04"));
   assert.match(new TextDecoder().decode(outputs.get("H1-05")), /"mode":"free"/);
