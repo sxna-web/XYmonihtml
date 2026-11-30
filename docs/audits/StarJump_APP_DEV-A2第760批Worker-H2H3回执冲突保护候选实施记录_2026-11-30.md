@@ -29,10 +29,11 @@
 
 ## 验证状态
 
-- 已 read-back 确认两个 trigger 存在、测试 fixture generation 初始化修正、workflow 包含新测试命令、Worker 包含 H3 409 映射。
-- GitHub commit combined status 返回空 statuses；当前可用接口未取得该 workflow 的 run ID/job/log。
-- 因此 SQLite 专项测试与 CI 仍为 **PENDING / UNVERIFIED**，不能宣称通过。
-- 本批未执行真实 D1、Cloudflare workerd/Miniflare、生产 Worker 或 APP APK 验证。
+- 已 read-back 确认两个 trigger 存在、测试 fixture generation 初始化修正、workflow 包含新测试命令、Worker 包含 H2/H3 409 映射。
+- GitHub Actions run `46413888029`（commit `88a54541a8f533b30f42f76d0708afffd19641dd`，workflow `StarJump Dynamic Groups Lifecycle Schema V2`）已完成，结论 **SUCCESS**；job `sqlite-only-schema` 全部步骤成功，包括 H2/H3 SQLite 专项测试、Worker syntax 与 handler integration tests。
+- GitHub Actions run `46413784714`（commit `5d713d97c4b802a16f4d44f90910f272efa49076`，workflow `Worker Auth49 Tests`）已完成，结论 **SUCCESS**；Worker syntax、adapter mock、handler integration 与 SQLite ACK compatibility 步骤全部成功。
+- 上述是隔离 CI / SQLite / mock 验证，不代表真实 D1、生产 Worker 或 APP APK 验证。
+- 本批未执行真实 D1、Cloudflare workerd/Miniflare 生产环境、生产 Worker 或 APP APK 验证。
 
 ## 未完成与下一步
 
