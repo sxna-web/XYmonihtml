@@ -122,30 +122,47 @@ object StarJumpEntitlementStore {
     }
 
     /**
-     * Fail-closed credential read for catalog synchronization. Any active-row failure
-     * rejects the whole token set; no partial list or implicit empty-token fallback.
+     * Fail-closed credential read for catalog synchronization. Every locally retained
+     * entitlement token may be needed as device-bound proof until the Worker purges
+     * the corresponding row, including rows whose local status is no longer active.
      */
     fun readAllStrict(context: Context): StrictReadResult {
         if (!migrateLegacyToken(context)) {
             return StrictReadResult(false, emptyList(), "ENTITLEMENT_LEGACY_MIGRATION_FAILED")
         }
+        return readRowsStrict({ dao().all() }) { ciphertext ->
+            StarJumpTokenVault.decrypt(ciphertext)
+        }
+    }
+
+    /** A DAO failure must never be represented as a successful empty/FREE-only token set. */
+    internal fun readRowsStrict(
+        loadRows: () -> List<StarJumpEntitlementEntity>,
+        decrypt: (String) -> String
+    ): StrictReadResult {
         val rows = try {
-            dao().all()
+            loadRows()
         } catch (_: Exception) {
             return StrictReadResult(false, emptyList(), "ENTITLEMENT_STORE_UNAVAILABLE")
         }
-        return decodeActiveRows(rows) { ciphertext -> StarJumpTokenVault.decrypt(ciphertext) }
+        return decodeAllRows(rows, decrypt)
     }
 
-    /** Pure decoder so all-or-nothing credential handling can be unit tested. */
-    internal fun decodeActiveRows(
+    /**
+     * Decode every retained row atomically. Do not filter by local status: the Worker
+     * verifies all device-bound entitlement rows, including expired/revoked proof rows.
+     */
+    internal fun decodeAllRows(
         rows: List<StarJumpEntitlementEntity>,
         decrypt: (String) -> String
     ): StrictReadResult {
+        if (rows.size > 100) {
+            return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_LIMIT_EXCEEDED")
+        }
         val decoded = ArrayList<DecryptedEntitlement>()
+        val seenTokens = HashSet<String>()
         for (row in rows) {
-            if (row.status != "active") continue
-            if (row.adminUserId.isBlank() || row.adminUserId == "null") {
+            if (!Regex("^[A-Za-z0-9_-]{1,80}$").matches(row.adminUserId)) {
                 return StrictReadResult(false, emptyList(), "ENTITLEMENT_ADMIN_ID_INVALID")
             }
             val token = try {
@@ -156,10 +173,10 @@ object StarJumpEntitlementStore {
             if (token.isBlank() || token == "null" || token != token.trim() || token.length > 200) {
                 return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_INVALID")
             }
-            decoded += DecryptedEntitlement(row, token)
-            if (decoded.size > 100) {
-                return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_LIMIT_EXCEEDED")
+            if (!seenTokens.add(token)) {
+                return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_DUPLICATE")
             }
+            decoded += DecryptedEntitlement(row, token)
         }
         return StrictReadResult(true, decoded.toList(), null)
     }
