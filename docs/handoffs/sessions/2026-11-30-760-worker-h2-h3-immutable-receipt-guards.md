@@ -11,3 +11,10 @@
 - Not implemented: POST body token transport; APP API/Room transaction/H2 receipt/H3 cleanup/outbox sender; dual-end H1 JCS vectors.
 - Next: H2/H3 handler conflict and exact replay tests now pass; retain batch rollback and real D1 trigger integration as follow-up verification; body credential transport v1 implemented on Worker and APP API client; APP run `46422188244` PASS; next verify real D1 error wrapping and APP Room apply/outbox integration; then implement APP Room canonical-byte persistence/replay.
 - Safety: no D1/SQL execution against remote database, no production deployment, no main merge/cherry-pick.
+
+
+## APP transport follow-up (2026-11-30)
+- APP API layer added on `feature/starjump-app-dev-a2-rebuild`, code commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`.
+- `StarJumpApi.groups()` -> POST `/api/app/groups/snapshot`; `acknowledge()` -> POST `/api/app/groups/ack`; existing `links()` now POSTs `/api/app/links`.
+- Credentials use JSON body transport v1; pure Kotlin validation and APP CI run `46422188244` passed. APP candidate artifact ID `15378628805`.
+- APP UI/startup does not yet invoke groups/ACK; snapshot application, LKG, H2/H3 transaction and WorkManager replay are not implemented. Therefore no end-to-end APP↔Worker feature claim.
