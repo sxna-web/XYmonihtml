@@ -1,0 +1,189 @@
+package io.nekohasekai.sagernet.starjump
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** 与星跃后端通信的最小实现，不引入额外依赖。 */
+object StarJumpApi {
+
+    const val DEFAULT_BASE = "https://starjump-api-staging.synahcoo.workers.dev"
+
+    data class RedeemResult(
+        val ok: Boolean,
+        val token: String?,
+        val adminUserId: String?,
+        val entitlementId: String?,
+        val cardId: String?,
+        val expiresAt: String?,
+        val days: Int,
+        val error: String?
+    )
+
+    data class ResolveResult(val ok: Boolean, val adminUserId: String?, val adminName: String?, val freeEnabled: Boolean, val error: String?)
+    data class LinkItem(val title: String, val url: String?)
+    data class CatalogResult(val ok: Boolean, val catalog: StarJumpCatalogV2?, val error: String?)
+    data class AckResult(val ok: Boolean, val code: String?, val error: String?)
+
+    data class AppliedGeneration(val adminUserId: String, val generation: Long, val snapshotHash: String)
+    data class TombstoneAck(val eventId: String, val generation: Long, val resultHash: String)
+
+    private fun open(urlStr: String, method: String, body: String?): Pair<Int, String> {
+        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 10000
+        conn.readTimeout = 15000
+        conn.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.use { input ->
+            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
+        } ?: ""
+        conn.disconnect()
+        return code to text
+    }
+
+    /** Shared transport contract: credentials stay in JSON body, never in URL query strings. */
+    internal fun credentialsBody(deviceId: String, tokens: List<String>): JSONObject {
+        require(Regex("^[A-Za-z0-9_-]{8,80}$").matches(deviceId)) { "INVALID_DEVICE_ID" }
+        require(tokens.size <= 100 && tokens.all { it.isNotBlank() && it.length <= 200 }) {
+            "INVALID_ENTITLEMENT_TOKENS"
+        }
+        return JSONObject()
+            .put("transport_version", 1)
+            .put("device_id", deviceId)
+            .put("tokens", JSONArray(tokens.distinct()))
+    }
+
+    fun redeem(base: String, code: String, deviceId: String): RedeemResult {
+        return try {
+            val body = JSONObject().put("code", code).put("device_id", deviceId).toString()
+            val (status, text) = open("$base/api/app/redeem", "POST", body)
+            val json = JSONObject(text)
+            if (status == 201 && json.optBoolean("ok")) {
+                val data = json.getJSONObject("data")
+                val ent = data.getJSONObject("entitlement")
+                RedeemResult(true, data.optString("token"), data.optString("admin_user_id"),
+                    ent.optString("id").takeIf { it.isNotBlank() && it != "null" }
+                        ?: ent.optString("entitlement_id").takeIf { it.isNotBlank() && it != "null" },
+                    ent.optString("card_id").takeIf { it.isNotBlank() && it != "null" }
+                        ?: data.optString("card_id").takeIf { it.isNotBlank() && it != "null" },
+                    ent.optString("expires_at"), data.optInt("days"), null)
+            } else {
+                RedeemResult(false, null, null, null, null, null, 0, json.optString("error", "激活失败"))
+            }
+        } catch (e: Exception) {
+            RedeemResult(false, null, null, null, null, null, 0, "网络错误：" + (e.message ?: "未知"))
+        }
+    }
+
+    fun resolve(base: String, code: String): ResolveResult {
+        return try {
+            val (status, text) = open("$base/api/app/resolve?code=$code", "GET", null)
+            val json = JSONObject(text)
+            if (status == 200 && json.optBoolean("ok")) {
+                val d = json.getJSONObject("data")
+                ResolveResult(true, d.optString("admin_user_id"), d.optString("admin_name"), d.optBoolean("free_group_enabled"), null)
+            } else {
+                ResolveResult(false, null, null, false, json.optString("error", "编号无效"))
+            }
+        } catch (e: Exception) {
+            ResolveResult(false, null, null, false, "网络错误：" + (e.message ?: "未知"))
+        }
+    }
+
+    /** Worker49 schema v2 snapshot via body credential transport v1. */
+    fun groups(base: String, deviceId: String, tokens: List<String>): CatalogResult {
+        return try {
+            val body = credentialsBody(deviceId, tokens).put("schema_version", 2)
+            val (status, text) = open("$base/api/app/groups/snapshot", "POST", body.toString())
+            if (status != 200) {
+                val error = runCatching { JSONObject(text).optString("error", "目录同步失败") }.getOrDefault("目录同步失败")
+                CatalogResult(false, null, error)
+            } else {
+                CatalogResult(true, StarJumpCatalogV2.parseResponse(text), null)
+            }
+        } catch (e: Exception) {
+            CatalogResult(false, null, "网络或目录数据错误：" + (e.message ?: "未知"))
+        }
+    }
+
+    /**
+     * Submit H2/H3 receipts only after the caller has durably committed the corresponding
+     * Room state and supplies protocol-frozen hashes. This method does not compute hashes.
+     */
+    fun acknowledge(
+        base: String,
+        deviceId: String,
+        tokens: List<String>,
+        applied: List<AppliedGeneration>,
+        acks: List<TombstoneAck>
+    ): AckResult {
+        return try {
+            require(applied.size <= 100 && acks.size <= 100) { "ACK_BATCH_TOO_LARGE" }
+            val appliedJson = JSONArray()
+            applied.forEach { item ->
+                appliedJson.put(JSONObject()
+                    .put("admin_user_id", item.adminUserId)
+                    .put("generation", item.generation)
+                    .put("snapshot_hash", item.snapshotHash))
+            }
+            val acksJson = JSONArray()
+            acks.forEach { item ->
+                acksJson.put(JSONObject()
+                    .put("event_id", item.eventId)
+                    .put("generation", item.generation)
+                    .put("result_hash", item.resultHash))
+            }
+            val body = credentialsBody(deviceId, tokens)
+                .put("schema_version", 2)
+                .put("applied_generations", appliedJson)
+                .put("acks", acksJson)
+            val (status, text) = open("$base/api/app/groups/ack", "POST", body.toString())
+            val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+            if (status == 200 && json.optBoolean("ok")) {
+                AckResult(true, null, null)
+            } else {
+                AckResult(false, json.optString("code").takeIf { it.isNotBlank() },
+                    json.optString("error", "目录回执提交失败"))
+            }
+        } catch (e: Exception) {
+            AckResult(false, null, e.message ?: "目录回执提交失败")
+        }
+    }
+
+    /** All entitlement tokens are sent in the JSON body, not query parameters. */
+    fun links(base: String, deviceId: String, token: String): List<LinkItem> =
+        links(base, deviceId, listOf(token))
+
+    fun links(base: String, deviceId: String, tokens: List<String>): List<LinkItem> {
+        if (tokens.isEmpty()) return emptyList()
+        return try {
+            val body = credentialsBody(deviceId, tokens)
+            val (status, text) = open("$base/api/app/links", "POST", body.toString())
+            if (status != 200) return emptyList()
+            val arr = JSONObject(text).optJSONArray("data") ?: return emptyList()
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                LinkItem(o.optString("title"), o.optString("url").takeIf { value -> value.isNotBlank() && value != "null" })
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun version(base: String, current: Int): JSONObject? {
+        return try {
+            val (status, text) = open("$base/api/app/version?platform=android&current=$current", "GET", null)
+            if (status != 200) null else JSONObject(text).optJSONObject("data")
+        } catch (e: Exception) { null }
+    }
+}
