@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaFailure=false, schemaDefault=null, rateLimitFailure=false, cardLookupMissing=false, cardOverride=null, replayEntitlement=null, missingCardGroupTables=false, cardGroupMappingTable=false, cardGroupMappings=[], appEntitlements=[], expiredEntitlements=[], appCards=[], forceInitialEntitlements=false, freeGroupDisabledAdminIds=[], appGroups=[], appGroupNodes=[], appFreeGrants=[], shareCodes=[], appLinks=[], failCapacityAssertion=false, failCardDeleteAssertion=false, failAppLinkCapacityAssertion=false, failDownloadQuotaAssertion=false, failNodeOwnerAssertion=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"},
-  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,catalogAckEvents=[],deviceAdminSyncRows=[],cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAckInsertEventId=null,failAuditWrite=false}={}) {
+  catalogGroupsForSource=[],catalogNodes=[],sourceEnabled=1,sourceRowEnabled=1,existingFreeGroupId=null,sourceApprovalStatus="pending",groupSourceAttached=false,catalogGenerations=[],catalogTombstones=[],catalogAckEvent=null,catalogAckEvents=[],deviceAdminSyncRows=[],cardGroupHistory=[],cardOwnerOverride=null,serverTime=1795910400,failCatalogAppliedAckAssertion=false,failAckInsertEventId=null,failAckInsertError=null,failAuditWrite=false}={}) {
   const writes=[];
   const batches=[];
   const reads=[];
@@ -185,7 +185,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async run() {
               writes.push({sql,args});
               if (sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")) {
-                if (args[1]===failAckInsertEventId) throw new Error("injected ACK insert failure");
+                if (args[1]===failAckInsertEventId) throw new Error(failAckInsertError || "injected ACK insert failure");
                 const key=`${args[0]}|${args[1]}`;
                 if(!eventAckRows.has(key)) eventAckRows.set(key,{device_id:args[0],event_id:args[1],admin_user_id:args[2],generation:args[3],result_hash:args[4]});
               }
@@ -858,6 +858,23 @@ test("ACK batch rolls back H2 and earlier event receipts when a later event inse
   assert.equal(db.deviceAdminSyncState.get("device12345678|u1").snapshot_hash,"1".repeat(64));
   assert.equal(db.writes.some(x=>x.sql.includes("INSERT INTO app_device_admin_sync_state")||
     x.sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks")),false);
+});
+
+test("H3 immutable ACK evidence conflicts map to stable HTTP 409",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
+    catalogAckEvent:{event_id:"evt-h3-conflict",admin_user_id:"u1",generation:4,event_kind:"tombstone",delete_after:1500},
+    deviceAdminSyncRows:[{device_id:"device12345678",admin_user_id:"u1",applied_generation:4,snapshot_hash:"a".repeat(64)}],
+    serverTime:2000,
+    failAckInsertEventId:"evt-h3-conflict",
+    failAckInsertError:"H3_ACK_RESULT_HASH_CONFLICT",
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/ack?device_id=device12345678",method:"POST",
+    body:{schema_version:2,acks:[{event_id:"evt-h3-conflict",generation:4,result_hash:"b".repeat(64)}]}});
+  assert.equal(res.status,409);
+  assert.equal(json.code,"H3_ACK_RESULT_HASH_CONFLICT");
+  assert.equal(db.eventAckRows.size,0);
 });
 
 test("FREE grant cannot ACK a tombstone belonging to another administrator",async()=>{
