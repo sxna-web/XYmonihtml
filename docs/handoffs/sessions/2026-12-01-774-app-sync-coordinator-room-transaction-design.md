@@ -39,3 +39,14 @@
 - 不写Room snapshot、不创建H2 receipt/outbox、不发送ACK、不执行H3 cleanup，除非相应阶段通过独立实施计划与测试。
 - 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets、不部署Worker/APP、不merge/cherry-pick。
 - 不把CI/SQLite/Node验证说成真实Room instrumentation、真实D1、Worker runtime或真机/生产验证。
+
+
+## 6. 第二轮源码与CI复核补记（2026-12-01）
+
+- 重新读取 APP StarJumpApi.kt：Groups snapshot、ACK、Links均已使用POST JSON body凭证传输。
+- 重新读取 Worker49 Worker.js：三个POST body入口存在；transport_version=1；query混入device_id/token时拒绝；旧GET/query兼容保留。
+- 关键凭证闭包：APP EntitlementStore.readAll仅返回本地status=active，解密失败静默丢项；Worker Groups V2校验设备所有entitlement rows（含过期/保留撤销证明），因此未来必须提供strict credential snapshot，读取/解密不完整时整体停止，不能降级为空tokens。
+- H2 ACK恢复语义进一步澄清：admin_sync_state可作为重复提交当前generation/H1的durable source，是否需要独立H2 outbox尚待正式设计比较；不得把H3 event outbox冒充H2队列，也不得未经审查新增Room v12表。
+- APP acknowledge()尚未校验响应device_id与applied_admin_count/ack_count；Worker候选有H2/H3 409 conflict guard，但历史handler mock与SQLite DDL conflict测试断言不一致，须先对齐。
+- 重新读取APP Run 46469036930 / Job 142025764769与Worker Run 46469026607 / Job 142025525108，两个job均SUCCESS；本批没有新测试运行。
+- 本批没有修改业务代码、Room migration、DDL、workflow；没有连接真实D1、读取Secrets、部署或merge。
