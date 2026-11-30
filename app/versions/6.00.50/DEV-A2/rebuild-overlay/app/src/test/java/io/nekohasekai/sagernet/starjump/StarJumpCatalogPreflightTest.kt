@@ -72,6 +72,22 @@ class StarJumpCatalogPreflightTest {
     }
 
     @Test
+    fun strictEntitlementDecoderRejectsWorkerTokenLengthAndCountLimits() {
+        val longToken = StarJumpEntitlementStore.decodeActiveRows(listOf(entitlement("long"))) {
+            "x".repeat(201)
+        }
+        assertFalse(longToken.ok)
+        assertEquals("ENTITLEMENT_TOKEN_INVALID", longToken.errorCode)
+
+        val tooMany = StarJumpEntitlementStore.decodeActiveRows(
+            (1..101).map { entitlement("token_$it") }
+        ) { ciphertext -> ciphertext.removePrefix("cipher:") }
+        assertFalse(tooMany.ok)
+        assertEquals("ENTITLEMENT_TOKEN_LIMIT_EXCEEDED", tooMany.errorCode)
+        assertTrue(tooMany.entitlements.isEmpty())
+    }
+
+    @Test
     fun strictEntitlementDecoderAllowsAConfirmedEmptyStore() {
         val result = StarJumpEntitlementStore.decodeActiveRows(emptyList()) { error("must not be called") }
         assertTrue(result.ok)
