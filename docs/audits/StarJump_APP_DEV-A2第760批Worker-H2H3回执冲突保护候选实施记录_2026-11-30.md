@@ -59,3 +59,15 @@
 - APP API methods 已提供 groups snapshot / ACK / links POST；groups 与 ACK 尚未连接 Room 事务、LKG、H2/H3 cleanup/outbox worker，因此端到端同步仍 BLOCKED。
 
 - FREE-only compatibility: body credential parser permits an empty token array while preserving strict validation for each supplied token. This is required because a device with a valid per-admin FREE grant may have no card entitlement token; server-side completeness checks still reject an empty/incomplete token set whenever device-bound card entitlements exist. Integration test verifies POST snapshot returns the FREE catalog for that case. Worker runs `46423919477` (handler/syntax) and `46423919502` (SQLite schema) both **SUCCESS**.
+
+
+### 第762批 body transport 严格校验补强（2026-11-30）
+
+- Worker `readJson` 增加按路由配置 body 上限和强制 JSON Content-Type：snapshot/links 32 KiB，ACK 64 KiB；读取流时与解码后均按实际 UTF-8 字节数检查，避免仅依赖 Content-Length。
+- transport version 必须是 JSON 数字 `1`，不接受字符串 `"1"`；device_id 不 trim、不归一化，必须原样符合 ASCII ID；token 不 trim，前后空白直接拒绝，精确字符串去重。
+- URL query 与 body 凭证冲突返回稳定 `CREDENTIAL_TRANSPORT_CONFLICT`。
+- 为兼容 FREE-only 设备，groups snapshot 与 ACK body transport 允许 `tokens: []`，实际 scope 仍由服务端 FREE grant 授权；links 继续要求至少一个 token，保持 Links 授权语义，不把 FREE grant 扩大到 Links。
+- ACK body 上限按 64 KiB 实际执行；snapshot/links 限制 32 KiB。
+- 新增集成测试：字符串 transport version 拒绝、空 token links 拒绝、FREE-only snapshot/ACK 可用、空白不归一、URL/body 混用拒绝、snapshot 32 KiB 与 ACK 64 KiB body limits。
+- Worker Auth49 run `46424308154` 与 Schema run `46424308158`，commit `c271892d5b0032fb8c985f02ac93f12f539769d2`，均 **SUCCESS**。
+- 此处 FREE-only 的空 token 例外是对 transport draft 通用 1–100 token 条款的业务兼容细化；需同步回协议候选文档评审，不能误读为 FREE grant 可访问 Links。
