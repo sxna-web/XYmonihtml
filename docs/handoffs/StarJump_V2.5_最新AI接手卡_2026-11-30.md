@@ -410,3 +410,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Worker GET V2不生成snapshot_hash；ACK只校验64hex；H2同代异hash可覆盖；H3异hash静默忽略风险仍在。
 - 13个H1/H2/H3向量全部pending，无golden bytes/SHA或双端verified证据。
 - P2继续BLOCKED / NOT FROZEN。第751批形成H1/H2/H3字段白名单逐字段评审表及待用户确认项，不猜hash、不改业务代码。
+
+
+## 第751批续接｜H1/H2/H3字段白名单评审与协议内部一致性审计（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第751批H1H2H3字段白名单评审与协议内部一致性审计_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-751-app-dev-a2-hash-field-review.md。
+- H2内部矛盾：正文称复用H1 snapshot_hash、不生成第二个SHA；vector schema却要求H2 verified填写expected_sha256。第751批推荐H2作为receipt behavior vectors，不独立digest，待用户确认。
+- H3首次处理mapping缺失推荐blocked_by_mapping_conflict，不新生成already_absent成功ACK；已有terminal outbox原样重放。
+- P1 parser Long范围未限制JS safe integer，2^53+1需拒绝。
+- H1/H2/H3继续BLOCKED / NOT FROZEN；第752批按确认修订协议/schema，不猜hash。
