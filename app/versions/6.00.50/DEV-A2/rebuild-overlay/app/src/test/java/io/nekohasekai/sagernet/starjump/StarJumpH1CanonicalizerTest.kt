@@ -183,19 +183,19 @@ class StarJumpH1CanonicalizerTest {
         val original = catalog("H1-06")
         val group = original.groups.first()
         val node = group.nodes.first()
-        val blankGroup = original.copy(groups = listOf(group.copy(name = "\\uFEFF")))
+        val blankGroup = original.copy(groups = listOf(group.copy(name = "\uFEFF")))
         try {
             StarJumpH1Canonicalizer.canonicalBytes(blankGroup)
             throw AssertionError("ECMAScript FEFF whitespace group name accepted")
         } catch (_: IllegalArgumentException) {
         }
-        val blankNode = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(name = "\\u00A0")))))
+        val blankNode = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(name = "\u00A0")))))
         try {
             StarJumpH1Canonicalizer.canonicalBytes(blankNode)
             throw AssertionError("NBSP-only node name accepted")
         } catch (_: IllegalArgumentException) {
         }
-        val uriWhitespace = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(uri = "vless://host\\uFEFF")))))
+        val uriWhitespace = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(uri = "vless://host\uFEFF")))))
         try {
             StarJumpH1Canonicalizer.canonicalBytes(uriWhitespace)
             throw AssertionError("FEFF whitespace in URI accepted")
