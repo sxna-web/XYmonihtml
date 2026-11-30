@@ -31,6 +31,20 @@ test("H1-06/H1-07 are a verified permutation pair with identical canonical bytes
   console.log(`H1_VECTOR H1-07 ${hex(bytesB)} ${hashB}`);
 });
 
+test("pending H1-01 through H1-05 fixtures produce canonical bytes", async () => {
+  const ids = ["H1-01", "H1-02", "H1-03", "H1-04", "H1-05"];
+  const outputs = new Map();
+  for (const id of ids) {
+    const vector = await fixture(id);
+    const bytes = canonicalizeH1Catalog(vector.input);
+    const hash = await sha256Hex(bytes);
+    outputs.set(id, bytes);
+    console.log(`H1_VECTOR_PENDING ${id} ${hex(bytes)} ${hash}`);
+  }
+  assert.notDeepEqual(outputs.get("H1-01"), outputs.get("H1-04"));
+  assert.match(new TextDecoder().decode(outputs.get("H1-05")), /"mode":"free"/);
+});
+
 test("H1 canonical root and nested objects use the fixed JCS key set", async () => {
   const input = (await fixture("H1-06")).input;
   const text = new TextDecoder().decode(canonicalizeH1Catalog(input));
