@@ -1492,6 +1492,38 @@ test("APP groups snapshot accepts v1 JSON body credentials without URL secrets",
   assert.equal(db.reads.some(x=>x.args?.includes(token)),false,"token must not be sent in SQL binds");
 });
 
+test("APP Groups V2 accepts the maximum JavaScript safe catalog generation",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"admin-safe"}],
+    appGroups:[{id:"free-safe",admin_user_id:"admin-safe",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"admin-safe",current_generation:Number.MAX_SAFE_INTEGER}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:"device-safe-0001",tokens:[]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.catalogs[0].generation,Number.MAX_SAFE_INTEGER);
+});
+
+test("APP Groups V2 fails closed on unsafe, negative, fractional, or nonnumeric catalog generations",async()=>{
+  for (const current_generation of [
+    Number.MAX_SAFE_INTEGER + 1,
+    -1,
+    1.5,
+    "7",
+  ]) {
+    const db=mockDb({
+      appFreeGrants:[{admin_user_id:"admin-unsafe"}],
+      appGroups:[{id:"free-unsafe",admin_user_id:"admin-unsafe",name:"Free",mode:"free",enabled:1}],
+      catalogGenerations:[{admin_user_id:"admin-unsafe",current_generation}],
+    });
+    const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+      body:{transport_version:1,schema_version:2,device_id:"device-unsafe-01",tokens:[]}});
+    assert.equal(res.status,500,JSON.stringify({current_generation,json}));
+    assert.equal(json.code,"INTERNAL_ERROR");
+    assert.equal(json.data,undefined);
+  }
+});
+
 test("APP FREE-only snapshot accepts an empty token list in body transport v1",async()=>{
   const deviceId="device-free-only-1";
   const db=mockDb({
