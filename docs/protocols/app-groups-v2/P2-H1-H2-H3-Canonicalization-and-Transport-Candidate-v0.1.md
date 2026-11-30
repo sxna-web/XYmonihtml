@@ -96,8 +96,6 @@ H1 排序是身份稳定排序，不是 UI 展示排序。不得让用户拖动�
 H2 是 APP 对某设备、某管理员、某 generation 的**本地事务提交回执记录**，不是另一份目录内容，也不独立产生新的 SHA。
 
 逻辑回执字段（不是独立摘要payload）：
-- domain：`starjump.app.groups.h2`
-- version：候选版本 1
 - device_id
 - admin_user_id
 - generation
@@ -224,7 +222,7 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 H1/H3哈希输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`；H2回执行为输入放在 `docs/protocols/app-groups-v2/receipt-vectors/pending/`：
 - H1：单管理员完整目录、集合输入顺序反转、Unicode/null/URI边界、generation变化；
 - H2 receipt behavior：首次接受、同值幂等、同代异H1冲突、跨设备隔离；
-- H3：group/node精确清理、missing-map阻塞、superseded、进程重启后同hash重放。
+- H3：group/node精确清理、missing-map阻塞（负向拒绝测试）、superseded、进程重启后同hash重放。
 
 当前所有 fixture 均为 `pending_cross_implementation`、`canonicalization_version=null`，没有伪造 expected bytes/SHA。双端代码与测试完成后，逐字节核对 canonical bytes，再填写 golden SHA 和 APP/Worker 独立证据。
 
@@ -279,7 +277,7 @@ H1/H3哈希输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`；H
 3. 不得调用 `GroupManager.deleteGroup()` 或 `clearGroup()` 处理远端墓碑后再假设它会区分手动节点；前者会删组内全部节点，且两者会对 reserved group 直接 return。
 4. 删除 ProxyEntity 前必须检查 `ChainBean.proxies` 的引用；chain 配置是用户本地数据，不得为完成远端墓碑而静默改写。
 5. 如果组内混有本地节点，是否将 `starJumpRemote` 清零并保留为普通本地组，属于需要明确写入产品规则的行为，不能由清理代码自行猜测。
-6. H3 outcome 至少需要覆盖“远端清理完成”“已不存在”“被新代替”；若保留本地对象，必须定义可重放的明确 outcome，且不能把“远端映射删除”谎称成“本地节点完全删除”。
+6. H3成功outcome至少覆盖“精确远端清理完成”“被更高代替”；精确map缺失属于blocked_by_mapping_conflict而非成功outcome。若保留本地对象，必须定义可重放的明确结果，且不能把“远端映射删除”谎称成“本地节点完全删除”。
 
 **结论：H3 仍 BLOCKED / NOT FROZEN。** 当前P1实体足以确认远端映射的精确身份，但不足以决定混合本地节点、chain引用节点的最终保留/迁移体验。该产品行为明确前，不生成相应H3 golden vector、不写清理业务代码、不 ACK 不确定结果。
 
@@ -319,7 +317,7 @@ H1/H3哈希输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`；H
 
 ### 12.4 ACK、重试与持久化约束
 
-- blocked_* / mapping_inconsistent 是待处理状态，不属于 deleted、already_absent 或 superseded_by_newer_generation。
+- blocked_* / mapping_inconsistent 是待处理状态，不属于任何H3成功终态；尤其blocked_by_mapping_conflict不得转换成already_absent。
 - 只要清理未完整完成、结果不确定或存在阻塞，就不创建成功 H3、不发送 event ACK；不允许把“远端 map 暂时隐藏/删除”伪装成资源清理完成。
 - pending reason、目标复合身份、generation/event_id、阻塞对象 ID（仅本地持久化，不写日志）与重试状态必须可跨进程重启恢复。重试不能重新计算或覆盖已经固定的 H3 bytes/hash。
 - 清理成功、H3 outbox 固定必须在同一 Room transaction；服务端 ACK 确认后才将 outbox 标记 confirmed。ACK 响应丢失时重放同一个 event_id/result_hash。
@@ -368,7 +366,7 @@ H1/H3哈希输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`；H
 3. 扫描所有 ChainBean BLOB，任何解码失败/扫描不完整均阻断。
 4. 读取当前 selectedProxy；只要仍指向目标 ProxyEntity就阻断，不自动清空或替换。
 5. 在选择状态协调保护下重新验证上述条件；只有全部通过才可删除精确 ProxyEntity/map并固定H3 outbox。
-6. map不存在且无关系不一致时才可 already_absent；不按名称、URI或节点内容寻找替代对象。
+6. 精确map不存在时首次处理必须blocked_by_mapping_conflict；不按名称、URI或节点内容寻找替代对象，也不新生成already_absent成功结果。
 
 **Group tombstone：**
 1. 按 device_id + admin_user_id + remote_group_id 精确读取 group map与ProxyGroup。
