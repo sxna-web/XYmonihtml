@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "./Worker.js";
+import worker, { canonicalizeAppCatalogH1, hashAppCatalogH1 } from "./Worker.js";
 
 const now = "2026-11-27T12:00:00.000Z";
 const activeTrial = [{kind:"trial",starts_at:"2020-01-01T00:00:00Z",ends_at:"2099-01-01T00:00:00Z"}];
@@ -2651,4 +2651,140 @@ test("CORS preflight permits Idempotency-Key for card owner transfer",async()=>{
   });
   assert.equal(res.status,204);
   assert.match(res.headers.get("access-control-allow-headers")||"",/Idempotency-Key/i);
+});
+
+
+const H1_REFERENCE_INPUT = {
+  admin_user_id: "admin_26",
+  generation: 7,
+  groups: [{
+    id: "group_a",
+    admin_user_id: "admin_26",
+    name: "主线路",
+    mode: "public",
+    locked: true,
+    free: false,
+    card_ids: [],
+    entitlement_ids: [],
+    nodes: [{
+      id: "node_a",
+      source_name: "源一",
+      name: "东京节点",
+      protocol: "vless",
+      server: "example.test",
+      port: 443,
+      uri: "vless://node-a@example.test:443#%E4%B8%9C%E4%BA%AC%E8%8A%82%E7%82%B9",
+      tier: "free",
+    }],
+  }],
+};
+
+const H1_REFERENCE_CANONICAL =
+  '{"admin_user_id":"admin_26","domain":"starjump.app.groups.h1","generation":7,"groups":[{"admin_user_id":"admin_26","card_ids":[],"entitlement_ids":[],"free":false,"id":"group_a","locked":true,"mode":"public","name":"主线路","nodes":[{"id":"node_a","name":"东京节点","port":443,"protocol":"vless","server":"example.test","source_name":"源一","tier":"free","uri":"vless://node-a@example.test:443#%E4%B8%9C%E4%BA%AC%E8%8A%82%E7%82%B9"}]}],"version":1}';
+
+test("H1 candidate canonicalizer emits the specified JCS root and SHA-256", async () => {
+  const canonical = canonicalizeAppCatalogH1(H1_REFERENCE_INPUT);
+  assert.equal(canonical, H1_REFERENCE_CANONICAL);
+  const { webcrypto } = await import("node:crypto");
+  const result = await hashAppCatalogH1(H1_REFERENCE_INPUT, webcrypto);
+  assert.equal(result.canonicalJson, H1_REFERENCE_CANONICAL);
+  assert.equal(result.sha256, "9b84b179f52e3f9f9935a64a3a798406787d5f8ba855cd82a3863c939736216f");
+});
+
+test("H1 candidate canonicalizer sorts groups, nodes, card IDs and entitlement IDs by identity", () => {
+  const input = {
+    admin_user_id: "admin_26",
+    generation: 9,
+    groups: [
+      {
+        id: "group_z", admin_user_id: "admin_26", name: "Z", mode: "public",
+        locked: true, free: false, card_ids: [], entitlement_ids: [], nodes: [],
+      },
+      {
+        id: "group_a", admin_user_id: "admin_26", name: "A", mode: "card",
+        locked: true, free: false, card_ids: ["card_z", "card_a"],
+        entitlement_ids: ["ent_z", "ent_a"],
+        nodes: [
+          { id: "node_z", name: "Z", protocol: "vless", server: "z.example", port: 443,
+            uri: "vless://z@z.example:443#Z" },
+          { id: "node_a", name: "A", protocol: "vless", server: "a.example", port: 443,
+            uri: "vless://a@a.example:443#A" },
+        ],
+      },
+    ],
+  };
+  const reordered = structuredClone(input);
+  reordered.groups.reverse();
+  reordered.groups[1].nodes.reverse();
+  reordered.groups[1].card_ids.reverse();
+  reordered.groups[1].entitlement_ids.reverse();
+  assert.equal(canonicalizeAppCatalogH1(input), canonicalizeAppCatalogH1(reordered));
+});
+
+test("H1 candidate canonicalizer normalizes optional missing fields to null but preserves empty strings", () => {
+  const missing = structuredClone(H1_REFERENCE_INPUT);
+  delete missing.groups[0].nodes[0].source_name;
+  const explicitNull = structuredClone(H1_REFERENCE_INPUT);
+  explicitNull.groups[0].nodes[0].source_name = null;
+  const empty = structuredClone(H1_REFERENCE_INPUT);
+  empty.groups[0].nodes[0].source_name = "";
+  assert.equal(canonicalizeAppCatalogH1(missing), canonicalizeAppCatalogH1(explicitNull));
+  assert.notEqual(canonicalizeAppCatalogH1(missing), canonicalizeAppCatalogH1(empty));
+});
+
+test("H1 candidate canonicalizer preserves Unicode normalization and raw URI spelling", () => {
+  const input = structuredClone(H1_REFERENCE_INPUT);
+  input.groups[0].name = "é 星跃 🚀";
+  input.groups[0].nodes[0].name = "é 星跃 🚀";
+  input.groups[0].nodes[0].uri = "vless://node-a@example.test:443?path=%2f#e%CC%81";
+  const nfc = structuredClone(input);
+  nfc.groups[0].name = nfc.groups[0].name.normalize("NFC");
+  nfc.groups[0].nodes[0].name = nfc.groups[0].nodes[0].name.normalize("NFC");
+  assert.notEqual(canonicalizeAppCatalogH1(input), canonicalizeAppCatalogH1(nfc));
+  assert.match(canonicalizeAppCatalogH1(input), /path=%2f/);
+  assert.doesNotMatch(canonicalizeAppCatalogH1(input), /path=\//);
+});
+
+test("H1 candidate canonicalizer excludes unknown response fields from the whitelist", () => {
+  const input = structuredClone(H1_REFERENCE_INPUT);
+  const baseline = canonicalizeAppCatalogH1(input);
+  input.extra_response_field = "ignored";
+  input.groups[0].nodes[0].unknown = "ignored";
+  assert.equal(canonicalizeAppCatalogH1(input), baseline);
+});
+
+test("H1 candidate canonicalizer rejects unsafe generations, duplicate IDs, scope and protocol mismatches", () => {
+  const unsafe = structuredClone(H1_REFERENCE_INPUT);
+  unsafe.generation = Number.MAX_SAFE_INTEGER + 1;
+  assert.throws(() => canonicalizeAppCatalogH1(unsafe), /safe integer/);
+
+  const duplicate = structuredClone(H1_REFERENCE_INPUT);
+  duplicate.groups.push(structuredClone(duplicate.groups[0]));
+  assert.throws(() => canonicalizeAppCatalogH1(duplicate), /duplicate group ID/);
+
+  const scope = structuredClone(H1_REFERENCE_INPUT);
+  scope.groups[0].admin_user_id = "admin_other";
+  assert.throws(() => canonicalizeAppCatalogH1(scope), /admin scope mismatch/);
+
+  const protocol = structuredClone(H1_REFERENCE_INPUT);
+  protocol.groups[0].nodes[0].protocol = "trojan";
+  assert.throws(() => canonicalizeAppCatalogH1(protocol), /does not match URI scheme/);
+
+  const free = structuredClone(H1_REFERENCE_INPUT);
+  free.groups[0].mode = "free";
+  assert.throws(() => canonicalizeAppCatalogH1(free), /free flag does not match mode/);
+});
+
+test("H1 candidate canonicalizer rejects unsupported URI, invalid port and unpaired surrogate", () => {
+  const uri = structuredClone(H1_REFERENCE_INPUT);
+  uri.groups[0].nodes[0].uri = "custom://opaque";
+  assert.throws(() => canonicalizeAppCatalogH1(uri), /scheme is unsupported/);
+
+  const port = structuredClone(H1_REFERENCE_INPUT);
+  port.groups[0].nodes[0].port = 65536;
+  assert.throws(() => canonicalizeAppCatalogH1(port), /port is invalid/);
+
+  const surrogate = structuredClone(H1_REFERENCE_INPUT);
+  surrogate.groups[0].nodes[0].source_name = String.fromCharCode(0xd800);
+  assert.throws(() => canonicalizeAppCatalogH1(surrogate), /unpaired surrogate/);
 });
