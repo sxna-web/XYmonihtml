@@ -6008,7 +6008,9 @@ async function readAppCatalogGenerations(db, adminIds) {
   for (const row of rows.results || []) {
     const generation = row.current_generation;
     if (!validId(row.admin_user_id) || !Number.isSafeInteger(generation) || generation < 0) {
-      throw new RangeError("APP_CATALOG_GENERATION_UNSAFE");
+      const error = new RangeError("APP_CATALOG_GENERATION_UNSAFE");
+      error.code = "APP_CATALOG_GENERATION_UNSAFE";
+      throw error;
     }
     if (generations.has(row.admin_user_id)) {
       throw new Error("APP_CATALOG_GENERATION_DUPLICATE");
@@ -6051,7 +6053,14 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
           )
         ORDER BY e.admin_user_id, e.generation`,
     ).bind(deviceId, ...ids).all();
-    tombstones = rows.results || [];
+    tombstones = (rows.results || []).map(row => {
+      if (!Number.isSafeInteger(row.generation) || row.generation < 1) {
+        const error = new RangeError("APP_CATALOG_GENERATION_UNSAFE");
+        error.code = "APP_CATALOG_GENERATION_UNSAFE";
+        throw error;
+      }
+      return row;
+    });
   }
   const finalGenerations = await readAppCatalogGenerations(db, ids);
   if (!ids.every(id => afterGenerations.get(id) === finalGenerations.get(id))) {
@@ -7915,6 +7924,7 @@ export default {
       const message = String(e?.message || "");
       if (e?.code === "GUEST_KEY_REQUIRED") return withCors(fail(message, 400, { code: e.code }));
       if (e?.code === "SECRET_NOT_CONFIGURED") return withCors(fail("Worker 认证密钥未配置或长度不足", 503, { code: e.code }));
+      if (e?.code === "APP_CATALOG_GENERATION_UNSAFE") return withCors(fail("目录代次超出安全整数范围，已停止同步", 503, { code: e.code }));
       if (/^请求体|^JSON|^请求必须/.test(message)) return withCors(fail(message, 400));
       if (/fence-lost|assert-failed|malformed JSON/i.test(message)) {
         // 断言失败（fence/scope/不变量）都会让整批回滚
