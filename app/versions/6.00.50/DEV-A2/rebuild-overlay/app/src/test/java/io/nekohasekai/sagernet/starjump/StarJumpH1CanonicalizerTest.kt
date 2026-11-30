@@ -92,6 +92,19 @@ class StarJumpH1CanonicalizerTest {
     }
 
     @Test
+    fun pendingH101ThroughH105FixturesProduceCanonicalBytes() {
+        val ids = listOf("H1-01", "H1-02", "H1-03", "H1-04", "H1-05")
+        val outputs = ids.associateWith { id ->
+            val bytes = StarJumpH1Canonicalizer.canonicalBytes(catalog(id))
+            val hash = StarJumpH1Canonicalizer.sha256Hex(bytes)
+            println("H1_VECTOR_PENDING $id ${hex(bytes)} $hash")
+            bytes
+        }
+        assertNotEquals(hex(outputs.getValue("H1-01")), hex(outputs.getValue("H1-04")))
+        assertTrue(String(outputs.getValue("H1-05"), Charsets.UTF_8).contains("\"mode\":\"free\""))
+    }
+
+    @Test
     fun canonicalRootAndNestedObjectsUseFixedJcsKeyOrder() {
         val json = String(StarJumpH1Canonicalizer.canonicalBytes(catalog("H1-06")), Charsets.UTF_8)
         assertTrue(json.startsWith("{\"admin_user_id\":"))
