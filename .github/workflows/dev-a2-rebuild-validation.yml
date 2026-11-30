@@ -160,22 +160,24 @@ jobs:
           mkdir -p "$OUT"
           # Test harness is validation-only and is not part of the deliverable source tree.
           rm -rf "$PROJECT/dev-a2-tests"
-          git -C "$PROJECT" add -A
-          git -C "$PROJECT" add app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
+          git -C "$PROJECT" add \
+            app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
             app/build.gradle.kts
+          SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/10.json"
+          if [ -f "$SCHEMA" ]; then git -C "$PROJECT" add "$SCHEMA"; fi
           git -C "$PROJECT" diff --cached --binary > "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
           cp -a "$BASELINE" "$VERIFY"
           git -C "$VERIFY" init -q
           git -C "$VERIFY" apply --check "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
           git -C "$VERIFY" apply "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
           diff -qr "$VERIFY" "$PROJECT" \
-            --exclude=.git --exclude=.gradle --exclude=build --exclude=local.properties \
-            --exclude=libcore.aar
+            --exclude=.git --exclude=.gradle --exclude=.kotlin --exclude=build --exclude=.build \
+            --exclude=local.properties --exclude=libs --exclude=gomobile
           (cd "$PROJECT" && zip -qr "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip" . \
-            -x '.git/*' '.gradle/*' '**/build/*' '**/__pycache__/*' '*.pyc' 'local.properties')
+            -x '.git/*' '.gradle/*' '.kotlin/*' '**/build/*' '**/.build/*' '**/gomobile/*' 'app/libs/*' '**/__pycache__/*' '*.pyc' 'local.properties')
           (
             cd "$OUT"
             sha256sum StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip \
