@@ -695,3 +695,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 报告最终更新commit `59477e688f4e17acefd6bfc92d3d2f9ebfce7380`；会话commit `f20aec17b05373a106afa054bc8b7337c7e7fd15`；总进度commit `f9414045b7e798fa8e38cc549194c1075c6b1e0a`。
 - **下一步唯一首要任务：第772批**，按候选契约在APP与Worker候选分支实现独立纯函数H1 canonicalizer与测试入口，补齐真正排列成对fixture、Unicode/null/empty/safe integer与负向rejection cases；先比较canonical bytes，再比较SHA。未双端逐字节一致前不得填写expected bytes/SHA或标记verified。
 - H1/H2/H3继续NOT FROZEN；不写Room、不生成H2 receipt/ACK、不做H3 cleanup。真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML，不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
+
+
+### 第771批补充｜H1主profile version标识对齐
+
+- 主profile候选`docs/protocols/app-groups-v2/H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`已明确`canonicalization_version=h1-jcs-v1`，root payload使用数值`version:1`。
+- 第771批实施契约/报告/会话已修正为同一标识；协议README已链接主profile与实施契约。主profile commit `9a24efd8a26de68c4853f39c390f25d82f5b0ee4`；契约修订commit `3f1cfc5d3e3bd5460e5623fa503e69db4d62a253`。
+- 该版本标识仍为candidate，未双端验证/冻结；不生成golden bytes/SHA。
