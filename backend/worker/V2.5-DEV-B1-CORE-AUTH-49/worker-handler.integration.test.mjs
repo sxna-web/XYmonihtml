@@ -910,7 +910,8 @@ test("APP ACK accepts v1 JSON body credentials while keeping ACK evidence in the
   });
   const {res,json}=await call(db,{path:"/api/app/groups/ack",method:"POST",sessionPepper:secret,
     body:{transport_version:1,device_id:deviceId,tokens:[token],schema_version:2,
-      acks:[{event_id:"evt-body-ack",generation:9,result_hash:"b".repeat(64)}]}});
+      acks:[{event_id:"evt-body-ack",generation:9,result_hash:"b".repeat(64)}],
+      padding:"x".repeat(40*1024)}});
   assert.equal(res.status,200,JSON.stringify(json));
   assert.equal(json.data.ack_count,1);
 });
@@ -1497,6 +1498,15 @@ test("APP body credential transport rejects URL and JSON credential mixing",asyn
     body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:[]}});
   assert.equal(res.status,400);
   assert.equal(json.code,"CREDENTIAL_TRANSPORT_CONFLICT");
+  assert.equal(db.reads.length,0);
+});
+
+test("APP snapshot body enforces the 32 KiB request limit",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:["token-a"],
+      padding:"x".repeat(33*1024)}});
+  assert.equal(res.status,400);
   assert.equal(db.reads.length,0);
 });
 
