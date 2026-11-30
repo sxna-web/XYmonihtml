@@ -5615,10 +5615,11 @@ async function superAppLinksRoute(req, env, url, ctx) {
 /* 免费分组：管理员开启后，不带卡密也能拿到 tier=free 的节点 */
 
 /* APP 端读取（凭授权 token） */
-async function appLinksForDevice(req, env, url) {
+async function appLinksForDevice(req, env, url, credentials = null) {
   const db = env.DB;
-  const deviceId = s(url.searchParams.get("device_id"), 80);
-  const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  const deviceId = credentials ? credentials.deviceId : s(url.searchParams.get("device_id"), 80);
+  const tokens = credentials ? credentials.tokens :
+    [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
   if (tokens.length > 100) return fail("授权令牌数量过多", 400, { code: "TOO_MANY_ENTITLEMENT_TOKENS" });
   if (!tokens.length) return fail("授权令牌无效", 403, { code: "BAD_TOKEN" });
@@ -6058,10 +6059,47 @@ async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenera
   } });
 }
 
-async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
+function parseAppBodyCredentials(body, url) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || Number(body.transport_version) !== 1) {
+    return { response: fail("请求凭证传输版本无效", 400, { code: "INVALID_CREDENTIAL_TRANSPORT" }) };
+  }
+  if (url.searchParams.has("device_id") || url.searchParams.has("token")) {
+    return { response: fail("请求不能混用 URL 与 JSON body 凭证", 400, { code: "MIXED_CREDENTIAL_TRANSPORT" }) };
+  }
+  if (typeof body.device_id !== "string" || body.device_id.length > 80 ||
+      !/^[A-Za-z0-9_-]{8,80}$/.test(body.device_id.trim())) {
+    return { response: fail("设备标识无效", 400, { code: "INVALID_DEVICE_ID" }) };
+  }
+  if (!Array.isArray(body.tokens) || body.tokens.length > 100 ||
+      body.tokens.some(value => typeof value !== "string" || !value.trim() || value.length > 200)) {
+    return { response: fail("授权令牌集合无效", 400, { code: "INVALID_ENTITLEMENT_TOKENS" }) };
+  }
+  const tokens = [...new Set(body.tokens.map(value => value.trim()))];
+  return { deviceId: body.device_id.trim(), tokens };
+}
+
+async function appGroupsSnapshotBodyRoute(req, env, url) {
+  const body = await readJson(req);
+  if (Number(body.schema_version) !== 2) {
+    return fail("目录快照 schema_version 必须为 2", 400, { code: "INVALID_GROUP_SCHEMA" });
+  }
+  const credentials = parseAppBodyCredentials(body, url);
+  if (credentials.response) return credentials.response;
+  return appGroupsForDeviceV2(req, env, url, 0, credentials);
+}
+
+async function appLinksBodyRoute(req, env, url) {
+  const body = await readJson(req);
+  const credentials = parseAppBodyCredentials(body, url);
+  if (credentials.response) return credentials.response;
+  return appLinksForDevice(req, env, url, credentials);
+}
+
+async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = null) {
   const db = env.DB;
-  const deviceId = s(url.searchParams.get("device_id"), 80);
-  const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  const deviceId = credentials ? credentials.deviceId : s(url.searchParams.get("device_id"), 80);
+  const tokens = credentials ? credentials.tokens :
+    [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
   if (tokens.length > 100) return fail("授权令牌数量过多", 400, { code: "TOO_MANY_ENTITLEMENT_TOKENS" });
 
@@ -6232,7 +6270,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0) {
       ...(cardGroupsError ? { card_groups_error: true } : {}),
     };
     return appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations,
-      metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next));
+      metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next, credentials));
   }
 
   // Expired-only/FREE-only devices receive no CARD groups, but retain the
@@ -6479,11 +6517,24 @@ async function appGroupsForDevice(req, env, url, attempt = 0) {
 
 async function appGroupsAckForDevice(req, env, url) {
   const db = env.DB;
-  const deviceId = s(url.searchParams.get("device_id"), 80);
-  const tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  const body = await readJson(req);
+  let deviceId;
+  let tokens;
+  if (body.transport_version !== undefined) {
+    const credentials = parseAppBodyCredentials(body, url);
+    if (credentials.response) return credentials.response;
+    deviceId = credentials.deviceId;
+    tokens = credentials.tokens;
+  } else {
+    if (Object.prototype.hasOwnProperty.call(body, "device_id") ||
+        Object.prototype.hasOwnProperty.call(body, "tokens")) {
+      return fail("JSON body 凭证必须声明 transport_version=1", 400, { code: "INVALID_CREDENTIAL_TRANSPORT" });
+    }
+    deviceId = s(url.searchParams.get("device_id"), 80);
+    tokens = [...new Set(url.searchParams.getAll("token").map(value => s(value, 200)).filter(Boolean))];
+  }
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
   if (tokens.length > 100) return fail("授权令牌数量过多", 400, { code: "TOO_MANY_ENTITLEMENT_TOKENS" });
-  const body = await readJson(req);
   if (Number(body.schema_version) !== 2) return fail("ACK schema_version 必须为 2", 400, { code: "INVALID_ACK_SCHEMA" });
   const applied = Array.isArray(body.applied_generations) ? body.applied_generations : [];
   const acks = Array.isArray(body.acks) ? body.acks : [];
@@ -7648,6 +7699,10 @@ export default {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appResolveRoute(req, env, url));
       }
+      if (url.pathname === "/api/app/groups/snapshot" && req.method === "POST") {
+        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
+        return withCors(await appGroupsSnapshotBodyRoute(req, env, url));
+      }
       if (url.pathname === "/api/app/groups" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appGroupsForDevice(req, env, url));
@@ -7655,6 +7710,10 @@ export default {
       if (url.pathname === "/api/app/groups/ack" && req.method === "POST") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appGroupsAckForDevice(req, env, url));
+      }
+      if (url.pathname === "/api/app/links" && req.method === "POST") {
+        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
+        return withCors(await appLinksBodyRoute(req, env, url));
       }
       if (url.pathname === "/api/app/links" && req.method === "GET") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
