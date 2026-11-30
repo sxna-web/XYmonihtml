@@ -138,6 +138,45 @@ jobs:
           set -euo pipefail
           echo "GeoIP/GeoSite release downloads are intentionally skipped; this run validates Kotlin/Room code only."
 
+      - name: Generate a complete Room schema before Roomigrant processing
+        working-directory: ${{ env.project_dir }}
+        env:
+          BUILD_PLUGIN: none
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_FILE="app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt"
+          BACKUP="$(mktemp)"
+          cp "$DB_FILE" "$BACKUP"
+          restore_db_file() {
+            cp "$BACKUP" "$DB_FILE"
+            rm -f "$BACKUP"
+          }
+          trap restore_db_file EXIT
+          # Room and Roomigrant share the exported-schema directory. Generate the
+          # version-10 Room schema in an isolated Room-only KSP pass first, so
+          # Roomigrant never reads a partially written schema from the same KSP round.
+          python3 - "$DB_FILE" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          source = source.replace(
+              "import dev.matrix.roomigrant.GenerateRoomMigrations\\n", "", 1
+          )
+          source = source.replace("@GenerateRoomMigrations\\n", "", 1)
+          path.write_text(source)
+          PY
+          ./gradlew --no-daemon app:kspOssReleaseKotlin
+          python3 - <<'PY'
+          import json, pathlib
+          schema = pathlib.Path("app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/10.json")
+          data = json.loads(schema.read_text())
+          assert data["database"]["version"] == 10, "Room schema version is not 10"
+          print(f"Validated complete Room schema: {schema} ({schema.stat().st_size} bytes)")
+          PY
+          restore_db_file
+          trap - EXIT
+
       - name: Run Kotlin unit tests and compile-only release sources
         working-directory: ${{ env.project_dir }}
         env:
