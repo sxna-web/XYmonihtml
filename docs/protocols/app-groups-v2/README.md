@@ -31,3 +31,11 @@
 - 新增GitHub Actions：`.github/workflows/app-groups-v2-schema-validation.yml`；使用固定版本`jsonschema==4.26.0`，校验两份Schema meta-schema、14个active fixtures及5项负向变异。
 - workflow已写入并read-back；实际Actions run结果尚未取得，不能标记官方校验通过。
 - Schema结构通过不代表H1跨字段/JCS语义、H2回执状态机、H3真实清理/ACK事务通过；所有双端向量继续pending。
+
+
+## 第769批H1响应语义与Schema对齐（2026-11-30）
+
+- 修正H1 schema此前遗漏Worker/APP都支持的FREE组mode；增加mode/free一致性与locked=true约束。
+- node port收紧为1..65535/null；node.name与APP nullable DTO对齐；node.uri收紧为必需非空无空白字符串；ID格式与APP/Worker边界对齐。
+- H1-01..04更新为Worker当前支持的VLESS URI结构；新增pending H1-05覆盖FREE组。
+- 官方Schema validator预期覆盖8项H1/H3 + 7项H2（共15项）与11项负向变异。待GitHub Actions实际结果；所有向量仍pending，未产生golden SHA。
