@@ -101,7 +101,7 @@ class StarJumpRemoteNodeParserTest {
     }
 
     @Test
-    fun parsesWorkerCoreShadowsocksBase64CredentialWithIpv6() {
+    fun parsesWorkerCoreShadowsocksMethodPasswordWithIpv6() {
         val parsed = StarJumpRemoteNodeParser.parseAll(
             listOf(node(
                 "ss-ipv6",
