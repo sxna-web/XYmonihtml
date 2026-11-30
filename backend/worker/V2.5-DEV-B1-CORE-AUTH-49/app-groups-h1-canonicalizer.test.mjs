@@ -129,6 +129,15 @@ test("rejects more than one FREE group for an administrator", async () => {
   assert.throws(() => canonicalizeH1Catalog(input), /H1_MULTIPLE_FREE_GROUPS/);
 });
 
+test("rejects more than one global FREE group for an administrator", async () => {
+  const input = structuredClone((await fixture("H1-05")).input);
+  const second = structuredClone(input.groups[0]);
+  second.id = "group_free_2";
+  second.nodes = second.nodes.map(node => ({ ...node, id: "node_free_2" }));
+  input.groups.push(second);
+  assert.throws(() => canonicalizeH1Catalog(input), /H1_MULTIPLE_FREE_GROUPS/);
+});
+
 test("rejects duplicate group/node identity and cross-admin groups", async () => {
   const base = structuredClone((await fixture("H1-06")).input);
   const duplicateGroup = structuredClone(base);
