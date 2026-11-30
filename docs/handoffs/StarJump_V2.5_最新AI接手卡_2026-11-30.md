@@ -664,3 +664,12 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 注意：修改002候选CREATE TABLE IF NOT EXISTS文件不会给已创建旧表自动补CHECK；若未来已有环境应用旧定义，必须单独设计后续迁移。本批未连接真实D1或应用迁移。
 - **下一步唯一首要任务：第771批H1 canonicalization v1实施契约与双端测试入口设计。** 明确domain/version是否进入canonical root envelope、字段白名单、ASCII稳定集合排序、RFC8785 JCS对象键/数字/字符串规则、UTF-8与未配对surrogate拒绝、缺失/null/空串归一，以及APP DTO/Worker响应映射。不得用stableJson/JSON.stringify直接生成golden SHA；必须双端独立输出canonical bytes并逐字节比较。
 - H1/H2/H3仍NOT FROZEN；H1未双端逐字节验证前不写Room、不生成H2 receipt/ACK、不做H3 cleanup。真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
+
+
+### 第770批复验与第769批源码判断纠正（2026-11-30）
+
+- 第769批报告关于Worker generation safe-integer读取门禁和APP-GROUP-SYNC-002.sql上限缺失的描述不准确。复核当前Worker候选分支：readAppCatalogGenerations原本已有Number.isSafeInteger/非负/ID完整性检查；候选DDL原本已有state/event/applied/ACK generation的MAX_SAFE_INTEGER CHECK与generation exhausted触发器。详见第770批报告第1节纠正。
+- 第770批本次追加的SQLite边界/同批资源写入回滚测试已通过Run #38：46452717230 / Job 141967271155 SUCCESS；adapter mock 15/15、Worker handler 173/173、SQLite compatibility 6/6，194项PASS。
+- 当前Worker候选HEAD：516f979e79bf7f9043dd2dba2f40d9959b5cd4af。Run #36/#37仅测试断言文本不匹配SQLite trigger实际错误，修正后Run #38通过。
+- **下一步唯一首要任务仍为第771批H1 canonical JSON/JCS实施契约与双端独立测试入口设计。** 不得直接使用stableJson/JSON.stringify伪造golden hash；必须明确domain/version、字段白名单、数组排序、JCS数字/字符串/Unicode/null/缺失语义，再建立APP/Worker逐字节golden测试。H1未冻结前不写Room、不H2 ACK、不H3 cleanup。
+- 真实D1 default-deny；上述均为候选Worker与Node内置SQLite/D1 API形状适配器CI，不代表Cloudflare D1/workerd或生产验证。
