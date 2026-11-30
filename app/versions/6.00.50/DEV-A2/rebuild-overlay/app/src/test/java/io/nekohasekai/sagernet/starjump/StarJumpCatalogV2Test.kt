@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StarJumpCatalogV2Test {
+    @Test fun appCredentialsUseVersionedJsonBodyAndDeduplicateTokens() {
+        val body = StarJumpApi.credentialsBody(
+            "device-12345678",
+            listOf("secret-token-a", "secret-token-b", "secret-token-a")
+        )
+        assertEquals(1, body.getInt("transport_version"))
+        assertEquals("device-12345678", body.getString("device_id"))
+        assertEquals(2, body.getJSONArray("tokens").length())
+        assertFalse(body.has("token"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidBodyCredentialDeviceId() {
+        StarJumpApi.credentialsBody("bad id", listOf("secret-token"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOversizedBodyCredentialSet() {
+        StarJumpApi.credentialsBody(
+            "device-12345678",
+            (0..100).map { "token-$it" }
+        )
+    }
     private fun response(
         complete: String = "true",
         generation: String = "7",
