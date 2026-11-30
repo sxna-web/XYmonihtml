@@ -128,3 +128,22 @@ H3继续BLOCKED / NOT FROZEN，当前三个硬阻塞：
 - 形成Chain raw scanner与严格Kryo解码器最小实现设计/测试夹具；
 - 形成SelectionCoordinator改造清单，逐个接管上述所有路径并明确锁/协程/跨进程策略；
 - 根据结果提出schema 11最小迁移草案，但不执行迁移、不改业务代码，直到影响分析/回滚和测试方案完整。
+
+
+## 11. 补充核验｜Worker event_id唯一性（同日追加）
+
+在本批首次归档后继续只读核对Worker候选分支，确认候选HEAD仍为69e6d87861c065d03075be92b98b7bd32f7e8679；读取Worker.js blob 5d766c2d9c4901aa894839a6645096f1bd6de9b8及候选migration blob 6fd62f714d28aa867a55d98aa3f44a57b13db23e。
+
+实际源码证据：
+- Worker newId()使用crypto.randomUUID().replace(/-/g, "")；appCatalogEventStatements和appCatalogBulkNodeEventStatements均使用newId()生成event_id。
+- APP-GROUP-SYNC-002候选DDL中app_admin_catalog_events以event_id为全局PRIMARY KEY，并另有UNIQUE(event_id,admin_user_id,generation)；device ACK表PRIMARY KEY(device_id,event_id)，并通过(event_id,admin_user_id,generation)复合外键绑定原始事件。
+- 因此Room pending/outbox以(deviceId,eventId)为主键与当前候选Worker的UUID event ID生成方式及候选DDL设计相符；此前“adminUserId未入PK”的风险应降级为需由双端fixture/集成测试持续验证的身份完整性约束，不再列为当前硬阻塞。adminUserId仍必须在查询、payload、scope校验和H3 canonical payload中逐项匹配。
+
+同时确认Worker ACK handler仍使用INSERT OR IGNORE，未比较既有result_hash；同device/event异hash重放可能保留首次hash却返回成功。该问题与Room PK是否包含adminUserId不同，仍是ACK端必须解决的独立幂等冲突问题。
+
+**修订后的当前硬阻塞：**
+1. Chain BLOB扫描需要raw projection与严格decoder，不能依赖吞掉KryoException的TypeConverter。
+2. selectedProxy所有写入入口尚未统一到SelectionCoordinator。
+3. Room v10 pending/outbox缺少明确多值pending reason/重试调度和原始canonical bytes稳定持久化证据；是否升级schema需先完成字段映射与回滚设计。
+
+本补充仅为候选Worker/DDL静态读取；没有运行Worker测试、SQLite/D1、没有执行SQL/DDL，也没有修改Worker/APP业务代码。
