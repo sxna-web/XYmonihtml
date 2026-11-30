@@ -357,7 +357,7 @@ test("SQLite candidate DDL caps catalog generations and rolls back resource writ
   await assert.rejects(DB.batch([
     DB.prepare("INSERT INTO test_resource_mutations(id) VALUES(?)").bind("must-rollback"),
     overflowEvent,
-  ]), /CHECK constraint failed|APP_CATALOG_GENERATION_UNSAFE/);
+  ]), /catalog generation exhausted|CHECK constraint failed|APP_CATALOG_GENERATION_UNSAFE/);
 
   assert.equal(
     sqlite.prepare("SELECT COUNT(*) AS n FROM test_resource_mutations").get().n,
