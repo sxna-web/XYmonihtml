@@ -1527,11 +1527,30 @@ test("APP Groups V2 fails closed on unsafe, negative, fractional, or nonnumeric 
     });
     const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
       body:{transport_version:1,schema_version:2,device_id:"device-unsafe-01",tokens:[]}});
-    assert.equal(res.status,500,JSON.stringify({current_generation,json}));
+    assert.equal(res.status,503,JSON.stringify({current_generation,json}));
     assert.equal(json.ok,false);
-    assert.match(json.error,/服务器处理失败/);
+    assert.equal(json.code,"APP_CATALOG_GENERATION_UNSAFE");
     assert.equal(json.data,undefined);
   }
+});
+
+test("APP Groups V2 fails closed on unsafe tombstone generation",async()=>{
+  const deviceId="device-tombstone-unsafe";
+  const db=mockDb({
+    appFreeGrants:[{device_id:deviceId,admin_user_id:"admin-tombstone"}],
+    appGroups:[{id:"free-tombstone",admin_user_id:"admin-tombstone",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"admin-tombstone",current_generation:10}],
+    deviceAdminSyncRows:[{device_id:deviceId,admin_user_id:"admin-tombstone",applied_generation:10,snapshot_hash:"a".repeat(64)}],
+    catalogTombstones:[{event_id:"evt-unsafe-generation",admin_user_id:"admin-tombstone",
+      generation:Number.MAX_SAFE_INTEGER+1,resource_type:"node",group_id:"free-tombstone",node_id:"node-unsafe",
+      created_at:1000,delete_after:87400}],
+    serverTime:90000,
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:deviceId,tokens:[]}});
+  assert.equal(res.status,503,JSON.stringify(json));
+  assert.equal(json.code,"APP_CATALOG_GENERATION_UNSAFE");
+  assert.equal(json.data,undefined);
 });
 
 test("APP FREE-only snapshot accepts an empty token list in body transport v1",async()=>{
