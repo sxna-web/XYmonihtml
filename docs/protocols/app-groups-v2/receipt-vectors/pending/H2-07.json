@@ -1,0 +1,28 @@
+{
+  "vector_id": "H2-07",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prior_receipt": {
+      "generation": 8,
+      "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "retry_after_restart": true,
+    "transport_response_lost": true
+  },
+  "expected_behavior": {
+    "result": "replay_existing_receipt",
+    "stored_generation": 8,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": true,
+    "ack_generation": 8,
+    "ack_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "notes": [
+    "Room事务已提交但响应丢失，进程重启后必须从持久化回执重放同一generation/H1摘要；不得重新生成或覆盖回执。"
+  ]
+}
