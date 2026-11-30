@@ -28,7 +28,7 @@ internal object StarJumpDeviceIdentity {
     fun getOrCreate(context: Context): String {
         val appContext = context.applicationContext
         val directory = appContext.noBackupFilesDir
-        if (!directory.exists() && !directory.mkdirs()) {
+        if (!directory.exists() && !directory.mkdirs() && !directory.exists()) {
             error("DEVICE_IDENTITY_STORE_UNAVAILABLE")
         }
         val atomicFile = AtomicFile(File(directory, ID_FILE))
