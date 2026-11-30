@@ -536,3 +536,24 @@ SelectionCoordinator统一接管所有selectedProxy/manual flag写入口；持�
 pending候选：pendingReasonsJson、attemptCount、lastAttemptAt、nextAttemptAt、lastErrorClass、rowVersion。
 outbox候选：canonicalBytes、ackConfirmedAt、lastErrorClass、rowVersion。
 旧outbox缺少原始canonicalBytes时禁止从cleanupOutcomeJson猜测重建并重发；必须阻断并进入版本化恢复流程。先做schema10字段映射与schema diff，未证明必要前不做migration。
+
+
+## 16. 第747批实证补充｜APP多进程与Chain原始格式
+
+第747批报告：docs/audits/StarJump_APP_DEV-A2第747批多进程选择竞态Chain严格解码与Room10字段实证审计_2026-11-30.md。
+
+### 16.1 多进程选择保护
+
+DEV-A2 Manifest已确认QuickToggleShortcut、QuickEnable/DisableShortcut、ProxyService、VpnService、TileService、BootReceiver和Room MultiInstanceInvalidationService使用`:bg`进程；QuickToggleShortcut在该进程直接写selectedProxy/manual flag。DataStore选择值位于PublicDatabase，H3实体位于独立SagerDatabase。Room多实例失效通知不是互斥锁；进程内Mutex不能保护跨进程写入。
+
+因此H3必须采用跨进程共享锁覆盖选择快照、preflight和Room commit，或把选择状态迁入SagerDatabase并处理备份/升级兼容。所有选择写入者必须共同遵守协调器；否则fail closed。
+
+### 16.2 Chain原始格式
+
+schema10确认`proxy_entities.chainBean`为BLOB，Chain类型为8。ChainBean版本1格式包含version、length、Long ID列表；随后AbstractBean footer包含extraVersion、name、customOutboundJson、customConfigJson。旧版本分支存在，但负length、未知未来version、footer版本和尾随数据没有严格校验；KryoConverters吞掉KryoException并默认初始化。
+
+H3扫描必须用raw projection绕过TypeConverter，严格验证完整ChainBean和footer，所有Chain行在同一Room read transaction完整解码；任何异常都不能产生scan_complete=true。
+
+### 16.3 Room v10实证字段
+
+pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见第747批报告。schema11仍是候选，不执行migration。
