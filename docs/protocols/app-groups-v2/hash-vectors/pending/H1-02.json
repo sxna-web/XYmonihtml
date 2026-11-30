@@ -40,7 +40,7 @@
             "protocol": "trojan",
             "server": "a.example",
             "port": 443,
-            "uri": "trojan://a",
+            "uri": "trojan://password@a.example:443#A",
             "tier": null
           }
         ]
