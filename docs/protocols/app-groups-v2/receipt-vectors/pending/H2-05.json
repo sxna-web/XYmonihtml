@@ -1,0 +1,24 @@
+{
+  "vector_id": "H2-05",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "snapshot_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "prior_receipt": {
+      "generation": 9,
+      "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "expected_behavior": {
+    "result": "reject_generation_regression",
+    "stored_generation": 9,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": true
+  },
+  "notes": [
+    "已有generation 9回执；较低generation 8不得回退或覆盖。设备与管理员作用域保持不变。"
+  ]
+}
