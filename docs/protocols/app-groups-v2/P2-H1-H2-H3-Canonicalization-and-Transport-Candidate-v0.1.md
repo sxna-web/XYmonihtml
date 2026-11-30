@@ -580,3 +580,15 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - H3在FileLock内读取selection快照，并在单个Room事务中完成Chain raw scan、preflight、删除、outbox与pending CAS。
 - Room v11候选字段、历史outbox缺canonicalBytes阻断策略和测试矩阵详见报告。
 - 本批只设计，不创建Coordinator代码、Room migration或测试；H3继续BLOCKED / NOT FROZEN。
+
+
+## 19. 第750批双端冻结证据复核
+
+第750批报告：docs/audits/StarJump_APP_DEV-A2第750批H1H2H3双端冻结证据与P1实现缺口审计_2026-11-30.md。
+
+- P1 StarJumpApi仅redeem/resolve/links/version，无Groups V2 GET/ACK调用；StarJumpCatalogV2仅为严格parser，没有JCS/canonical bytes/SHA生成。
+- parser整数仅限制Long范围，未限制JavaScript safe integer；2^53+1边界需补拒绝测试。
+- Room v10 hash字段是预留，没有H1/H2/H3生成/持久化/重放业务调用链。
+- Worker GET V2不生成snapshot_hash；ACK只验证64位hex，不重新计算内容hash；H2同代异hash可覆盖，H3异hash仍可能被INSERT OR IGNORE静默接受。
+- 13个pending向量逐文件read-back均保持pending_cross_implementation、canonicalization_version=null、无expected bytes/SHA。
+- H1/H2/H3全部继续BLOCKED / NOT FROZEN；不得生成猜测golden hash或启用异hash冲突语义。
