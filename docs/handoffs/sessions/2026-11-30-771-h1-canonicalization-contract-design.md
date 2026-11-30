@@ -46,7 +46,7 @@
 ## 5. 实施契约核心建议
 
 - 每admin独立H1；canonicalizer构造root envelope：domain `starjump.app.groups.h1`、version整数1、admin_user_id、generation、groups。
-- vector metadata canonicalization_version建议使用字符串"1"，映射payload version=1。
+- vector metadata canonicalization_version采用profile候选文档定义的字符串`h1-jcs-v1`，映射payload version=1。
 - group/node字段白名单严格沿用P2；groups/nodes/card_ids/entitlement_ids按ASCII ID升序；重复ID拒绝。
 - JCS对象键UTF-16 code unit排序；generation/port限制safe integer；严格UTF-8；拒绝未配对surrogate；不做NFC/NFD归一。
 - optional missing/null归一null；空字符串保留，但业务规定非空白字段须前置拒绝。
