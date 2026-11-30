@@ -420,3 +420,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - H3首次处理mapping缺失推荐blocked_by_mapping_conflict，不新生成already_absent成功ACK；已有terminal outbox原样重放。
 - P1 parser Long范围未限制JS safe integer，2^53+1需拒绝。
 - H1/H2/H3继续BLOCKED / NOT FROZEN；第752批按确认修订协议/schema，不猜hash。
+
+
+## 第752批续接｜H2回执向量拆分与H3缺失映射Fail-Closed（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第752批H2回执向量拆分与H3缺失映射FailClosed协议修订_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-752-app-dev-a2-h2-h3-protocol-decision.md。
+- 用户已授权按推荐方案继续：H2仅为device/admin/generation/H1 snapshot_hash应用回执，不独立生成H2 SHA；H2-01..04改为receipt behavior vectors。
+- H3首次缺失精确remote mapping必须blocked_by_mapping_conflict，不新生成already_absent成功hash/ACK；已有terminal outbox原样重放。
+- H2旧hash fixtures已退役；新receipt schema要求APP与Worker双端证据。H1/H3 hash schema仅接受H1/H3。
+- H1/H2/H3仍BLOCKED / NOT FROZEN；第753批先机器校验schema/fixtures与兼容矩阵，再决定业务实现，不把文档修改当成功能完成。
