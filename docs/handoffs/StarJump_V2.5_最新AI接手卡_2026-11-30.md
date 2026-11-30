@@ -287,3 +287,22 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 1. 精确复核H3 group/node tombstone清理的本地对象边界：远端映射、ProxyGroup、ProxyEntity、手动节点、共享来源和其他管理员引用；形成outcome状态表。
 2. 逐字段核对H1白名单与P1 parser DTO，完善13个pending向量和负向拒绝样例。
 3. 再形成Kotlin与Worker独立JCS实现/互操作测试计划；P2冻结前不改业务代码。
+
+
+---
+
+## 第742批续接｜DEV-A2 H3墓碑清理本地对象边界复核（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第742批H3墓碑清理本地对象所有权与保留边界审计_2026-11-30.md`，commit `a4b3eb714df0ee7e08633018a69b815578d93208`。
+- 会话：`docs/handoffs/sessions/2026-11-30-742-app-dev-a2-h3-cleanup-boundaries.md`，commit `bd6270200cde278c24d9c278ad95bc5f274680e8`。
+- P1源码确认：remote node map是ProxyEntity远端所有权唯一证据；未映射节点不得按名称/URI推断删除。
+- ChainBean以BLOB保存ProxyEntity ID列表且无SQL FK；被chain引用的ProxyEntity不能直接删除。GroupManager.deleteGroup会删除整组所有ProxyEntity；reserved group的clear/delete被保护，不能直接复用为墓碑清理。
+- 混合本地节点/chain引用时，group是否demote为本地组、node如何脱离远端组保留尚无产品规则。H3仍BLOCKED / NOT FROZEN。
+- P2候选规范已补充第742批本地对象清理边界；没有修改业务代码。
+- 未运行Android/Room/Worker/JCS测试；未连接D1、未执行SQL/DDL、未读Secrets、未部署/merge/cherry-pick。
+
+### 第743批唯一首要任务
+1. 明确H3 tombstone遇到混合本地节点和ChainBean引用时的保留/转本地产品规则；形成精确outcome状态表。
+2. 设计chain引用扫描、remote map清理、ProxyEntity/ProxyGroup处理与H3 outbox hash在同一Room事务中的顺序。
+3. 补充H1 safe integer边界负向样例与parser Long边界一致性要求。
+4. 继续不改业务代码、不触碰Worker/D1/生产。
