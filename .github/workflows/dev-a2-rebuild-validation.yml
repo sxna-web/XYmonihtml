@@ -132,6 +132,8 @@ jobs:
           VERIFY="$RUNNER_TEMP/patch-verify"
           OUT="$RUNNER_TEMP/dev-a2-output"
           mkdir -p "$OUT"
+          # Test harness is validation-only and is not part of the deliverable source tree.
+          rm -rf "$PROJECT/dev-a2-tests"
           git -C "$PROJECT" add -A
           git -C "$PROJECT" add app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
@@ -145,9 +147,9 @@ jobs:
           git -C "$VERIFY" apply "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
           diff -qr "$VERIFY" "$PROJECT" \
             --exclude=.git --exclude=.gradle --exclude=build --exclude=local.properties \
-            --exclude=libcore.aar --exclude=dev-a2-tests
+            --exclude=libcore.aar
           (cd "$PROJECT" && zip -qr "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip" . \
-            -x '.git/*' '.gradle/*' '**/build/*' '**/__pycache__/*' '*.pyc' 'local.properties' 'dev-a2-tests/*')
+            -x '.git/*' '.gradle/*' '**/build/*' '**/__pycache__/*' '*.pyc' 'local.properties')
           (
             cd "$OUT"
             sha256sum StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip \
