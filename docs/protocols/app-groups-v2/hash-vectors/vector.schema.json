@@ -208,13 +208,13 @@
           "$ref": "#/$defs/nullableString"
         },
         "name": {
-          "$ref": "#/$defs/nullableString"
+          "$ref": "#/$defs/nullableNonBlankString"
         },
         "protocol": {
-          "$ref": "#/$defs/nullableString"
+          "$ref": "#/$defs/nullableNonBlankString"
         },
         "server": {
-          "$ref": "#/$defs/nullableString"
+          "$ref": "#/$defs/nullableNonBlankString"
         },
         "port": {
           "$ref": "#/$defs/port"
@@ -501,6 +501,17 @@
         "test_path",
         "test_name",
         "verified_at"
+      ]
+    },
+    "nullableNonBlankString": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/null"
+        },
+        {
+          "type": "string",
+          "pattern": "\\S"
+        }
       ]
     }
   }
