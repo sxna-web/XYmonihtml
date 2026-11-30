@@ -101,3 +101,16 @@ APP候选分支相关提交按顺序：
 - 本地静态补丁模拟确认每个替换点唯一匹配；Python复核VMess JSON payload可解码。未执行本地Gradle/Android测试。
 - Run #96 46445565117被并发策略取消；最新Run #97 46445982056，HEAD 498498878e11778a14ddf796de15aa53167e40f0，截至本补记仍pending/queued。
 - 下一步唯一首要任务：核验Run #97最终job、JUnit XML、Release compile、patch round-trip、ZIP/SHA和Artifact；失败按首个真实异常继续修复。不得声称测试通过。
+
+
+## 10. Run #97最终结果与Artifact复验
+
+- Run #97 46445982056 / Job 141943579180 最终SUCCESS；候选HEAD 498498878e11778a14ddf796de15aa53167e40f0。
+- Steps：Room Schema 11、Kotlin unit tests、Release Kotlin compile-only、候选patch构建/round-trip、source ZIP integrity/SHA和Artifact上传全部SUCCESS。
+- 下载JUnit报告Artifact 15392105666并解析XML：CatalogV2 22、SnapshotApplyPlanner 13、RemoteNodeParser 10；45/45 PASS，0 failures/errors/skipped。VLESS、Trojan、VMess、SS正向URI解析测试均通过。
+- 下载候选Artifact 15391925926（2,293,758 bytes）；外层SHA-256 99aa51e2a15d068e8b6c292b1c921459a0f4392058ae2894fdefcbf3ddaf859f。
+- 内层源码ZIP 2,408,148 bytes，SHA-256 a0ac16b8789af2896c65a00370c5b9b027ed6d9128a4b1c1fb9952b118816f6a，788 entries，ZIP integrity PASS，包含Room schema 11.json。
+- 内层patch 108,392 bytes，SHA-256 2444ecc370316784264e20d54df71ce695f69a9c45fd1104481d0ceeae7c57a0。下载后SHA256SUMS全部匹配；CI已通过patch apply-check/apply/round-trip。
+- 报告Artifact 15392105666，4,179 bytes，SHA-256 a4b7c92c2511962674894c7433ee7cb02b1fa50ed2f1a09f940d4806e6ecf69a。
+- Artifact是候选源码ZIP+patch+checksums，不是APK；没有真机、Room instrumentation、真实D1、生产Worker或APP↔Worker端到端验证。
+- 本批报告追加commit：9b55fde50b9895e2052b2d43f856bf977b56c936。下一步：审计并冻结H1 canonical JSON/JCS字段白名单、排序、数字/字符串编码和APP/Worker双端golden vectors；冻结前不写Room、不hash/H2、不ACK、不H3 cleanup。
