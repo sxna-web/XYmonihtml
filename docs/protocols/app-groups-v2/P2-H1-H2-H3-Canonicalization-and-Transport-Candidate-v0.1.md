@@ -244,3 +244,42 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 ## 9. 本批禁止事项
 
 不修改 APP/Worker 业务源码、API handler、DDL、migration、Secrets/bindings；不连接真实 D1；不执行 SQL/PRAGMA/DDL/DML；不部署、不 merge/cherry-pick；不启用 H2/H3 异hash 409；不移除旧 query 兼容入口；不生成可安装 APK。
+
+
+## 10. P1 Room 本地对象清理边界补充（第742批静态复核）
+
+以下结论来自P1源码ZIP内的 `ProxyGroup.kt`、`ProxyEntity.kt`、`GroupManager.kt`、`StarJumpDynamicCatalogEntity.kt` 与 Room schema v10；它们是静态源码事实，不代表墓碑清理已经实现。
+
+### 10.1 可证明的所有权线索
+
+- `ProxyGroup.starJumpRemote` 标识远端动态分组；`starJumpBuiltIn` 是旧内置/历史保留标记，二者不能混用。
+- `StarJumpRemoteGroupMapEntity` 通过 `deviceId + adminUserId + remoteGroupId` 映射到唯一 `localGroupId`；其外键指向 `proxy_groups`，删除父 group 会级联删除 group map。
+- `StarJumpRemoteNodeMapEntity` 通过 `deviceId + adminUserId + remoteGroupId + remoteNodeId` 映射到唯一 `localProxyId`；其外键指向 remote group map 和 `proxy_entities`，删除映射父项会级联删除 node map。
+- `proxy_entities` 没有 `starJumpRemote` 或来源所有者列；当前唯一可验证的远端节点所有权证据是对应的 `starjump_remote_node_map` 行。**没有映射行的 ProxyEntity 必须视为本地/非本批远端所有数据，不得按名称、URI或相似内容推断并删除。**
+- `ProxyGroup` 的 `GroupManager.clearGroup()` 和 `deleteGroup()` 会拒绝操作 `isStarJumpReservedGroup()`；`deleteGroup()` 的普通路径会删除该 group 下全部 ProxyEntity，不适合直接用于可能混有本地节点的远端墓碑。
+- `ChainBean.proxies` 保存 ProxyEntity ID 列表，序列化在 `chainBean` BLOB 内，没有数据库外键。删除被 chain 引用的 ProxyEntity 会破坏用户自定义链式配置；必须先检查引用，不能只看 remote node map。
+- 当前源码搜索只发现 `starJumpRemote` 在实体与 GroupManager 防护中的使用，没有墓碑清理调用链或自动“转本地”逻辑。
+
+### 10.2 H3 group/node 清理安全矩阵（候选，不冻结）
+
+| 事件 | 本地状态 | 安全动作候选 | ACK |
+|---|---|---|---|
+| group tombstone | 精确 group map 存在；该组全部 ProxyEntity 都有精确 remote node map，且无 chain 引用 | 事务内删除精确远端 ProxyEntity、group 与映射；不得调用会无差别删除节点的通用路径 | 完成后可候选 deleted |
+| group tombstone | 组内存在没有 remote node map 的 ProxyEntity | 视为本地/手动/历史数据；禁止整组删除。是否将 group demote 为普通本地组尚待产品规则与实现方案确认 | 未决定保留策略前不 ACK |
+| group tombstone | 任一远端 ProxyEntity 被 ChainBean 引用 | 不得直接删除该 ProxyEntity或改写用户 chain；需要明确“保留为本地节点/迁移到本地组/阻塞待处理”的产品规则 | 规则确认并安全完成前不 ACK |
+| group tombstone | group map 不存在，但同名或同标记 ProxyGroup 仍存在 | 不得按名称/标记猜测归属；若出现映射/标记不一致，进入完整性异常处理 | 不 ACK，待修复 |
+| node tombstone | 精确 node map 与对应 ProxyEntity 存在，且该 ProxyEntity未被 ChainBean 引用 | 仅删除精确映射拥有的 ProxyEntity；不得删除同名节点或其他组节点 | 完成后可候选 deleted |
+| node tombstone | 精确 node map存在，但 ProxyEntity 被 ChainBean 引用 | 不删 ProxyEntity、不改写 chain；需明确本地保留与分组展示策略 | 规则确认前不 ACK |
+| node tombstone | 精确 node map不存在 | 不删除任何 ProxyEntity；仅在确认没有映射不一致后可候选 already_absent | 可候选 already_absent |
+| group/node tombstone | 同一资源已有更高 generation upsert | 不执行旧删除；保留新资源 | 可候选 superseded_by_newer_generation |
+
+### 10.3 必须保持的限制
+
+1. `starJumpBuiltIn=true` 的历史内置组不得被远端墓碑清理；不能把旧组自动认领为 remote group。
+2. 只有精确 remote map 能证明某个本地 ProxyEntity 由该远端资源拥有；无映射节点一律保留。
+3. 不得调用 `GroupManager.deleteGroup()` 或 `clearGroup()` 处理远端墓碑后再假设它会区分手动节点；前者会删组内全部节点，且两者会对 reserved group 直接 return。
+4. 删除 ProxyEntity 前必须检查 `ChainBean.proxies` 的引用；chain 配置是用户本地数据，不得为完成远端墓碑而静默改写。
+5. 如果组内混有本地节点，是否将 `starJumpRemote` 清零并保留为普通本地组，属于需要明确写入产品规则的行为，不能由清理代码自行猜测。
+6. H3 outcome 至少需要覆盖“远端清理完成”“已不存在”“被新代替”；若保留本地对象，必须定义可重放的明确 outcome，且不能把“远端映射删除”谎称成“本地节点完全删除”。
+
+**结论：H3 仍 BLOCKED / NOT FROZEN。** 当前P1实体足以确认远端映射的精确身份，但不足以决定混合本地节点、chain引用节点的最终保留/迁移体验。该产品行为明确前，不生成相应H3 golden vector、不写清理业务代码、不 ACK 不确定结果。
