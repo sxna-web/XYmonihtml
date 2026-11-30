@@ -10,20 +10,21 @@
 
 ## 最新批次
 
-- 第727批报告：docs/audits/StarJump_Worker49第727批Manifest版本兼容信任链与Readiness状态传播审计_2026-11-30.md
-- 第727批会话：docs/handoffs/sessions/2026-11-30-727-worker49-manifest-trust-lineage-readiness.md
-- Manifest v0.2.3：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.3.json
+- 第728批报告：docs/audits/StarJump_Worker49第728批Manifest版本链签名闭包与Readiness真值表复核_2026-11-30.md
+- 第728批会话：docs/handoffs/sessions/2026-11-30-728-worker49-manifest-version-trust-readiness-matrix.md
+- Manifest v0.2.4：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
 - Runtime Evidence record v0.1.2：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.2.json
-- 报告创建commit：b8966212e7cfd85038073a86b2c82a17f6168086
-- 会话创建commit：1aeb9c29f0ed31bf89aa5c1a1770803f742c66e8
+- 报告创建commit：cc8ac0460e5252401a24b715a0ece3dd9aa36621
+- 会话创建commit：5dbb87535d22b4fb009e0cc753eb907872966440
 
-## 第727批结论
+## 第728批结论
 
-- Manifest版本链已核对；0.2.3固定Runtime record 0.1.1精确blob SHA。消费者必须pin path/version/blob SHA，禁止implicit latest/fallback/downgrade。
-- 新增离线trust root/collector key registry/key rotation/revocation/签名payload设计；没有创建密钥、registry或读取Secrets。
-- 修正node_sync_logs与A/B/C的过度耦合：它属于Worker sync-route compatibility gate，不属于GET V2 catalog A/B/C依赖；但若Worker bundle包含sync routes，整体部署必须满足该gate。
-- 所有非TRUSTED_CURRENT状态均fail closed；能力依赖按各自闭包传播，Worker整体部署另按bundle route闭包计算。
-- node_sync_logs三列当前真实数据库状态UNKNOWN，Worker sync-route gate仍BLOCKED。
+- v0.2.4修正runtime record版本引用，精确pin 0.1.2 blob SHA ddadc88fee6601427eb6753f4f0baaf0a920abe5。
+- 增加Manifest与Runtime record版本链及精确blob pin策略；禁止implicit latest/fallback/downgrade。
+- 增加A/B/C和Worker sync-route/overall deploy readiness真值表。
+- node_sync_logs不属于GET V2 catalog A/B/C依赖；单独阻断sync-route兼容，且若Worker bundle包含同步routes则阻断整体部署。
+- trust root/key registry仍未配置；没有生成密钥；没有签名runtime evidence。
+- node_sync_logs三列当前真实D1状态UNKNOWN，Worker sync-route gate BLOCKED。
 
 ## 永久安全边界
 
@@ -33,14 +34,13 @@
 - 不擅自新增node_sync_logs扩列迁移。
 - APP版本基线仍为6.00.50 DEV。
 
-## 第728批唯一首要任务
+## 第729批唯一首要任务
 
-独立复核v0.2.3/runtime record v0.1.2：
-1. source refs、runtime record精确blob SHA、trust registry pin和签名payload闭包。
-2. 版本pin/兼容规则和禁止降级策略。
-3. A/B/C与Worker overall deployment gate完整状态真值表。
-4. 保持离线，不连接D1、不创建密钥、不实现collector/readiness代码。
-5. node_sync_logs继续BLOCKED_FAIL_CLOSED。
+最终跨文档一致性审计：
+1. 统一manifest 0.2.4、runtime record 0.1.2、A/B/C/Worker gate和Batch77 default-deny引用。
+2. 检查状态真值表是否有不可能READY组合或遗漏状态。
+3. 定义只读证据采集的人工操作/输出交接模板，但不连接D1、不创建密钥。
+4. node_sync_logs继续BLOCKED_FAIL_CLOSED。
 
 ## 基础入口
 
@@ -48,5 +48,5 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-11-30-727-worker49-manifest-trust-lineage-readiness.md
-- 第726批报告：docs/audits/StarJump_Worker49第726批RuntimeEvidence目标绑定哈希确定性与FailClosed审计_2026-11-30.md
+- 最近会话：docs/handoffs/sessions/2026-11-30-728-worker49-manifest-version-trust-readiness-matrix.md
+- 第727批报告：docs/audits/StarJump_Worker49第727批Manifest版本兼容信任链与Readiness状态传播审计_2026-11-30.md
