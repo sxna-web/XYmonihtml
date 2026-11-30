@@ -1,0 +1,19 @@
+{
+  "vector_id": "H3-05",
+  "hash_kind": "H3",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "event_id": "event_001",
+    "generation": 8,
+    "resource_type": "group",
+    "group_id": "group_a",
+    "node_id": null,
+    "outcome": "already_absent"
+  },
+  "notes": [
+    "与 H3-01 同一 event identity、不同 cleanup outcome；必须产生不同 canonical bytes/hash，服务端不得静默当成相同 ACK。"
+  ]
+}
