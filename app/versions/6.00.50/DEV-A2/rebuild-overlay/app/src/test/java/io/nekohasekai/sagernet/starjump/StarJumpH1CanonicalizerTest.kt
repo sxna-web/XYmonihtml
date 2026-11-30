@@ -217,6 +217,22 @@ class StarJumpH1CanonicalizerTest {
     }
 
     @Test
+    fun rejectsMoreThanOneFreeGroupForAnAdministrator() {
+        val original = catalog("H1-05")
+        val freeGroup = original.groups.single()
+        val second = freeGroup.copy(
+            id = "group_free_2",
+            nodes = freeGroup.nodes.map { it.copy(id = "node_free_2") }
+        )
+        val invalid = original.copy(groups = listOf(freeGroup, second))
+        try {
+            StarJumpH1Canonicalizer.canonicalBytes(invalid)
+            throw AssertionError("multiple FREE groups accepted")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
     fun rejectsUnpairedSurrogateAndDuplicateIdentity() {
         val original = catalog("H1-06")
         val group = original.groups.first()
