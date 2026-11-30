@@ -1767,3 +1767,18 @@
 - owner-transfer仍缺固定16 JSON binds、old/new全组snapshot与双边刷新；ACK H2/H3冲突保护缺失，readiness未在state初始化前执行。
 - 本批只读源码审计+文档新增；未改业务代码/DDL/test/workflow，未执行SQL/测试，未连接真实D1，未改Secrets/bindings，未merge/cherry-pick/deploy。
 - **第722批优先：**回读JSON并执行本地纯文本JSON解析/manifest对象计数核验（不访问D1）；随后补齐基础业务表完整schema证据与source contract。若需候选代码/test实施，先取得用户明确授权。Batch77 default-deny持续。
+
+
+---
+
+## 第722批最新接手更新｜Manifest核验与基础表证据分层（2026-11-30）
+
+- 最新报告：docs/audits/StarJump_Worker49第722批SchemaManifest逐项核验与基础业务表证据分层审计_2026-11-30.md。
+- 最新会话：docs/handoffs/sessions/2026-11-30-722-worker49-manifest-verification-and-base-schema-evidence.md。
+- main第722批归档提交SHA见本节后续回读/提交记录；本节更新后以GitHub实际HEAD为准。
+- main起始HEAD `05263d10209bedde4757172ecd75d0f042b3dd09`；candidate HEAD `69e6d87861c065d03075be92b98b7bd32f7e8679`；compare diverged，candidate ahead894/behind654，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- 002 manifest核验：JSON parse PASS；4表/4索引/12 triggers对象名称集合完全一致；逐表列/约束和trigger语义静态核验未发现立即修订项。
+- 历史Staging快照（2026-11-28）补充app_groups完整定义及多张基础表CREATE TABLE；不得视为当前运行时或生产schema。旧Worker字段清单和foreign_keys=OFF fixture仅辅助参考。
+- candidate migration目录目前无003。B ACK/H2/H3 blocked；C owner-transfer blocked。
+- 第723批第一优先：candidate Worker SQL引用列逐表提取，并与历史Staging快照/旧静态清单做差异矩阵；明确历史快照之后新增/变更/未知列。随后再决定manifest是否需要0.2 evidence metadata。
+- 安全边界：只读；不执行SQL/D1，不读取Secrets/bindings，不启动Miniflare/workerd，不改业务代码/DDL/test/workflow，不整体merge/部署。任何候选实现仍需用户明确授权。
