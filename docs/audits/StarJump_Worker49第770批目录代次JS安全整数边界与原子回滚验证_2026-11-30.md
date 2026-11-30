@@ -122,3 +122,12 @@ generation分配触发器在当前generation已达到MAX_SAFE_INTEGER时，先�
 - 用户无需下载、上传或手动运行任何文件。
 - 本批只写入Worker候选分支与隔离测试；没有更新main中的业务代码。
 - 真实D1 default-deny；未执行生产SQL/PRAGMA/DDL/DML、未读Secrets、未部署、未merge/cherry-pick。
+
+
+## 10. 后续复验补充（Run #38）
+
+- 在既有Run #34 / Run #321成功基础上，追加的SQLite safe-integer边界/批次回滚测试通过Worker Auth49 Run #38：46452717230，Job 141967271155 SUCCESS。
+- 当前候选HEAD：516f979e79bf7f9043dd2dba2f40d9959b5cd4af。
+- 最新Run #38汇总：adapter mock 15/15、Worker handler integration 173/173、SQLite-backed compatibility 6/6；总计194项通过，0失败/跳过。
+- Run #36 46452440643与Run #37 46452619506失败仅为测试断言没有匹配SQLite trigger的真实错误文本（catalog generation exhausted / applied generation exceeds catalog）；修正断言后Run #38通过，不是generation安全门禁失效。
+- Run #38为候选分支CI + Node内置SQLite/D1 API形状适配器，不代表真实Cloudflare D1、workerd或生产验证。未连接D1、未部署。
