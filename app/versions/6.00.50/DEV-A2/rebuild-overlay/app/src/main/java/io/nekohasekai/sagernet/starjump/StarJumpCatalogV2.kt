@@ -178,7 +178,7 @@ data class StarJumpCatalogV2(
         }
         private fun JsonElement.integer(k: String): Long {
             require(isJsonPrimitive && asJsonPrimitive.isNumber) { "$k must be a JSON number" }
-            val n = try { BigDecimal(asString).toBigIntegerExact() } catch (_: Exception) { error("$k must be an integer") }
+            val n = try { BigDecimal(asString).toBigIntegerExact() } catch (_: Exception) { throw IllegalArgumentException("$k must be an integer") }
             require(n.bitLength() <= 63) { "$k is outside Long range" }; return n.toLong()
         }
         private fun JsonObject.stringList(k: String): List<String> {
