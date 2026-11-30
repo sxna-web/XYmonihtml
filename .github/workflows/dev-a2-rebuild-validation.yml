@@ -88,6 +88,13 @@ jobs:
           # silently pass CI without entering the rebuilt source artifact.
           cp -a "$OVERLAY/app/src/main/." "$PROJECT/app/src/main/"
           cp -a "$OVERLAY/app/src/test/." "$PROJECT/app/src/test/"
+          # Preserve the established JDK21 reflection and V2Ray parser compatibility fixes.
+          python3 "$OVERLAY/dev-a2-tests/apply_jvm_socket_reflection_fix.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt"
+          python3 "$OVERLAY/dev-a2-tests/guard_v2ray_parser_logging.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
+          python3 "$OVERLAY/dev-a2-tests/patch_v2ray_core_uri_parser.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
           mkdir -p "$PROJECT/dev-a2-tests"
           cp "$OVERLAY/dev-a2-tests/test_room_v10_migration.py" "$PROJECT/dev-a2-tests/"
           grep -q 'testImplementation("junit:junit:4.13.2")' "$PROJECT/app/build.gradle.kts" || \
@@ -182,7 +189,8 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogPreflightTest.xml
-          echo "Verified StarJumpCatalogPreflightTest JUnit report is present."
+          test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncCoordinatorTest.xml
+          echo "Verified StarJumpCatalogPreflightTest and StarJumpCatalogSyncCoordinatorTest JUnit reports are present."
 
       - name: Upload Kotlin test reports for diagnosis
         if: always()
@@ -238,6 +246,9 @@ jobs:
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogPreflight.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementStore.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogPreflightTest.kt'
+            unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinatorTest.kt'
+            unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt'
+            unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt'
             sha256sum -c SHA256SUMS.txt
           )
           echo "## DEV-A2 phase-1 candidate" >> "$GITHUB_STEP_SUMMARY"
