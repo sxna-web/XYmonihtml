@@ -60,7 +60,7 @@ object StarJumpApi {
 
     internal fun bodyCredentials(deviceId: String, tokens: List<String>): BodyCredentials {
         require(Regex("^[A-Za-z0-9_-]{8,80}$").matches(deviceId)) { "INVALID_DEVICE_ID" }
-        require(tokens.size <= 100 && tokens.all { it.isNotBlank() && it.length <= 200 }) {
+        require(tokens.size <= 100 && tokens.all { it.isNotBlank() && it == it.trim() && it.length <= 200 }) {
             "INVALID_ENTITLEMENT_TOKENS"
         }
         return BodyCredentials(1, deviceId, tokens.distinct())
