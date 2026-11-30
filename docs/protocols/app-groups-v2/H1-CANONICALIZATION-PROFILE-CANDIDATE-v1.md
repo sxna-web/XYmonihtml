@@ -204,3 +204,12 @@ strict entitlement read → device-scoped ownership snapshot → Groups V2 fetch
 4. 冻结前完成独立协议复核与回滚准备。
 
 本节不将profile状态改为FROZEN，不授权Room业务写入/H2 ACK/H3 cleanup。
+
+
+## 14. 第780批H1生产者/消费者职责复核（2026-12-01）
+
+- APP是当前H1生产者：Preflight在validated snapshot/Planner之后生成每admin canonical bytes与SHA；尚未持久化。
+- Worker.js当前不运行H1 canonicalizer；ACK只接收和保存caller hash。Worker模块的独立canonicalizer用于golden-vector互操作测试。
+- 推荐维持APP生成、Worker存储opaque receipt；明确该hash是APP报告，不是服务端对目录内容的独立证明，也不是授权凭证。
+- 如需Worker重算，需另行设计一致generation快照、服务端目录投影、ACK CAS与并发/历史generation处理。
+- 推荐职责待项目负责人确认；H1 profile保持CANDIDATE / NOT FROZEN。
