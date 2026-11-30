@@ -5,7 +5,7 @@
 
 CREATE TABLE IF NOT EXISTS app_admin_catalog_state (
     admin_user_id TEXT PRIMARY KEY NOT NULL,
-    current_generation INTEGER NOT NULL DEFAULT 0 CHECK (current_generation >= 0),
+    current_generation INTEGER NOT NULL DEFAULT 0 CHECK (current_generation BETWEEN 0 AND 9007199254740991),
     updated_at INTEGER NOT NULL
 );
 
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS app_admin_catalog_state (
 CREATE TABLE IF NOT EXISTS app_admin_catalog_events (
     event_id TEXT PRIMARY KEY NOT NULL,
     admin_user_id TEXT NOT NULL,
-    generation INTEGER NOT NULL CHECK (generation > 0),
+    generation INTEGER NOT NULL CHECK (generation BETWEEN 1 AND 9007199254740991),
     event_kind TEXT NOT NULL CHECK (event_kind IN ('upsert', 'tombstone')),
     resource_type TEXT NOT NULL CHECK (resource_type IN ('group', 'node')),
     group_id TEXT NOT NULL,
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS app_admin_catalog_events (
 CREATE TABLE IF NOT EXISTS app_device_admin_sync_state (
     device_id TEXT NOT NULL,
     admin_user_id TEXT NOT NULL,
-    applied_generation INTEGER NOT NULL DEFAULT 0 CHECK (applied_generation >= 0),
+    applied_generation INTEGER NOT NULL DEFAULT 0 CHECK (applied_generation BETWEEN 0 AND 9007199254740991),
     snapshot_hash TEXT NOT NULL DEFAULT '',
     last_applied_at INTEGER,
     last_seen_at INTEGER NOT NULL,
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS app_device_catalog_event_acks (
     device_id TEXT NOT NULL,
     event_id TEXT NOT NULL,
     admin_user_id TEXT NOT NULL,
-    generation INTEGER NOT NULL CHECK (generation > 0),
+    generation INTEGER NOT NULL CHECK (generation BETWEEN 1 AND 9007199254740991),
     acked_at INTEGER NOT NULL,
     result_hash TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (device_id, event_id),
@@ -82,6 +82,13 @@ BEGIN
         WHEN NOT EXISTS (
             SELECT 1 FROM app_admin_catalog_state WHERE admin_user_id = NEW.admin_user_id
         ) THEN RAISE(ABORT, 'catalog state missing')
+    END;
+    SELECT CASE
+        WHEN (
+            SELECT current_generation
+              FROM app_admin_catalog_state
+             WHERE admin_user_id = NEW.admin_user_id
+        ) >= 9007199254740991 THEN RAISE(ABORT, 'catalog generation exhausted')
     END;
     SELECT CASE
         WHEN NEW.generation != (
