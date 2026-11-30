@@ -118,3 +118,6 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 - 隔离恢复分支：`recovery/starjump-dev-a2-rebuild-bootstrap`；workflow commit `a339c51b233cac218155538bc864e935dde8ab03`。尚无可核验 Actions run/artifact；不能称恢复成功。
 - 下一优先：取得 DEV-A1 recovery artifact，核验 apply 和六项 unittest；然后以 DEV-A1 为基线重新实施 DEV-A2，使用新版本 SHA，不复用历史 DEV-A2 SHA。
 - 仍保持：不修改 main APP 业务源码、不覆盖原始/DEV-A1；不连接真实 D1、不执行 SQL、不读取 Secrets、不部署、不 merge/cherry-pick。
+
+
+补充：main 已增加 DEV-A1 手动恢复 workflow `.github/workflows/dev-a2-recovery-bootstrap.yml`，commit `c31f533414186fe4a399e63e2c02228cb7013641`，blob `935d3f9905a0f06bf8b5651eb357844c0cc2bc63`；尚未运行。下一步需在 GitHub Actions 页面点击 Run workflow，取得 DEV-A1 recovery artifact 后再重建 DEV-A2。
