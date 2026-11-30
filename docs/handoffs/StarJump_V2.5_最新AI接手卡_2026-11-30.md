@@ -681,3 +681,17 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Run #38 `46452717230` / Job `141967271155` SUCCESS：15 adapter、173 handler integration、5 SQLite-backed ACK compatibility tests全通过。
 - SQLite D1-shape测试直接使用候选DDL验证MAX_SAFE_INTEGER最后一代、下一代拒绝，以及D1 batch中资源变更/overflow event原子回滚。测试文件Blob `59183b5442439374854dd0835b822146a2e9aa1e`。
 - 第770批报告、会话和总进度已补记Run #38；主验收仍为Run #34/#321。
+
+
+## 第771批完成｜H1 Canonicalization v1实施契约候选（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第771批H1CanonicalizationV1实施契约与双端测试入口设计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-771-h1-canonicalization-contract-design.md`。
+- APP候选HEAD：`498498878e11778a14ddf796de15aa53167e40f0`；Worker候选HEAD：`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`。
+- 新增实施契约候选：`docs/protocols/app-groups-v2/H1-CANONICALIZATION-V1-IMPLEMENTATION-CONTRACT-CANDIDATE.md`；P2协议候选已添加链接。契约commit `cbd3327257048dd78ce6ca2b7f766a14ef9ac3d1`；P2索引commit `4dd1b969effb215a4b2026c592b2b8bcf33224d5`。
+- 核心建议：每admin独立H1；canonicalizer构造domain/version root envelope；group/node/ID数组按ASCII ID排序；JCS对象键UTF-16排序；safe-integer、严格UTF-8、surrogate拒绝、不做Unicode normalization、missing/null归一、URI原样保留；APP/Worker各自纯函数并先逐字节比canonical bytes。
+- 发现H1-02说明声称的排列对照并非同一业务集合；缺真正排列成对、missing/null、empty/null、JCS控制字符、surrogate拒绝、MAX_SAFE边界和unknown-field测试。APP stringList对card_ids/entitlement_ids未执行ID regex。
+- 本批仅只读源码审计与文档设计；无业务代码、fixture或API变更；无业务CI。H1-01..05保持pending，未生成canonical bytes/SHA，H1仍NOT FROZEN。
+- 报告最终更新commit `59477e688f4e17acefd6bfc92d3d2f9ebfce7380`；会话commit `f20aec17b05373a106afa054bc8b7337c7e7fd15`；总进度commit `f9414045b7e798fa8e38cc549194c1075c6b1e0a`。
+- **下一步唯一首要任务：第772批**，按候选契约在APP与Worker候选分支实现独立纯函数H1 canonicalizer与测试入口，补齐真正排列成对fixture、Unicode/null/empty/safe integer与负向rejection cases；先比较canonical bytes，再比较SHA。未双端逐字节一致前不得填写expected bytes/SHA或标记verified。
+- H1/H2/H3继续NOT FROZEN；不写Room、不生成H2 receipt/ACK、不做H3 cleanup。真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML，不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
