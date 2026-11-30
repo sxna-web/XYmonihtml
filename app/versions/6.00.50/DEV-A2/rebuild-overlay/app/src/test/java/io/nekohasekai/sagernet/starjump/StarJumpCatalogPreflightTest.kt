@@ -131,7 +131,8 @@ class StarJumpCatalogPreflightTest {
         id: String = "group_a",
         adminUserId: String = admin,
         name: String = "主线路",
-        nodes: List<StarJumpCatalogV2.RemoteNode> = listOf(remoteNode())
+        nodes: List<StarJumpCatalogV2.RemoteNode> = listOf(remoteNode()),
+        nodesComplete: Boolean = true
     ) = StarJumpCatalogV2.RemoteGroup(
         id = id,
         adminUserId = adminUserId,
@@ -142,7 +143,7 @@ class StarJumpCatalogPreflightTest {
         cardIds = emptyList(),
         entitlementIds = emptyList(),
         nodes = nodes,
-        nodesComplete = true
+        nodesComplete = nodesComplete
     )
 
     private fun snapshot(
@@ -371,6 +372,48 @@ class StarJumpCatalogPreflightTest {
     fun preflightRejectsCardGroupErrorBeforeProducingReceipts() {
         assertThrows(IllegalArgumentException::class.java) {
             StarJumpCatalogPreflight.prepare(snapshot(cardGroupsError = true), device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preflightRejectsEntitlementAdminNotBackedByLocalCredential() {
+        val adminB = "admin_27"
+        val catalogs = listOf(
+            StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup())),
+            StarJumpCatalogV2.AdminCatalog(adminB, 4L, emptyList())
+        )
+        val bad = snapshot(catalogs = catalogs, metadataAdminIds = listOf(admin, adminB))
+        assertThrows(IllegalArgumentException::class.java) {
+            prepareSnapshot(bad, setOf(admin))
+        }
+    }
+
+    @Test
+    fun preflightAllowsStaleLocalCredentialAdminToBeAbsentFromCurrentCatalog() {
+        val prepared = prepareSnapshot(snapshot(), setOf(admin, "admin_old"))
+        assertEquals(setOf(admin), prepared.h1Receipts.keys)
+    }
+
+    @Test
+    fun preflightRejectsDuplicateMetadataAdminIds() {
+        val bad = snapshot(
+            metadataAdminIds = listOf(admin, admin),
+            activeAdminIds = listOf(admin, admin)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            prepareSnapshot(bad)
+        }
+    }
+
+    @Test
+    fun preflightRejectsGroupWithIncompleteNodes() {
+        val bad = snapshot(
+            catalogs = listOf(
+                StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup(nodesComplete = false)))
+            )
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            prepareSnapshot(bad)
         }
     }
 
