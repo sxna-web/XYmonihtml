@@ -6004,7 +6004,21 @@ async function readAppCatalogGenerations(db, adminIds) {
       WHERE admin_user_id IN (${ids.map(() => "?").join(",")})
       ORDER BY admin_user_id`,
   ).bind(...ids).all();
-  return new Map((rows.results || []).map(row => [row.admin_user_id, Number(row.current_generation || 0)]));
+  const generations = new Map();
+  for (const row of rows.results || []) {
+    const generation = row.current_generation;
+    if (!validId(row.admin_user_id) || !Number.isSafeInteger(generation) || generation < 0) {
+      throw new RangeError("APP_CATALOG_GENERATION_UNSAFE");
+    }
+    if (generations.has(row.admin_user_id)) {
+      throw new Error("APP_CATALOG_GENERATION_DUPLICATE");
+    }
+    generations.set(row.admin_user_id, generation);
+  }
+  if (generations.size !== ids.length || ids.some(adminId => !generations.has(adminId))) {
+    throw new Error("APP_CATALOG_GENERATION_MISSING");
+  }
+  return generations;
 }
 
 async function appCatalogV2Response(db, deviceId, adminIds, groups, beforeGenerations, metadata, attempt, retry) {
