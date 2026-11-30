@@ -246,3 +246,24 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ### 安全边界
 仍仅使用6.00.50 DEV与已校验DEV-A1恢复Artifact；不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不改Worker/生产、不部署、不merge/cherry-pick；不覆盖原始6.00.50 ZIP/DEV-A1；P1候选不等于完整DEV-A2或APK。
+
+
+## 第740批续接｜DEV-A2 P1候选构建与Artifact校验成功（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第740批P1候选构建通过与源码补丁工件校验_2026-11-30.md`
+- 会话：`docs/handoffs/sessions/2026-11-30-740-app-dev-a2-p1-candidate-artifact-verified.md`
+- 报告commit：`3b661b3cc6643fd963117b9287205eff67deeb5f`；会话commit：`86c0179c768f2e553bad83234607dc6148bd8007`。
+
+### 第740批已确认结果
+- Run `46374968606` / Job `141700261195` / head `9c52444f684d58e3e4c685cffd0e4e5f67b423eb`最终SUCCESS。
+- Room-only KSP生成schema10与JSON/version校验成功；JUnit 12/12通过；Release Kotlin compile成功；源码/PATCH apply round-trip、目录比较、ZIP与SHA校验、Artifact上传成功。
+- 主Artifact ID `15356875728`，外层ZIP SHA-256 `4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374`。
+- 内层源码ZIP SHA-256 `229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6`；PATCH SHA-256 `928500955634bdb31a4afb315a14b642b252abfd918345f4fdf0615e074c4c80`。两项SHA256SUMS验证通过，ZIP integrity通过。
+- 该工件只代表DEV-A2 P1源码候选ZIP/PATCH，不是APK、不可作为安装包，不代表完整DEV-A2。Room instrumentation、真机、APP↔Worker真实E2E与真实D1运行时仍未验证。
+- GitHub Artifact保留至2026-12-30；不要依赖长期可用，应按仓库归档策略继续保存校验值和工件身份。
+
+### 第741批唯一首要任务
+以P1候选稳定基线开始P2协议冻结：H1/H2/H3 canonicalization、固定测试向量、token query transport双端迁移与兼容/拒绝规则。协议和向量冻结前不猜hash、不提前实施依赖该协议的功能。
+
+### 安全边界
+不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不改Worker/生产、不部署、不merge/cherry-pick；不覆盖原始6.00.50 ZIP或DEV-A1历史归档。
