@@ -82,6 +82,10 @@ def validate_h1_semantics(instance: dict, path: Path) -> None:
         seen_groups.add(group["id"])
         if group["locked"] is not True or group["free"] is not (group["mode"] == "free"):
             raise AssertionError(f"{path}: invalid locked/free semantics")
+        for list_name in ("card_ids", "entitlement_ids"):
+            values = group[list_name]
+            if len(values) != len(set(values)) or any(not id_pattern.fullmatch(value) for value in values):
+                raise AssertionError(f"{path}: invalid/duplicate {list_name}")
         seen_nodes = set()
         for node in group["nodes"]:
             if not id_pattern.fullmatch(node["id"]) or node["id"] in seen_nodes:
@@ -113,9 +117,9 @@ def main() -> int:
 
     hash_files = sorted((BASE / "hash-vectors/pending").glob("*.json"))
     h2_files = sorted((BASE / "receipt-vectors/pending").glob("*.json"))
-    if len(hash_files) != 8 or len(h2_files) != 7:
+    if len(hash_files) != 10 or len(h2_files) != 7:
         raise AssertionError(
-            f"expected 8 H1/H3 + 7 H2 fixtures; found {len(hash_files)} + {len(h2_files)}"
+            f"expected 10 H1/H3 + 7 H2 fixtures; found {len(hash_files)} + {len(h2_files)}"
         )
 
     for path in hash_files:
@@ -145,6 +149,14 @@ def main() -> int:
     bad = copy.deepcopy(h1)
     bad["input"]["groups"][0]["nodes"].append(copy.deepcopy(bad["input"]["groups"][0]["nodes"][0]))
     expect_semantic_rejected("H1 duplicate node identity", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["card_ids"].append(bad["input"]["groups"][0]["card_ids"][0])
+    expect_semantic_rejected("H1 duplicate card ID", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["entitlement_ids"] = ["invalid id"]
+    expect_semantic_rejected("H1 invalid entitlement ID", bad)
 
     h1_free = load(BASE / "hash-vectors/pending/H1-05.json")
     bad = copy.deepcopy(h1_free)
@@ -203,9 +215,9 @@ def main() -> int:
     expect_rejected(h2_validator, "H2 vector ID prefix mismatch", bad)
 
     print("Draft 2020-12 meta-schema: PASS (2 schemas)")
-    print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 15)")
+    print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 17)")
     print("Negative schema mutation checks: PASS (14/14)")
-    print("Negative H1 semantic checks: PASS (4/4)")
+    print("Negative H1 semantic checks: PASS (6/6)")
     print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
     return 0
 
