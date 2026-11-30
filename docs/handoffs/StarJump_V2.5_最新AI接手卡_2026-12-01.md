@@ -793,3 +793,17 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - H2 ACK replay可评估直接从admin_sync_state重复提交当前generation/H1；是否增加独立H2 outbox尚未冻结，不得直接新增Room v12表。H3 event outbox不得冒充H2 outbox。
 - APP ACK响应device_id/count核验仍缺；Worker候选409冲突guard与历史handler mock断言需对齐。
 - APP Run 46469036930 / Job 142025764769、Worker Run 46469026607 / Job 142025525108重新核验均SUCCESS；没有新增测试执行。
+
+
+## 第775批阶段A实施进展（2026-12-01）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第775批严格凭证快照与PreparedSnapshot协调器阶段A实施记录_2026-12-01.md。
+- 会话：docs/handoffs/sessions/2026-12-01-775-app-stage-a-credential-preflight-coordinator.md。
+- APP候选最新观察HEAD：7dbc02aa915191bb1818f1bcef52a746be8087ce；Worker候选最新观察HEAD：7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f。
+- 已提交strict retained-token read、metadata/catalog scope closure、credential admin binding、只读Coordinator与对应测试源码。具体blob/commit见第775批报告。
+- APP readAllStrict读取所有保留凭证行，不按本地status过滤；DAO/解密/身份/重复token/数量上限异常整体失败。
+- Coordinator只做strict credential read、Groups V2 body fetch、metadata scope gate、Planner和Plan-bound per-admin H1；Ready仅为内存PreparedSnapshot，不得用于Room/H2/ACK。
+- 当前源码测试计数：Preflight 23个@Test，Coordinator 5个@Test；没有运行结果，不代表通过。
+- APP与Worker最新push workflow run/job尚未取得，CI保持NOT VERIFIED；不要把空的commit-workflow查询结果当成失败或成功。
+- H1仍CANDIDATE / NOT FROZEN；Room snapshot、H2 receipt/ACK、H3 cleanup均未启动。
+- 下一步唯一任务：取得APP/Worker实际CI结果；通过后审查并实现只读remote ownership loader，继续不写Room、不ACK、不cleanup。
