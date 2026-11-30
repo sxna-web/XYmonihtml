@@ -435,3 +435,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 协议/schema/README/报告/会话/DEV-A2 README/进度/接手卡均已read-back。
 - 11/11 active fixtures基础JSON解析与字段结构检查通过；6个旧hash路径已确认退役。
 - 未运行正式JSON Schema validator，未执行APP/Worker/Room/D1/WorkManager/真机测试。
+
+## 第753批续接｜H1/H2/H3 Schema与APP/Worker兼容阻塞（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第753批H1H2H3Schema兼容矩阵与源码阻塞审计_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-753-app-dev-a2-schema-compat-source-blockers.md。
+- 第753批已核验APP P1 Artifact 15356875728：外层SHA 4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374；内层源码ZIP SHA 229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6；PATCH SHA 928500955634bdb31a4afb315a14b642b252abfd918345f4fdf0615e074c4c80。
+- 11/11 active fixtures通过轻量schema关键规则检查（非官方Draft 2020-12完整validator）；schema嵌套对象未完全关闭，H2缺少generation regression、Room rollback/no ACK、restart replay fixtures。
+- APP parser接受1.0/1e2并仅限制Long，不满足原始整数词法与JS safe integer；无Groups V2/ACK API/canonicalizer业务链；Room v10无canonical bytes专用持久化。
+- ChainBean Kryo converter吞异常，无raw BLOB strict scanner；APP :bg多进程，selectedProxy写入分散，无SelectionCoordinator。
+- Worker H2同代异hash可覆盖；H3 INSERT OR IGNORE缺少候选DDL hash guard与逐事件receipt；测试临时trigger不在候选migration 002；token仍在query，能力协商未落地。
+- P2/H3继续BLOCKED / NOT FROZEN。第754批：收紧schema并补H2-05..07 pending fixtures；parser数字边界测试；Worker ACK冲突/旧客户端兼容设计；SelectionCoordinator/Chain strict scan/Room canonical bytes实施前置审查。不得先写H3清理业务代码。
+- 本批未改APP/Worker业务代码、Room migration、API/DDL；未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未读Secrets、未部署/merge/cherry-pick。
