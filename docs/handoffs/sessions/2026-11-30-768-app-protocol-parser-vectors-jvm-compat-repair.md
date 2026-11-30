@@ -91,3 +91,13 @@ APP候选分支相关提交按顺序：
 5. 完成后更新总进度和最新接手卡。
 
 用户无需下载或上传本批文件；候选代码已提交到 GitHub候选分支。
+
+
+## 9. Run #94失败复核与第二轮修复补记
+
+- Run #94 46443900498 最终FAIL；45 tests，2 failed；JUnit Artifact 15390633777。
+- 完整XML将深层失败定位到 V2RayFmt.tryResolveVmess4Kitsunebi -> NGUtil.tryDecodeBase64 -> Logs.i -> libcore.Libcore / gojni。外层Logs.i guard未能阻止NGUtil内部日志加载原生库。
+- 新修复提交：b96a7f2b739df3efa1b5836872d9f53f8dd1cccb（纯Kotlin VMess Base64 decoder、VLESS跳过VMess专用fallback、移除TextUtils）；4acf2bd5b247c3d25cb5f4734028ed51a59c7672（workflow应用/stage V2RayFmt.kt）；498498878e11778a14ddf796de15aa53167e40f0（URL-safe Base64 VMess向量及Unicode name断言）。
+- 本地静态补丁模拟确认每个替换点唯一匹配；Python复核VMess JSON payload可解码。未执行本地Gradle/Android测试。
+- Run #96 46445565117被并发策略取消；最新Run #97 46445982056，HEAD 498498878e11778a14ddf796de15aa53167e40f0，截至本补记仍pending/queued。
+- 下一步唯一首要任务：核验Run #97最终job、JUnit XML、Release compile、patch round-trip、ZIP/SHA和Artifact；失败按首个真实异常继续修复。不得声称测试通过。
