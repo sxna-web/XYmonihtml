@@ -1752,3 +1752,18 @@
 - 第720批已形成A/B/C capability readiness、manifest字段/约束/索引/trigger清单、canonical token digest策略及静态/运行时测试矩阵；详见报告。
 - 本批只读；未改业务代码/DDL/test/workflow，未运行SQL/SQLite/Miniflare/workerd，未连接真实D1，未改Secrets/bindings，未merge/cherry-pick/deploy。
 - **第721批优先：**将schema manifest整理为机器可读JSON草案，并把各入口业务schema依赖逐项闭包；候选源码/readiness/test实施前先取得用户明确授权。Batch77真实D1 default-deny持续。
+
+
+---
+
+## 第721批最新接手更新｜机器可读Manifest与业务依赖闭包（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第721批机器可读SchemaManifest与业务依赖闭包审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-721-worker49-machine-readable-manifest-and-dependency-closure.md`。
+- JSON草案：`tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.1.json`（candidate-only static contract，非生产schema证明）。
+- main起始HEAD：`27c8688f3e9b450b5eb591b8517af3be9aa59cf6`；candidate：`69e6d87861c065d03075be92b98b7bd32f7e8679`；ahead894/behind649，diverged，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- manifest纳入002四表/4索引/12 triggers、003两个预期trigger、A/B/C capabilities和业务表字段引用闭包。003不存在；trigger digest未伪造。
+- GET V2、ACK、owner-transfer依赖表清单详见报告。GET app_groups使用SELECT *，完整schema仍待核验；CARD mapping当前optional fallback不可视作完整CARD readiness。
+- owner-transfer仍缺固定16 JSON binds、old/new全组snapshot与双边刷新；ACK H2/H3冲突保护缺失，readiness未在state初始化前执行。
+- 本批只读源码审计+文档新增；未改业务代码/DDL/test/workflow，未执行SQL/测试，未连接真实D1，未改Secrets/bindings，未merge/cherry-pick/deploy。
+- **第722批优先：**回读JSON并执行本地纯文本JSON解析/manifest对象计数核验（不访问D1）；随后补齐基础业务表完整schema证据与source contract。若需候选代码/test实施，先取得用户明确授权。Batch77 default-deny持续。
