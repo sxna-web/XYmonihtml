@@ -70,6 +70,10 @@ class StarJumpRemoteOwnershipStoreTest {
         val result = StarJumpRemoteOwnershipStore.decodeRowsStrict(device, rows())
         assertTrue(result.ok)
         val ownership = assertNotNullAndGet(result.ownership)
+        assertNotNull(result.snapshot)
+        assertEquals(device, result.snapshot!!.deviceId)
+        assertEquals(10L, result.snapshot!!.groups.single().localGroupId)
+        assertEquals(20L, result.snapshot!!.nodes.single().localProxyId)
         assertEquals(
             setOf(StarJumpSnapshotApplyPlanner.GroupKey(admin, "group_1")),
             ownership.groups
