@@ -43,9 +43,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run download 46362492204 \
-            --name StarJump-6.00.50-DEV-A1-Recovered-Source \
-            --dir "$RUNNER_TEMP/recovered-artifact"
+          downloaded=0
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$RUNNER_TEMP/recovered-artifact"
+            if gh run download 46362492204 \
+              --name StarJump-6.00.50-DEV-A1-Recovered-Source \
+              --dir "$RUNNER_TEMP/recovered-artifact"; then
+              downloaded=1
+              break
+            fi
+            echo "Artifact API download attempt $attempt failed; retrying."
+            sleep $((attempt * 8))
+          done
+          test "$downloaded" -eq 1
           INNER="$(find "$RUNNER_TEMP/recovered-artifact" -type f -name '*DEV-A1-recovered.zip' -print -quit)"
           test -n "$INNER"
           echo "aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c  $INNER" | sha256sum -c -
