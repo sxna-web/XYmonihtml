@@ -1536,6 +1536,7 @@ test("APP body transport preserves exact token strings while deduplicating exact
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const token=await appEntitlementToken(secret,"ent-body-exact",deviceId);
   const db=mockDb({
+    cardGroupMappingTable:true,
     appEntitlements:[{id:"ent-body-exact",admin_user_id:"admin-exact",card_id:"card-exact",
       expires_at:"2099-01-01 00:00:00",status:"active"}],
     appGroups:[{id:"public-exact",admin_user_id:"admin-exact",name:"Exact",mode:"public",enabled:1}],
