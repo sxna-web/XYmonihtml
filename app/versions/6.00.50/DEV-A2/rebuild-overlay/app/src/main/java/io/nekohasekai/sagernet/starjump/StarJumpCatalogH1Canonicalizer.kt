@@ -26,11 +26,12 @@ internal object StarJumpCatalogH1Canonicalizer {
         val sha256: String
     )
 
-    fun canonicalize(snapshot: StarJumpCatalogV2, adminUserId: String): Result {
-        require(snapshot.applicable) { "STARJUMP_H1_INCOMPLETE_SNAPSHOT" }
-        val matching = snapshot.catalogs.filter { it.adminUserId == adminUserId }
-        require(matching.size == 1) { "STARJUMP_H1_ADMIN_SCOPE_INVALID" }
-        return canonicalize(matching.single())
+    /** Only a completed immutable Planner plan can be promoted to an H1 candidate. */
+    fun canonicalize(plan: StarJumpSnapshotApplyPlanner.Plan, adminUserId: String): Result {
+        require(adminUserId in plan.adminUserIds) { "STARJUMP_H1_ADMIN_SCOPE_INVALID" }
+        val generation = plan.generations[adminUserId] ?: error("STARJUMP_H1_GENERATION_MISSING")
+        val groups = plan.groups.filter { it.remote.adminUserId == adminUserId }.map { it.remote }
+        return canonicalize(StarJumpCatalogV2.AdminCatalog(adminUserId, generation, groups))
     }
 
     fun canonicalize(catalog: StarJumpCatalogV2.AdminCatalog): Result {
