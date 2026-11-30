@@ -650,3 +650,15 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - H1/H3 7项与H2 7项，共14项active fixtures通过本批自编关键schema规则校验；5项负面变异测试（H1未知字段、H3 group/node_id错配、H2 prior_receipt未知字段、H2 rollback错误ACK、H2错误ID前缀）均被拒绝。
 - 这不是官方JSON Schema Draft 2020-12完整validator结果；schema尚未通过官方validator检查。
 - 不代表APP/Worker实现、JCS/SHA互操作、Room事务、ACK网络行为或生产数据库验证通过。
+
+
+## 19. 第769批H1字段Schema与Worker/APP响应一致性修订（2026-11-30）
+
+- Worker49当前APP Groups V2响应确实输出四种group mode：public、assigned、card、free；free组由Worker显式设置 locked=true、free=true，card_ids/entitlement_ids可为空。APP parser也接受四种mode并强制 locked=true 且 free == (mode == "free")。
+- H1 hash-vector schema此前mode enum遗漏free，且没有表达locked/free语义；第769批已补齐free并增加交叉约束。
+- H1 node port schema现限制1..65535/null，与APP parser一致；node.name改为string/null；node.uri改为必需非空无空白字符串；admin/group/event/device ID格式收紧。
+- H1-01..04更新为Worker49当前支持的VLESS URI/fragment形式，保持URI原文、Unicode与集合排序测试意图；新增H1-05 FREE组向量。所有向量仍pending，不填写expected canonical bytes或SHA。
+- APP/Worker字段来源：Worker groupNodeList选择source_name/id/name/protocol/server/port/uri/tier；Worker group组装字段id/admin_user_id/name/mode/locked/free/card_ids/entitlement_ids/nodes；APP StarJumpCatalogV2 parser强制mode/free/locked、ID、port与URI类型。
+- Worker当前groupNodeList节点数组按name/id输出，group集合按业务SQL/Map插入顺序输出；H1必须独立按group/node ID排序，不能直接hash HTTP数组顺序。
+- Worker stableJson仅在订阅同步stage payload路径出现，未在appCatalogV2Response/H1计算路径调用；当前Worker/APP均无H1 canonicalizer或SHA业务调用链。它不是已实现的H1/JCS证据。
+- 本批只修订协议schema/fixtures/validator，不修改Worker业务路由、APP业务代码、Room/DDL或H1/H2/H3实现；H1/H2/H3继续BLOCKED / NOT FROZEN。
