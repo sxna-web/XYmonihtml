@@ -135,3 +135,14 @@
 - 已修正候选workflow：`ANDROID_I_WANT_MY_TCG: yes`，提交`9e8f01888a09d7576f2f55966b84dc0e6dda6409`。
 - Run #175 / 46536867437：当前QUEUED，等待TCG模拟器验证。
 - Run #174 Artifact 15435160569仅为测试报告，不是DEV-A2源码包或APK。源码/PATCH打包步骤因instrumentation失败跳过。
+
+
+## 第782批｜Room instrumentation模拟器服务未就绪诊断（2026-12-01）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第782批RoomInstrumentation模拟器服务未就绪诊断与重试_2026-12-01.md`。
+- 会话：`docs/handoffs/sessions/2026-12-01-782-room-emulator-framework-readiness.md`。
+- Run #175 / 46536867437最终FAIL：106/106 JVM单元测试通过、Room schema/KSP与Release Kotlin compile通过；Android instrumentation在安装被测APK前失败，Android Framework package/activity服务未就绪，connected报告实际0 tests。不得视为Room测试通过。
+- Run #175诊断Artifact 15434794565，28,721 bytes，SHA-256 `75494f8c258d586440eeb87ee7720c1c4f482376e655e34ad1fd51a4a54b8bd3`；仅测试报告，不是源码ZIP/PATCH/APK。
+- 候选workflow修正提交：`d6ad2899716f22d7fb53a99200d83cbfaad8d783`；API 30、TCG轻量启动参数、120秒等待、package/activity服务就绪探测。
+- Run #176 / 46541003828由该提交触发，归档时IN_PROGRESS；尚无最终结论。
+- 本批未修改APP业务逻辑/Room schema/migration/Worker；未连接真实D1、未部署、未merge、未生成APK。
