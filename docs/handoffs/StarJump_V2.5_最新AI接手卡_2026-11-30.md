@@ -389,3 +389,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - H3 raw Chain scan、preflight、delete、outbox必须同一SagerDatabase事务。
 - Room v11字段候选及历史outbox canonicalBytes缺失策略见报告；未创建/执行migration。
 - H3仍BLOCKED / NOT FROZEN。第749批完成Coordinator伪代码/调用点迁移顺序、锁测试计划、Room10→11字段diff，不改业务代码。
+
+
+## 第749批续接｜SelectionCoordinator调用点迁移契约、锁顺序与Room v11字段差异（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第749批SelectionCoordinator调用点迁移契约锁顺序与Room11字段差异_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-749-app-dev-a2-selection-coordinator-callsite-plan.md。
+- 已形成Coordinator API语义、7个源码文件全部selection写入点的迁移规则、FileLock+local Mutex锁顺序和故障处理。
+- 锁顺序：本地Mutex→跨进程FileLock→PublicDatabase事务→SagerDatabase事务；H3 Chain scan/preflight/delete/outbox/pending CAS必须同一Room事务。
+- Room v11候选字段与旧outbox canonicalBytes缺失阻断策略见报告；本批未创建代码/migration/测试。
+- H3继续BLOCKED / NOT FROZEN。第750批核对canonical bytes双端冻结证据，形成具体改动清单、兼容与回滚方案。
