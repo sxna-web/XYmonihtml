@@ -96,8 +96,9 @@ APP DEV-A2 workflow使用显式overlay文件清单，新增Kotlin source/test/re
 本批为只读设计审计，无业务代码变更，不触发业务CI。协议Schema Run #15（46449965754）仍是第769批schema/fixture验证证据，不是本批canonicalizer实现证据。
 
 本批文档commit：
-- H1实施契约候选：待本报告创建提交记录。
-- P2协议索引追加：`4dd1b969effb215a4b2026c592b2b8bcf33224d5`。
+- H1实施契约候选commit：`cbd3327257048dd78ce6ca2b7f766a14ef9ac3d1`。
+- P2协议索引追加commit：`4dd1b969effb215a4b2026c592b2b8bcf33224d5`。
+- 本批报告commit：`1e7adcfa89d49e2a4202cc30ed6700805724b8cd`；会话commit：`f20aec17b05373a106afa054bc8b7337c7e7fd15`。
 
 ## 9. 下一批唯一首要任务
 
