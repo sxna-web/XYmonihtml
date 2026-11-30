@@ -118,3 +118,13 @@
 - adapter mock 15/15、Worker handler integration 173/173、SQLite compatibility 6/6；合计194项通过，0失败/跳过。
 - Run #36/#37失败仅为断言文本未包含SQLite trigger真实错误消息，修正后Run #38通过。
 - 这仍是候选Worker + Node内置SQLite/D1 API形状适配器验证，不是Cloudflare D1/workerd/生产验证。
+
+
+## 10. Run #38追加SQLite D1-shape adapter验收
+
+- Worker候选分支HEAD后续更新为 `516f979e79bf7f9043dd2dba2f40d9959b5cd4af`。
+- 新增测试文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.sqlite-compat.integration.test.mjs`，Blob `59183b5442439374854dd0835b822146a2e9aa1e`。
+- Run #38 `46452717230` / Job `141967271155` SUCCESS：15 adapter、173 handler integration、5 SQLite-backed ACK compatibility测试全通过。
+- SQLite D1-shape adapter直接使用候选DDL：MAX_SAFE_INTEGER作为最后一代允许；超限event通过D1 batch写入时触发拒绝，batch前置资源mutation和overflow event均回滚；超限state/applied generation被拒绝。
+- 报告追加commit：`a238f48e80d1905ecf45da14a8b5ffa1f5fdf962`。
+- 最终Worker候选HEAD以`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`为准；Run #34/#321仍是主要实现与全套候选schema验收，Run #38为追加SQLite adapter回归。
