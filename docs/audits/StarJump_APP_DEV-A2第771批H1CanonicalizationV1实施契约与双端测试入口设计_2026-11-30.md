@@ -110,3 +110,11 @@ APP DEV-A2 workflow使用显式overlay文件清单，新增Kotlin source/test/re
 - 集成测试仅验证纯函数与fixture，不调用D1，不改变Worker API/ACK，不写Room。
 
 H1未双端逐字节验证前，H1/H2/H3均NOT FROZEN；不写Room snapshot、不生成H2 receipt/ACK、不做H3 cleanup。
+
+
+## 10. Profile主文档对齐补充
+
+- 复核发现同日新增的主profile候选：`docs/protocols/app-groups-v2/H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`，commit `9a24efd8a26de68c4853f39c390f25d82f5b0ee4`。
+- 该profile已明确vector/持久化metadata的`canonicalization_version=h1-jcs-v1`，canonical root payload仍使用数值`version:1`。本批实施契约和会话已修正为该值，不再建议metadata字符串`"1"`。
+- `docs/protocols/app-groups-v2/README.md`已同时链接主profile与本批实施契约，README更新commit `2c7c268332ea0298abf3fb884bb851a5aa3d6fab`。
+- 实施契约修订commit：`3f1cfc5d3e3bd5460e5623fa503e69db4d62a253`；报告修订commit：`e5d3ea06ae515d8831d4c1942f823bf93f533088`；会话修订commit：`8a260addbecc008bea0116679516786c5dd91455`。
