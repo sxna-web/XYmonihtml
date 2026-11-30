@@ -53,3 +53,10 @@
 H2语义矛盾已通过目录和schema拆分解决；H3 missing-map的安全规则已收敛。H1/H2/H3仍BLOCKED / NOT FROZEN，因为APP/Worker canonicalizer、ACK幂等冲突保护、Room/WorkManager实现与双端测试尚未完成。
 
 第753批建议：先对更新后的H1/H3 hash schema、H2 receipt schema和所有active fixtures执行机器可读结构校验；再核对APP/Worker源码实现清单与能力协商/旧客户端兼容矩阵。只有通过后再安排业务代码实现，不能把文档修订等同功能完成。
+
+### GitHub read-back 与结构检查补充
+
+- 所有本批新增/更新的协议、schema、README、报告、会话、总进度、最新接手卡均已重新读取。
+- active fixtures结构检查：H1-01..04、H3-01/03/04、H2-01..04共11/11通过基础JSON解析与字段/状态/目录归属检查。
+- 原hash-vectors下H2-01..04、H3-02、H3-05六个旧路径均已确认退役。
+- H2 receipt schema与H1/H3 hash schema均可成功JSON解析；未运行正式JSON Schema Draft 2020-12 validator，因此不宣称完整schema验证通过。
