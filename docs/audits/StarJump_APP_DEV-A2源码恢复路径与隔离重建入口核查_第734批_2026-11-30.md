@@ -87,3 +87,6 @@ DEV-A2 README 当前仍登记最终清洁归档身份：
 ## 8. 回滚
 
 本批仅在独立 recovery 分支新增恢复 workflow；main 未改动。若 workflow 设计有误，删除该 recovery 分支即可；不影响原始源码、DEV-A1 归档、DEV-A2 目录或生产环境。
+
+
+报告补充：已在 main 增加手动触发的恢复 workflow `.github/workflows/dev-a2-recovery-bootstrap.yml`，commit `c31f533414186fe4a399e63e2c02228cb7013641`，blob `935d3f9905a0f06bf8b5651eb357844c0cc2bc63`。workflow 已回读确认包含原始 ZIP/DEV-A1 patch SHA 校验、patch apply、六项 unittest 和 Artifact 上传步骤。它尚未运行，仍无 run ID/日志/artifact。
