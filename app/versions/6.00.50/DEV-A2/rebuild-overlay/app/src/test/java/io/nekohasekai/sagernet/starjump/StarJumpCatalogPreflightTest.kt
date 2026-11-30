@@ -7,6 +7,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import io.nekohasekai.sagernet.database.StarJumpRemoteGroupMapEntity
+import io.nekohasekai.sagernet.database.StarJumpRemoteGroupFlagsRow
+import io.nekohasekai.sagernet.database.StarJumpRemoteProxyMembershipRow
 import org.junit.Test
 
 class StarJumpCatalogPreflightTest {
@@ -415,6 +418,83 @@ class StarJumpCatalogPreflightTest {
         assertThrows(IllegalArgumentException::class.java) {
             prepareSnapshot(bad)
         }
+    }
+
+    @Test
+    fun preflightRejectsOwnershipSnapshotFromAnotherDevice() {
+        val ownership = StarJumpRemoteOwnershipStore.OwnershipSnapshot(
+            deviceId = "device_87654321",
+            groups = emptyList(),
+            nodes = emptyList(),
+            groupFlags = emptyList(),
+            proxyMemberships = emptyList()
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(
+                snapshot(), device, emptyOwnership(), setOf(admin), ownership
+            )
+        }
+    }
+
+    @Test
+    fun preflightRejectsOwnershipSnapshotKeysThatDifferFromPlannerInput() {
+        val row = StarJumpRemoteGroupMapEntity(
+            deviceId = device,
+            adminUserId = admin,
+            remoteGroupId = "old_group",
+            localGroupId = 10L,
+            mode = "card",
+            name = "旧组",
+            cardIdsJson = "[]",
+            entitlementIdsJson = "[]",
+            generation = 7L,
+            updatedAt = 100L
+        )
+        val ownership = StarJumpRemoteOwnershipStore.OwnershipSnapshot(
+            deviceId = device,
+            groups = listOf(row),
+            nodes = emptyList(),
+            groupFlags = listOf(StarJumpRemoteGroupFlagsRow(10L, true, false)),
+            proxyMemberships = emptyList()
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(
+                snapshot(), device, emptyOwnership(), setOf(admin), ownership
+            )
+        }
+    }
+
+    @Test
+    fun preparedSnapshotCarriesTheExactValidatedOwnershipRows() {
+        val row = StarJumpRemoteGroupMapEntity(
+            deviceId = device,
+            adminUserId = admin,
+            remoteGroupId = "old_group",
+            localGroupId = 10L,
+            mode = "card",
+            name = "旧组",
+            cardIdsJson = "[]",
+            entitlementIdsJson = "[]",
+            generation = 6L,
+            updatedAt = 100L
+        )
+        val ownership = StarJumpRemoteOwnershipStore.OwnershipSnapshot(
+            deviceId = device,
+            groups = listOf(row),
+            nodes = emptyList(),
+            groupFlags = listOf(StarJumpRemoteGroupFlagsRow(10L, true, false)),
+            proxyMemberships = emptyList()
+        )
+        val existing = StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership(
+            groups = setOf(StarJumpSnapshotApplyPlanner.GroupKey(admin, "old_group")),
+            nodes = emptySet()
+        )
+        val prepared = StarJumpCatalogPreflight.prepare(
+            snapshot(), device, existing, setOf(admin), ownership
+        )
+        assertEquals(ownership, prepared.ownershipSnapshot)
+        assertEquals(setOf(StarJumpSnapshotApplyPlanner.GroupKey(admin, "old_group")),
+            prepared.plan.retainedExistingGroups)
     }
 
 }
