@@ -1,8 +1,8 @@
 {
   "vector_id": "H1-03",
   "hash_kind": "H1",
-  "status": "pending_cross_implementation",
-  "canonicalization_version": null,
+  "status": "verified",
+  "canonicalization_version": "h1-jcs-v1",
   "input": {
     "admin_user_id": "admin_26",
     "generation": 8,
@@ -33,5 +33,25 @@
   },
   "notes": [
     "保留输入 Unicode 序列；不做 NFC/NFD 归一；null 与空字符串不同；URI 不重写。"
+  ],
+  "expected_canonical_bytes_hex": "7b2261646d696e5f757365725f6964223a2261646d696e5f3236222c22646f6d61696e223a22737461726a756d702e6170702e67726f7570732e6831222c2267656e65726174696f6e223a382c2267726f757073223a5b7b2261646d696e5f757365725f6964223a2261646d696e5f3236222c22636172645f696473223a5b5d2c22656e7469746c656d656e745f696473223a5b5d2c2266726565223a66616c73652c226964223a2267726f75705f75222c226c6f636b6564223a747275652c226d6f6465223a2261737369676e6564222c226e616d65223a2265cc8120e6989fe8b78320f09f9a80222c226e6f646573223a5b7b226964223a226e6f64655f75222c226e616d65223a2265cc8120e6989fe8b78320f09f9a80222c22706f7274223a3434332c2270726f746f636f6c223a22766c657373222c22736572766572223a226578616d706c652e74657374222c22736f757263655f6e616d65223a6e756c6c2c2274696572223a2266726565222c22757269223a22766c6573733a2f2f6e6f64652d75406578616d706c652e746573743a3434333f747970653d777326706174683d2532662365254343253831253230254536253938253946254538254237253833253230254630253946253941253830227d5d7d5d2c2276657273696f6e223a317d",
+  "expected_sha256": "560bb5d3116e9e461d3b257a000fd3e9a6957b3e5cacdd959b50723d5fe39eef",
+  "evidence": [
+    {
+      "implementation": "APP",
+      "commit_sha": "05649b77e0ba66b1039a0ec7321531b2238a79ed",
+      "source_path": "app/versions/6.00.50/DEV-A2/rebuild-overlay/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpH1Canonicalizer.kt",
+      "test_path": "app/versions/6.00.50/DEV-A2/rebuild-overlay/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpH1CanonicalizerTest.kt",
+      "test_name": "verifiedH101ThroughH105FixturesMatchCanonicalBytesAndSha",
+      "verified_at": "2026-11-30T17:07:27Z"
+    },
+    {
+      "implementation": "Worker",
+      "commit_sha": "7e0826a10b7611681a81c81ee422a1e22aa2308c",
+      "source_path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.mjs",
+      "test_path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.test.mjs",
+      "test_name": "verified H1-01 through H1-05 fixtures match canonical bytes and SHA",
+      "verified_at": "2026-11-30T17:03:57Z"
+    }
   ]
 }
