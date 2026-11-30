@@ -121,3 +121,27 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 
 
 补充：main 已增加 DEV-A1 手动恢复 workflow `.github/workflows/dev-a2-recovery-bootstrap.yml`，commit `c31f533414186fe4a399e63e2c02228cb7013641`，blob `935d3f9905a0f06bf8b5651eb357844c0cc2bc63`；尚未运行。下一步需在 GitHub Actions 页面点击 Run workflow，取得 DEV-A1 recovery artifact 后再重建 DEV-A2。
+
+
+## 第735批续接｜DEV-A1恢复成功，准备重建DEV-A2（2026-11-30）
+
+- 第735批报告：`docs/audits/StarJump_APP_DEV-A1恢复工件成功核验与DEV-A2重建准备_第735批_2026-11-30.md`
+- 第735批会话：`docs/handoffs/sessions/2026-11-30-735-app-dev-a1-recovery-and-dev-a2-rebuild.md`
+- 报告commit：`1bb900386a64bc6bb231af3daeea02eda5db404a`；会话commit：`5df9e2357682b7fb0593b864e1592bc1321b4492`。
+
+### 已取得恢复工件
+- 用户已点击手动workflow；Run `46362492204` SUCCESS；Job `141660576548` SUCCESS。
+- Artifact ID `15351530659`，名称 `StarJump-6.00.50-DEV-A1-Recovered-Source`。
+- 外层ZIP 2,245,567 bytes，SHA-256 `194d64cf90ae265f70ce59efc40387fba647491403bfd183d90cda1c5c95a69f`。
+- 内层DEV-A1源码ZIP 2,375,001 bytes，SHA-256 `aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c`。
+- 原始基线/DEV-A1补丁SHA校验与git apply --check通过；Workflow和本地Python回归均6/6 PASS。
+- 当前容器源码路径：`/mnt/data/starjump-rebuild/dev-a1-src`。恢复包为新生成副本，不冒充旧历史ZIP身份。
+
+### 第736批唯一首要任务
+1. 从恢复的DEV-A1副本出发，制作DEV-A2文件级影响分析/实施清单，先读APP V2协议、Room v9 schema与DAO、Worker49契约及第664/666/671/695批记录。
+2. 逐项实现：严格V2 DTO/parser、Room v10增量migration/映射表、管理员scope原子快照与LKG、generation ACK、tombstone 24h清理、ACK outbox持久化、WorkManager和触发点、FREE/CARD/expiry处理、手动节点隔离。
+3. 重点补齐token query transport双端兼容评估、snapshot/result hash canonicalization固定向量、H3 result_hash跨进程持久化与重启重试测试；不将旧文档描述当成代码证明。
+4. 分阶段测试后再生成新的DEV-A2 ZIP/PATCH和新SHA；不要复用历史DEV-A2 SHA。
+5. 完整Gradle/Room instrumentation/真机/真实APP↔Worker测试保持单独待验；Batch77真实D1 default-deny、不连接D1、不执行SQL、不读取Secrets、不部署、不merge/cherry-pick。
+
+DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在当前工作环境，并保留GitHub Actions Artifact 30天。
