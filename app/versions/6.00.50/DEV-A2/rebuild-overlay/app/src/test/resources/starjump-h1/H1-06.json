@@ -1,0 +1,75 @@
+{
+  "vector_id": "H1-06",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 12,
+    "groups": [
+      {
+        "id": "group_a",
+        "admin_user_id": "admin_26",
+        "name": "线路A",
+        "mode": "card",
+        "locked": true,
+        "free": false,
+        "card_ids": [
+          "card_a",
+          "card_z"
+        ],
+        "entitlement_ids": [
+          "ent_a",
+          "ent_z"
+        ],
+        "nodes": [
+          {
+            "id": "node_a",
+            "source_name": "来源A",
+            "name": "节点A",
+            "protocol": "vless",
+            "server": "a.example",
+            "port": 443,
+            "uri": "vless://node-a@a.example:443#A",
+            "tier": "gold"
+          },
+          {
+            "id": "node_z",
+            "source_name": "来源Z",
+            "name": "节点Z",
+            "protocol": "trojan",
+            "server": "z.example",
+            "port": 443,
+            "uri": "trojan://password@z.example:443#Z",
+            "tier": "silver"
+          }
+        ]
+      },
+      {
+        "id": "group_b",
+        "admin_user_id": "admin_26",
+        "name": "线路B",
+        "mode": "public",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_m",
+            "source_name": "来源M",
+            "name": "节点M",
+            "protocol": "ss",
+            "server": "m.example",
+            "port": 8388,
+            "uri": "ss://YWVzLTEyOC1nY206cGFzcw==@m.example:8388#M",
+            "tier": null
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "排序基准：两个group、多个node、card_ids与entitlement_ids均按ASCII ID升序。"
+  ]
+}
