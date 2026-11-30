@@ -1,0 +1,1473 @@
+{
+  "matrix_id": "STARJUMP_APP_GROUP_SYNC_A_B_C_STATIC_READINESS_GAP_MATRIX",
+  "version": "0.1.2-draft",
+  "created_at": "2026-11-30",
+  "status": "STATIC_GAP_ANALYSIS_WITH_ROUTE_SCOPED_READINESS_REVIEW_NOT_RUNTIME_VERIFIED",
+  "source_refs": {
+    "manifest": {
+      "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json",
+      "blob_sha": "b8c477088e5494788b39cf5310da8a0d7918b2c6"
+    },
+    "runtime_record": {
+      "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.2.json",
+      "blob_sha": "ddadc88fee6601427eb6753f4f0baaf0a920abe5"
+    },
+    "capture_template": {
+      "path": "docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1.1_2026-11-30.md",
+      "blob_sha": "afe6a1cf5ec0bdc3b119d4a72c0826246c03c0d7"
+    },
+    "candidate_worker": {
+      "path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js",
+      "blob_sha": "5d766c2d9c4901aa894839a6645096f1bd6de9b8",
+      "branch": "feature/starjump-worker-dynamic-groups-ab",
+      "commit": "69e6d87861c065d03075be92b98b7bd32f7e8679"
+    },
+    "worker_group_admin_adapter": {
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs",
+      "blob_sha": "847b442bcd4ee9596de5e65f3f6449dd47120127",
+      "branch": "feature/starjump-worker-dynamic-groups-ab",
+      "commit": "69e6d87861c065d03075be92b98b7bd32f7e8679"
+    },
+    "worker_owner_transfer_adapter": {
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs",
+      "blob_sha": "66c28fbb07abf9f9c6867f09e1dfd1719860b870",
+      "branch": "feature/starjump-worker-dynamic-groups-ab",
+      "commit": "69e6d87861c065d03075be92b98b7bd32f7e8679"
+    }
+  },
+  "global_evidence_prerequisite": {
+    "status": "BLOCKED_NO_TRUSTED_RUNTIME_CAPTURE",
+    "requirements": [
+      "exact manifest and runtime record path/version/blob pin",
+      "target/environment/binding match",
+      "single-use unexpired challenge",
+      "trusted collector signature and pinned non-revoked trust root/key registry",
+      "complete sqlite_master and PRAGMA inventory",
+      "valid canonical hashes"
+    ],
+    "current_gaps": [
+      "No runtime capture",
+      "No trust root/key registry",
+      "No collector signature",
+      "No current D1 schema introspection"
+    ]
+  },
+  "capabilities": {
+    "A_catalog_v2": {
+      "status": "BLOCKED_READINESS_NOT_IMPLEMENTED_AND_RUNTIME_SCHEMA_UNKNOWN",
+      "declared_tables": [
+        {
+          "table": "app_entitlements",
+          "role": "device entitlement proof and expiry state",
+          "optional": false,
+          "declared_columns": [
+            "id",
+            "admin_user_id",
+            "card_id",
+            "device_id",
+            "status",
+            "expires_at",
+            "purge_at",
+            "created_at"
+          ],
+          "historical_columns": [
+            "id",
+            "admin_user_id",
+            "device_id",
+            "card_id",
+            "starts_at",
+            "expires_at",
+            "purge_at",
+            "status",
+            "created_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_cards",
+          "role": "entitlement/card validity join",
+          "optional": false,
+          "declared_columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ],
+          "historical_columns": [
+            "id",
+            "code",
+            "admin_user_id",
+            "days",
+            "status",
+            "inactive_reason",
+            "inactive_at",
+            "restored_at",
+            "manual_disabled",
+            "expires_at",
+            "activated_at",
+            "used_at",
+            "created_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_free_grants",
+          "role": "free-grant admin scope",
+          "optional": false,
+          "declared_columns": [
+            "device_id",
+            "admin_user_id"
+          ],
+          "historical_columns": [
+            "device_id",
+            "admin_user_id",
+            "granted_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_groups",
+          "role": "visible groups; SELECT * used in result-building",
+          "optional": false,
+          "declared_columns": [
+            "id",
+            "admin_user_id",
+            "name",
+            "mode",
+            "enabled",
+            "sort",
+            "created_at"
+          ],
+          "historical_columns": [
+            "id",
+            "admin_user_id",
+            "name",
+            "mode",
+            "sort",
+            "enabled",
+            "created_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_group_members",
+          "role": "assigned group device membership",
+          "optional": false,
+          "declared_columns": [
+            "group_id",
+            "device_id"
+          ],
+          "historical_columns": [
+            "group_id",
+            "device_id"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "admin_app_perms",
+          "role": "free group enabled gate",
+          "optional": false,
+          "declared_columns": [
+            "admin_user_id",
+            "free_group_enabled"
+          ],
+          "historical_columns": [
+            "admin_user_id",
+            "links_enabled",
+            "max_links",
+            "free_group_enabled",
+            "updated_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_card_group_mappings",
+          "role": "optional CARD-group mapping path; table absence marks card_groups_error",
+          "optional": true,
+          "declared_columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status"
+          ],
+          "historical_columns": null,
+          "candidate_migration_columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status",
+            "created_at",
+            "updated_at",
+            "removed_at"
+          ],
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_group_sources",
+          "role": "group source association",
+          "optional": false,
+          "declared_columns": [
+            "group_id",
+            "source_id"
+          ],
+          "historical_columns": [
+            "group_id",
+            "source_id"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "subscription_sources",
+          "role": "source visibility and source name",
+          "optional": false,
+          "declared_columns": [
+            "id",
+            "name",
+            "enabled"
+          ],
+          "historical_columns": [
+            "id",
+            "name",
+            "url",
+            "tier",
+            "enabled",
+            "priority",
+            "remark",
+            "created_at",
+            "updated_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "node_records",
+          "role": "group node snapshot",
+          "optional": false,
+          "declared_columns": [
+            "id",
+            "source_id",
+            "name",
+            "protocol",
+            "server",
+            "port",
+            "uri",
+            "tier",
+            "enabled"
+          ],
+          "historical_columns": [
+            "id",
+            "source_id",
+            "source_name",
+            "name",
+            "protocol",
+            "server",
+            "port",
+            "uri",
+            "fingerprint",
+            "tier",
+            "enabled",
+            "last_seen",
+            "created_at",
+            "updated_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "source_approvals",
+          "role": "node source approval filter",
+          "optional": false,
+          "declared_columns": [
+            "source_id",
+            "status"
+          ],
+          "historical_columns": [
+            "source_id",
+            "status",
+            "requested_by",
+            "reviewed_by",
+            "reviewed_at",
+            "reason",
+            "created_at"
+          ],
+          "candidate_migration_columns": null,
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_admin_catalog_state",
+          "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations",
+          "optional": false,
+          "declared_columns": [],
+          "historical_columns": null,
+          "candidate_migration_columns": [
+            "admin_user_id",
+            "current_generation",
+            "updated_at"
+          ],
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_admin_catalog_events",
+          "role": "tombstone/event lookup",
+          "optional": false,
+          "declared_columns": [],
+          "historical_columns": null,
+          "candidate_migration_columns": [
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "event_kind",
+            "resource_type",
+            "group_id",
+            "node_id",
+            "payload_json",
+            "content_hash",
+            "created_at",
+            "delete_after"
+          ],
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_device_admin_sync_state",
+          "role": "device applied-generation join",
+          "optional": false,
+          "declared_columns": [],
+          "historical_columns": null,
+          "candidate_migration_columns": [
+            "device_id",
+            "admin_user_id",
+            "applied_generation",
+            "snapshot_hash",
+            "last_applied_at",
+            "last_seen_at"
+          ],
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        },
+        {
+          "table": "app_device_catalog_event_acks",
+          "role": "ACK exclusion join",
+          "optional": false,
+          "declared_columns": [],
+          "historical_columns": null,
+          "candidate_migration_columns": [
+            "device_id",
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "acked_at",
+            "result_hash"
+          ],
+          "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+          "known_historical_missing_columns": []
+        }
+      ],
+      "candidate_catalog_objects": {
+        "tables": [
+          "app_admin_catalog_state",
+          "app_admin_catalog_events",
+          "app_device_admin_sync_state",
+          "app_device_catalog_event_acks"
+        ],
+        "indexes": [
+          "ix_app_catalog_events_admin_generation",
+          "ix_app_catalog_events_admin_tombstone",
+          "ix_app_device_sync_admin_seen",
+          "ix_app_device_event_acks_event"
+        ],
+        "triggers": [
+          "trg_app_catalog_event_generation_guard",
+          "trg_app_catalog_event_advance_generation",
+          "trg_app_catalog_events_no_update",
+          "trg_app_catalog_events_no_delete",
+          "trg_app_device_event_ack_validate",
+          "trg_app_device_event_acks_no_update",
+          "trg_app_device_event_acks_no_delete",
+          "trg_app_device_sync_generation_guard_insert",
+          "trg_app_device_sync_generation_guard_update",
+          "trg_app_catalog_state_generation_guard",
+          "trg_app_catalog_state_no_delete",
+          "trg_app_device_sync_no_generation_rollback"
+        ]
+      },
+      "gaps": [
+        "No read-only schema readiness gate before readAppCatalogGenerations state initialization",
+        "No current target evidence for base table columns/constraints/indexes/FKs/triggers",
+        "app_groups SELECT * current row shape unknown"
+      ],
+      "explicit_non_dependency": [
+        "node_sync_logs is not in GET V2 catalog dependency closure"
+      ],
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "route_contract": {
+        "method": "GET",
+        "path": "/api/app/groups?schema_version=2",
+        "dispatch": "Worker fetch route 7645-7648 -> appGroupsForDevice 6273-6279 -> appGroupsForDeviceV2 6061",
+        "readiness_gate_must_run": "At appGroupsForDeviceV2 entry before first business SELECT at Worker.js:6069 and before first readAppCatalogGenerations state INSERT at Worker.js:6123.",
+        "required_business_dependencies": [
+          {
+            "table": "app_entitlements",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "card_id",
+              "device_id",
+              "status",
+              "expires_at",
+              "purge_at",
+              "created_at"
+            ],
+            "optional": false,
+            "role": "device entitlement proof and expiry state"
+          },
+          {
+            "table": "app_cards",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "status",
+              "manual_disabled",
+              "expires_at"
+            ],
+            "optional": false,
+            "role": "entitlement/card validity join"
+          },
+          {
+            "table": "app_free_grants",
+            "columns": [
+              "device_id",
+              "admin_user_id"
+            ],
+            "optional": false,
+            "role": "free-grant admin scope"
+          },
+          {
+            "table": "app_groups",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "name",
+              "mode",
+              "enabled",
+              "sort",
+              "created_at"
+            ],
+            "optional": false,
+            "role": "visible groups; SELECT * used in result-building"
+          },
+          {
+            "table": "app_group_members",
+            "columns": [
+              "group_id",
+              "device_id"
+            ],
+            "optional": false,
+            "role": "assigned group device membership"
+          },
+          {
+            "table": "admin_app_perms",
+            "columns": [
+              "admin_user_id",
+              "free_group_enabled"
+            ],
+            "optional": false,
+            "role": "free group enabled gate"
+          },
+          {
+            "table": "app_card_group_mappings",
+            "columns": [
+              "id",
+              "card_id",
+              "admin_user_id",
+              "group_id",
+              "status"
+            ],
+            "optional": true,
+            "role": "optional CARD-group mapping path; table absence marks card_groups_error"
+          },
+          {
+            "table": "app_group_sources",
+            "columns": [
+              "group_id",
+              "source_id"
+            ],
+            "optional": false,
+            "role": "group source association"
+          },
+          {
+            "table": "subscription_sources",
+            "columns": [
+              "id",
+              "name",
+              "enabled"
+            ],
+            "optional": false,
+            "role": "source visibility and source name"
+          },
+          {
+            "table": "node_records",
+            "columns": [
+              "id",
+              "source_id",
+              "name",
+              "protocol",
+              "server",
+              "port",
+              "uri",
+              "tier",
+              "enabled"
+            ],
+            "optional": false,
+            "role": "group node snapshot"
+          },
+          {
+            "table": "source_approvals",
+            "columns": [
+              "source_id",
+              "status"
+            ],
+            "optional": false,
+            "role": "node source approval filter"
+          },
+          {
+            "table": "app_admin_catalog_state",
+            "columns": [],
+            "optional": false,
+            "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations"
+          },
+          {
+            "table": "app_admin_catalog_events",
+            "columns": [],
+            "optional": false,
+            "role": "tombstone/event lookup"
+          },
+          {
+            "table": "app_device_admin_sync_state",
+            "columns": [],
+            "optional": false,
+            "role": "device applied-generation join"
+          },
+          {
+            "table": "app_device_catalog_event_acks",
+            "columns": [],
+            "optional": false,
+            "role": "ACK exclusion join"
+          }
+        ],
+        "declared_dependency_name_set_matches_manifest": true,
+        "required_candidate_002_objects": {
+          "tables": [
+            "app_admin_catalog_state",
+            "app_admin_catalog_events",
+            "app_device_admin_sync_state",
+            "app_device_catalog_event_acks"
+          ],
+          "indexes": [
+            "ix_app_catalog_events_admin_generation",
+            "ix_app_catalog_events_admin_tombstone",
+            "ix_app_device_sync_admin_seen",
+            "ix_app_device_event_acks_event"
+          ],
+          "triggers": [
+            "trg_app_catalog_event_generation_guard",
+            "trg_app_catalog_event_advance_generation",
+            "trg_app_catalog_events_no_update",
+            "trg_app_catalog_events_no_delete",
+            "trg_app_device_event_ack_validate",
+            "trg_app_device_event_acks_no_update",
+            "trg_app_device_event_acks_no_delete",
+            "trg_app_device_sync_generation_guard_insert",
+            "trg_app_device_sync_generation_guard_update",
+            "trg_app_catalog_state_generation_guard",
+            "trg_app_catalog_state_no_delete",
+            "trg_app_device_sync_no_generation_rollback"
+          ]
+        },
+        "external_dependencies": [
+          "verifyEntToken -> entToken uses env.APP_HMAC_SECRET, falling back to env.SESSION_PEPPER; minimum length 32 (Worker.js:4853-4869). Never read or record secret values."
+        ],
+        "notes": [
+          "A readiness covers GET V2 business-read dependencies plus catalog schema.",
+          "app_card_group_mappings is optional only for the GET V2 CARD mapping branch.",
+          "app_groups uses SELECT *; full current row shape must be verified from trusted runtime evidence."
+        ]
+      }
+    },
+    "B_device_ack_h2_h3": {
+      "status": "BLOCKED_003_MISSING",
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "required_extra_objects": [
+        "trg_app_device_sync_snapshot_hash_conflict",
+        "trg_app_device_event_ack_hash_conflict"
+      ],
+      "gaps": [
+        "APP-GROUP-SYNC-003 migration absent",
+        "H2 same-generation snapshot_hash conflict guard absent",
+        "H3 result_hash conflict guard absent",
+        "APP result_hash cross-process stability unproven",
+        "No readiness gate before state initialization"
+      ],
+      "route_contract": {
+        "method": "POST",
+        "path": "/api/app/groups/ack",
+        "dispatch": "Worker fetch route 7649-7651 -> appGroupsAckForDevice 6480",
+        "readiness_gate_must_run": "At appGroupsAckForDevice entry before first entitlement SELECT at Worker.js:6495 and before readAppCatalogGenerations state INSERT at Worker.js:6517.",
+        "required_business_dependencies": [
+          {
+            "table": "app_entitlements",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "device_id",
+              "created_at"
+            ],
+            "optional": false,
+            "role": "device-to-admin authorization lookup"
+          },
+          {
+            "table": "app_free_grants",
+            "columns": [
+              "device_id",
+              "admin_user_id"
+            ],
+            "optional": false,
+            "role": "additional authorized admin scopes"
+          },
+          {
+            "table": "app_admin_catalog_state",
+            "columns": [],
+            "optional": false,
+            "role": "current generation lookup; initialized before lookup"
+          },
+          {
+            "table": "app_admin_catalog_events",
+            "columns": [
+              "event_id",
+              "admin_user_id",
+              "generation",
+              "event_kind",
+              "delete_after"
+            ],
+            "optional": false,
+            "role": "event scope/type/generation/deadline verification"
+          },
+          {
+            "table": "app_device_admin_sync_state",
+            "columns": [
+              "device_id",
+              "admin_user_id",
+              "applied_generation",
+              "snapshot_hash",
+              "last_applied_at",
+              "last_seen_at"
+            ],
+            "optional": false,
+            "role": "applied generation proof"
+          },
+          {
+            "table": "app_device_catalog_event_acks",
+            "columns": [
+              "device_id",
+              "event_id",
+              "admin_user_id",
+              "generation",
+              "acked_at",
+              "result_hash"
+            ],
+            "optional": false,
+            "role": "ACK insert"
+          }
+        ],
+        "additional_candidate_objects": [
+          "trg_app_device_sync_snapshot_hash_conflict",
+          "trg_app_device_event_ack_hash_conflict"
+        ],
+        "external_dependencies": [
+          "verifyEntToken -> entToken uses env.APP_HMAC_SECRET fallback env.SESSION_PEPPER, minimum length 32; secret values must not be read."
+        ],
+        "scope_note": "ACK does not query GET-only group/node/source tables or app_card_group_mappings. It inherits shared catalog state/events, not the entire GET V2 read dependency set."
+      }
+    },
+    "C_card_owner_transfer": {
+      "status": "BLOCKED_INCOMPLETE",
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "gaps": [
+        "Owner-transfer adapter only checks table names",
+        "No complete old/new admin group snapshot CAS",
+        "Current plan remains 10+8E+5M anonymous bind expansion",
+        "No fixed 16 JSON snapshot binds",
+        "No complete same-batch bidirectional catalog events",
+        "No readiness gate before state init/business batch"
+      ],
+      "route_contract": {
+        "method": "POST",
+        "path": "/api/super/app-cards/:cardId/transfer-owner",
+        "dispatch": "Worker fetch route 7760-7764 -> superAppCardOwnerTransferRoute 4420 -> adapter.transfer 4445",
+        "readiness_gate_must_run": "In Worker wrapper after request validation but before adapter.transfer at Worker.js:4445. Adapter reads prior idempotency request at lines 66-70 before table-name check at lines 73-89.",
+        "required_business_dependencies": [
+          {
+            "table": "app_cards",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "status",
+              "manual_disabled",
+              "expires_at"
+            ],
+            "optional": false,
+            "role": "card owner/status CAS"
+          },
+          {
+            "table": "app_users",
+            "columns": [
+              "id",
+              "status",
+              "role"
+            ],
+            "optional": false,
+            "role": "target active check and actor role/status check"
+          },
+          {
+            "table": "user_sessions",
+            "columns": [
+              "id",
+              "user_id",
+              "acting_as_user_id",
+              "revoked_at",
+              "expires_at"
+            ],
+            "optional": false,
+            "role": "super-admin session validation"
+          },
+          {
+            "table": "app_entitlements",
+            "columns": [
+              "id",
+              "card_id",
+              "admin_user_id",
+              "device_id",
+              "starts_at",
+              "expires_at",
+              "purge_at",
+              "status"
+            ],
+            "optional": false,
+            "role": "card entitlements snapshot and owner update"
+          },
+          {
+            "table": "app_groups",
+            "columns": [
+              "id",
+              "admin_user_id",
+              "mode"
+            ],
+            "optional": false,
+            "role": "mapping ownership/mode join; full old/new group snapshots not currently read"
+          },
+          {
+            "table": "app_card_group_mappings",
+            "columns": [
+              "id",
+              "card_id",
+              "admin_user_id",
+              "group_id",
+              "status",
+              "removed_at",
+              "updated_at"
+            ],
+            "optional": false,
+            "role": "active mappings snapshot and revoke"
+          },
+          {
+            "table": "app_card_group_mapping_history",
+            "columns": [
+              "event_id",
+              "admin_user_id",
+              "card_id",
+              "group_id",
+              "action",
+              "actor_user_id",
+              "request_id",
+              "before_json",
+              "after_json",
+              "created_at"
+            ],
+            "optional": false,
+            "role": "append mapping history"
+          },
+          {
+            "table": "app_admin_catalog_state",
+            "columns": [],
+            "optional": false,
+            "role": "old-owner state init; target-owner state not currently refreshed"
+          },
+          {
+            "table": "app_admin_catalog_events",
+            "columns": [],
+            "optional": false,
+            "role": "old-owner mapping-related group refresh; new-owner full catalog refresh absent"
+          },
+          {
+            "table": "app_card_owner_transfer_requests",
+            "columns": [
+              "actor_user_id",
+              "idempotency_key",
+              "card_id",
+              "target_admin_id",
+              "payload_sha256",
+              "response_json",
+              "created_at"
+            ],
+            "optional": false,
+            "role": "idempotency receipt"
+          },
+          {
+            "table": "admin_audit_events",
+            "columns": [
+              "actor_user_id",
+              "effective_user_id",
+              "action",
+              "target_type",
+              "target_id",
+              "request_id",
+              "before_json",
+              "after_json",
+              "result",
+              "reason",
+              "detail"
+            ],
+            "optional": false,
+            "role": "audit append"
+          }
+        ],
+        "shared_catalog_objects": [
+          "app_admin_catalog_state",
+          "app_admin_catalog_events",
+          "trg_app_catalog_event_generation_guard",
+          "trg_app_catalog_event_advance_generation",
+          "trg_app_catalog_events_no_update",
+          "trg_app_catalog_events_no_delete",
+          "trg_app_catalog_state_generation_guard",
+          "trg_app_catalog_state_no_delete"
+        ],
+        "scope_note": "C requires owner-transfer tables and shared generation/event integrity; it does not query GET-only source/node/ACK tables."
+      }
+    },
+    "worker_sync_route_compatibility": {
+      "status": "BLOCKED_NODE_SYNC_LOGS_SCHEMA_UNKNOWN",
+      "required_table": "node_sync_logs",
+      "required_columns": [
+        "trigger_kind",
+        "duration_ms",
+        "missing_nodes"
+      ],
+      "historical_snapshot_columns": [
+        "id",
+        "source_id",
+        "source_name",
+        "status",
+        "total_nodes",
+        "added_nodes",
+        "updated_nodes",
+        "error_message",
+        "created_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "gaps": [
+        "2026-11-28 historical snapshot lacks three required columns",
+        "No current target introspection"
+      ]
+    },
+    "worker_bundle_deploy": {
+      "status": "BLOCKED",
+      "rule": "Conjunction of all schema readiness gates for routes included in exact Worker bundle plus separate deployment approval and health-check evidence.",
+      "current_gaps": [
+        "A readiness not implemented",
+        "B blocked",
+        "C blocked",
+        "Worker sync-route compatibility blocked",
+        "No production deployment authorization or verification"
+      ]
+    }
+  },
+  "base_table_rows": [
+    {
+      "table": "app_entitlements",
+      "role": "device entitlement proof and expiry state",
+      "optional": false,
+      "declared_columns": [
+        "id",
+        "admin_user_id",
+        "card_id",
+        "device_id",
+        "status",
+        "expires_at",
+        "purge_at",
+        "created_at"
+      ],
+      "historical_columns": [
+        "id",
+        "admin_user_id",
+        "device_id",
+        "card_id",
+        "starts_at",
+        "expires_at",
+        "purge_at",
+        "status",
+        "created_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_cards",
+      "role": "entitlement/card validity join",
+      "optional": false,
+      "declared_columns": [
+        "id",
+        "admin_user_id",
+        "status",
+        "manual_disabled",
+        "expires_at"
+      ],
+      "historical_columns": [
+        "id",
+        "code",
+        "admin_user_id",
+        "days",
+        "status",
+        "inactive_reason",
+        "inactive_at",
+        "restored_at",
+        "manual_disabled",
+        "expires_at",
+        "activated_at",
+        "used_at",
+        "created_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_free_grants",
+      "role": "free-grant admin scope",
+      "optional": false,
+      "declared_columns": [
+        "device_id",
+        "admin_user_id"
+      ],
+      "historical_columns": [
+        "device_id",
+        "admin_user_id",
+        "granted_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_groups",
+      "role": "visible groups; SELECT * used in result-building",
+      "optional": false,
+      "declared_columns": [
+        "id",
+        "admin_user_id",
+        "name",
+        "mode",
+        "enabled",
+        "sort",
+        "created_at"
+      ],
+      "historical_columns": [
+        "id",
+        "admin_user_id",
+        "name",
+        "mode",
+        "sort",
+        "enabled",
+        "created_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_group_members",
+      "role": "assigned group device membership",
+      "optional": false,
+      "declared_columns": [
+        "group_id",
+        "device_id"
+      ],
+      "historical_columns": [
+        "group_id",
+        "device_id"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "admin_app_perms",
+      "role": "free group enabled gate",
+      "optional": false,
+      "declared_columns": [
+        "admin_user_id",
+        "free_group_enabled"
+      ],
+      "historical_columns": [
+        "admin_user_id",
+        "links_enabled",
+        "max_links",
+        "free_group_enabled",
+        "updated_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_card_group_mappings",
+      "role": "optional CARD-group mapping path; table absence marks card_groups_error",
+      "optional": true,
+      "declared_columns": [
+        "id",
+        "card_id",
+        "admin_user_id",
+        "group_id",
+        "status"
+      ],
+      "historical_columns": null,
+      "candidate_migration_columns": [
+        "id",
+        "card_id",
+        "admin_user_id",
+        "group_id",
+        "status",
+        "created_at",
+        "updated_at",
+        "removed_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_group_sources",
+      "role": "group source association",
+      "optional": false,
+      "declared_columns": [
+        "group_id",
+        "source_id"
+      ],
+      "historical_columns": [
+        "group_id",
+        "source_id"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "subscription_sources",
+      "role": "source visibility and source name",
+      "optional": false,
+      "declared_columns": [
+        "id",
+        "name",
+        "enabled"
+      ],
+      "historical_columns": [
+        "id",
+        "name",
+        "url",
+        "tier",
+        "enabled",
+        "priority",
+        "remark",
+        "created_at",
+        "updated_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "node_records",
+      "role": "group node snapshot",
+      "optional": false,
+      "declared_columns": [
+        "id",
+        "source_id",
+        "name",
+        "protocol",
+        "server",
+        "port",
+        "uri",
+        "tier",
+        "enabled"
+      ],
+      "historical_columns": [
+        "id",
+        "source_id",
+        "source_name",
+        "name",
+        "protocol",
+        "server",
+        "port",
+        "uri",
+        "fingerprint",
+        "tier",
+        "enabled",
+        "last_seen",
+        "created_at",
+        "updated_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "source_approvals",
+      "role": "node source approval filter",
+      "optional": false,
+      "declared_columns": [
+        "source_id",
+        "status"
+      ],
+      "historical_columns": [
+        "source_id",
+        "status",
+        "requested_by",
+        "reviewed_by",
+        "reviewed_at",
+        "reason",
+        "created_at"
+      ],
+      "candidate_migration_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_admin_catalog_state",
+      "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations",
+      "optional": false,
+      "declared_columns": [],
+      "historical_columns": null,
+      "candidate_migration_columns": [
+        "admin_user_id",
+        "current_generation",
+        "updated_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_admin_catalog_events",
+      "role": "tombstone/event lookup",
+      "optional": false,
+      "declared_columns": [],
+      "historical_columns": null,
+      "candidate_migration_columns": [
+        "event_id",
+        "admin_user_id",
+        "generation",
+        "event_kind",
+        "resource_type",
+        "group_id",
+        "node_id",
+        "payload_json",
+        "content_hash",
+        "created_at",
+        "delete_after"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_device_admin_sync_state",
+      "role": "device applied-generation join",
+      "optional": false,
+      "declared_columns": [],
+      "historical_columns": null,
+      "candidate_migration_columns": [
+        "device_id",
+        "admin_user_id",
+        "applied_generation",
+        "snapshot_hash",
+        "last_applied_at",
+        "last_seen_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    },
+    {
+      "table": "app_device_catalog_event_acks",
+      "role": "ACK exclusion join",
+      "optional": false,
+      "declared_columns": [],
+      "historical_columns": null,
+      "candidate_migration_columns": [
+        "device_id",
+        "event_id",
+        "admin_user_id",
+        "generation",
+        "acked_at",
+        "result_hash"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "known_historical_missing_columns": []
+    }
+  ],
+  "evidence_status_vocabulary": [
+    "TRUSTED_CURRENT",
+    "UNATTESTED",
+    "TRUST_ROOT_UNPINNED",
+    "SIGNATURE_INVALID",
+    "KEY_REVOKED",
+    "EXPIRED",
+    "REPLAYED",
+    "TARGET_MISMATCH",
+    "PARTIAL",
+    "FAILED",
+    "REDACTED_UNVERIFIABLE",
+    "SCHEMA_MISMATCH",
+    "UNKNOWN"
+  ],
+  "safety": {
+    "read_only_design_only": true,
+    "connect_d1": false,
+    "execute_sql": false,
+    "execute_ddl": false,
+    "read_secrets": false,
+    "deploy": false,
+    "merge": false,
+    "unknown_fails_closed": true
+  },
+  "matrix_version": "0.1.2-draft",
+  "supersedes": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-readiness-gap-matrix-v0.1.1.json",
+    "blob_sha": "a056fbfdd89b292e0b541a20aaafefa485f71e3f",
+    "reason": "Corrects version metadata; adds route-specific readiness placement; makes optional CARD mapping degraded-snapshot semantics explicit; separates shared catalog-event storage from GET V2 dependencies for ACK and owner-transfer."
+  },
+  "review_note": "All source_refs use Git blob SHA, never commit SHA. Static design evidence only; no current D1 schema captured.",
+  "shared_catalog_event_store": {
+    "status": "CANDIDATE_002_STATIC_CONTRACT_RUNTIME_UNKNOWN",
+    "required_tables": [
+      "app_admin_catalog_state",
+      "app_admin_catalog_events"
+    ],
+    "required_triggers": [
+      "trg_app_catalog_event_generation_guard",
+      "trg_app_catalog_event_advance_generation",
+      "trg_app_catalog_events_no_update",
+      "trg_app_catalog_events_no_delete",
+      "trg_app_catalog_state_generation_guard",
+      "trg_app_catalog_state_no_delete"
+    ],
+    "evidence_source": "Manifest 0.2.4 candidate migration 002 only; runtime presence/semantics UNKNOWN.",
+    "consumers": [
+      "A_catalog_v2",
+      "B_device_ack_h2_h3",
+      "C_card_owner_transfer"
+    ]
+  },
+  "optional_dependency_contracts": [
+    {
+      "table": "app_card_group_mappings",
+      "optional_for": "GET /api/app/groups schema_version=2 CARD-group lookup branch only",
+      "required_for": [
+        "C_card_owner_transfer",
+        "/api/user/app-cards/:cardId/groups admin mapping operations",
+        "/api/super/app-cards/:cardId/groups/history"
+      ],
+      "current_candidate_behavior": {
+        "schema_v2_active_entitlements_table_absent": "cardGroupsReady=false; cardGroupsError=true; appCatalogV2Response.snapshot_complete=false (Worker.js:6159-6199, 6050-6058)",
+        "schema_v2_active_entitlements_query_error_or_missing_columns": "catch sets cardGroupsError=true; snapshot_complete=false",
+        "schema_v2_no_active_entitlement_or_FREE_only": "CARD lookup branch is not required for that response",
+        "legacy_response_table_absent": "public/assigned/FREE groups continue; CARD mappings omitted; no V2 authoritative completeness claim"
+      },
+      "client_safety_requirement": "When schema_version=2 and active CARD entitlement scope exists but mapping branch is absent/unavailable, client must retain last-known-good snapshot and must not treat omitted CARD groups as deletion.",
+      "readiness_semantics": {
+        "absent": "Does not fail non-CARD core GET dependency gate, but marks CARD mapping sub-capability unavailable and V2 snapshot incomplete whenever active CARD entitlements require that branch.",
+        "present": "Verify columns used by GET (card_id, admin_user_id, group_id, status) and candidate expected full shape before claiming CARD mapping readiness.",
+        "query_error": "Fail closed for snapshot completeness; never downgrade to authoritative empty CARD catalog."
+      }
+    }
+  ],
+  "readiness_gate_placement": [
+    {
+      "capability": "A_catalog_v2",
+      "entrypoint": "GET /api/app/groups?schema_version=2",
+      "function": "appGroupsForDeviceV2",
+      "worker_lines": {
+        "route_dispatch": "7645-7648",
+        "wrapper_dispatch": "6273-6279",
+        "function": "6061",
+        "first_business_read": "6069",
+        "first_state_initialization": "6123"
+      },
+      "gate_before": "6069"
+    },
+    {
+      "capability": "B_device_ack_h2_h3",
+      "entrypoint": "POST /api/app/groups/ack",
+      "function": "appGroupsAckForDevice",
+      "worker_lines": {
+        "route_dispatch": "7649-7651",
+        "function": "6480",
+        "first_business_read": "6495",
+        "first_state_initialization": "6517"
+      },
+      "gate_before": "6495"
+    },
+    {
+      "capability": "C_card_owner_transfer",
+      "entrypoint": "POST /api/super/app-cards/:cardId/transfer-owner",
+      "function": "superAppCardOwnerTransferRoute -> adapter.transfer",
+      "worker_lines": {
+        "route_dispatch": "7760-7764",
+        "wrapper": "4420-4462",
+        "adapter_early_idempotency_read": "card-owner-transfer-d1-adapter.mjs:66-70",
+        "adapter_table_check": "card-owner-transfer-d1-adapter.mjs:73-89"
+      },
+      "gate_before": "Worker.js:4445 adapter.transfer invocation"
+    },
+    {
+      "capability": "CARD_GROUP_ADMIN",
+      "entrypoint": "GET/PUT /api/user/app-cards/:cardId/groups",
+      "function": "userAppCardGroupsRoute",
+      "worker_lines": {
+        "route_dispatch": "7738-7741",
+        "function": "4375-4417",
+        "table_name_check": "4378-4393"
+      },
+      "gate_before": "4378 table-name check"
+    },
+    {
+      "capability": "CARD_GROUP_HISTORY",
+      "entrypoint": "GET /api/super/app-cards/:cardId/groups/history",
+      "function": "superAppCardGroupHistoryRoute",
+      "worker_lines": {
+        "route_dispatch": "7766-7770",
+        "function": "4464-4495",
+        "table_name_check": "4480-4493"
+      },
+      "gate_before": "4480 table-name check"
+    }
+  ],
+  "capability_dependency_model": {
+    "rationale": "Route-level dependency closure replaces ambiguous blanket inheritance from the complete GET V2 route.",
+    "shared_catalog_event_store": [
+      "app_admin_catalog_state",
+      "app_admin_catalog_events"
+    ],
+    "A_catalog_v2": {
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "plus": "GET V2 business dependencies (15 manifest rows; app_card_group_mappings conditional/optional), 4 candidate 002 tables, 4 indexes and 12 triggers."
+    },
+    "B_device_ack_h2_h3": {
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "plus": "ACK dependencies from manifest.device_ack (6 tables) and two planned 003 H2/H3 conflict triggers; no GET-only group/node/source/CARD mapping tables."
+    },
+    "C_card_owner_transfer": {
+      "inherits": [
+        "shared_catalog_event_store"
+      ],
+      "plus": "Owner-transfer dependencies from manifest.owner_transfer (11 tables) and full old/new snapshot CAS/bidirectional event contract; no GET-only source/node/ACK tables."
+    },
+    "worker_sync_route_compatibility": "Separate route gate for node_sync_logs trigger_kind/duration_ms/missing_nodes; not an A/B/C catalog dependency."
+  },
+  "static_review_findings": [
+    {
+      "id": "M731-01",
+      "severity": "MEDIUM",
+      "finding": "Matrix version fields disagree: version=0.1.0-draft while matrix_version=0.1.1-draft and filename is v0.1.1.",
+      "resolution": "v0.1.2 sets both version fields to 0.1.2-draft."
+    },
+    {
+      "id": "M731-02",
+      "severity": "HIGH",
+      "finding": "Optional app_card_group_mappings is marked optional in A, but degraded V2 snapshot behavior and its required status for C/admin mapping operations were not explicit.",
+      "resolution": "Added optional dependency contract. Missing/error means V2 snapshot_complete=false when active CARD scope exists; client retains last-known-good."
+    },
+    {
+      "id": "M731-03",
+      "severity": "HIGH",
+      "finding": "B/C inherits=A_catalog_v2 was over-broad; handlers do not query the full GET V2 node/source/group business dependency set.",
+      "resolution": "B/C now inherit shared_catalog_event_store plus route-specific dependencies."
+    },
+    {
+      "id": "M731-04",
+      "severity": "HIGH",
+      "finding": "C adapter reads prior idempotency request before required-table name check.",
+      "resolution": "Place C readiness in Worker wrapper before adapter.transfer invocation at Worker.js:4445."
+    },
+    {
+      "id": "M731-05",
+      "severity": "HIGH",
+      "finding": "GET/ACK readiness must precede readAppCatalogGenerations, which batch-inserts catalog state rows.",
+      "resolution": "Mapped A gate before Worker.js:6069 and B gate before Worker.js:6495, ahead of first business SELECT and state initialization."
+    },
+    {
+      "id": "M731-06",
+      "severity": "MEDIUM",
+      "finding": "CARD admin/history endpoints have independent three-table name checks; table presence is not full schema readiness.",
+      "resolution": "Mapped independent route gates before Worker.js:4378 and 4480."
+    },
+    {
+      "id": "M731-07",
+      "severity": "MEDIUM",
+      "finding": "APP_HMAC_SECRET/SESSION_PEPPER are external verifier configuration, not schema fields.",
+      "resolution": "Recorded names/minimum length only; no secret values accessed."
+    }
+  ],
+  "review_verification": {
+    "candidate_source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+    "worker_blob_sha": "5d766c2d9c4901aa894839a6645096f1bd6de9b8",
+    "group_admin_adapter_blob_sha": "847b442bcd4ee9596de5e65f3f6449dd47120127",
+    "owner_transfer_adapter_blob_sha": "66c28fbb07abf9f9c6867f09e1dfd1719860b870",
+    "a_dependency_names_match_manifest": true,
+    "a_dependency_count_matrix": 15,
+    "a_dependency_count_manifest": 15,
+    "ack_dependency_count": 6,
+    "owner_transfer_dependency_count": 11,
+    "matrix_json_parse": "PASS",
+    "runtime_schema_verified": false,
+    "tests_executed": false
+  }
+}
