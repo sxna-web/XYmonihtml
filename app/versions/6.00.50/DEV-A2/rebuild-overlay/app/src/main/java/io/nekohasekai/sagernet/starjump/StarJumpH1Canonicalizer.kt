@@ -57,6 +57,8 @@ internal object StarJumpH1Canonicalizer {
             group to Triple(cardIds, entitlementIds, nodes)
         }.sortedBy { it.first.id }
 
+        require(groups.count { it.first.free } <= 1) { "H1_MULTIPLE_FREE_GROUPS" }
+
         val json = StringBuilder()
         json.append("{")
         json.append("\"admin_user_id\":").append(quote(adminId)).append(",")
