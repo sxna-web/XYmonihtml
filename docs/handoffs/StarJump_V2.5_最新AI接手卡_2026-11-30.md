@@ -447,3 +447,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Worker H2同代异hash可覆盖；H3 INSERT OR IGNORE缺少候选DDL hash guard与逐事件receipt；测试临时trigger不在候选migration 002；token仍在query，能力协商未落地。
 - P2/H3继续BLOCKED / NOT FROZEN。第754批：收紧schema并补H2-05..07 pending fixtures；parser数字边界测试；Worker ACK冲突/旧客户端兼容设计；SelectionCoordinator/Chain strict scan/Room canonical bytes实施前置审查。不得先写H3清理业务代码。
 - 本批未改APP/Worker业务代码、Room migration、API/DDL；未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未读Secrets、未部署/merge/cherry-pick。
+
+
+## 第754批续接｜严格Schema与H2回执行为向量（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第754批严格Schema与H2回执行为向量扩展审计_2026-11-30.md；会话：docs/handoffs/sessions/2026-11-30-754-app-dev-a2-strict-schema-h2-receipt-vectors.md。
+- H1/H3 hash schema已分支化并关闭嵌套未知字段，增加safe integer和H3 resource_type/node_id约束。
+- H2 receipt schema关闭input/prior_receipt/expected_behavior/evidence未知字段；新增pending H2-05代次回退、H2-06 Room rollback/no receipt/no ACK、H2-07 restart replay。
+- 14/14 active fixtures通过本批自编关键schema规则检查；5项负面变异被拒绝。未运行官方Draft 2020-12 validator。所有向量保持pending，未证明双端实现。
+- P2/H3继续BLOCKED / NOT FROZEN。第755批先做官方schema meta-validation与跨字段/数字词法测试，再重新核查Worker冲突保护/旧客户端协商。SelectionCoordinator、Chain strict scan、Room canonical bytes未解决前不实施H3清理。
+- 本批未改APP/Worker业务代码、API、DDL、Room migration、workflow/Secrets；未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未部署/merge/cherry-pick。
