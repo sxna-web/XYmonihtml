@@ -39,3 +39,9 @@
 - node port收紧为1..65535/null；node.name与APP nullable DTO对齐；node.uri收紧为必需非空无空白字符串；ID格式与APP/Worker边界对齐。
 - H1-01..04更新为Worker当前支持的VLESS URI结构；新增pending H1-05覆盖FREE组。
 - 官方Schema validator预期覆盖8项H1/H3 + 7项H2（共15项）与11项负向变异。待GitHub Actions实际结果；所有向量仍pending，未产生golden SHA。
+
+
+## 第769批官方Schema验证结果（2026-11-30）
+
+- Actions Run #15（46449965754）SUCCESS：2份Draft 2020-12 schema meta-check通过；15项active fixtures通过；11项schema负向变异与4项H1语义负向测试通过。
+- 这只证明fixture结构/已编码语义约束通过；所有向量继续pending，未生成canonical bytes/SHA，未冻结H1/H2/H3。
