@@ -104,3 +104,12 @@ Worker Run #67 `46465833338`已打印H1-01..05 canonical bytes/SHA，H1测试14/
 | H1-05 | `8d3d429a4ce1157a2f343a9a8d37a6d242bc20baa2869af9c4f45729d820130f` | 464 bytes |
 
 APP Run #127 `46465871364`在Room schema生成阶段因Maven Central返回HTTP 429（Kotlin 1.9.24 artifacts）失败，尚未执行Kotlin tests。已对失败Job `142014462294`发起retry；该失败归类为依赖仓库限流，不是源码/测试失败。
+
+
+## 11. 双端测试入口清理与最新CI状态
+
+- APP/Worker此前各自出现过第二套重复H1 canonicalizer（APP `StarJumpCatalogH1Canonicalizer.kt`、Worker.js内`canonicalizeAppCatalogH1`）；已删除重复实现，保留APP `StarJumpH1Canonicalizer.kt`与Worker独立模块`app-groups-h1-canonicalizer.mjs`作为唯一候选实现。
+- Worker handler integration test曾因旧import引用已删除的Worker.js导出而失败（Run #68 `46466319131` / Job `142015861277`）；已删除重复测试入口，统一使用独立H1测试文件。后续Worker Auth49 Run #69 `46466331196` / Job `142015905978` SUCCESS，Lifecycle Run #327 `46466331356` / Job `142015907090` SUCCESS。
+- Worker Run #69独立H1 suite 14/14通过；H1-01..05输出与Run #67一致，safe generation上界与port null/1/65535测试通过。
+- APP Run #127 `46465871364`因Maven Central返回HTTP 429（Kotlin 1.9.24 artifacts）失败，未执行Kotlin测试；attempt 2因后续去重提交被取消。最新APP候选HEAD `bff8423764d2222ce07146852f2f48bedb54d102`对应Run #129 `46466368778`仍在执行Room schema生成，待结果。
+- APP最新测试覆盖：H1-01..05 canonical bytes输出、每管理员多个FREE group拒绝、MAX_SAFE_INTEGER合法上界、port null/1/65535边界。只有Run #129或其后继Run成功，才可采信APP输出。
