@@ -5,14 +5,14 @@ import org.junit.Test
 
 class StarJumpCatalogV2Test {
     @Test fun appCredentialsUseVersionedJsonBodyAndDeduplicateTokens() {
-        val body = StarJumpApi.credentialsBody(
+        val body = StarJumpApi.bodyCredentials(
             "device-12345678",
             listOf("secret-token-a", "secret-token-b", "secret-token-a")
         )
-        assertEquals(1, body.getInt("transport_version"))
-        assertEquals("device-12345678", body.getString("device_id"))
-        assertEquals(2, body.getJSONArray("tokens").length())
-        assertFalse(body.has("token"))
+        assertEquals(1, body.transportVersion)
+        assertEquals("device-12345678", body.deviceId)
+        assertEquals(2, body.tokens.size)
+        assertFalse(body.tokens.any { it == "token" })
     }
 
     @Test(expected = IllegalArgumentException::class)
