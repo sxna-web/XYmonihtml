@@ -639,3 +639,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 第768批报告和会话记录已归档；总进度已更新。Artifact仅是DEV-A2候选源码ZIP+patch+checksums，不是APK，不代表真机/Room instrumentation/真实D1/生产Worker/APP↔Worker端到端验证。
 - **下一步唯一首要任务：**只读审计并冻结H1 canonical JSON/JCS字段白名单、排序、数字/字符串/Unicode编码规则；对照Worker stableJson与APP拟实现，建立APP/Worker双端golden vectors并逐字节验证。H1未冻结前不写Room快照、不生成H2 hash/receipt、不ACK、不执行H3 cleanup。
 - 安全边界不变：真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML，不读Secrets，不部署，不merge/cherry-pick。用户无需下载或上传本批文件。
+
+
+## 第769批完成｜H1 Schema/Worker响应对齐，下一步第770批（2026-11-30）
+
+- 第769批报告：docs/audits/StarJump_APP_DEV-A2第769批H1字段Schema与Worker响应一致性审计_2026-11-30.md；会话：docs/handoffs/sessions/2026-11-30-769-h1-schema-worker-response-alignment.md。
+- 修正H1 schema漏掉FREE mode、locked/free一致性、port范围、node.name nullable、node.uri非空和ID约束；H1-01..04对齐Worker49 VLESS URI，新增pending H1-05 FREE组。
+- 官方Schema Run #15 46449965754 SUCCESS：Draft2020-12 meta-schema 2/2、15/15 fixtures、11/11 schema负向、4/4 H1语义负向。所有向量仍pending，不代表APP/Worker JCS/SHA互操作。
+- 关键新阻塞：Worker readAppCatalogGenerations无JS safe-integer校验，APP-GROUP-SYNC-002.sql current_generation/event generation无2^53−1上限；trigger current_generation+1可能越界。stableJson只用于subscription stage，不是H1 canonicalizer；APP/Worker均无H1业务实现。
+- **下一步唯一首要任务：第770批Worker generation safe-integer fail-closed。** 在Worker候选分支增加读取/分配安全边界，候选SQL trigger/constraints同步上限，并测试MAX_SAFE_INTEGER、越界、overflow、batch rollback，确保资源变更/event/generation原子回滚。真实D1 default-deny，不连接D1、不执行生产SQL、不部署。
+- H1/H2/H3继续NOT FROZEN；generation安全边界通过后再做双端canonicalizer/JCS设计与golden bytes。未逐字节验证前不hash、不H2 receipt/ACK、不H3 cleanup。
