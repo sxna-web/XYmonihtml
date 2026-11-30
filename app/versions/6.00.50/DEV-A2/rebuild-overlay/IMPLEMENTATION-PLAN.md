@@ -93,3 +93,10 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 最新 workflow 加入 concurrency group，并在 round-trip diff 前清除 Python bytecode，避免测试副产物污染 patch。
 
 **当前结论：P1 候选代码已编码，尚未完成 Kotlin/Room 编译验收；DEV-A2 全功能尚未重建。**
+
+
+### Roomigrant 兼容性补充（2026-11-30）
+
+- 源码核对发现 DEV-A1 的 `SagerDatabase` 使用 `@GenerateRoomMigrations`（Roomigrant 0.3.4）生成历史迁移/Schema 辅助代码。
+- DEV-A2 overlay 必须保留该 import 与 annotation；不能因为显式增加 `MIGRATION_9_10` 就顺手删除原有生成钩子。
+- 已在 overlay 的 `SagerDatabase.kt` 恢复该 annotation，并在 `test_room_v10_migration.py` 增加静态断言；最终以KSP/Roomigrant/Room compiler成功为准。
