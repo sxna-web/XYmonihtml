@@ -17,12 +17,12 @@ class StarJumpCatalogV2Test {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidBodyCredentialDeviceId() {
-        StarJumpApi.credentialsBody("bad id", listOf("secret-token"))
+        StarJumpApi.bodyCredentials("bad id", listOf("secret-token"))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOversizedBodyCredentialSet() {
-        StarJumpApi.credentialsBody(
+        StarJumpApi.bodyCredentials(
             "device-12345678",
             (0..100).map { "token-$it" }
         )
