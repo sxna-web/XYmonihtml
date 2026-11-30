@@ -480,3 +480,19 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Worker候选HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679。H2同代异hash覆盖风险、H3 INSERT OR IGNORE异hash静默成功风险仍存在；现有SQLite测试没有候选DDL异hash保护证明。
 - 已形成H2/H3 DDL/handler/batch原子性/并发测试契约；仅文档，不是实现或通过结果。
 - 下一步先取得Schema validation workflow实际Actions run/job/log；若未运行需解决。APP-GROUP-SYNC-003及候选handler修改需单独授权，不能触碰真实D1。H3 cleanup继续BLOCKED。
+
+## 第757批续接｜Schema Actions执行证据追查（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第757批Schema-Actions执行证据追查与验证入口复核_2026-11-30.md`
+- 会话：`docs/handoffs/sessions/2026-11-30-757-app-dev-a2-schema-actions-evidence.md`
+- 报告commit：`4a2289b38f592c913adb4804922fe7e9f8436998`；会话commit：`56a1557f7796b2f41328656f8fe4db755abd1a75`。
+- 起始main HEAD：`964e4bb2517f7effffc457093cbc105c451decd1`；workflow blob `94d1174cb54bdc878906d53a0c9d86ad884af0a5`；validator blob `44079f58184957d59eb76a312767578d0f73904e`。
+- 已重新读取workflow与validator，静态复核路径/fixture计数/schema meta-check/负向测试入口；未发现需无证据修改的问题。
+- Actions查询没有取得run/job/log：combined status为空；commit-associated runs为空但该接口仅覆盖PR触发runs；当前连接器无列出指定workflow全部runs/dispatch动作；网页读取Cache miss。官方Draft 2020-12验证保持PENDING/UNVERIFIED，不能标PASS或FAIL。
+- 本批未运行本地validator或其他项目测试；未修改业务源码/Schema/workflow/DDL/API/Room；未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未读Secrets、未部署/merge/cherry-pick。
+
+### 第758批唯一首要任务
+1. 获取该workflow真实Actions run ID/URL，读取jobs、steps与完整logs；若未触发，由有Actions页面权限的操作者运行workflow_dispatch。
+2. 若失败，按第一处真实失败日志修复，不放宽Schema字段白名单。
+3. 不因Actions查询受限而虚报通过；APP-GROUP-SYNC-003/Worker handler改动仍需单独授权。
+4. P2/H1/H2/H3继续BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED，直到Chain strict BLOB scan、跨进程SelectionCoordinator、Room canonical bytes outbox及Worker冲突语义均有证据。
