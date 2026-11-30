@@ -87,12 +87,16 @@ jobs:
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
+          cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParser.kt" \
+             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/database/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/database/"
           mkdir -p "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump"
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt" \
+             "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
+          cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt" \
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
           mkdir -p "$PROJECT/dev-a2-tests"
           cp "$OVERLAY/dev-a2-tests/test_room_v10_migration.py" "$PROJECT/dev-a2-tests/"
@@ -213,9 +217,11 @@ jobs:
           git -C "$PROJECT" add \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt \
+            app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParser.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
+            app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt \
             app/build.gradle.kts
           SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json"
           if [ -f "$SCHEMA" ]; then git -C "$PROJECT" add "$SCHEMA"; fi
