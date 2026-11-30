@@ -156,6 +156,7 @@ export function canonicalizeH1Catalog(catalog) {
   }
   if (!Array.isArray(catalog.groups)) throw new TypeError("H1_INVALID_GROUPS");
   const groups = catalog.groups.map(group => canonicalGroup(group, adminId));
+  if (groups.filter(group => group.free).length > 1) throw new TypeError("H1_MULTIPLE_FREE_GROUPS");
   const groupIds = new Set();
   for (const group of groups) {
     if (groupIds.has(group.id)) throw new TypeError("H1_DUPLICATE_GROUP_ID");
