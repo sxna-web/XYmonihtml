@@ -477,3 +477,33 @@ DataStore.selectedProxy不属于Room事务。不得在文档或实现中声称�
 - 当前尚未证明所有selectedProxy写入均可纳入统一SelectionCoordinator；尚未证明ChainBean全量扫描DAO/解码路径和Room transaction覆盖范围；尚未证明canonical bytes是否已在Room v10持久化。
 - 在上述源码核验完成前，H3业务实现继续BLOCKED；不创建migration、不修改APP/Worker业务代码。
 - P2整体仍 BLOCKED / NOT FROZEN。
+
+
+## 14. 第745批实际P1源码核验｜H3依赖路径与Room v10缺口
+
+审计报告：docs/audits/StarJump_APP_DEV-A2第745批P1源码H3依赖路径与Room字段缺口审计_2026-11-30.md。本节为源码静态核验结论，不是实现或测试通过声明。
+
+### 14.1 Chain引用扫描门禁
+
+- ChainBean.proxies实际存于ProxyEntity.chainBean Kryo BLOB，不存在独立Chain表；可枚举入口为ProxyEntity.Dao.getAll()。
+- 当前KryoConverters.deserialize()捕获KryoException后只记录日志，继续initializeDefaultValues()并返回对象；ChainBean默认初始化会将null proxies设为空列表。损坏BLOB因此可能被误当作空引用集合。
+- H3不得直接使用当前TypeConverter结果证明scan_complete。实施前必须新增raw BLOB projection与严格decoder；任何异常、非法长度/版本、截断或尾随数据均标记scan incomplete并阻断删除。
+
+### 14.2 选择状态门禁
+
+P1全量源码中selectedProxy写入/清空散落于SwitchActivity、ConfigurationFragment、MainActivity、QuickToggleShortcut、AutoNodeStartup、GroupManager、ProfileManager等路径；SelectionCoordinator全仓搜索为0处。ConfigurationFragment的局部profileAccess锁不覆盖其余路径。故当前无法证明DataStore选择状态与Room cleanup之间存在统一竞态保护；H3保持blocked，不得删除可能被选中的节点。
+
+### 14.3 Room v10字段缺口
+
+- pending tombstone已有身份、generation、scope、deleteAfter、status、cleanupOutcomeJson、resultHash、canonicalizationVersion、updatedAt；没有明确pendingReasons集合、attempt/nextAttempt/lastError等持久化工作字段。
+- ACK outbox已有resultHash、canonicalizationVersion、cleanupOutcomeJson、attempts、lastAttemptAt、status；没有canonical bytes专用字段。cleanupOutcomeJson是否能保证逐字节保存canonical bytes尚无实现证据。
+- pending与outbox主键均为(deviceId,eventId)，adminUserId未进入PK；必须确认Worker event_id在同一device范围全局唯一，否则PK与device/admin/event协议scope不一致。
+- schema当前为Room v10；任何字段/主键调整需先形成schema 11迁移影响和回滚方案，不在本批实施。
+
+### 14.4 WorkManager/API调用链
+
+当前发现的WorkManager业务任务是订阅自动更新；未发现H3 cleanup worker、ACK replay worker或启动恢复调用链。StarJumpApi.kt无Groups V2 GET/ACK API方法。Room实体/DAO存在不代表H3功能已接线。
+
+### 14.5 本批结论
+
+H3继续 BLOCKED / NOT FROZEN。三项硬阻塞：严格Chain BLOB扫描缺失、全局SelectionCoordinator缺失、pending/outbox持久化凭证字段不足/事件主键作用域待确认。先解决这三项再进入H3实现；不得用通用GroupManager/ProfileManager删除路径替代专用事务。
