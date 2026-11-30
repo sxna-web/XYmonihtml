@@ -37,7 +37,7 @@
 
 ## 2. Root白名单与门禁
 
-Root仅包含五个字段，缺一或多余字段均不得进入canonicalizer：
+Canonical root输出严格只有五个白名单字段；缺少必需字段必须拒绝，输入中的未知响应字段由白名单projection排除，不得进入canonical bytes：
 
 | 字段 | 类型 | 规则 |
 |---|---|---|
@@ -105,6 +105,7 @@ Node canonical sort：按node.id ASCII字节升序。不能按name、created_at�
 
 - 不做NFC/NFD归一化；两个Unicode序列即使视觉相同，也保持原始码点序列差异。
 - 不trim、不大小写折叠、不URL decode、不重写URI、不解析后再序列化URI。
+- 非空白字段与URI的空白门禁统一采用ECMAScript WhiteSpace + LineTerminator集合（U+0009..U+000D、U+0020、U+00A0、U+1680、U+2000..U+200A、U+2028、U+2029、U+202F、U+205F、U+3000、U+FEFF）；APP与Worker必须对这些码点作一致判断。
 - URI中的percent-encoding大小写、fragment原文、query顺序均按原字符串保留。
 - 拒绝未配对UTF-16 high/low surrogate；不得依赖TextEncoder把非法surrogate替换为U+FFFD。
 - 对合法Unicode字符串按RFC 8785 JCS转义；canonical bytes使用严格UTF-8。
@@ -156,7 +157,7 @@ APP与Worker必须独立实现相同规则，不得让一端调用另一端结�
 - duplicate IDs、admin scope mismatch、unsupported scheme、metadata mismatch；
 - unpaired surrogate拒绝。
 
-H1-01..05仍为pending_cross_implementation；H1-06/H1-07已完成APP/Worker双端canonical bytes逐字节一致验证，状态为verified。H1整体仍未冻结。，canonicalization_version仍为null，没有expected bytes/SHA。不得伪造golden值。
+H1-01..05仍为`pending_cross_implementation`；H1-06/H1-07已完成APP/Worker双端canonical bytes逐字节一致验证，状态为`verified`，两向量expected bytes与SHA均相同。H1整体仍为`CANDIDATE / NOT FROZEN`；不得将H1-06/07的局部验证扩大解释为全部H1向量、业务调用链或生产环境已验证。
 
 ## 10. 与H2/H3关系
 
