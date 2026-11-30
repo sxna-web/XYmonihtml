@@ -1737,3 +1737,18 @@
 - 第720批优先形成schema manifest及静态测试计划；未经用户明确授权不改候选源码/测试。Batch77真实D1 default-deny继续。
 
 - 第719批报告创建commit：abf104704b5d61cc573ed7ac40993e254abc56b8；会话创建commit：3db671c8b98c20350ad41e85717af187d3b526b4；会话补录归档身份后的更新commit：96f42fe8d2b97b4b19f535de024384e1ae239b9a。
+
+
+---
+
+## 第720批最新接手更新｜Schema Manifest与只读Readiness契约（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第720批SchemaManifest对象闭包与只读Readiness测试契约_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-720-worker49-schema-manifest-and-readiness-test-plan.md`。
+- main起始HEAD：`131ef5b3d46aa83ffde2f1f7072930bac9dfc2be`；candidate HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`；candidate ahead894/behind645，diverged，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。
+- candidate APP-GROUP-SYNC-002静态核验为4表、4索引、12 triggers；APP-GROUP-SYNC-003不存在，H2/H3专用trigger未实现。
+- ACK/GET V2均缺少state初始化前的只读schema readiness；`readAppCatalogGenerations()`本身会batch INSERT state。
+- Owner-transfer仍使用匿名逐行bind，schema检查仅表名，未读取old/new完整groups snapshots。
+- 第720批已形成A/B/C capability readiness、manifest字段/约束/索引/trigger清单、canonical token digest策略及静态/运行时测试矩阵；详见报告。
+- 本批只读；未改业务代码/DDL/test/workflow，未运行SQL/SQLite/Miniflare/workerd，未连接真实D1，未改Secrets/bindings，未merge/cherry-pick/deploy。
+- **第721批优先：**将schema manifest整理为机器可读JSON草案，并把各入口业务schema依赖逐项闭包；候选源码/readiness/test实施前先取得用户明确授权。Batch77真实D1 default-deny持续。
