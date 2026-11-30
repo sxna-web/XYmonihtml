@@ -4,7 +4,7 @@
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-718
 - main起始HEAD：`875caef9f9d3f7f904771b026f3148a433af8c93`
 - 候选HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`
-- 审计报告创建commit：`4d3782fe42a0eba5bda087dfa5587177b1008a7a`；报告最终read-back blob：`2ac4ac6d696fb86a91cef349342d7be0e4d451a5`。
+- 审计报告创建commit：`4d3782fe42a0eba5bda087dfa5587177b1008a7a`；报告最终read-back blob：`2019a7f99660aa762a0d77901c54b921f0565b8f`；报告补充编号占位符复用规则的commit：`9f62b96e5ccdc020e1f106ceee3b032c6427563b`。
 - 本会话记录初始创建commit：`ba784ba3d9f1011bef62f839603ba6a70b5d278b`。
 
 ## 1. 目标
