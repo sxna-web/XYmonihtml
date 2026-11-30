@@ -542,3 +542,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Artifact `StarJump-6.00.50-DEV-A2-Rebuilt-Candidate` ID `15379979653`（2,280,988 bytes）；测试报告Artifact ID `15380253755`。候选源码工件不是APK。
 - 第763批唯一首要任务：在APP候选分支只读核对完整Groups V2 DTO/parser/API调用链与Room实体/DAO映射，形成可执行的原子快照/LKG事务实施计划；随后在既有授权范围内实施并添加事务回滚/no-ACK/管理员隔离测试。H1/H2/H3 canonicalization未冻结前不得启用hash驱动清理；H3 cleanup保持BLOCKED。
 - 继续禁止：真实D1、生产SQL、Secrets读取、生产部署、合并main或Cherry-pick候选分支。
+
+
+## 第763批续接｜APP快照应用与Room事务调用链核验（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第763批快照应用与Room事务调用链源码核验_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-763-app-snapshot-room-transaction-source-audit.md`。
+- 报告commit：`6673751994f7410413429b94592d2b44780ac89e`；会话commit：`2bc1b1816ec31445abc3ffbbe48328e1b431ba89`。
+- 已下载并核验候选Artifact `15379979653`：内层源码ZIP SHA-256 `990361d8360178ac206f98cbe93fc13b09c9ec817f635e1aefe115a6581ebf32`，784 entries；patch SHA-256 `0f8c40e6f385c1ee9d1e737a4a7d2444fa02d76ec4c20ed33d0e4063942742a6`。
+- 源码实证：`StarJumpApi.groups()/acknowledge()`没有业务调用方；无Catalog Repository/Applier/Sync Worker；Room DAO为基础原语，没有完整快照事务应用入口。ActivationActivity只调用redeem/resolve/links/version。
+- 第764批：先实现无副作用URI预解析、单节点一对一校验、整批fail-closed与纯内存apply plan，不落Room、不生成hash、不ACK、不清理。H1双端profile冻结且golden vectors逐字节一致后，才进入Room事务+H2。H3仍BLOCKED。
+- 严格禁止：真实D1、生产SQL、Secrets读取、部署、合并main、Cherry-pick候选分支。
