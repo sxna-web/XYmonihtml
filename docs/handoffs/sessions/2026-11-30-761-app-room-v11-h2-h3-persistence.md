@@ -2,7 +2,7 @@
 
 - Repo：`sxna-web/XYmonihtml`
 - APP branch：`feature/starjump-app-dev-a2-rebuild`
-- Current APP code commit: `835cf7b1471929e4f5bac22d7d28b417f5287282` (docs-only follow-up `5d69cd45fcd04381f87bbfbe96cedae7c5dd58ce`)
+- Current APP code commit: `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57` (APP body credential API and pure validation tests)
 - Worker branch remains separate: `feature/starjump-worker-dynamic-groups-ab`
 - Authorization: APP/Worker candidate source, tests and CI only. No real D1, production secrets, production deploy, main merge/cherry-pick.
 
@@ -26,10 +26,13 @@
 ## Validation
 - Earlier run `46418089837`: DEV-A1 and new SQLite migration tests PASS; Room v11 KSP schema generation PASS; Kotlin unit tests and compile-only Release Kotlin sources PASS. Final source patch packaging failed only because workflow staged schema `10.json` instead of generated `11.json`.
 - That packaging path was corrected in commit `835cf7b...`.
-- Final run `46419394130` completed **SUCCESS**: DEV-A1 + SQLite migration tests, Room v11 KSP schema generation, Kotlin unit tests, Release Kotlin compile, patch apply-check/apply/round-trip, ZIP integrity and SHA256 checks all passed.
-- Artifact `StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`, ID `15378094254`, is uploaded to the Actions run and contains source ZIP, patch and SHA256SUMS.
-- Source ZIP SHA-256: `f1fb9af9b238bac8eaad08ff73684d1ade2ede20295c63b9318e8116da0bf817`; patch SHA-256: `687a95adf36b25f7fbbaf4309e91e680b190f3db45537a798ea611c47e8eee97`; artifact bundle SHA-256: `1154195b8c35320695cc99f83e6c897ef964455583707f95afd3e782c29e2548`.
-- The artifact was downloaded into an isolated check environment; internal SHA256SUMS matched and source ZIP extraction plus Room schema `11.json` presence were verified.
+- Final run `46419394130` completed **SUCCESS** for Room v11 foundation.
+- Follow-up run `46422188244` on commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57` completed **SUCCESS**: Kotlin unit tests, `app:compileOssReleaseKotlin`, patch apply-check/apply/round-trip, ZIP integrity and SHA256 checks all passed.
+- Follow-up Artifact `StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`, ID `15378628805`, contains source ZIP, patch and SHA256SUMS; run URL `https://github.com/sxna-web/XYmonihtml/actions/runs/46422188244/artifacts/15378628805`.
+- Outer artifact SHA-256: `82ba25acd24325eae1d0f4eadb77631251a297a4ca56c3f81adc6fb31aa272a5`.
+- Source ZIP: 2,399,951 bytes; SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`.
+- Patch: 77,810 bytes; SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`.
+- The artifact was downloaded into an isolated check environment; both internal SHA256SUMS entries matched and outer/source ZIP integrity checks passed. The older artifact `15378094254` remains historical, superseded by this follow-up.
 - This is not a signed APK, device test, Room instrumentation migration test, or production verification.
 
 ## Not implemented
@@ -37,7 +40,7 @@
 - Real post-commit H2 network sender.
 - Tombstone cleanup / 24h deadline / H3 cleanup outcome generation.
 - WorkManager restart-safe outbox replay and per-event ACK sender.
-- APP client integration with Worker body credential transport v1.
+- Full Room snapshot apply/LKG/cleanup/ACK business integration; API layer now supports body credential transport v1, and existing links call path now uses POST body.
 - Bilateral H1/H2/H3 canonicalization algorithm and fixed vectors remain NOT FROZEN; do not invent them.
 
 ## Safety
@@ -72,3 +75,12 @@
 - ACK API client 方法已实现，但尚未由持久化 outbox/WorkManager 调用；canonical ACK bytes 与 hash 算法尚未双端冻结。
 - Worker body transport v1 隔离 CI 已通过，但没有真实 D1 runtime 验证。
 - 无 APK、真机安装或生产部署验收。
+
+
+## APP API body transport follow-up
+- Added `StarJumpApi.groups()`: POST `/api/app/groups/snapshot`, schema v2, transport v1.
+- Added `StarJumpApi.acknowledge()`: POST `/api/app/groups/ack`, schema v2, applied generations and tombstone ACK list.
+- Changed existing `links()` call implementation to POST `/api/app/links`; ActivationActivity's existing method signature remains source-compatible.
+- Added pure `bodyCredentials()` validation so JVM unit tests do not invoke Android's mocked `JSONObject.put()`.
+- Tests verify version, device ID, token deduplication and invalid/oversized inputs.
+- Not yet implemented: invoking groups sync from UI/startup, transactionally applying the snapshot to Room, local proxy/group parsing and mapping, H2 post-commit submission, H3 cleanup and WorkManager ACK replay. API entry points alone do not make these flows operational.
