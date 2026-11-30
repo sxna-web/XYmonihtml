@@ -55,7 +55,7 @@ data class StarJumpCatalogV2(
         fun parseResponse(raw: String): StarJumpCatalogV2 {
             val root = JsonParser.parseString(raw).obj("response")
             require(root.bool("ok")) { "Worker response is not successful" }
-            return parseData(root.obj("data"))
+            return parseData(root.get("data")?.obj("data") ?: error("Missing data object"))
         }
 
         fun parseData(data: JsonObject): StarJumpCatalogV2 {
