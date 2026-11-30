@@ -732,41 +732,61 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ---
 
-# 2026-12-01 最新状态覆盖｜第773批完成
+# 2026-12-01 最新状态覆盖｜第773批完成与业务调用链审计
 
-> 本节是当前状态的最高优先级覆盖；本卡前文中与本节冲突的历史HEAD、批次状态和下一步均以本节为准。
+> 本节为当前状态最高优先级覆盖；本卡前文冲突的历史HEAD、批次状态与下一步均以本节为准。
 
-## 当前候选分支与验证
+## 当前分支与CI
 
-- 归档分支：`main`；最新归档commit（本卡更新前）：`dc17d1dd7de26da7c65fd68429db56f09ef08285`。
-- APP候选分支：`feature/starjump-app-dev-a2-rebuild`；最新验证HEAD：`49d72c94729a41dd8698e9e530c8a28923693d9c`；Run #136 `46469036930` SUCCESS。
-- Worker候选分支：`feature/starjump-worker-dynamic-groups-ab`；最新验证HEAD：`ed6be2e785c16fe8be21b375d8fbe851dd4227cc`；Auth49 Run #75 `46469026607` SUCCESS。
-- Main官方Schema/fixture Run #57 `46470051344` SUCCESS：Draft 2020-12 meta-schema 2/2；H1/H3 10项 + H2 7项共17项fixture；schema负向变异14/14；H1语义负向7/7；H1 7 verified、0 pending。
+- 归档分支：main。
+- APP候选分支：feature/starjump-app-dev-a2-rebuild；验证HEAD 49d72c94729a41dd8698e9e530c8a28923693d9c；Run #136 46469036930 / Job 142025764769 SUCCESS。
+- Worker候选分支：feature/starjump-worker-dynamic-groups-ab；验证HEAD ed6be2e785c16fe8be21b375d8fbe851dd4227cc；Auth49 Run #75 46469026607 / Job 142025525108 SUCCESS。
+- Main官方Schema/fixture Run #57 46470051344 / Job 142029174038 SUCCESS：Draft 2020-12 meta-schema 2/2；fixtures 17/17；schema负向14/14；H1语义负向7/7；H1 7 verified、0 pending。
 
-## 第773批完成结论
+## 第773批最终报告与会话
 
-- H1-01..05均由APP与Worker独立canonicalizer输出canonical bytes，先逐字节比较一致，再确认SHA-256一致；main fixture均标记verified并记录双端commit/source/test证据。
-- H1-01..07全部fixture级verified；H1整体仍CANDIDATE / NOT FROZEN。
-- APP Run #136：Room schema、Kotlin unit tests、Release Kotlin compile-only、候选source/patch验证成功。
-- Worker Run #75：H1 14/14、auth adapter 15/15、handler integration 173/173、SQLite本地ACK兼容6/6通过。
-- 第773批报告：`docs/audits/StarJump_APP_DEV-A2第773批H1-01至05双端Golden向量补齐实施计划_2026-12-01.md`。
-- 第773批会话：`docs/handoffs/sessions/2026-12-01-773-h1-01-05-dual-golden-verification.md`。
-- 第773批报告commit：`5b15f250f5c2e6b23954fa0d1e037977f32b2d73`；会话commit：`25da240f17d37b111727cc07f4a1238122208399`；总进度commit：`dc17d1dd7de26da7c65fd68429db56f09ef08285`。
-- H1 profile、implementation contract、P2候选协议、hash-vector README已更新为H1-01..07 fixture均verified。
+- 最终报告：docs/audits/StarJump_APP_DEV-A2第773批H1-01至07双端Golden验收与业务调用链缺口审计_2026-12-01.md。
+- 会话：docs/handoffs/sessions/2026-12-01-773-h1-golden-and-business-callchain-audit.md。
+- 报告commit：004eb83099e21595c97977a3f21ccf8e06b29e35。
+- 会话commit：6b4fecd3a62363423caa26f28b73d981751d045d。
+- 总进度commit：caf52c1676cc96036213e40167717a50093b77ea。
+- 前序实施计划：docs/audits/StarJump_APP_DEV-A2第773批H1-01至05双端Golden向量补齐实施计划_2026-12-01.md。
 
-## 关键未完成事项（禁止越级）
+## H1向量状态
 
-- APP `StarJumpApi.groups()`/Snapshot Planner尚未调用H1 canonicalizer；Worker `Worker.js`尚未调用独立H1模块。
-- 完整Groups snapshot -> Planner -> Room原子应用 -> H2 receipt/outbox -> ACK调用链尚不存在。
-- H1整体不得冻结；H2不启动；H3 cleanup继续BLOCKED。
-- H3仍需严格ChainBean raw BLOB scanner与跨进程SelectionCoordinator ownership proof。
-- H1其他边界覆盖与完整业务调用链审计尚待完成。
-- 无真实D1、生产SQL/PRAGMA、Secrets读取、部署、merge/cherry-pick、真机或生产E2E证据。
+- H1-01..07全部fixture级verified，每项均有APP/Worker独立source/test证据；main官方Schema Run #57明确7 verified / 0 pending。
+- APP Run #136：JUnit 58/58（Catalog24、H1Canonicalizer11、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped；Room schema 11、Release Kotlin compile-only、patch round-trip、ZIP/SHA和Artifact成功。
+- Worker Run #75：H1 14/14、adapter 15/15、handler integration 173/173、SQLite local compatibility 6/6、syntax PASS。
+- APP Artifact 15402767843为DEV-A2源码ZIP+patch+checksums，不是APK；内层source ZIP SHA 5e97f1fe81850a6f03097b34c9def0d410a1a46ec5b8e70e329753fbc25391ad；patch SHA 61d889f32bc3ff5be394b6ddfd8197fecda072f4503746b188282791f211e24a。
+
+## 完整业务调用链审计结果
+
+本次已下载并检查Run #136完整DEV-A2源码Artifact（799 ZIP entries，204 Kotlin/Java files），并扫描Worker49 JS/MJS源码：
+
+- StarJumpApi.groups()与acknowledge()有方法定义，但没有任何业务调用者；ActivationActivity仅调用redeem/resolve/links/version。
+- StarJumpSnapshotApplyPlanner仅被JUnit测试引用；StarJumpH1Canonicalizer仅被JUnit测试引用。
+- StarJumpDynamicCatalogDao已有DAO原语，但没有完整snapshot group/node mappings + admin applied state/H2 receipt + ACK outbox的单一Room事务入口。
+- 没有StarJump专用WorkManager/CoroutineWorker、24h cleanup scheduler或ACK outbox retry caller。
+- Worker app-groups-h1-canonicalizer.mjs仅被Node测试引用；Worker.js未import/call该模块。ACK route检查snapshot_hash/result_hash格式并处理ACK，不重算H1。
+- 因此当前没有完整API snapshot → parser → Planner → H1 → Room atomic apply → H2 receipt/outbox → post-commit ACK业务链。
+
+## 当前状态与禁止越级
+
+- H1向量集已验证，但H1 profile整体仍CANDIDATE / NOT FROZEN。
+- 不得写新Room snapshot，不得推进H2 receipt/outbox，不得发送ACK。
+- H3 cleanup继续BLOCKED；ChainBean raw BLOB scanner与跨进程SelectionCoordinator ownership proof未完成。
+- 不连接真实D1，不执行生产SQL/PRAGMA/DDL/DML，不读取Secrets，不部署Worker/APP，不merge/cherry-pick候选业务分支。
+- 不得将CI/SQLite/Node测试或源码Artifact描述为真实D1、生产Worker、真机、APK或端到端验收。
 
 ## 第774批唯一首要任务
 
-先做只读业务调用链审计：对照APP Groups snapshot解析、完整性门禁、admin scope、SnapshotApplyPlanner、Worker当前response DTO与H1 canonicalizer，列出逐字段映射、调用缺口、last-known-good保留点、事务与回滚边界。输出差距矩阵和最小接线设计；未完成审核前不改业务调用点、不写Room、不生成H2、不ACK、不cleanup。
+先形成并审核APP同步协调器实施设计，不直接开启Room写入：
+1. 定义device/admin entitlement scope获取与token完整性。
+2. 定义Groups V2 fetch、strict parse、snapshot completeness/CARD error/nodes completeness gates。
+3. 明确Planner计划与每admin H1输入的绑定，保证H1只来自同一次已验证、同admin、同generation的完整snapshot。
+4. 设计Room单事务覆盖group/node本地记录、remote ownership maps、applied generation/H2 receipt和ACK outbox。
+5. 事务提交后才允许ACK；失败时从outbox原样重试固定bytes/hash/version。
+6. 覆盖LKG、partial snapshot、generation rollback/conflict、同代同hash/异hash、进程重启、并发、手动节点和跨admin隔离测试。
+7. H3 raw ChainBean BLOB scanner与跨进程SelectionCoordinator ownership proof继续BLOCKED。
 
-## 永久安全边界
-
-真实D1 default-deny；不连接/读写/迁移真实D1；不执行生产SQL/PRAGMA/DDL/DML；不读取Secrets/bindings；不部署Worker/APP；不merge/cherry-pick候选分支。DEV-A1与6.00.50原始源码保留。用户无需下载或上传本批文件。
+先写影响分析、事务设计、风险、回滚和测试计划，再实施。用户无需下载或重新上传已存在GitHub的源码Artifact。
