@@ -42,7 +42,7 @@ internal object StarJumpSnapshotApplyPlanner {
         val retainedExistingNodes: Set<NodeKey>
     )
 
-    private fun protocolMatches(protocol: String, uri: String): Boolean {
+    internal fun protocolMatches(protocol: String, uri: String): Boolean {
         val scheme = uri.substringBefore("://").lowercase()
         return when (protocol.lowercase()) {
             "socks" -> scheme in setOf("socks", "socks4", "socks4a", "socks5")
