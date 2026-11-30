@@ -27,6 +27,16 @@ class StarJumpCatalogV2Test {
             (0..100).map { "token-$it" }
         )
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsBlankBodyCredentialToken() {
+        StarJumpApi.bodyCredentials("device-12345678", listOf(" "))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsWhitespacePaddedBodyCredentialToken() {
+        StarJumpApi.bodyCredentials("device-12345678", listOf(" token-value "))
+    }
     private fun response(
         complete: String = "true",
         generation: String = "7",
