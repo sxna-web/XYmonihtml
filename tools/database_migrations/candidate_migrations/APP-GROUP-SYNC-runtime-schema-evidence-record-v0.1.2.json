@@ -1,0 +1,283 @@
+{
+  "schema_id": "STARJUMP_D1_READ_ONLY_SCHEMA_EVIDENCE_RECORD",
+  "schema_version": "0.1.2-draft",
+  "status": "DESIGN_ONLY_NOT_CAPTURED",
+  "supersedes": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-runtime-schema-evidence-record-v0.1.1.json",
+    "blob_sha": "25b35db80cb48ddabe5625a726a0abf143aef413",
+    "reason": "Adds explicit trust-root, collector key registry, key rotation, revocation and signed payload binding contract."
+  },
+  "purpose": "Define a safe, provenance-preserving record for future read-only D1 schema evidence. This is a template contract, not a capture result.",
+  "target_identity": {
+    "provider": "cloudflare_d1",
+    "environment": "REQUIRED_EXPLICIT_VALUE",
+    "database_alias": "REQUIRED_OPERATOR_ASSIGNED_ALIAS",
+    "opaque_target_ref": "REQUIRED_STABLE_NONSECRET_REFERENCE",
+    "binding_alias": {
+      "expected": "REQUIRED",
+      "observed": "REQUIRED",
+      "match_status": "MUST_EQUAL"
+    },
+    "database_id_fingerprint": {
+      "algorithm": "SHA-256",
+      "derivation": "SHA256(UTF8('starjump-d1-target-v1:' + exact_database_id))",
+      "raw_database_id_retained": "NO",
+      "purpose": "stable target correlation only; not an authentication proof"
+    },
+    "forbidden_fields": [
+      "raw_database_id",
+      "account_id",
+      "API tokens",
+      "credentials",
+      "Secrets"
+    ]
+  },
+  "capture_challenge": {
+    "challenge_id": "REQUIRED_UNIQUE_SINGLE_USE_ID",
+    "nonce": "REQUIRED_CRYPTOGRAPHIC_RANDOM_VALUE",
+    "issued_at_utc": "REQUIRED_ISO8601_UTC",
+    "expires_at_utc": "REQUIRED_CALLER_SUPPLIED_ISO8601_UTC",
+    "consumed_once": "REQUIRED_BOOLEAN_FROM_VERIFIER_LEDGER",
+    "verifier_ledger_ref": "REQUIRED_NONSECRET_AUDIT_REFERENCE",
+    "replay_policy": "Reject duplicate challenge_id or nonce; reject expired challenge; reject capture target/environment/binding mismatch; absent verifier ledger proof means UNATTESTED."
+  },
+  "attestation": {
+    "status": "TRUSTED_COLLECTOR_SIGNED_OR_OPERATOR_UNATTESTED",
+    "signer_id": "REQUIRED_NONSECRET_KEY_ID_WHEN_SIGNED",
+    "signature_algorithm": "REQUIRED_WHEN_SIGNED",
+    "detached_signature": "REQUIRED_WHEN_SIGNED",
+    "private_key_material": "PROHIBITED",
+    "readiness_rule": "Operator-only or unsigned records remain UNATTESTED and cannot satisfy runtime readiness."
+  },
+  "capture": {
+    "capture_id": "REQUIRED_UNIQUE_ID",
+    "captured_at_utc": "REQUIRED_ISO8601_UTC",
+    "collector_version": "REQUIRED",
+    "collector_identity": "REQUIRED_NONSECRET_ID",
+    "collection_status": "COMPLETE_PARTIAL_OR_FAILED",
+    "read_only_intent": true,
+    "read_only_execution_verified": "REQUIRED_BOOLEAN",
+    "mutating_statement_count": 0,
+    "secret_accessed": false,
+    "deployment_performed": false,
+    "required_query_inventory": [
+      "sqlite_master_objects",
+      "table_info_for_each_table",
+      "index_list_for_each_table",
+      "index_info_for_each_index",
+      "foreign_key_list_for_each_table"
+    ],
+    "query_results": [
+      {
+        "query_id": "REQUIRED",
+        "status": "SUCCESS_OR_UNSUPPORTED_OR_ERROR",
+        "row_count": "REQUIRED_INTEGER",
+        "error_class": "NULL_OR_NONSECRET_CLASS",
+        "partial_result": false
+      }
+    ],
+    "completeness_rule": "Every required query must have SUCCESS and a complete result; unsupported/error/omitted query, partial result or collector error makes collection_status PARTIAL/FAILED and all dependent readiness UNKNOWN."
+  },
+  "source_revision": {
+    "worker_branch": "REQUIRED_REF",
+    "worker_commit": "REQUIRED_SHA",
+    "manifest_path": "REQUIRED_PATH",
+    "manifest_blob_sha": "REQUIRED_SHA",
+    "migration_revision_set": [
+      "REQUIRED_PATH_AND_BLOB_SHA"
+    ]
+  },
+  "introspection": {
+    "allowed_sources": [
+      "sqlite_master",
+      "PRAGMA table_info",
+      "PRAGMA index_list",
+      "PRAGMA index_info",
+      "PRAGMA foreign_key_list"
+    ],
+    "object_types": [
+      "table",
+      "index",
+      "trigger",
+      "view",
+      "unknown"
+    ],
+    "objects": {
+      "tables": [],
+      "indexes": [],
+      "triggers": [],
+      "views": [],
+      "unknown_objects": []
+    },
+    "per_table_columns": [],
+    "foreign_keys": [],
+    "trigger_definitions": [
+      {
+        "name": "REQUIRED",
+        "table_name": "REQUIRED",
+        "raw_sql_sha256": "REQUIRED_SHA256_OF_EXACT_UNREDACTED_SQL_BYTES",
+        "redacted_sql_text": "OPTIONAL",
+        "redaction_applied": "REQUIRED_BOOLEAN",
+        "redaction_rule_ids": [],
+        "semantic_verification_status": "VERIFIED_FROM_RAW_OR_TRUSTED_ATTESTATION_OR_NOT_VERIFIABLE_FROM_REDACTED_TEXT"
+      }
+    ],
+    "collector_errors": []
+  },
+  "normalized_snapshot": {
+    "canonicalization": "RFC8785_JSON_CANONICALIZATION_SCHEME",
+    "array_ordering": {
+      "sqlite_master_objects": [
+        "type",
+        "name",
+        "tbl_name"
+      ],
+      "table_columns": [
+        "cid"
+      ],
+      "index_list": [
+        "seq"
+      ],
+      "index_columns": [
+        "seqno"
+      ],
+      "foreign_keys": [
+        "id",
+        "seq"
+      ],
+      "triggers": [
+        "name",
+        "tbl_name"
+      ]
+    },
+    "sql_text_policy": "Preserve exact UTF-8 SQL bytes separately; do not trim, case-fold or whitespace-normalize SQL before raw SQL digest.",
+    "unicode_policy": "Preserve exact Unicode code points; no implicit normalization.",
+    "schema_payload_sha256": "REQUIRED_SHA256_OVER_CANONICAL_SCHEMA_OBJECT_PAYLOAD_ONLY",
+    "evidence_record_sha256": "REQUIRED_SHA256_OVER_CANONICAL_FULL_EVIDENCE_RECORD_EXCLUDING_THIS_FIELD_AND_DETACHED_SIGNATURE",
+    "byte_length": "REQUIRED_INTEGER",
+    "object_counts": {
+      "tables": 0,
+      "indexes": 0,
+      "triggers": 0,
+      "views": 0,
+      "columns": 0,
+      "foreign_keys": 0,
+      "unknown_objects": 0
+    }
+  },
+  "capability_readiness": {
+    "A_catalog_v2": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    },
+    "B_device_ack_h2_h3": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    },
+    "C_card_owner_transfer": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    }
+  },
+  "redaction": {
+    "raw_database_id_included": false,
+    "account_id_included": false,
+    "secrets_included": false,
+    "subscription_urls_included": false,
+    "card_codes_included": false,
+    "user_data_included": false,
+    "sql_redaction_policy": "If SQL text contains sensitive literals, redact displayed SQL but retain exact raw SQL digest from trusted collector. Redacted SQL cannot independently prove trigger semantics.",
+    "trigger_gate": "Required trigger semantics remain UNKNOWN/BLOCKED if only redacted SQL is available and no trusted raw-digest attestation exists."
+  },
+  "evidence_limits": [
+    "A schema snapshot proves only the target and capture time recorded here.",
+    "A target fingerprint is a correlation aid, not authentication.",
+    "Runtime readiness requires verified target binding, unexpired single-use challenge, trusted attestation and complete query inventory.",
+    "It does not prove Worker deployment identity unless worker branch/commit is independently tied to deployed version.",
+    "It does not prove application behavior or migration history beyond visible schema objects.",
+    "Any target mismatch, replay, incomplete object inventory, unknown object or collector error keeps readiness UNKNOWN."
+  ],
+  "safety": {
+    "read_only_only": true,
+    "no_ddl": true,
+    "no_dml": true,
+    "no_state_initialization": true,
+    "no_secrets_access": true,
+    "no_deploy": true,
+    "no_auto_migration": true
+  },
+  "trust_chain": {
+    "status": "DESIGN_ONLY_NOT_CONFIGURED",
+    "trust_root": {
+      "root_key_id": "REQUIRED_OUT_OF_BAND_PIN",
+      "public_key_fingerprint": "REQUIRED",
+      "private_key_material": "PROHIBITED",
+      "pin_verification": "OUT_OF_BAND"
+    },
+    "collector_key": {
+      "key_id": "REQUIRED",
+      "algorithm": "Ed25519",
+      "public_key": "PUBLIC_KEY_ONLY",
+      "environment_scope": "REQUIRED",
+      "valid_from_utc": "REQUIRED",
+      "valid_until_utc": "REQUIRED",
+      "rotation_epoch": "REQUIRED",
+      "status": "ACTIVE_OR_RETIRING_OR_REVOKED",
+      "parent_root_key_id": "REQUIRED",
+      "root_signature": "REQUIRED"
+    },
+    "registry": {
+      "path": "REQUIRED_PINNED_REGISTRY_PATH",
+      "blob_sha": "REQUIRED_PINNED_REGISTRY_BLOB_SHA",
+      "revocation_checked_at_utc": "REQUIRED"
+    },
+    "rotation": {
+      "overlap_window": "CALLER_APPROVED_NO_HARDCODED_DURATION",
+      "revoked_key_policy": "FAIL_CLOSED",
+      "root_rotation": "OLD_ROOT_CROSS_SIGNATURE_PLUS_OUT_OF_BAND_PIN",
+      "compromise_recovery": "OUT_OF_BAND_TRUST_RESET_AND_REATTESTATION"
+    },
+    "signed_payload_fields": [
+      "schema_payload_sha256",
+      "evidence_record_sha256",
+      "capture_id",
+      "challenge_id",
+      "nonce",
+      "opaque_target_ref",
+      "database_id_fingerprint",
+      "environment",
+      "observed_binding_alias",
+      "captured_at_utc",
+      "worker_commit",
+      "manifest_blob_sha"
+    ],
+    "downgrade_policy": "Never accept unsigned or weaker evidence when signature validation fails."
+  },
+  "evidence_acceptance": {
+    "required_states": {
+      "target": "MATCHED",
+      "challenge": "UNEXPIRED_AND_UNUSED",
+      "attestation": "TRUSTED_SIGNATURE_VALID",
+      "capture": "COMPLETE",
+      "hashes": "VALID",
+      "trust_registry": "PINNED_AND_NOT_REVOKED"
+    },
+    "reject_states": [
+      "UNATTESTED",
+      "EXPIRED",
+      "REPLAYED",
+      "TARGET_MISMATCH",
+      "PARTIAL",
+      "FAILED",
+      "REDACTED_UNVERIFIABLE",
+      "UNKNOWN"
+    ],
+    "unknown_propagation": "Any rejected or missing acceptance requirement yields UNKNOWN/BLOCKED for dependent capabilities."
+  }
+}
