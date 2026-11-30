@@ -6305,7 +6305,7 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = nu
     card_groups_ready: false,
   };
   return appCatalogV2Response(db, deviceId, catalogAdminIds, groups, beforeGenerations,
-    metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next));
+    metadata, attempt, next => appGroupsForDeviceV2(req, env, url, next, credentials));
 }
 
 async function appGroupsForDevice(req, env, url, attempt = 0) {
