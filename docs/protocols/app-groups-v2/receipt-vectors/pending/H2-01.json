@@ -1,0 +1,20 @@
+{
+  "vector_id": "H2-01",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expected_behavior": {
+    "result": "accept_new_receipt",
+    "stored_generation": 7,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": false
+  },
+  "notes": [
+    "首次提交完整快照事务后，接受该设备/管理员/代次的H1回执；不生成H2独立SHA。"
+  ]
+}
