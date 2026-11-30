@@ -2,12 +2,12 @@
 
 - Repo：`sxna-web/XYmonihtml`
 - Branch：`feature/starjump-worker-dynamic-groups-ab`
-- Current HEAD before this archive refresh: `63d725d7ec8bdc0d9ac0e3c657bf9d16182410c8`
+- Current HEAD before this archive refresh: `de4116248319c9c3276391f297eb0df80f633879`
 - User authorization: APP/Worker candidate code + tests + CI allowed; real D1/production secrets/deployment/main merge remain prohibited.
 - Implemented: candidate DDL H2 same-generation hash guard; H3 same-event identity/hash guard; Worker ACK handler stable 409 mapping; SQLite-only unit test and CI step.
 - Commits: `5d713d97c4b802a16f4d44f90910f272efa49076`, `88a54541a8f533b30f42f76d0708afffd19641dd`.
 - Read-back: guard SQL/test/workflow/Worker mapping present.
-- CI: PASS for isolated candidate checks. Run `46413888029` on commit `88a54541a8f533b30f42f76d0708afffd19641dd`: sqlite-only-schema all steps success, including H2/H3 SQLite tests, Worker syntax and handler integration. Run `46413784714` on commit `5d713d97c4b802a16f4d44f90910f272efa49076`: Worker Auth49 syntax, adapter mock, handler integration and SQLite ACK compatibility all success. These do not verify real D1, production Worker or APP APK.
+- CI: PASS for isolated candidate checks. Run `46413888029` on commit `88a54541a8f533b30f42f76d0708afffd19641dd`: sqlite-only-schema all steps success, including H2/H3 SQLite tests, Worker syntax and handler integration. Run `46413784714` on commit `5d713d97c4b802a16f4d44f90910f272efa49076`: Worker Auth49 syntax, adapter mock, handler integration and SQLite ACK compatibility all success. New commit `de4116248319c9c3276391f297eb0df80f633879` adds a handler integration test for H3 conflict -> HTTP 409; run `46416718928` passed, including that test. Schema run `46416719014` was still in progress at last check. These do not verify real D1, production Worker or APP APK.
 - Not implemented: POST body token transport; APP API/Room transaction/H2 receipt/H3 cleanup/outbox sender; dual-end H1 JCS vectors.
-- Next: add targeted handler assertions for H2/H3 conflict 409 + identical replay and batch rollback; implement new body transport with query conflict rejection and legacy query compatibility; then implement APP Room canonical-byte persistence/replay.
+- Next: add targeted handler assertions for H2 conflict 409 + identical replay and batch rollback; implement new body transport with query conflict rejection and legacy query compatibility; then implement APP Room canonical-byte persistence/replay.
 - Safety: no D1/SQL execution against remote database, no production deployment, no main merge/cherry-pick.
