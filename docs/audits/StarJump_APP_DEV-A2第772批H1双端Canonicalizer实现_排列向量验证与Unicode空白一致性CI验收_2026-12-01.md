@@ -107,3 +107,13 @@ Run #118产物：
 - 在H1所有向量与调用链审计通过前，不冻结H1、不写Room、不创建H2 receipt、不ACK、不做H3 cleanup。
 
 永久安全边界：真实D1 default-deny；不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传本批文件。
+
+
+## 8. 主分支文档/fixture验证与归档
+
+- 主分支Schema/fixture Run #47 `46463465755` SUCCESS（向量证据刷新后）；Run #48 `46463642396` SUCCESS（H1实现状态契约补充后）。
+- 第772批报告commit：`97cea69bea8b346df1ba00e3b59279cc8ee7b90e`。
+- 第772批会话commit：`dddbc6f446d8b90c67d717aad18088c11134fcb5`。
+- 总进度commit：`0ff9b636b379340adc0f1fb64fb3240bf335e467`。
+- 最新AI接手卡commit：`f98b91d2870fd2de1162948f0b900b8213bb9bbc`。
+- H1实施契约状态补充commit：`f910f352c3613c36dba2303ea45308aec2c45ad1`。
