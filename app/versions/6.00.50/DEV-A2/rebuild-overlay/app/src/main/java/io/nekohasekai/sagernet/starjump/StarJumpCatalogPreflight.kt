@@ -9,6 +9,7 @@ package io.nekohasekai.sagernet.starjump
 internal class StarJumpPreparedSnapshot internal constructor(
     val snapshot: StarJumpCatalogV2,
     val plan: StarJumpSnapshotApplyPlanner.Plan,
+    val ownershipSnapshot: StarJumpRemoteOwnershipStore.OwnershipSnapshot?,
     receipts: Map<String, StarJumpPreparedAdminReceipt>
 ) {
     val h1Receipts: Map<String, StarJumpPreparedAdminReceipt> = receipts.toMap()
@@ -101,7 +102,8 @@ internal object StarJumpCatalogPreflight {
         snapshot: StarJumpCatalogV2,
         deviceId: String,
         existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership,
-        credentialAdminIds: Set<String>
+        credentialAdminIds: Set<String>,
+        ownershipSnapshot: StarJumpRemoteOwnershipStore.OwnershipSnapshot? = null
     ): StarJumpPreparedSnapshot {
         require(snapshot.applicable) { "STARJUMP_PREFLIGHT_INCOMPLETE_SNAPSHOT" }
         require(snapshot.catalogs.isNotEmpty()) { "STARJUMP_PREFLIGHT_EMPTY_ADMIN_SCOPE" }
@@ -145,6 +147,6 @@ internal object StarJumpCatalogPreflight {
         check(receipts.keys == plan.adminUserIds) {
             "STARJUMP_PREFLIGHT_H1_ADMIN_SCOPE_MISMATCH"
         }
-        return StarJumpPreparedSnapshot(snapshot, plan, receipts)
+        return StarJumpPreparedSnapshot(snapshot, plan, ownershipSnapshot, receipts)
     }
 }
