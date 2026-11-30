@@ -238,3 +238,59 @@ B. 完整snapshot中某设备不再拥有某group/node（如CARD mapping/entitle
 ## 6. 下一步
 
 建议第775批先实施阶段A纯内存预检与strict entitlement read result，并为PreparedSnapshot增加Plan-bound H1证据；暂不写Room、不ACK、不做H3 cleanup。阶段B必须在独立影响分析、Room事务设计和故障注入测试计划审查后再实施。
+
+
+## 7. 第774批第二轮源码复核补充（2026-12-01）
+
+本节补充本批后续重新读取的候选源码与Actions job证据，优先级高于本报告前文可能遗漏的细节。
+
+### 7.1 APP / Worker body transport 当前状态
+
+重新读取 APP 候选 StarJumpApi.kt 与 Worker 候选 Worker.js 后确认：
+- APP groups() 已使用 POST /api/app/groups/snapshot，body携带 transport_version=1、schema_version=2、device_id、tokens。
+- APP acknowledge() 已使用 POST /api/app/groups/ack，凭证与applied_generations/acks均在JSON body。
+- APP links() 已使用 POST /api/app/links body。
+- Worker已注册上述三个POST body入口；parseAppBodyCredentials要求transport_version=1、校验device_id与tokens，并拒绝URL query同时出现device_id/token，返回CREDENTIAL_TRANSPORT_CONFLICT。
+- Worker仍保留旧GET/query兼容入口；本批没有删除旧入口，也没有部署。
+因此 body transport 已在候选源码层接线，不再把“APP/Worker完全没有body transport实现”作为当前阻塞；但真实端到端与生产兼容仍未验证。
+
+### 7.2 完整 entitlement token 集合风险
+
+APP候选 StarJumpEntitlementStore.readAll() 当前：
+- 只筛选本地status == active；
+- 单条token解密失败会被mapNotNull静默丢弃；
+- DAO整体异常会返回空列表。
+
+Worker Groups V2候选实现会读取设备名下所有app_entitlements rows，并逐条验证至少一个提交token；过期/已purge的设备绑定授权仍可能作为24h清理窗口内的撤销证明。token覆盖不完整会返回403 INCOMPLETE_ENTITLEMENT_SET。
+
+因此未来协调器必须使用strict credential snapshot：
+- DAO错误、任一需要提交的token解密失败、授权身份字段不完整时整体失败；
+- 不得将读取错误降级成tokens=[]或部分tokens；
+- FREE-only空tokens仅在确认本地凭证读取完整且服务端按deviceId确认FREE grant后才可继续；
+- 具体哪些过期token仍需保留，必须按Worker purge窗口与本地授权保留策略核实，不能提前删除。
+这是一项实施前阻塞，不能只在API调用前调用现有readAll()。
+
+### 7.3 H2 applied-generation ACK durable replay设计澄清
+
+现有starjump_admin_sync_state保存device/admin/appliedGeneration/snapshotHash/canonicalizationVersion；现有starjump_ack_outbox按device/event保存H3 cleanup ACK证据，不应把H2行伪装成H3 event。
+
+但“必须新增独立H2 outbox表”尚不能直接定为唯一方案：若协调器能在每次启动/恢复时从admin_sync_state读取当前已提交generation+H1，并安全地幂等重发，现有H2 state本身可能作为durable replay source。当前缺少的是明确、经过测试的ACK调度/恢复语义及ACK确认状态，不是已证明必须新增某张表。
+
+实施前需在以下两种设计中作正式选择并验证：
+A. 使用admin_sync_state作为可重复提交的H2 ACK来源，每次恢复/同步都重发当前generation/H1；证明Worker同值幂等、更新generation覆盖旧回执无丢失窗口。
+B. 新增独立H2 ACK pending/confirmed outbox，采用Room additive migration，并与快照/H2 receipt同事务写入。
+不得未经影响分析直接新增Room v12表，也不得把H3 event outbox复用为H2队列。
+
+### 7.4 ACK响应与冲突处理
+
+APP acknowledge()当前只检查HTTP 200与JSON ok=true，尚未校验响应data.device_id、applied_admin_count、ack_count。未来实现需核验device_id一致及两个count等于请求条目数，才可确认本批ACK完成。
+
+Worker候选ACK handler将H2_RECEIPT_HASH_CONFLICT、H3_ACK_RESULT_HASH_CONFLICT等冲突映射为409；候选DDL包含immutable identity guards。第774批已有设计报告已指出handler mock与SQLite DDL conflict guard存在不一致测试断言：不得以旧mock的“不同result_hash忽略并返回200”代表候选DDL真实约束。应先对齐mock与DDL模型并取得新CI证据，再决定客户端409处理；409冲突不得盲目原样重试。
+
+### 7.5 本批新增复核结果与状态
+
+- APP Run 46469036930 / Job 142025764769：重新读取job steps，关键步骤全部SUCCESS。
+- Worker Run 46469026607 / Job 142025525108：重新读取job steps，关键步骤全部SUCCESS。
+- APP API/parser/Planner/H1/Room源码与Worker49 Worker.js均已读取；body transport存在，但H1业务调用链、Room原子快照、ACK业务调用者仍缺失。
+- 本批没有运行新测试，没有修改APP/Worker业务源码、Room migration、DDL、workflow，没有连接真实D1、读取Secrets、部署或merge。
+- 本报告状态仍为DESIGN_ONLY；H1 profile仍CANDIDATE / NOT FROZEN；H3 cleanup仍BLOCKED。
