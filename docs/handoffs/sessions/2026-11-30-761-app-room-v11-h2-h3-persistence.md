@@ -44,3 +44,31 @@
 - No real D1 SQL/migration executed.
 - No production Worker deployment or secrets changes.
 - No merge/cherry-pick to main.
+
+
+## 第762批 APP body transport v1 客户端接入与 CI（2026-11-30）
+
+- APP 当前代码提交：`82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`。
+- 新增/更新 `StarJumpApi.kt`：
+  - 纯 Kotlin `bodyCredentials` 校验：device ID 格式、token 数量上限、非空与长度限制、token 去重。
+  - POST `/api/app/groups/snapshot` 使用 transport_version=1、schema_version=2、device_id 与 tokens JSON body。
+  - POST `/api/app/links` 使用 JSON body，不再把设备 ID/token 放入 URL query。
+  - POST `/api/app/groups/ack` 使用 JSON body，包含 applied_generations 与 ACK evidence；不计算/猜测 canonical hash。
+  - 原有 redeem/resolve/version 调用保留。
+- `StarJumpCatalogV2Test.kt` 增加 body credentials 纯 Kotlin 校验测试，避免 Android JVM mock 的 org.json stub。
+- GitHub Actions run `46422188244`，commit `82c2dc9...`，结论 **SUCCESS**。
+  - DEV-A1 原有测试及 Room v11 SQLite migration test PASS。
+  - Room v11 KSP schema 生成 PASS。
+  - Kotlin unit tests PASS。
+  - `app:compileOssReleaseKotlin` PASS。
+  - DEV-A1→DEV-A2 patch apply-check/apply、目录 round-trip、source ZIP integrity、SHA256 校验 PASS。
+- Artifact：`StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`，ID `15378628805`；测试报告 artifact ID `15378479019`。
+- Actions 页面：`https://github.com/sxna-web/XYmonihtml/actions/runs/46422188244`。
+- 该 artifact 是候选源码 ZIP + patch + SHA256SUMS，不是 APK；用户无需下载后再上传到 GitHub。
+
+### 尚未完成（不可标记为已接入/可上线）
+- APP 端尚未调用 groups snapshot 并将 catalog 原子应用到 Room/代理分组。
+- 尚未实现快照 apply transaction、last-known-good、节点 URI 解析写库、组/节点删除和 tombstone 24 小时清理。
+- ACK API client 方法已实现，但尚未由持久化 outbox/WorkManager 调用；canonical ACK bytes 与 hash 算法尚未双端冻结。
+- Worker body transport v1 隔离 CI 已通过，但没有真实 D1 runtime 验证。
+- 无 APK、真机安装或生产部署验收。
