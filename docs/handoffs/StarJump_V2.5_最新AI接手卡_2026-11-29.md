@@ -1718,3 +1718,6 @@
 - 四竞态仍未修：group PUT update result index不稳定；member POST/source attach条件INSERT 0行后仍可能写event；activated-card disable缺少全字段CAS与changes assert。
 - 第719批优先：16 binds SQL静态占位符/JSON null/集合等价验证；schema readiness fail-closed契约；再评估候选分支最小实现。禁止整体merge/cherry-pick；真实D1按Batch77 default-deny；不得运行当前无OS级禁网条件下的Miniflare/workerd。
 - 本批未改业务源码/DDL/API/test/workflow；未运行测试或SQL；未连接真实D1；未修改Secrets/bindings；未部署/merge。
+
+- 第718批报告创建commit：`4d3782fe42a0eba5bda087dfa5587177b1008a7a`；最终read-back blob：`2ac4ac6d696fb86a91cef349342d7be0e4d451a5`。
+- 第718批会话初始创建commit：`ba784ba3d9f1011bef62f839603ba6a70b5d278b`；补录commit身份后的更新commit：`8bf78c2e34e3a4c92b81807a45a17e5886987da6`。
