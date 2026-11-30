@@ -531,3 +531,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 2. 若获授权，优先先实现APP API/DTO与Worker兼容body transport，保持旧query入口；再实现H1 JCS和双端固定向量；随后实现Room原子快照/H2 receipt与ACK outbox原始canonical bytes持久化/重放。
 3. 未获授权时只继续只读核查与文档整理。P2/H1/H2/H3仍BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED。
 4. 官方Schema Actions仍需run ID/job/log证据；未取得前保持PENDING / UNVERIFIED。
+
+
+## 第762批续接｜APP DEV-A2 body凭证与安全解析候选验证（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第762批body凭证与安全解析候选验证结果归档_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-762-app-dev-a2-body-credentials-and-parser-ci.md`。
+- 报告commit：`ddb553909ce9673a3fd97c386a76bffffe617798`；会话commit：`47f167766ff1af8a61fdc3afc35cd2fce3d8c3d3`。
+- APP候选分支 `feature/starjump-app-dev-a2-rebuild` commit `e52a19f3646ae91243977c99da9901658fccda04`；Actions run `46424891281` 最终SUCCESS，Job `141869233532`。
+- Artifact `StarJump-6.00.50-DEV-A2-Rebuilt-Candidate` ID `15379979653`（2,280,988 bytes）；测试报告Artifact ID `15380253755`。候选源码工件不是APK。
+- 第763批唯一首要任务：在APP候选分支只读核对完整Groups V2 DTO/parser/API调用链与Room实体/DAO映射，形成可执行的原子快照/LKG事务实施计划；随后在既有授权范围内实施并添加事务回滚/no-ACK/管理员隔离测试。H1/H2/H3 canonicalization未冻结前不得启用hash驱动清理；H3 cleanup保持BLOCKED。
+- 继续禁止：真实D1、生产SQL、Secrets读取、生产部署、合并main或Cherry-pick候选分支。
