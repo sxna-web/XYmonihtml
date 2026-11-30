@@ -11,14 +11,20 @@ function hex(bytes) {
   return Buffer.from(bytes).toString("hex");
 }
 
-test("H1-06/H1-07 are a true permutation pair with identical canonical bytes and SHA", async () => {
-  const a = (await fixture("H1-06")).input;
-  const b = (await fixture("H1-07")).input;
-  const bytesA = canonicalizeH1Catalog(a);
-  const bytesB = canonicalizeH1Catalog(b);
+test("H1-06/H1-07 are a verified permutation pair with identical canonical bytes and SHA", async () => {
+  const vectorA = await fixture("H1-06");
+  const vectorB = await fixture("H1-07");
+  const bytesA = canonicalizeH1Catalog(vectorA.input);
+  const bytesB = canonicalizeH1Catalog(vectorB.input);
   assert.deepEqual(bytesA, bytesB);
   const hashA = await sha256Hex(bytesA);
   const hashB = await sha256Hex(bytesB);
+  assert.equal(vectorA.status, "verified");
+  assert.equal(vectorA.canonicalization_version, "h1-jcs-v1");
+  assert.equal(hex(bytesA), vectorA.expected_canonical_bytes_hex);
+  assert.equal(hashA, vectorA.expected_sha256);
+  assert.equal(vectorB.expected_canonical_bytes_hex, vectorA.expected_canonical_bytes_hex);
+  assert.equal(vectorB.expected_sha256, vectorA.expected_sha256);
   assert.equal(hashA, hashB);
   assert.match(hashA, /^[a-f0-9]{64}$/);
   console.log(`H1_VECTOR H1-06 ${hex(bytesA)} ${hashA}`);
