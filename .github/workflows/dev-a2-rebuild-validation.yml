@@ -245,6 +245,11 @@ jobs:
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlannerTest.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpH1CanonicalizerTest.kt \
+            app/src/test/resources/starjump-h1/H1-01.json \
+            app/src/test/resources/starjump-h1/H1-02.json \
+            app/src/test/resources/starjump-h1/H1-03.json \
+            app/src/test/resources/starjump-h1/H1-04.json \
+            app/src/test/resources/starjump-h1/H1-05.json \
             app/src/test/resources/starjump-h1/H1-06.json \
             app/src/test/resources/starjump-h1/H1-07.json \
             app/build.gradle.kts
