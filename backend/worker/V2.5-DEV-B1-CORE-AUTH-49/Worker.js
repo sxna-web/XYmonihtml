@@ -7806,6 +7806,7 @@ export function canonicalizeAppCatalogH1(input) {
       nodes,
     };
   }).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  if (groups.filter(group => group.free).length > 1) throw new TypeError("H1 more than one FREE group");
 
   return serializeH1Jcs({
     admin_user_id: adminUserId,
