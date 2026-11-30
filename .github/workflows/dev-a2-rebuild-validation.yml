@@ -109,17 +109,19 @@ jobs:
           BUILD_PLUGIN: none
         run: ./run lib core
 
-      - name: Initialize Gradle assets
+      - name: Keep remote GeoIP/GeoSite assets out of this offline validation
         working-directory: ${{ env.project_dir }}
-        env:
-          BUILD_PLUGIN: none
-        run: ./run init action gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/sing-box
+          echo "GeoIP/GeoSite release downloads are intentionally skipped; this run validates Kotlin/Room code only."
 
-      - name: Run Kotlin unit tests and compile-only ARM64 release
+      - name: Run Kotlin unit tests and compile-only release sources
         working-directory: ${{ env.project_dir }}
         env:
           BUILD_PLUGIN: none
-        run: ./gradlew --no-daemon app:testOssDebugUnitTest app:assembleOssRelease
+        run: ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin
 
       - name: Build and verify DEV-A2 source and patch
         shell: bash
