@@ -196,7 +196,7 @@ WorkManager需使用稳定unique work name和数据库CAS/lease防止多worker�
 
 H3继续 BLOCKED / NOT FROZEN。阻塞项：
 1. Chain raw BLOB严格扫描与Room instrumentation未实现/验证；
-2. SelectionCoordinator尚未统一覆盖全部写入入口，且单进程前提未核实；
+2. APP已确认多进程；SelectionCoordinator尚未统一覆盖全部写入入口，进程内Mutex不足，跨进程协调未实现/验证；
 3. Room v10字段与canonical bytes稳定持久化尚未完成最终schema diff；
 4. APP端canonicalization未冻结，不能安全启用Worker异hash409；
 5. Worker候选ACK hash guard未实现/测试。
