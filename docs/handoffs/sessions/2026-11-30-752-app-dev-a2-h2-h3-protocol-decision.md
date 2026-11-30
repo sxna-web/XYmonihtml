@@ -19,3 +19,9 @@
 
 ## 下一批
 第753批先执行机器可读schema/fixture结构校验与APP/Worker兼容矩阵核验，再决定业务实现顺序。
+
+## GitHub read-back结果
+- 本批文档与schema均已重新读取。
+- H1-01..04、H3-01/03/04、H2-01..04共11/11 active fixtures通过基础JSON解析和结构检查。
+- 旧hash目录H2-01..04、H3-02、H3-05路径均已确认退役。
+- 未运行正式JSON Schema Draft 2020-12 validator；APP/Worker/Room/D1/WorkManager/真机测试均未运行。
