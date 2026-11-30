@@ -7,9 +7,11 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 
 - Strict Worker49 groups schema v2 DTO/parser with type, identity, scope,
   duplicate, mode, completeness, and tombstone validation.
-- Additive Room 9→10 schema with admin-scoped remote group/node mappings,
+- Additive Room 9→10→11 schema with admin-scoped remote group/node mappings,
   per-admin applied generation state, durable tombstone outcome/hash slots,
-  and ACK outbox rows.
+  ACK outbox rows, and a nullable BLOB column for exact canonical ACK bytes.
+- DAO-level immutable H2 receipt checks and one-time H3 canonical ACK byte persistence;
+  conflicting same-generation hashes or changed replay evidence fail closed.
 - JUnit parser tests and an offline SQLite migration test.
 
 ## Explicitly not implemented yet
@@ -19,8 +21,7 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - No H1/H2/H3 canonicalization algorithm or fixed SHA vectors. The bilateral
   canonicalization contract remains unfrozen; placeholder hash versions are
   intentionally not emitted.
-- No tombstone cleanup worker or ACK sender. H3 result_hash is not yet created;
-  the schema only provides durable columns for the later frozen implementation.
+- No tombstone cleanup worker or ACK sender. H3 canonical bytes can now be stored and compared exactly, but the bilateral canonicalization algorithm is not frozen and no sender consumes the outbox yet.
 - No new token transport. Worker49 currently reads bearer tokens from repeated
   URL query parameters; APP and Worker must migrate together. This overlay does
   not silently ship a one-sided transport change.
