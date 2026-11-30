@@ -13,7 +13,7 @@
 
 候选关键文件：
 - Worker.js blob：`5d766c2d9c4901aa894839a6645096f1bd6de9b8`
-- owner-transfer SQL plan：`c44bba356e4f4f41aed4ab167f590b583c3c`（读取时实际 blob：`c44bba356e4f4f41aed4ab167f590b583c3a`）
+- owner-transfer SQL plan：`c44bba356e4f4f41aed4ab167f590b583c33a511`
 - owner-transfer adapter：`66c28fbb07abf9f9c6867f09e1dfd1719860b870`
 - APP-GROUP-SYNC-002 migration：`6fd62f714d28aa867a55d98aa3f44a57b13db23e`
 - DEV-A2实施记录：`docs/app/versions/6.00.50/APP_动态分组A+B_DEV-A2_APP动态同步主链路实施记录_2026-11-29.md`
@@ -97,7 +97,10 @@ event payload建议只放目录刷新所需的非敏感原因/范围字段，例
 
 ### 3.4 D1 batch大小与执行边界
 
-核对 Cloudflare 官方 D1 Limits（2026-11-20更新）及 D1Database.batch 文档：
+核对 Cloudflare 官方 D1 Limits（2026-11-20更新）、D1Database.batch 和 D1Result 文档：
+- https://developers.cloudflare.com/d1/platform/limits/
+- https://developers.cloudflare.com/d1/worker-api/d1-database/
+- https://developers.cloudflare.com/d1/worker-api/return-object/
 - 官方 limits 当前没有公布一个固定的 batch statement 数量上限；文档举例说明单次batch可包含2000条statement。
 - batch内每条statement仍分别受单条限制：SQL文本100KB、绑定参数100、字符串/BLOB/行大小2,000,000 bytes等。
 - 整个batch请求受30秒查询执行/请求时限约束；Worker CPU/内存也仍适用。
