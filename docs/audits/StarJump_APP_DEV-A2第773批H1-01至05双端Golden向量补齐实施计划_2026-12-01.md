@@ -80,3 +80,12 @@
 ## 8. 安全边界
 
 真实D1 default-deny；不连接D1、不执行生产SQL/PRAGMA/DDL/DML、不读取Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
+
+
+## 9. 第772批后续边界补充｜每管理员唯一FREE分组
+
+根据已确认产品规则，每个VIP管理员全局最多只能有一个FREE分组（不是每个APP用户一份，也不是允许管理员创建多个FREE组）。因此：
+- APP H1 canonicalizer与Worker H1 canonicalizer都必须拒绝同一admin catalog中出现多个FREE group。
+- APP已新增`H1_MULTIPLE_FREE_GROUPS`拒绝门禁与JUnit测试；Worker已新增同一门禁与Node测试。
+- Worker Run #64 `46465535011`在重复FREE guard清理前通过；最终去重后的Worker Run #66 `46465803166`和新增边界Run #67 `46465833338`均SUCCESS。APP对应代码/测试已提交，最新Run #127 `46465871364`尚待最终验收。
+- 本规则在每个admin catalog范围内判断；不同管理员各自可以拥有自己的唯一FREE group。不得跨管理员全局只允许一个。
