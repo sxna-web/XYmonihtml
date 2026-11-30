@@ -3,7 +3,7 @@
 - 日期：2026-12-01
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-778
 - APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03
-- 最新Actions Run #171：46529808716，归档时IN_PROGRESS
+- 最新Actions Run #171：46529808716，SUCCESS；Job 142240600980
 - Worker候选HEAD：7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f
 
 ## 本批完成
@@ -12,7 +12,7 @@
 3. DAO ownership projection扩展为group/node maps + local group flags + local proxy groupId；单个@Transaction读取，避免反序列化ChainBean BLOB。
 4. Store验证remote marker、非builtIn、proxy.groupId与remote group localGroupId匹配；返回完整OwnershipSnapshot。
 5. PreparedSnapshot携带完整ownership rows；Preflight核对deviceId和keys；Coordinator要求完整snapshot并传递到PreparedSnapshot。
-6. 新增6个device identity、4个ownership store和3个preflight测试（另有既有测试），当前源码注解计数预期106项，尚待CI实跑。
+6. 新增6个device identity、4个ownership store和3个preflight测试（另有既有测试），当前源码注解计数预期106项，Run #171已实跑106/106 PASS。
 
 ## 关键提交
 - DAO projections：1c99bf76b7d3e4099744c0ab506ab85dd10adede
@@ -25,8 +25,8 @@
 
 ## CI
 - Run #170 46529253200是PublicDatabase版本，因新push取消，不作PASS/FAIL证据。
-- Run #171 46529808716针对最终HEAD，当前IN_PROGRESS，正在Prepare native build and Android SDK。
-- 等待最终JUnit XML、Room/KSP、Release compile和ZIP/PATCH Artifact后再验收。
+- Run #171 46529808716针对最终HEAD SUCCESS；Room/KSP、JUnit、Release Kotlin compile、source/patch round-trip与Artifact upload均成功。
+- 已下载核验JUnit XML与ZIP/PATCH Artifact：外层SHA 8066ef3699bb607013130b5a74d9ba39fe940ee042b675586b41bcda39dd0c63；内层源码SHA 3b398e47fd665401dfc47abb74bab5f0fee94d137311a23ae4d0698d4a34c756；PATCH SHA e746c1b023fec72d5c03ee2405fdb1524d508da66c58aafe08a9762ca90b3bcb。
 
 ## 未完成
 - noBackupFilesDir跨进程文件锁和崩溃恢复的真实instrumentation测试；
