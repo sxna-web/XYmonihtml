@@ -221,10 +221,10 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 
 ## 7. H1/H2/H3 与 Transport 固定向量计划
 
-固定输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`：
+H1/H3哈希输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`；H2回执行为输入放在 `docs/protocols/app-groups-v2/receipt-vectors/pending/`：
 - H1：单管理员完整目录、集合输入顺序反转、Unicode/null/URI边界、generation变化；
-- H2：同一设备/管理员/代次回执重放、同代异hash、跨设备隔离；
-- H3：group/node精确清理、already_absent、superseded、进程重启后同hash重放。
+- H2 receipt behavior：首次接受、同值幂等、同代异H1冲突、跨设备隔离；
+- H3：group/node精确清理、missing-map阻塞、superseded、进程重启后同hash重放。
 
 当前所有 fixture 均为 `pending_cross_implementation`、`canonicalization_version=null`，没有伪造 expected bytes/SHA。双端代码与测试完成后，逐字节核对 canonical bytes，再填写 golden SHA 和 APP/Worker 独立证据。
 
@@ -306,7 +306,7 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 2. 检查 ProxyEntity 是否被任何 ChainBean 引用；同时检查它是否为 DataStore 当前 selectedProxy。
 3. 若被 Chain 引用，持久化 blocked_by_chain_reference；若仍是当前选中节点，持久化 blocked_by_selected_proxy。任一阻塞均不删除 ProxyEntity/map、不生成成功 H3、不 ACK。
 4. 阻塞解除后重新执行完整 preflight；仅当精确 map 仍指向同一 ProxyEntity、没有 Chain 引用、也不再是当前 selectedProxy 时，才可在专用 Room transaction 中删除该远端 ProxyEntity/map，并在同一事务中固定 H3 canonicalization version、result_hash 与 ACK outbox。
-5. 精确 map 不存在时，不按名称/URI寻找替代节点；只有排除映射不一致后才可候选 already_absent。
+5. 精确 map 不存在时，不按名称/URI寻找替代节点；首次处理必须标记 blocked_by_mapping_conflict，保留对象、不生成H3、不ACK。已有terminal outbox只允许原样重放，不得新生成 already_absent。
 
 ### 12.3 group tombstone 处理
 
@@ -610,3 +610,9 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - H3首次处理缺少精确remote mapping时统一blocked_by_mapping_conflict；不把already_absent作为可新生成的成功outcome。已有terminal outbox只原样重放，不重新推断/计算。
 - H3-02/H3-05原already_absent hash候选已退役，语义转入rejection-cases；H3哈希向量不再包含这两项。
 - 以上是协议候选规则落实，不表示APP/Worker实现或双端测试已通过；P2继续BLOCKED / NOT FROZEN。
+
+
+### 第752批决策落实补充
+
+- H2是应用回执状态，不是hash类型。H2逻辑身份仅为device_id + admin_user_id + generation + H1 snapshot_hash；不生成H2独立canonical bytes或SHA。H2行为fixture迁入receipt-vectors。
+- H3首次缺少精确remote map必须blocked_by_mapping_conflict；already_absent从新生成成功outcome中移除。已有terminal outbox仅可原样重放。
