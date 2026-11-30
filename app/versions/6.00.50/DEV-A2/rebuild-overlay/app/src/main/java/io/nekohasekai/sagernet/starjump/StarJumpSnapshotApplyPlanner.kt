@@ -42,6 +42,20 @@ internal object StarJumpSnapshotApplyPlanner {
         val retainedExistingNodes: Set<NodeKey>
     )
 
+    private fun protocolMatches(protocol: String, uri: String): Boolean {
+        val scheme = uri.substringBefore("://").lowercase()
+        return when (protocol.lowercase()) {
+            "socks", "socks4", "socks4a", "socks5" ->
+                scheme in setOf("socks", "socks4", "socks4a", "socks5")
+            "http", "https" -> scheme == "http" || scheme == "https"
+            "vmess", "vless", "trojan", "trojan-go", "ss", "hysteria", "tuic", "anytls", "sn" ->
+                scheme == protocol.lowercase()
+            "hysteria2" -> scheme == "hysteria2" || scheme == "hy2"
+            "naive" -> scheme.startsWith("naive+")
+            else -> false
+        }
+    }
+
     private fun normalizedHost(value: String): String {
         val host = if (value.startsWith("[") && value.endsWith("]")) {
             value.substring(1, value.length - 1)
@@ -108,6 +122,8 @@ internal object StarJumpSnapshotApplyPlanner {
                         (item.remote.port == null || item.remote.port in 1..65535)
                     ) { "STARJUMP_APPLY_NODE_METADATA_INVALID" }
                     require(
+                        (item.remote.protocol == null ||
+                            protocolMatches(item.remote.protocol, item.remote.uri)) &&
                         (item.remote.server == null ||
                             normalizedHost(item.remote.server) == normalizedHost(item.bean.serverAddress)) &&
                         (item.remote.port == null || item.remote.port == item.bean.serverPort)
