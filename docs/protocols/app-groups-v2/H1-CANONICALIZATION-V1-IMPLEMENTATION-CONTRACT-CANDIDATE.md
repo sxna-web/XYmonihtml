@@ -2,6 +2,7 @@
 
 - 日期：2026-11-30
 - 状态：**IMPLEMENTATION CONTRACT CANDIDATE / NOT FROZEN**
+- Profile主文档：`H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`（canonical profile语义以该文件为准；本文补充实现入口、测试覆盖与审计发现）。
 - 对应协议候选：`P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md`
 - 对应向量：`hash-vectors/pending/H1-01.json` 至 `H1-05.json`
 - 目的：把现有H1语义候选转换为APP与Worker可独立实现、可逐字节比较的实施契约。
@@ -75,7 +76,7 @@
 候选映射：
 - canonical payload的`domain`固定为`starjump.app.groups.h1`。
 - canonical payload的`version`为JSON整数`1`。
-- vector metadata的`canonicalization_version`建议填字符串`"1"`，用于表示上述payload version；它不是额外的canonical payload字段。
+- vector/持久化metadata的`canonicalization_version`采用profile主文档定义的字符串`h1-jcs-v1`，用于标识上述payload version=1；它不是额外的canonical payload字段。
 - 每个admin的`admin_user_id`与`generation`必须来自该admin catalog本身。
 - 根对象JCS键排序后为：`admin_user_id`、`domain`、`generation`、`groups`、`version`。不得依赖对象插入顺序。
 
@@ -230,7 +231,7 @@ H1当前仅有两个数字字段：
 ## 9. 尚待双端review的决策
 
 以下均为候选建议，不可视为已冻结：
-1. payload `version`采用JSON整数1，vector metadata `canonicalization_version`采用字符串`"1"`。
+1. payload `version`采用JSON整数1；vector metadata `canonicalization_version`采用profile主文档定义的`h1-jcs-v1`。
 2. canonical root envelope由canonicalizer构造；不要求Worker response增加domain/version字段。
 3. nullable字段缺失/null统一为null；空字符串不自动改成null，但受业务非空白门禁的字段拒绝空白值。
 4. 未知response字段不进入H1 projection；任何影响可见目录语义的新字段必须提升H1 profile version。
