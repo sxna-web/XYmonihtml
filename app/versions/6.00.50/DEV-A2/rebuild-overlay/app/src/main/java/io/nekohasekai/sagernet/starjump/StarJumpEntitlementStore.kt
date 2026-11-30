@@ -153,10 +153,13 @@ object StarJumpEntitlementStore {
             } catch (_: Exception) {
                 return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_DECRYPT_FAILED")
             }
-            if (token.isBlank() || token == "null" || token != token.trim()) {
+            if (token.isBlank() || token == "null" || token != token.trim() || token.length > 200) {
                 return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_INVALID")
             }
             decoded += DecryptedEntitlement(row, token)
+            if (decoded.size > 100) {
+                return StrictReadResult(false, emptyList(), "ENTITLEMENT_TOKEN_LIMIT_EXCEEDED")
+            }
         }
         return StrictReadResult(true, decoded.toList(), null)
     }
