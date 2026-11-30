@@ -118,3 +118,46 @@ APP Run #127 `46465871364`在Room schema生成阶段因Maven Central返回HTTP 4
 ## 12. Shared fixture identity read-back
 
 已逐项重新读取main H1-01..05、APP test resources H1-01..05、Worker fixtures H1-01..05，5项均字节级完全相同。H1-02修正后的Trojan URI已同步到两端；不存在两端fixture版本漂移。
+
+
+---
+
+## 第773批最终验收结果（2026-12-01）
+
+状态：**完成（H1-01..05 fixture 双端 golden 验证）；H1整体仍 NOT FROZEN。**
+
+### 1. 双端实现与测试证据
+
+- APP候选HEAD：`49d72c94729a41dd8698e9e530c8a28923693d9c`；APP Run #136 `46469036930` / Job `142025764769` SUCCESS。Room schema生成、Kotlin unit tests、Release Kotlin compile-only、DEV-A2 source/patch构建与验证步骤均通过。
+- Worker候选HEAD：`ed6be2e785c16fe8be21b375d8fbe851dd4227cc`；Worker Auth49 Run #75 `46469026607` / Job `142025525108` SUCCESS。
+- Worker测试明细：H1 canonicalizer 14/14；auth adapter 15/15；handler integration 173/173；SQLite本地ACK兼容6/6，均0失败。
+- 主分支官方Schema/fixture Run #57 `46470051344` / Job `142029174038` SUCCESS：Draft 2020-12 meta-schema 2/2；10项H1/H3 + 7项H2，共17项fixture通过；schema负向变异14/14；H1语义负向检查7/7；H1向量状态7 verified、0 pending。
+
+### 2. H1-01..05 golden结果
+
+以下每项均先比较APP与Worker canonical bytes hex逐字节一致，再确认SHA-256一致；main fixture已写入expected bytes/SHA及双端source/test证据。
+
+| 向量 | canonical bytes | SHA-256 |
+|---|---:|---|
+| H1-01 | 457 bytes | `9b84b179f52e3f9f9935a64a3a798406787d5f8ba855cd82a3863c939736216f` |
+| H1-02 | 616 bytes | `048ac3abaac20ac72dc4445ec3262c3b27fe633c3b0b5ed1b693af0ef85b49ba` |
+| H1-03 | 488 bytes | `560bb5d3116e9e461d3b257a000fd3e9a6957b3e5cacdd959b50723d5fe39eef` |
+| H1-04 | 457 bytes | `e2128df7b42daf1b43daf00cd916de17f0d48cc8ceea46e623a3b3ba334c869a` |
+| H1-05 | 464 bytes | `8d3d429a4ce1157a2f343a9a8d37a6d242bc20baa2869af9c4f45729d820130f` |
+
+H1-01..05的APP证据commit：`05649b77e0ba66b1039a0ec7321531b2238a79ed`；Worker证据commit：`7e0826a10b7611681a81c81ee422a1e22aa2308c`。具体source/test path与test name已写入每个fixture的`evidence`数组。
+
+### 3. 本批边界与未完成项
+
+- H1-01..07目前均为verified fixture；这不代表H1 profile冻结。
+- H1-01..05的APP/Worker canonicalizer仍是纯函数测试入口，未接入APP Groups API/Planner或Worker.js生产业务调用链。
+- 完整Groups snapshot -> Planner -> Room原子应用 -> H2 receipt/outbox -> ACK调用链尚未建立；H2不得启动。
+- H3 cleanup仍BLOCKED；ChainBean raw BLOB scanner与跨进程SelectionCoordinator ownership proof仍未完成。
+- 本批未连接真实D1、未执行SQL/PRAGMA/DDL/DML、未读取Secrets、未部署、未merge/cherry-pick；没有真机或生产端到端测试。
+- H1-08以后剩余独立边界向量（含更多JCS/Unicode/数字边界）与APP/Worker业务调用链审计继续列入后续工作；不得将本批成功扩大解释为所有边界均已覆盖。
+
+### 4. 回滚与后续
+
+- 本批主要变更为候选测试/fixture、main H1向量证据与协议文档；未改生产API、Room schema、Worker业务handler或DDL。
+- 如需撤销，仅回滚本批对应测试/fixture/docs commits；不得回滚或覆盖历史源码包。
+- 下一批优先：审计APP与Worker当前业务调用点及数据映射，定义纯函数canonicalizer进入真实候选调用链所需的安全前置条件；先完成静态调用链差距矩阵，不写Room、不ACK、不cleanup。
