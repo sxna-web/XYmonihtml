@@ -9,6 +9,9 @@ class RoomV10MigrationTests(unittest.TestCase):
         source = Path("app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt").read_text()
         self.assertIn("version = 10", source)
         self.assertIn("MIGRATION_9_10", source)
+        # Preserve the baseline Roomigrant schema/migration generation hook.
+        self.assertIn("import dev.matrix.roomigrant.GenerateRoomMigrations", source)
+        self.assertIn("@GenerateRoomMigrations", source)
         entity_source = Path("app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt").read_text()
         self.assertNotIn("OnConflictStrategy.REPLACE", entity_source)
         self.assertIn("OnConflictStrategy.ABORT", entity_source)
