@@ -6,10 +6,10 @@
 
 - APP DEV-A2阶段A实际CI Run #153已SUCCESS：86项JUnit全部0失败；Release Kotlin compile、Room schema生成、patch round-trip、ZIP和Artifact上传成功。源码Artifact不是APK。
 - Worker49候选Run #328已SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
-- APP最新HEAD 8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；Run #157 / 46525538238当前IN_PROGRESS，待完成新增ownership loader的JUnit、Release compile与打包核验。
+- APP最新HEAD 8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；Run #157 / 46525538238 SUCCESS，Job 142225476001；93项JUnit全部0失败，Room/KSP、Release Kotlin compile、patch round-trip和Artifact上传成功。
 - 第776批新增只读remote ownership投影/store和Coordinator接线；没有Entity/schema/migration变化，Room仍v11。
 - 本批尚未运行新增8项ownership测试；不得标记通过。Room业务写入/H2 ACK/H3 cleanup均未开始。
-- 下一步：等待Run #157最终结果；通过后再单独形成Room原子应用影响分析、事务与回滚/故障注入方案。H1仍CANDIDATE / NOT FROZEN。
+- 下一步：形成Room原子应用影响分析、事务与回滚/故障注入方案，并审计旧备份导入后的remote ownership恢复；未经独立审查不写Room业务数据。H1仍CANDIDATE / NOT FROZEN。
 
 ## 当前项目位置
 
@@ -26,7 +26,7 @@
 - APP候选HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；最新CI Run #157 / 46525538238仍IN_PROGRESS，尚待JUnit/Release compile/Artifact验收。
 - 第775批APP Run #153 / 46524356095 SUCCESS，86项JUnit 0失败；Worker Run #328 / 46520776000 SUCCESS。
 - 第776批已增加Room只读ownership DAO投影、fail-closed ownership store、Coordinator接线和8项测试源码；Room schema仍v11，无业务写入。
-- 下一步唯一首要任务：核验Run #157最终结果；若通过，再单独设计Room原子应用影响分析与故障注入/回滚计划。H1未冻结；不写Room业务数据、不ACK、不cleanup。
+- 下一步唯一首要任务：核验Run #157 SUCCESS（93/93 JUnit）；candidate Artifact 15429302450已校验，源码ZIP SHA 74582567d38135d80031eb1fa6546f1167fd29334e9137443389b9da9889c170，PATCH SHA fa3c9f35b8977de13c9c09cd96d008400b69b9c2686745e10fb470ed3bd64cb5。下一步做Room原子应用与备份恢复设计，不写Room业务数据、不ACK、不cleanup。
 
 ## 第731批结论
 
