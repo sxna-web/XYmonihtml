@@ -68,7 +68,7 @@ Worker源码：
 
 ## 5. 新发现的向量与parser缺口
 
-- H1-02 notes声称与另一fixture是“同一业务集合换输入顺序”，但H1-02与H1-01实际业务数据不同，不能组成真正的排列不变性测试。
+- H1-02 notes原先使用含混措辞“同一业务集合换输入顺序”；其内部数组确实未按ID排序，但H1-02与H1-01不是同一业务数据，不能作为成对排列不变性证据。该notes已修正，真正成对向量为H1-06/H1-07。
 - 当前缺少同一业务数据、仅groups/nodes/card_ids/entitlement_ids顺序反转的成对向量。
 - 缺少nullable字段missing vs null、empty string vs null、JCS控制字符/引号/反斜杠/U+2028/U+2029、孤立surrogate拒绝、MAX_SAFE_INTEGER边界和未知响应字段投影测试。
 - APP stringList尚未对card_ids/entitlement_ids执行ID regex。
