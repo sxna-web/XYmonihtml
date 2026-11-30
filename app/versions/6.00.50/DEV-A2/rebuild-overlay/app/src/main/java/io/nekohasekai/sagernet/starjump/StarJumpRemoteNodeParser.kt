@@ -39,31 +39,26 @@ internal object StarJumpRemoteNodeParser {
         require(uri.isNotBlank() && uri == uri.trim() && uri.none { it.isWhitespace() }) {
             "STARJUMP_NODE_URI_INVALID"
         }
-        val supported = uri.startsWith("sn://") ||
-            uri.startsWith("socks://") || uri.startsWith("socks4://") ||
-            uri.startsWith("socks4a://") || uri.startsWith("socks5://") ||
-            uri.startsWith("http://") || uri.startsWith("https://") ||
-            uri.startsWith("vmess://") || uri.startsWith("vless://") ||
-            uri.startsWith("trojan://") || uri.startsWith("trojan-go://") ||
-            uri.startsWith("ss://") || uri.startsWith("naive+") ||
-            uri.startsWith("hysteria://") || uri.startsWith("hysteria2://") ||
-            uri.startsWith("hy2://") || uri.startsWith("tuic://") ||
-            uri.startsWith("anytls://")
+        val scheme = uri.substringBefore("://", missingDelimiterValue = "").lowercase()
+        val supported = scheme in setOf(
+            "sn", "socks", "socks4", "socks4a", "socks5", "http", "https",
+            "vmess", "vless", "trojan", "trojan-go", "ss", "hysteria",
+            "hysteria2", "hy2", "tuic", "anytls"
+        ) || scheme.startsWith("naive+")
         require(supported) { "STARJUMP_NODE_URI_UNSUPPORTED" }
         val bean = try {
             when {
-                uri.startsWith("sn://") -> parseUniversal(uri)
-                uri.startsWith("socks://") || uri.startsWith("socks4://") ||
-                    uri.startsWith("socks4a://") || uri.startsWith("socks5://") -> parseSOCKS(uri)
-                uri.startsWith("http://") || uri.startsWith("https://") -> parseHttp(uri)
-                uri.startsWith("vmess://") || uri.startsWith("vless://") -> parseV2Ray(uri)
-                uri.startsWith("trojan://") -> parseTrojan(uri)
-                uri.startsWith("trojan-go://") -> parseTrojanGo(uri)
-                uri.startsWith("ss://") -> parseShadowsocks(uri)
-                uri.startsWith("naive+") -> parseNaive(uri)
-                uri.startsWith("hysteria://") -> parseHysteria1(uri)
-                uri.startsWith("hysteria2://") || uri.startsWith("hy2://") -> parseHysteria2(uri)
-                uri.startsWith("tuic://") -> parseTuic(uri)
+                scheme == "sn" -> parseUniversal(uri)
+                scheme in setOf("socks", "socks4", "socks4a", "socks5") -> parseSOCKS(uri)
+                scheme == "http" || scheme == "https" -> parseHttp(uri)
+                scheme == "vmess" || scheme == "vless" -> parseV2Ray(uri)
+                scheme == "trojan" -> parseTrojan(uri)
+                scheme == "trojan-go" -> parseTrojanGo(uri)
+                scheme == "ss" -> parseShadowsocks(uri)
+                scheme.startsWith("naive+") -> parseNaive(uri)
+                scheme == "hysteria" -> parseHysteria1(uri)
+                scheme == "hysteria2" || scheme == "hy2" -> parseHysteria2(uri)
+                scheme == "tuic" -> parseTuic(uri)
                 else -> parseAnytls(uri)
             }
         } catch (_: Exception) {
