@@ -206,7 +206,7 @@ H1当前仅有两个数字字段：
 
 ## 8. 必须补齐的向量缺口
 
-H1-06/H1-07已完成双端实现与逐字节比较，已填入expected bytes/SHA并标记verified；H1-01..05仍pending。H1整体继续NOT FROZEN。
+H1-01..07均已完成APP/Worker独立实现的canonical bytes逐字节比较与SHA-256一致验证，全部fixture均有expected bytes/SHA及双端source/test证据。第773批补齐H1-01..05，第772批完成H1-06/07。H1整体继续NOT FROZEN，业务调用链审计仍未完成。
 
 发现：
 - H1-02 notes称“同一业务集合换输入顺序”，但它与H1-01实际不是同一业务集合；不能用这两个fixture证明排序不变。
