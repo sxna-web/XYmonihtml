@@ -45,3 +45,6 @@
 
 - Actions Run #15（46449965754）SUCCESS：2份Draft 2020-12 schema meta-check通过；15项active fixtures通过；11项schema负向变异与4项H1语义负向测试通过。
 - 这只证明fixture结构/已编码语义约束通过；所有向量继续pending，未生成canonical bytes/SHA，未冻结H1/H2/H3。
+
+- [H1 Canonicalization Profile Candidate v1](H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md)
+- [H1 Canonicalization v1实施契约与双端测试入口候选](H1-CANONICALIZATION-V1-IMPLEMENTATION-CONTRACT-CANDIDATE.md)
