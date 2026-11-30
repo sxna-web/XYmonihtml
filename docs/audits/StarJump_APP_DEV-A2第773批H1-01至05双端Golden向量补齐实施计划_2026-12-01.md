@@ -113,3 +113,8 @@ APP Run #127 `46465871364`在Room schema生成阶段因Maven Central返回HTTP 4
 - Worker Run #69独立H1 suite 14/14通过；H1-01..05输出与Run #67一致，safe generation上界与port null/1/65535测试通过。
 - APP Run #127 `46465871364`因Maven Central返回HTTP 429（Kotlin 1.9.24 artifacts）失败，未执行Kotlin测试；attempt 2因后续去重提交被取消。最新APP候选HEAD `bff8423764d2222ce07146852f2f48bedb54d102`对应Run #129 `46466368778`仍在执行Room schema生成，待结果。
 - APP最新测试覆盖：H1-01..05 canonical bytes输出、每管理员多个FREE group拒绝、MAX_SAFE_INTEGER合法上界、port null/1/65535边界。只有Run #129或其后继Run成功，才可采信APP输出。
+
+
+## 12. Shared fixture identity read-back
+
+已逐项重新读取main H1-01..05、APP test resources H1-01..05、Worker fixtures H1-01..05，5项均字节级完全相同。H1-02修正后的Trojan URI已同步到两端；不存在两端fixture版本漂移。
