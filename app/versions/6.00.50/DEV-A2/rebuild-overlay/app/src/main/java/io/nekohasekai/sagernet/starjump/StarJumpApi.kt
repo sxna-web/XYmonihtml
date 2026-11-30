@@ -26,6 +26,11 @@ object StarJumpApi {
     data class ResolveResult(val ok: Boolean, val adminUserId: String?, val adminName: String?, val freeEnabled: Boolean, val error: String?)
     data class LinkItem(val title: String, val url: String)
     data class CatalogResult(val ok: Boolean, val catalog: StarJumpCatalogV2?, val error: String?)
+
+    /** A parsed HTTP response is not applicable unless every completeness gate passes. */
+    internal fun catalogResult(parsed: StarJumpCatalogV2): CatalogResult =
+        if (parsed.applicable) CatalogResult(true, parsed, null)
+        else CatalogResult(false, parsed, "目录快照不完整，已保留本地数据")
     data class AckResult(val ok: Boolean, val code: String?, val error: String?)
 
     data class AppliedGeneration(val adminUserId: String, val generation: Long, val snapshotHash: String)
@@ -121,7 +126,7 @@ object StarJumpApi {
                 val error = runCatching { JSONObject(text).optString("error", "目录同步失败") }.getOrDefault("目录同步失败")
                 CatalogResult(false, null, error)
             } else {
-                CatalogResult(true, StarJumpCatalogV2.parseResponse(text), null)
+                catalogResult(StarJumpCatalogV2.parseResponse(text))
             }
         } catch (e: Exception) {
             CatalogResult(false, null, "网络或目录数据错误：" + (e.message ?: "未知"))
