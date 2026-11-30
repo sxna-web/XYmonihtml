@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 
 @Entity(
     tableName = "starjump_remote_group_map",
@@ -114,7 +115,10 @@ data class StarJumpAckOutboxEntity(
     val lastAttemptAt: Long?,
     val status: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    // Exact protocol-canonical ACK bytes are persisted once and replayed unchanged.
+    // Null is reserved for pre-v11 rows; callers must not send those rows.
+    val canonicalAckBytes: ByteArray? = null
 )
 
 @Dao
@@ -162,6 +166,71 @@ interface StarJumpDynamicCatalogDao {
 
     @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId AND adminUserId = :adminId AND status != 'acked' ORDER BY deleteAfter, eventId")
     fun pendingTombstones(deviceId: String, adminId: String): List<StarJumpPendingTombstoneEntity>
+
+    @Query("SELECT * FROM starjump_ack_outbox WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId LIMIT 1")
+    fun ackOutboxItem(deviceId: String, adminId: String, eventId: String): StarJumpAckOutboxEntity?
+
+    @Query("UPDATE starjump_ack_outbox SET canonicalAckBytes = :canonicalAckBytes, resultHash = :resultHash, canonicalizationVersion = :canonicalizationVersion, updatedAt = :updatedAt WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId AND canonicalAckBytes IS NULL")
+    fun storeCanonicalAckEvidence(deviceId: String, adminId: String, eventId: String, canonicalAckBytes: ByteArray, resultHash: String, canonicalizationVersion: Int, updatedAt: Long): Int
+
+    /**
+     * Fix H2 evidence exactly once for a device/admin/generation. Replaying the same
+     * generation is allowed only when both hash and canonicalization version match.
+     */
+    @Transaction
+    fun persistAppliedGenerationReceipt(row: StarJumpAdminSyncStateEntity) {
+        require(row.appliedGeneration >= 0) { "H2_INVALID_GENERATION" }
+        require(!row.snapshotHash.isNullOrBlank()) { "H2_SNAPSHOT_HASH_REQUIRED" }
+        require(row.canonicalizationVersion != null && row.canonicalizationVersion > 0) {
+            "H2_CANONICALIZATION_VERSION_REQUIRED"
+        }
+        val current = syncState(row.deviceId, row.adminUserId)
+        if (current == null) {
+            insertAdminSyncState(row)
+            return
+        }
+        check(row.appliedGeneration >= current.appliedGeneration) { "H2_GENERATION_ROLLBACK" }
+        if (row.appliedGeneration == current.appliedGeneration) {
+            check(current.snapshotHash == row.snapshotHash &&
+                current.canonicalizationVersion == row.canonicalizationVersion) {
+                "H2_RECEIPT_HASH_CONFLICT"
+            }
+            return
+        }
+        updateAdminSyncState(row)
+    }
+
+    /**
+     * Persist the exact canonical ACK bytes once. Retries may only replay identical
+     * bytes/hash/version; recomputing or replacing an existing H3 receipt is forbidden.
+     */
+    @Transaction
+    fun persistCanonicalAckEvidence(
+        deviceId: String,
+        adminId: String,
+        eventId: String,
+        canonicalAckBytes: ByteArray,
+        resultHash: String,
+        canonicalizationVersion: Int,
+        updatedAt: Long
+    ): Boolean {
+        require(canonicalAckBytes.isNotEmpty()) { "H3_CANONICAL_ACK_BYTES_REQUIRED" }
+        require(Regex("^[a-f0-9]{64}$").matches(resultHash)) { "H3_RESULT_HASH_INVALID" }
+        require(canonicalizationVersion > 0) { "H3_CANONICALIZATION_VERSION_REQUIRED" }
+        val changed = storeCanonicalAckEvidence(
+            deviceId, adminId, eventId, canonicalAckBytes, resultHash, canonicalizationVersion, updatedAt
+        )
+        if (changed == 1) return true
+        val existing = ackOutboxItem(deviceId, adminId, eventId)
+            ?: error("H3_ACK_OUTBOX_ITEM_NOT_FOUND")
+        check(existing.canonicalAckBytes?.contentEquals(canonicalAckBytes) == true &&
+            existing.resultHash == resultHash &&
+            existing.canonicalizationVersion == canonicalizationVersion) {
+            "H3_ACK_EVIDENCE_CONFLICT"
+        }
+        return false
+    }
+
 
     @Query("SELECT * FROM starjump_ack_outbox WHERE deviceId = :deviceId AND adminUserId = :adminId AND status = 'pending' ORDER BY createdAt, eventId")
     fun pendingAckOutbox(deviceId: String, adminId: String): List<StarJumpAckOutboxEntity>
