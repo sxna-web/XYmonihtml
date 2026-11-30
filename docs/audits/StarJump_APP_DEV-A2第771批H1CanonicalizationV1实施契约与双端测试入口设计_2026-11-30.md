@@ -56,7 +56,7 @@ Worker源码：
 
 核心建议：
 1. 一个admin catalog单独计算H1，不对整个HTTP response求hash。
-2. Canonicalizer构造root envelope：domain固定`starjump.app.groups.h1`、version候选整数1、admin_user_id、generation、groups。向量fixture的`canonicalization_version="1"`映射到root payload的`version:1`。
+2. Canonicalizer构造root envelope：domain固定`starjump.app.groups.h1`、version候选整数1、admin_user_id、generation、groups。向量fixture的`canonicalization_version="h1-jcs-v1"`映射到root payload的`version:1`，与既有profile候选文档一致。
 3. group白名单：id/admin_user_id/name/mode/locked/free/card_ids/entitlement_ids/nodes。
 4. node白名单：id/source_name/name/protocol/server/port/uri/tier。
 5. groups、nodes、card_ids、entitlement_ids均按ASCII ID字节升序；重复ID拒绝。
@@ -85,7 +85,7 @@ APP DEV-A2 workflow使用显式overlay文件清单，新增Kotlin source/test/re
 ## 7. 未冻结事项
 
 以下仍为候选建议，不得当作冻结结论：
-- payload version整数1与fixture metadata字符串"1"的映射；
+- payload version整数1与fixture metadata字符串`h1-jcs-v1`的映射已由profile候选文档给出；本批不再将其列为未决项；
 - Worker生产API是否返回/重算H1；
 - 未知response字段是否永远只由白名单projection忽略；
 - optional字符串空值与业务非空白门禁的字段级规则；
