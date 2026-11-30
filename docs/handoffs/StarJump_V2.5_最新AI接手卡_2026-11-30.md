@@ -267,3 +267,23 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ### 安全边界
 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不改Worker/生产、不部署、不merge/cherry-pick；不覆盖原始6.00.50 ZIP或DEV-A1历史归档。
+
+
+---
+
+## 第741批续接｜DEV-A2 P1源码复核与P2协议候选（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第741批P1源码复核与P2摘要凭证传输协议候选_2026-11-30.md`，commit `41a79b3f9d7d97f428692e81efabcad309bc31b2`。
+- 会话：`docs/handoffs/sessions/2026-11-30-741-app-dev-a2-p2-protocol-candidate.md`，commit `48891acafc20e47629aa84982bcbfd1fe1716d7b`。
+- P2协议候选：`docs/protocols/app-groups-v2/P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md`。
+- Pending向量：`docs/protocols/app-groups-v2/hash-vectors/pending/`，共13项H1/H2/H3语义输入；均未填写golden bytes/SHA，未标verified。
+- 关键源码边界：P1 ZIP内只有V2严格parser与Room实体；StarJumpApi.kt无Groups V2/ACK调用链，H1/H2/H3 canonicalizer和H3持久化重试尚无实现证据。
+- Worker49仍使用query token/device_id；ACK只校验64位hex；H2同代异hash可覆盖，H3异hash重放可能静默成功。未修改Worker。
+- 13/13 JSON fixture read-back/JSON.parse通过；未运行JSON Schema validator、双端hash互操作、Gradle/Room instrumentation/真机/E2E。
+- **P2仍BLOCKED / NOT FROZEN**：协议文档只是候选，不得宣称已冻结或提前实现业务功能。
+- 安全边界：不连接D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改生产、不部署、不merge/cherry-pick。
+
+### 第742批唯一首要任务
+1. 精确复核H3 group/node tombstone清理的本地对象边界：远端映射、ProxyGroup、ProxyEntity、手动节点、共享来源和其他管理员引用；形成outcome状态表。
+2. 逐字段核对H1白名单与P1 parser DTO，完善13个pending向量和负向拒绝样例。
+3. 再形成Kotlin与Worker独立JCS实现/互操作测试计划；P2冻结前不改业务代码。
