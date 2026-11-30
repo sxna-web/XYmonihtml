@@ -6,9 +6,9 @@
 
 - APP DEV-A2 Run #157 / 46525538238 SUCCESS，93项JUnit全部0失败；Room/KSP、Release Kotlin compile、source/patch round-trip和Artifact上传成功。Candidate Artifact 15429302450是源码ZIP/PATCH，不是APK。
 - Worker49 Run #328 / 46520776000 SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
-- APP最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716归档时IN_PROGRESS，待验证统一device identity与完整ownership snapshot。
+- APP最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS，Job 142240600980；106项JUnit全部0失败，Room/KSP、Release Kotlin compile、source/patch round-trip和Artifact上传成功。
 - Room schema仍v11，无新增Entity/字段/index/migration。第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity、完整只读ownership rows和PreparedSnapshot绑定。
-- 第778批新增13项测试源码，当前预计106项JUnit源码；实际执行结果以Run #171 JUnit XML为准。真实多进程文件锁仍待instrumentation验证。
+- 第778批新增13项测试源码；Run #171实际106项JUnit全部通过。真实多进程文件锁/AtomicFile恢复仍待instrumentation验证。
 - 第777批已完成Room原子apply事务、备份恢复与故障注入设计；第778批未写Room业务数据。H1仍CANDIDATE / NOT FROZEN；旧profile backup恢复策略A/B待确认。
 - 下一步：核验Run #171最终结果；通过后补真实多进程identity/AtomicFile恢复与Room ownership snapshot一致性测试。H1未冻结前不做Room apply/H2 ACK；H3继续BLOCKED。
 
@@ -24,9 +24,9 @@
 - 第778批报告：docs/audits/StarJump_APP_DEV-A2第778批统一设备身份与完整ownership只读快照实施记录_2026-12-01.md
 - 第778批会话：docs/handoffs/sessions/2026-12-01-778-app-device-identity-and-full-ownership-snapshot.md
 - 报告commit：846e2d54a2d4452b5605a2d0b2fe63718f14befc；会话commit：997de3bf5652d60397d325caf30392472bf74f45。
-- APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716当前IN_PROGRESS。
+- APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS，106/106 JUnit PASS。
 - 第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity；完整ownership projection/store/PreparedSnapshot绑定已提交，等待Run #171实际CI。
-- 当前预期106项JUnit源码计数，不代表测试通过；Room schema仍v11，无Room业务写入。
+- 106项JUnit已实跑通过；Room schema仍v11，无Room业务写入。
 - 下一步唯一首要任务：核验Run #171最终job与JUnit XML；通过后补真实多进程与Room ownership snapshot一致性测试。
 
 ## 第731批结论
