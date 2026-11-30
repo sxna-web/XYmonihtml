@@ -117,7 +117,7 @@ jobs:
           if missing:
               anchor = '    testImplementation("junit:junit:4.13.2")'
               assert source.count(anchor) == 1, "JUnit dependency anchor missing"
-              source = source.replace(anchor, anchor + "\\n" + "\\n".join(missing), 1)
+              source = source.replace(anchor, anchor + "\n" + "\n".join(missing), 1)
           path.write_text(source)
           PY
           chmod +x "$PROJECT/gradlew" "$PROJECT/run"
