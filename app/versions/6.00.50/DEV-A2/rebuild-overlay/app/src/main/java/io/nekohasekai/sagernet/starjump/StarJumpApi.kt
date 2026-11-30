@@ -179,7 +179,7 @@ object StarJumpApi {
     fun links(base: String, deviceId: String, tokens: List<String>): List<LinkItem> {
         if (tokens.isEmpty()) return emptyList()
         return try {
-            val body = credentialsBody(deviceId, tokens)
+            val body = credentialsJson(deviceId, tokens)
             val (status, text) = open("$base/api/app/links", "POST", body.toString())
             if (status != 200) return emptyList()
             val arr = JSONObject(text).optJSONArray("data") ?: return emptyList()
