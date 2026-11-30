@@ -44,7 +44,7 @@ internal object StarJumpCatalogSyncCoordinator {
 
         val tokens = credentials.entitlements.map { it.token }
         val response = StarJumpApi.groups(base, deviceId, tokens)
-        return prepareFrom(credentials, response, deviceId, ownership.ownership)
+        return prepareFrom(credentials, response, deviceId, ownership.ownership, ownership.snapshot)
     }
 
     /**
@@ -55,7 +55,8 @@ internal object StarJumpCatalogSyncCoordinator {
         credentials: StarJumpEntitlementStore.StrictReadResult,
         response: StarJumpApi.CatalogResult,
         deviceId: String,
-        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership
+        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership,
+        ownershipSnapshot: StarJumpRemoteOwnershipStore.OwnershipSnapshot? = null
     ): PreparationResult {
         if (!credentials.ok) {
             return PreparationResult.Rejected(
@@ -78,7 +79,8 @@ internal object StarJumpCatalogSyncCoordinator {
                 snapshot = response.catalog,
                 deviceId = deviceId,
                 existing = existing,
-                credentialAdminIds = credentialAdminIds
+                credentialAdminIds = credentialAdminIds,
+                ownershipSnapshot = ownershipSnapshot
             )
             PreparationResult.Ready(prepared)
         } catch (e: IllegalArgumentException) {
