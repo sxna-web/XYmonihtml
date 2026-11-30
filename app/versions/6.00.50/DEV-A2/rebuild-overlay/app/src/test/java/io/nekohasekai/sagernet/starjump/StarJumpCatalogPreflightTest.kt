@@ -153,7 +153,10 @@ class StarJumpCatalogPreflightTest {
         serverTime: Long = 100L,
         complete: Boolean = true,
         cardGroupsError: Boolean = false,
-        metadataAdminIds: List<String> = catalogs.map { it.adminUserId }
+        metadataAdminIds: List<String> = catalogs.map { it.adminUserId },
+        activeAdminIds: List<String> = metadataAdminIds,
+        expiredAdminIds: List<String> = emptyList(),
+        freeAdminIds: List<String> = emptyList()
     ) = StarJumpCatalogV2(
         serverTime = serverTime,
         snapshotComplete = complete,
@@ -161,13 +164,17 @@ class StarJumpCatalogPreflightTest {
         tombstones = tombstones,
         metadata = StarJumpCatalogV2.Metadata(
             entitled = true,
-            adminUserId = metadataAdminIds.firstOrNull(),
+            adminUserId = activeAdminIds.firstOrNull(),
             adminUserIds = metadataAdminIds,
-            activeAdminUserIds = metadataAdminIds,
-            expiredAdminUserIds = emptyList(),
-            freeAdminUserIds = emptyList(),
-            entitlements = emptyList(),
-            expiredEntitlements = emptyList(),
+            activeAdminUserIds = activeAdminIds,
+            expiredAdminUserIds = expiredAdminIds,
+            freeAdminUserIds = freeAdminIds,
+            entitlements = activeAdminIds.mapIndexed { index, adminId ->
+                StarJumpCatalogV2.Entitlement("ent_$index", adminId, "card_$index", null, null, "active")
+            },
+            expiredEntitlements = expiredAdminIds.mapIndexed { index, adminId ->
+                StarJumpCatalogV2.ExpiredEntitlement("expired_$index", adminId, null, 0L, 86400L, "expired")
+            },
             cardGroupsReady = true,
             cardGroupsError = cardGroupsError
         )
@@ -296,5 +303,78 @@ class StarJumpCatalogPreflightTest {
         first[0] = 0
         val second = receipt.canonicalBytes()
         assertEquals('{'.code.toByte(), second[0])
+    } 
+    @Test
+    fun strictEntitlementReadFailsClosedOnDaoFailure() {
+        val result = StarJumpEntitlementStore.readRowsStrict(
+            { error("dao unavailable") },
+            { ciphertext -> ciphertext }
+        )
+        assertFalse(result.ok)
+        assertEquals("ENTITLEMENT_STORE_UNAVAILABLE", result.errorCode)
+        assertTrue(result.entitlements.isEmpty())
     }
+
+    @Test
+    fun strictEntitlementDecoderRejectsDuplicateTokensAcrossRows() {
+        val result = StarJumpEntitlementStore.decodeAllRows(
+            listOf(entitlement("one"), entitlement("two", tokenCiphertext = "cipher:one"))
+        ) { ciphertext -> ciphertext.removePrefix("cipher:") }
+        assertFalse(result.ok)
+        assertEquals("ENTITLEMENT_TOKEN_DUPLICATE", result.errorCode)
+        assertTrue(result.entitlements.isEmpty())
+    }
+
+    @Test
+    fun preflightAcceptsFreeOnlyCatalogAndExpiredOnlyCatalogScopes() {
+        val freeOnly = snapshot(
+            catalogs = listOf(StarJumpCatalogV2.AdminCatalog(admin, 0L, emptyList())),
+            metadataAdminIds = emptyList(),
+            activeAdminIds = emptyList(),
+            freeAdminIds = listOf(admin)
+        )
+        val freePrepared = StarJumpCatalogPreflight.prepare(freeOnly, device, emptyOwnership())
+        assertEquals(setOf(admin), freePrepared.h1Receipts.keys)
+
+        val expiredOnly = snapshot(
+            catalogs = listOf(StarJumpCatalogV2.AdminCatalog(admin, 2L, emptyList())),
+            metadataAdminIds = emptyList(),
+            activeAdminIds = emptyList(),
+            expiredAdminIds = listOf(admin)
+        )
+        val expiredPrepared = StarJumpCatalogPreflight.prepare(expiredOnly, device, emptyOwnership())
+        assertEquals(setOf(admin), expiredPrepared.h1Receipts.keys)
+    }
+
+    @Test
+    fun preflightRejectsCatalogAdminsMissingFromMetadataUnion() {
+        val bad = snapshot(
+            metadataAdminIds = emptyList(),
+            activeAdminIds = emptyList(),
+            expiredAdminIds = emptyList(),
+            freeAdminIds = emptyList()
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preflightRejectsAdminUserIdsThatDifferFromActiveAdminIds() {
+        val bad = snapshot(
+            metadataAdminIds = listOf(admin),
+            activeAdminIds = emptyList()
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preflightRejectsCardGroupErrorBeforeProducingReceipts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(snapshot(cardGroupsError = true), device, emptyOwnership())
+        }
+    }
+
 }
