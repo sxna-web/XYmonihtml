@@ -385,5 +385,5 @@ test("SQLite candidate DDL caps catalog generations and rolls back resource writ
     INSERT INTO app_device_admin_sync_state
       (device_id,admin_user_id,applied_generation,snapshot_hash,last_applied_at,last_seen_at)
     VALUES(?,?,?,'',NULL,?)
-  `).run(DEVICE_ID, ADMIN_A, maxSafe + 1, now), /CHECK constraint failed/);
+  `).run(DEVICE_ID, ADMIN_A, maxSafe + 1, now), /CHECK constraint failed|applied generation exceeds catalog/);
 });
