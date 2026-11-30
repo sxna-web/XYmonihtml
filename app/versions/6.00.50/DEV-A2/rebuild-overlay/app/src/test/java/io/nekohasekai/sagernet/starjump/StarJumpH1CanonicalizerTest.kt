@@ -71,12 +71,20 @@ class StarJumpH1CanonicalizerTest {
     }
 
     @Test
-    fun h106AndH107PermutationPairHaveIdenticalCanonicalBytesAndSha() {
+    fun h106AndH107PermutationPairMatchesVerifiedGoldenBytesAndSha() {
+        val fixtureA = fixture("H1-06")
+        val fixtureB = fixture("H1-07")
         val bytesA = StarJumpH1Canonicalizer.canonicalBytes(catalog("H1-06"))
         val bytesB = StarJumpH1Canonicalizer.canonicalBytes(catalog("H1-07"))
         assertArrayEquals(bytesA, bytesB)
         val hashA = StarJumpH1Canonicalizer.sha256Hex(bytesA)
         val hashB = StarJumpH1Canonicalizer.sha256Hex(bytesB)
+        assertEquals("verified", fixtureA.get("status").asString)
+        assertEquals("h1-jcs-v1", fixtureA.get("canonicalization_version").asString)
+        assertEquals(fixtureA.get("expected_canonical_bytes_hex").asString, hex(bytesA))
+        assertEquals(fixtureA.get("expected_sha256").asString, hashA)
+        assertEquals(fixtureA.get("expected_canonical_bytes_hex").asString, fixtureB.get("expected_canonical_bytes_hex").asString)
+        assertEquals(fixtureA.get("expected_sha256").asString, fixtureB.get("expected_sha256").asString)
         assertEquals(hashA, hashB)
         assertTrue(Regex("^[a-f0-9]{64}$").matches(hashA))
         println("H1_VECTOR H1-06 ${hex(bytesA)} $hashA")
