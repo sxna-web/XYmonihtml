@@ -1,0 +1,104 @@
+package io.nekohasekai.sagernet.starjump
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StarJumpSnapshotApplyPlannerTest {
+
+    private val admin = "admin_01"
+    private val device = "device_0001"
+
+    private fun node(id: String, uri: String = "socks5://127.0.0.1:1080#$id") =
+        StarJumpCatalogV2.RemoteNode(id, null, id, "socks", "127.0.0.1", 1080, uri, null)
+
+    private fun snapshot(
+        groups: List<StarJumpCatalogV2.RemoteGroup> = listOf(group()),
+        adminId: String = admin,
+        complete: Boolean = true
+    ): StarJumpCatalogV2 {
+        val catalog = StarJumpCatalogV2.AdminCatalog(adminId, 7, groups)
+        val metadata = StarJumpCatalogV2.Metadata(
+            entitled = true,
+            adminUserId = adminId,
+            adminUserIds = listOf(adminId),
+            activeAdminUserIds = listOf(adminId),
+            expiredAdminUserIds = emptyList(),
+            freeAdminUserIds = emptyList(),
+            entitlements = emptyList(),
+            expiredEntitlements = emptyList(),
+            cardGroupsReady = true,
+            cardGroupsError = false
+        )
+        return StarJumpCatalogV2(100, complete, listOf(catalog), emptyList(), metadata)
+    }
+
+    private fun group(
+        id: String = "group_01",
+        nodes: List<StarJumpCatalogV2.RemoteNode> = listOf(node("node_01"))
+    ) = StarJumpCatalogV2.RemoteGroup(
+        id, admin, "Group", "assigned", true, false,
+        emptyList(), listOf("ent_01"), nodes, true
+    )
+
+    private fun build(
+        data: StarJumpCatalogV2,
+        admins: Set<String> = setOf(admin),
+        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership =
+            StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership(emptySet(), emptySet())
+    ) = StarJumpSnapshotApplyPlanner.build(
+        data, StarJumpSnapshotApplyPlanner.Scope(device, admins), existing
+    )
+
+    @Test
+    fun buildsCompleteInMemoryPlanAndOneBeanPerNode() {
+        val plan = build(snapshot())
+        assertEquals(7L, plan.generations[admin])
+        assertEquals(1, plan.groups.size)
+        assertEquals(1, plan.groups.single().nodes.size)
+        assertEquals("node_01", plan.groups.single().nodes.single().remote.id)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsCatalogOutsideExplicitAdminScope() {
+        build(snapshot(adminId = "admin_02"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsIncompleteSnapshotAsWhole() {
+        build(snapshot(complete = false))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsAnyInvalidNodeBeforeProducingPlan() {
+        build(snapshot(groups = listOf(group(nodes = listOf(
+            node("node_01"),
+            node("node_02", "unsupported://opaque")
+        )))))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateNodeIdentityWithinGroup() {
+        build(snapshot(groups = listOf(group(nodes = listOf(
+            node("node_01"),
+            node("node_01", "socks5://127.0.0.1:1081#duplicate")
+        )))))
+    }
+
+    @Test
+    fun retainsAbsentRemoteMappingsAndDoesNotCreateDeleteOperations() {
+        val oldGroup = StarJumpSnapshotApplyPlanner.GroupKey(admin, "old_group")
+        val oldNode = StarJumpSnapshotApplyPlanner.NodeKey(admin, "old_group", "old_node")
+        val foreignGroup = StarJumpSnapshotApplyPlanner.GroupKey("other_admin", "keep")
+        val plan = build(
+            snapshot(),
+            existing = StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership(
+                setOf(oldGroup, foreignGroup), setOf(oldNode)
+            )
+        )
+        assertTrue(oldGroup in plan.retainedExistingGroups)
+        assertTrue(oldNode in plan.retainedExistingNodes)
+        assertEquals(setOf(oldGroup), plan.retainedExistingGroups)
+        assertEquals(setOf(oldNode), plan.retainedExistingNodes)
+    }
+}
