@@ -20,7 +20,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 第一阶段已加入的 overlay：
 - `app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt`：Worker49 schema_version=2 response DTO/parser；拒绝错误类型、越权管理员组、重复身份和非法墓碑；不完整快照不可应用。
 - `app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt`：Room 动态组/节点映射、管理员同步代次、墓碑和 ACK outbox 实体/DAO。
-- `app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt`：Room v9→v10 additive migration。
+- `app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt`：Room v9→v10→v11 additive migrations。
 - `app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt`：parser tests。
 - `app/build.gradle.kts`：只在原工程未声明 JUnit 4.13.2 时补 test dependency。
 
@@ -36,7 +36,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 
 ### 数据库影响
 
-- 仅 APP 本地 Room 从 v9 增量至 v10；新增 5 张表及索引。
+- 仅 APP 本地 Room 从 v9 增量至 v11；v9→v10 新增 5 张表及索引，v10→v11 增加 canonical ACK bytes BLOB。
 - 不重写旧分组、节点、规则、entitlement 数据。
 - 映射键包含 deviceId + adminUserId + remote resource ID；pending tombstone/ACK 以 deviceId + eventId 区分设备。
 - 删除映射时必须显式按 device/admin/resource scope 操作；禁止 `OnConflictStrategy.REPLACE`，避免 SQLite REPLACE 删除父行并触发级联删除。
@@ -53,7 +53,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 
 ## 3. 风险与兼容门槛
 
-1. Room v10 migration 若实体 schema 与 SQL 不一致，Room 校验会失败；必须以 Gradle Room compiler 与 exported schema 为证据。
+1. Room v11 migration 若实体 schema 与 SQL 不一致，Room 校验会失败；必须以 Gradle Room compiler 与 exported schema 为证据。
 2. Room 10 没有已批准 downgrade migration；未完成备份/升级回滚策略前不得作为可发布 APK。
 3. 多管理员必须以 (device, admin, resource) 作为完整作用域，不能只用名称或全局 ID 映射。
 4. 快照不完整或 card_groups_error 必须保留 last-known-good，不能把缺组当删除。
@@ -68,7 +68,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 
 - 候选分支独立保存；main、DEV-A1、原始 ZIP 和 Worker49 候选分支不做 merge/cherry-pick。
 - 源码阶段回滚：丢弃本分支 overlay commit，重新从已校验 DEV-A1 Artifact 构建干净副本。
-- Room v10 已安装设备的数据库回滚尚无安全 downgrade 方案；发布前必须准备向前修复/备份恢复策略，不能通过清空用户数据作为默认回滚。
+- Room v11 已安装设备的数据库回滚尚无安全 downgrade 方案；发布前必须准备向前修复/备份恢复策略，不能通过清空用户数据作为默认回滚。
 - 本轮不部署、不签名、不发布、不改生产 Worker/D1/Secrets。
 
 ## 5. 分阶段验收门槛
@@ -76,7 +76,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | 阶段 | 验收项 | 状态 |
 |---|---|---|
 | P0 | 恢复 DEV-A1 Artifact、SHA、ZIP、原有 6 项测试 | 已完成 |
-| P1 | V2 parser、Room v10 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | 已编码；Python test step 已过；Kotlin/Room compiler待 Actions |
+| P1 | V2 parser、Room v11 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | v11候选已编码；Python test与Kotlin/Room compiler待最新 Actions |
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 未实施 |
@@ -100,3 +100,23 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 源码核对发现 DEV-A1 的 `SagerDatabase` 使用 `@GenerateRoomMigrations`（Roomigrant 0.3.4）生成历史迁移/Schema 辅助代码。
 - DEV-A2 overlay 必须保留该 import 与 annotation；不能因为显式增加 `MIGRATION_9_10` 就顺手删除原有生成钩子。
 - 已在 overlay 的 `SagerDatabase.kt` 恢复该 annotation，并在 `test_room_v10_migration.py` 增加静态断言；最终以KSP/Roomigrant/Room compiler成功为准。
+
+
+### 第761批 APP Room H2/H3 持久化基础（2026-11-30）
+
+候选分支：`feature/starjump-app-dev-a2-rebuild`
+
+本批新增：
+- Room 数据库版本从 10 提升至 11，增加显式 `MIGRATION_10_11`，只向 `starjump_ack_outbox` 添加可空 `canonicalAckBytes BLOB`；旧 outbox 行保留为 NULL，禁止在尚无原始 canonical bytes 时擅自发送或重新计算。
+- `persistAppliedGenerationReceipt` 以 Room transaction 保存 H2：generation 不允许回退；同代重放必须同时匹配 snapshot hash 与 canonicalization version；冲突抛出 `H2_RECEIPT_HASH_CONFLICT`。
+- `persistCanonicalAckEvidence` 以 Room transaction 一次性保存 H3 原始 canonical ACK bytes、result hash 与版本；重放仅在 bytes/hash/version 完全一致时幂等，冲突抛出 `H3_ACK_EVIDENCE_CONFLICT`。
+- 更新离线 SQLite migration test，检查 v10→v11 列、旧行 NULL 保留、原始 bytes 可持久化；Workflow Room schema 生成/验收目标同步到 11。
+
+提交：
+- `9a87d837c1cbcb858c1885553f79470dd5bad772`：Room v10→v11 migration。
+- `d10551f9e45e0b2c9de883e1800006631c65aebc`：H2/H3 immutable persistence DAO primitives。
+- `11aca9b5c17b5943620443710db1e9ac8e8bbdb4`：SQLite migration test updates。
+- `c4c15c744b3e822582684c79cb877e7988d0f3e1`：DEV-A2 workflow Room schema version 11.
+- `0e447daabd70e2aeff662cf90ac1bfd7c7cb1d87`：README status update.
+
+边界：以上是 Room schema/DAO 基础设施，不代表快照 apply transaction、last-known-good、真实 H2 发送、tombstone cleanup、WorkManager 重启重放或 ACK sender 已完成。H1/H2/H3 canonicalization 双端协议仍未冻结；本批不产生或猜测任何 canonical bytes/hash。须以最新 GitHub Actions 的 Python、KSP/Room compiler、Kotlin test 和 clean patch round-trip 结果为准；不是真机 APK 验证。
