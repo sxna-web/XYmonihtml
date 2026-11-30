@@ -108,6 +108,20 @@ internal object StarJumpCatalogPreflight {
         require(snapshot.applicable) { "STARJUMP_PREFLIGHT_INCOMPLETE_SNAPSHOT" }
         require(snapshot.catalogs.isNotEmpty()) { "STARJUMP_PREFLIGHT_EMPTY_ADMIN_SCOPE" }
         validateMetadataScope(snapshot, credentialAdminIds)
+        ownershipSnapshot?.let { ownership ->
+            require(ownership.deviceId == deviceId) {
+                "STARJUMP_PREFLIGHT_OWNERSHIP_DEVICE_MISMATCH"
+            }
+            val rowGroupKeys = ownership.groups.map {
+                StarJumpSnapshotApplyPlanner.GroupKey(it.adminUserId, it.remoteGroupId)
+            }.toSet()
+            val rowNodeKeys = ownership.nodes.map {
+                StarJumpSnapshotApplyPlanner.NodeKey(it.adminUserId, it.remoteGroupId, it.remoteNodeId)
+            }.toSet()
+            require(rowGroupKeys == existing.groups && rowNodeKeys == existing.nodes) {
+                "STARJUMP_PREFLIGHT_OWNERSHIP_KEYS_MISMATCH"
+            }
+        }
 
         val adminIds = snapshot.catalogs.map { it.adminUserId }.toSet()
         val plan = StarJumpSnapshotApplyPlanner.build(
