@@ -110,3 +110,11 @@
 - APP Coordinator/Preflight已串接Groups V2→Planner→H1，但没有生产Activity/WorkManager caller；没有Room apply/H2 ACK/H3调用者。
 - H1 profile仍CANDIDATE / NOT FROZEN。H1向量通过不等于业务同步链路完成。
 - H1 profile和implementation contract已补充当前证据，标明历史pending状态已被后续证据覆盖，但保留历史记录。
+
+
+## 第780批｜H1职责与业务调用链审计（2026-12-01）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第780批H1职责边界与真实同步业务调用链审计_2026-12-01.md。
+- APP/Worker H1-01..07 golden vectors与候选CI通过；APP Coordinator无生产caller、Room apply/H2 ACK/H3 caller均未实现。
+- 推荐APP生成H1、Worker存储opaque caller receipt；Worker canonicalizer仅用于独立互操作测试。该职责待项目负责人确认，H1仍NOT FROZEN。
+- Room instrumentation、旧profile backup restore A/B决策仍阻塞；未写Room、未ACK、未cleanup。
