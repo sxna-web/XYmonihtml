@@ -27,6 +27,19 @@ class RoomV10MigrationTests(unittest.TestCase):
         for statement in statements:
             db.execute(statement)
 
+        indexes = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        self.assertTrue({
+            "index_starjump_remote_group_map_localGroupId",
+            "index_starjump_remote_node_map_localProxyId",
+            "index_starjump_pending_tombstones_deviceId_adminUserId_generation",
+            "index_starjump_pending_tombstones_deviceId_status_deleteAfter",
+            "index_starjump_ack_outbox_deviceId_adminUserId_generation",
+            "index_starjump_ack_outbox_deviceId_status_updatedAt",
+        }.issubset(indexes))
+        self.assertEqual(
+            ["deviceId", "adminUserId"],
+            [r[1] for r in sorted(db.execute("PRAGMA table_info(starjump_admin_sync_state)").fetchall(), key=lambda x: x[5]) if r[5]]
+        )
         expected = {
             "starjump_remote_group_map", "starjump_remote_node_map",
             "starjump_admin_sync_state", "starjump_pending_tombstones",
