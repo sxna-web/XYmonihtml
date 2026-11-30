@@ -15,6 +15,8 @@
 - `88a54541a8f533b30f42f76d0708afffd19641dd`：修正 SQLite fixture 的管理员目录代次初始化顺序，先从 generation 0 插入 event 1/2，再写设备进度。
 - `de4116248319c9c3276391f297eb0df80f633879`：新增 Worker handler 集成测试，验证 H3 immutable ACK evidence 冲突映射为稳定 HTTP 409。
 - `3b09e76cb34329527a393fe92b5185dac5f3ccc9`：修正 Worker handler mock，使 H2 同代异 hash 拒绝覆盖；新增精确重放成功、冲突 409、原始 hash 保留的集成断言。
+- `16f930c93b8c1f8750ac7befdcdbcba8d66d7e10`：新增 Worker body credential transport v1：POST `/api/app/groups/snapshot`、POST `/api/app/links`，ACK 接口也支持 JSON body 凭证；保留旧 query 兼容并拒绝 URL/body 混用。
+- `6ed5bfd6528206b4a3d8acc294821ac6a89652cc`：修复目录代次重试时丢失 body credential context 的问题。
 
 涉及文件：
 - `tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql`
@@ -37,6 +39,8 @@
 - GitHub Actions run `46416718928`（commit `de4116248319c9c3276391f297eb0df80f633879`，workflow `Worker Auth49 Tests`）已完成，结论 **SUCCESS**；新增 H3 冲突 HTTP 409 集成测试通过。
 - GitHub Actions run `46417205251`（commit `3b09e76cb34329527a393fe92b5185dac5f3ccc9`，workflow `Worker Auth49 Tests`）已完成，结论 **SUCCESS**；新增 H2 同代异摘要 409、相同证据重放幂等与原摘要保留测试通过。
 - 同提交 Schema workflow run `46417205282` 已完成 **SUCCESS**，H2/H3 candidate DDL 与隔离 SQLite 验证全部通过。
+- body credential transport 测试提交 `bd6042347061c4251ffae79de84b6690078a460f` 的 Worker Auth49 run `46419146926` 与 Schema run `46419147133` 均 **SUCCESS**；覆盖 groups snapshot body、ACK body、links POST body 与 URL/body 混用拒绝。
+- 重试上下文修复提交 `6ed5bfd6528206b4a3d8acc294821ac6a89652cc` 的 Worker Auth49 run `46419243897` 与 Schema run `46419244006` 均 **SUCCESS**。
 - 同一提交的 Schema workflow run `46416719014` 已启动；最近一次读取时仍在执行 Protocol66 测试，尚未取得最终结论。
 - 上述是隔离 CI / SQLite / mock 验证，不代表真实 D1、生产 Worker 或 APP APK 验证。
 - 本批未执行真实 D1、Cloudflare workerd/Miniflare 生产环境、生产 Worker 或 APP APK 验证。
