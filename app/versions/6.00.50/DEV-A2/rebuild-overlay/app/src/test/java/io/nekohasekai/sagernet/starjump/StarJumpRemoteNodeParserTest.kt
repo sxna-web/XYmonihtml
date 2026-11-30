@@ -105,7 +105,7 @@ class StarJumpRemoteNodeParserTest {
         val parsed = StarJumpRemoteNodeParser.parseAll(
             listOf(node(
                 "ss-ipv6",
-                "ss://YWVzLTEyOC1nY206cGFzcw==@[2001:db8::2]:8388#ss-vector"
+                "ss://aes-128-gcm:pass@[2001:db8::2]:8388#ss-vector"
             ))
         ).single().bean
         assertEquals("2001:db8::2", parsed.serverAddress)
