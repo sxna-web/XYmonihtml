@@ -43,3 +43,11 @@
 ## 安全边界
 
 不存放真实授权token、卡密、订阅URL、私钥或生产用户数据。fixture仅使用合成输入。
+
+
+## 第769批｜H1与当前Worker/APP响应语义对齐（2026-11-30）
+
+- H1-05新增FREE组候选：mode=free、locked=true、free=true、card_ids/entitlement_ids为空；仍为pending，不填写canonical bytes/hash。
+- H1-01..04已将VLESS URI、host/port和fragment节点名调整为可由Worker49当前parseNodeUri生成的输入；H1-03保留NFD Unicode与原始percent-encoded URI覆盖。
+- hash schema现在与APP parser对齐：mode包含public/card/assigned/free；locked必须true；free与mode交叉约束；port为1..65535/null；node.name为string/null；node.uri必须为非空无空白字符串；admin/event/device ID格式收紧。
+- 官方Draft 2020-12验证入口同步扩展为8项H1/H3 + 7项H2及11项负向变异检查。所有H1/H3/H2仍为pending_cross_implementation；本批不冻结H1、不生成golden SHA。
