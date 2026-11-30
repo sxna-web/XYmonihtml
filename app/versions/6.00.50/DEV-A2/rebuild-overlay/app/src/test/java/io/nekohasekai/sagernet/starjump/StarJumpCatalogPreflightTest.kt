@@ -185,14 +185,15 @@ class StarJumpCatalogPreflightTest {
         nodes = emptySet()
     )
 
+    private fun prepareSnapshot(
+        snapshot: StarJumpCatalogV2,
+        credentialAdminIds: Set<String> = setOf(admin)
+    ) = StarJumpCatalogPreflight.prepare(snapshot, device, emptyOwnership(), credentialAdminIds)
+
     @Test
     fun preflightBuildsOneH1ReceiptPerAdminFromTheValidatedPlan() {
         val catalog = StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup()))
-        val prepared = StarJumpCatalogPreflight.prepare(
-            snapshot(catalogs = listOf(catalog)),
-            device,
-            emptyOwnership()
-        )
+        val prepared = prepareSnapshot(snapshot(catalogs = listOf(catalog)))
 
         assertEquals(device, prepared.plan.deviceId)
         assertEquals(setOf(admin), prepared.plan.adminUserIds)
@@ -225,11 +226,7 @@ class StarJumpCatalogPreflightTest {
             listOf(remoteGroup(id = "group_b", adminUserId = adminB, name = "备用线路",
                 nodes = listOf(remoteNode(id = "node_b", name = "备用节点"))))
         )
-        val prepared = StarJumpCatalogPreflight.prepare(
-            snapshot(catalogs = listOf(first, second), metadataAdminIds = listOf(admin, adminB)),
-            device,
-            emptyOwnership()
-        )
+        val prepared = prepareSnapshot(snapshot(catalogs = listOf(first, second), metadataAdminIds = listOf(admin, adminB)), setOf(admin, adminB))
 
         assertEquals(setOf(admin, adminB), prepared.h1Receipts.keys)
         assertEquals(7L, prepared.h1Receipts.getValue(admin).generation)
@@ -258,8 +255,8 @@ class StarJumpCatalogPreflightTest {
                 )
             )
         )
-        val a = StarJumpCatalogPreflight.prepare(base, device, emptyOwnership())
-        val b = StarJumpCatalogPreflight.prepare(withServerOnlyChanges, device, emptyOwnership())
+        val a = prepareSnapshot(base)
+        val b = prepareSnapshot(withServerOnlyChanges)
         assertEquals(
             a.h1Receipts.getValue(admin).snapshotHash,
             b.h1Receipts.getValue(admin).snapshotHash
@@ -269,10 +266,10 @@ class StarJumpCatalogPreflightTest {
     @Test
     fun preflightRejectsIncompleteSnapshotAndEmptyAdminScope() {
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(snapshot(complete = false), device, emptyOwnership())
+            prepareSnapshot(snapshot(complete = false))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(snapshot(catalogs = emptyList()), device, emptyOwnership())
+            prepareSnapshot(snapshot(catalogs = emptyList()), emptySet())
         }
     }
 
@@ -280,7 +277,7 @@ class StarJumpCatalogPreflightTest {
     fun preflightRejectsMetadataScopeMismatchBeforeProducingReceipts() {
         val bad = snapshot(metadataAdminIds = listOf(admin, "admin_other"))
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+            prepareSnapshot(bad)
         }
     }
 
@@ -297,7 +294,7 @@ class StarJumpCatalogPreflightTest {
 
     @Test
     fun preparedReceiptBytesAreDefensivelyCopied() {
-        val prepared = StarJumpCatalogPreflight.prepare(snapshot(), device, emptyOwnership())
+        val prepared = prepareSnapshot(snapshot())
         val receipt = prepared.h1Receipts.getValue(admin)
         val first = receipt.canonicalBytes()
         first[0] = 0
@@ -333,7 +330,7 @@ class StarJumpCatalogPreflightTest {
             activeAdminIds = emptyList(),
             freeAdminIds = listOf(admin)
         )
-        val freePrepared = StarJumpCatalogPreflight.prepare(freeOnly, device, emptyOwnership())
+        val freePrepared = prepareSnapshot(freeOnly, emptySet())
         assertEquals(setOf(admin), freePrepared.h1Receipts.keys)
 
         val expiredOnly = snapshot(
@@ -342,7 +339,7 @@ class StarJumpCatalogPreflightTest {
             activeAdminIds = emptyList(),
             expiredAdminIds = listOf(admin)
         )
-        val expiredPrepared = StarJumpCatalogPreflight.prepare(expiredOnly, device, emptyOwnership())
+        val expiredPrepared = prepareSnapshot(expiredOnly, setOf(admin))
         assertEquals(setOf(admin), expiredPrepared.h1Receipts.keys)
     }
 
