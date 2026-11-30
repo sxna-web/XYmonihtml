@@ -57,3 +57,10 @@
 
 - Actions Run #15（46449965754）通过：Draft 2020-12 meta-schema 2/2；H1/H3 8项 + H2 7项，共15项fixture；schema负向变异11/11；H1跨字段/语义负向检查4/4。
 - 所有fixture仍为pending_cross_implementation；通过schema与静态语义检查不代表APP/Worker canonicalizer或JCS/SHA互操作已实现。
+
+
+## 第772批｜H1数组排列不变性成对向量（2026-11-30）
+
+- 新增H1-06（排序基准）与H1-07（完全相同语义数据，仅groups、nodes、card_ids、entitlement_ids数组顺序反转）。
+- 两个fixture均保持`pending_cross_implementation`与`canonicalization_version=null`；预期canonical bytes应相同，但在APP/Worker独立canonicalizer完成前不填写expected bytes/SHA。
+- 官方Schema validator fixture总数从8项H1/H3调整为10项H1/H3（7项H1 + 3项H3），H2仍7项。
