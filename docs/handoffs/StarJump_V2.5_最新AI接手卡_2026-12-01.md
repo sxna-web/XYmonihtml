@@ -2,33 +2,32 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第777批，优先于下方历史批次记录）
+## 当前接手状态（第778批，优先于下方历史批次记录）
 
-- APP DEV-A2阶段A实际CI Run #153已SUCCESS：86项JUnit全部0失败；Release Kotlin compile、Room schema生成、patch round-trip、ZIP和Artifact上传成功。源码Artifact不是APK。
-- Worker49候选Run #328已SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
-- APP最新HEAD 8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；Run #157 / 46525538238 SUCCESS，Job 142225476001；93项JUnit全部0失败，Room/KSP、Release Kotlin compile、patch round-trip和Artifact上传成功。
-- 第776批新增只读remote ownership投影/store和Coordinator接线；没有Entity/schema/migration变化，Room仍v11。
-- 本批尚未运行新增8项ownership测试；不得标记通过。Room业务写入/H2 ACK/H3 cleanup均未开始。
-- 下一步：形成Room原子应用影响分析、事务与回滚/故障注入方案，并审计旧备份导入后的remote ownership恢复；未经独立审查不写Room业务数据。H1仍CANDIDATE / NOT FROZEN。
+- APP DEV-A2 Run #157 / 46525538238 SUCCESS，93项JUnit全部0失败；Room/KSP、Release Kotlin compile、source/patch round-trip和Artifact上传成功。Candidate Artifact 15429302450是源码ZIP/PATCH，不是APK。
+- Worker49 Run #328 / 46520776000 SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
+- APP最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716归档时IN_PROGRESS，待验证统一device identity与完整ownership snapshot。
+- Room schema仍v11，无新增Entity/字段/index/migration。第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity、完整只读ownership rows和PreparedSnapshot绑定。
+- 第778批新增13项测试源码，当前预计106项JUnit源码；实际执行结果以Run #171 JUnit XML为准。真实多进程文件锁仍待instrumentation验证。
+- 第777批已完成Room原子apply事务、备份恢复与故障注入设计；第778批未写Room业务数据。H1仍CANDIDATE / NOT FROZEN；旧profile backup恢复策略A/B待确认。
+- 下一步：核验Run #171最终结果；通过后补真实多进程identity/AtomicFile恢复与Room ownership snapshot一致性测试。H1未冻结前不做Room apply/H2 ACK；H3继续BLOCKED。
 
 ## 当前项目位置
 
 - 仓库：sxna-web/XYmonihtml；归档分支：main。
-- APP候选分支：feature/starjump-app-dev-a2-rebuild；当前HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1。
+- APP候选分支：feature/starjump-app-dev-a2-rebuild；当前HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03。
 - Worker候选分支：feature/starjump-worker-dynamic-groups-ab；当前HEAD：7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f。
 - main/candidate仍diverged；禁止整体merge/cherry-pick。
 
 ## 最新批次
 
-- 第777批报告：docs/audits/StarJump_APP_DEV-A2第777批Room原子应用事务边界与备份恢复兼容设计_2026-12-01.md
-- 第777批会话：docs/handoffs/sessions/2026-12-01-777-app-room-atomic-apply-and-backup-design.md
-- 报告commit：eb3ee930ef0021d90ad9e4329df321916680ad84；会话commit：1e4262af2609456ef8a5260cdbe445e65dcab8a8。
-- APP候选HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；最新CI Run #157 / 46525538238仍IN_PROGRESS，尚待JUnit/Release compile/Artifact验收。
-- 第775批APP Run #153 / 46524356095 SUCCESS，86项JUnit 0失败；Worker Run #328 / 46520776000 SUCCESS。
-- 第776批已增加Room只读ownership DAO投影、fail-closed ownership store、Coordinator接线和8项测试源码；Room schema仍v11，无业务写入。
-- 下一步唯一首要任务：核验Run #157 SUCCESS（93/93 JUnit）；candidate Artifact 15429302450已校验，源码ZIP SHA 74582567d38135d80031eb1fa6546f1167fd29334e9137443389b9da9889c170，PATCH SHA fa3c9f35b8977de13c9c09cd96d008400b69b9c2686745e10fb470ed3bd64cb5。下一步做Room原子应用与备份恢复设计，不写Room业务数据、不ACK、不cleanup。
-
-## 第731批结论
+- 第778批报告：docs/audits/StarJump_APP_DEV-A2第778批统一设备身份与完整ownership只读快照实施记录_2026-12-01.md
+- 第778批会话：docs/handoffs/sessions/2026-12-01-778-app-device-identity-and-full-ownership-snapshot.md
+- 报告commit：846e2d54a2d4452b5605a2d0b2fe63718f14befc；会话commit：997de3bf5652d60397d325caf30392472bf74f45。
+- APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716当前IN_PROGRESS。
+- 第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity；完整ownership projection/store/PreparedSnapshot绑定已提交，等待Run #171实际CI。
+- 当前预期106项JUnit源码计数，不代表测试通过；Room schema仍v11，无Room业务写入。
+- 下一步唯一首要任务：核验Run #171最终job与JUnit XML；通过后补真实多进程与Room ownership snapshot一致性测试。## 第731批结论
 
 - A 15张GET V2表依赖名称与Manifest 0.2.4完全一致；002候选4表/4索引/12 triggers仍只是静态DDL证据。
 - app_card_group_mappings对A GET V2是条件optional：活跃CARD entitlement下缺表/查询失败会使card_groups_error=true、snapshot_complete=false；客户端必须保留last-known-good。它仍是C及CARD管理/history必需。
@@ -62,7 +61,7 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-12-01-777-app-room-atomic-apply-and-backup-design.md
+- 最近会话：docs/handoffs/sessions/2026-12-01-778-app-device-identity-and-full-ownership-snapshot.md
 - 第730批报告：docs/audits/StarJump_Worker49第730批Evidence模板字段一致性与ABC静态差距矩阵审计_2026-11-30.md
 - 人工采集模板：docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1.1_2026-11-30.md
 - Manifest：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
