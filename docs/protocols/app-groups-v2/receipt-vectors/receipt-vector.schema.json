@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://starjump.invalid/schemas/app-groups-v2/h2-receipt-vector.schema.json",
   "title": "StarJump APP Groups V2 H2 applied-generation receipt behavior vector",
   "type": "object",
   "additionalProperties": false,
@@ -12,122 +13,21 @@
       "const": "H2_RECEIPT_BEHAVIOR"
     },
     "status": {
-      "type": "string",
       "enum": [
         "pending_cross_implementation",
         "verified"
       ]
     },
     "input": {
-      "type": "object",
-      "description": "Receipt state and attempted applied-generation tuple; no independent H2 digest.",
-      "properties": {
-        "device_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "admin_user_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "generation": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "snapshot_hash": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "prior_receipt": {
-          "type": [
-            "object",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "device_id",
-        "admin_user_id",
-        "generation",
-        "snapshot_hash"
-      ]
+      "$ref": "#/$defs/input"
     },
     "expected_behavior": {
-      "type": "object",
-      "properties": {
-        "result": {
-          "type": "string",
-          "enum": [
-            "accept_new_receipt",
-            "idempotent_noop",
-            "isolated_new_receipt",
-            "conflict_same_generation_different_hash",
-            "reject_generation_regression"
-          ]
-        },
-        "stored_generation": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "stored_snapshot_hash": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "must_not_overwrite": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "result",
-        "stored_generation",
-        "stored_snapshot_hash",
-        "must_not_overwrite"
-      ]
+      "$ref": "#/$defs/expected"
     },
     "evidence": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "implementation": {
-            "type": "string",
-            "enum": [
-              "APP",
-              "Worker"
-            ]
-          },
-          "commit_sha": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{40}$"
-          },
-          "source_path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "test_path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "test_name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "verified_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "implementation",
-          "commit_sha",
-          "source_path",
-          "test_path",
-          "test_name",
-          "verified_at"
-        ]
+        "$ref": "#/$defs/evidence"
       }
     },
     "notes": {
@@ -166,7 +66,6 @@
             "allOf": [
               {
                 "contains": {
-                  "type": "object",
                   "properties": {
                     "implementation": {
                       "const": "APP"
@@ -180,7 +79,6 @@
               },
               {
                 "contains": {
-                  "type": "object",
                   "properties": {
                     "implementation": {
                       "const": "Worker"
@@ -197,5 +95,238 @@
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "generation",
+        "snapshot_hash"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "admin_user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "prior_receipt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_after_restart": {
+          "type": "boolean"
+        },
+        "transport_response_lost": {
+          "type": "boolean"
+        },
+        "simulate_room_transaction_failure": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "device_id",
+        "admin_user_id",
+        "generation",
+        "snapshot_hash"
+      ]
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "enum": [
+            "accept_new_receipt",
+            "idempotent_noop",
+            "isolated_new_receipt",
+            "conflict_same_generation_different_hash",
+            "reject_generation_regression",
+            "transaction_rollback_no_receipt_no_ack",
+            "replay_existing_receipt"
+          ]
+        },
+        "stored_generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "stored_snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "must_not_overwrite": {
+          "type": "boolean"
+        },
+        "receipt_persisted": {
+          "type": "boolean"
+        },
+        "ack_sent": {
+          "type": "boolean"
+        },
+        "ack_generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ack_snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "result",
+        "must_not_overwrite"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "accept_new_receipt",
+                  "idempotent_noop",
+                  "isolated_new_receipt",
+                  "conflict_same_generation_different_hash",
+                  "reject_generation_regression",
+                  "replay_existing_receipt"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "required": [
+              "stored_generation",
+              "stored_snapshot_hash"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "transaction_rollback_no_receipt_no_ack"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "required": [
+              "receipt_persisted",
+              "ack_sent"
+            ],
+            "properties": {
+              "receipt_persisted": {
+                "const": false
+              },
+              "ack_sent": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "replay_existing_receipt"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "required": [
+              "ack_generation",
+              "ack_snapshot_hash"
+            ],
+            "properties": {
+              "must_not_overwrite": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implementation": {
+          "enum": [
+            "APP",
+            "Worker"
+          ]
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "source_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "implementation",
+        "commit_sha",
+        "source_path",
+        "test_path",
+        "test_name",
+        "verified_at"
+      ]
+    }
+  }
 }
