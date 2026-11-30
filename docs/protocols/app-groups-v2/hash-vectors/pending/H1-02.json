@@ -48,6 +48,6 @@
     ]
   },
   "notes": [
-    "同一业务集合换输入顺序；canonicalizer 应按 group/node/card/entitlement ID 规则排序。"
+    "本fixture内部groups/nodes/card_ids/entitlement_ids输入顺序并非ID升序；canonicalizer应按ID升序，不依赖输入顺序。本fixture不是与H1-01相同业务数据的成对排列向量；真正的排列成对向量为H1-06/H1-07。"
   ]
 }
