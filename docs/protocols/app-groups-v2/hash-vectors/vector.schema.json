@@ -222,7 +222,7 @@
         "uri": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^\\\\S+$"
+          "pattern": "^\\S+$"
         },
         "tier": {
           "$ref": "#/$defs/nullableString"
@@ -252,7 +252,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\\\S"
+          "pattern": "\\S"
         },
         "mode": {
           "enum": [
