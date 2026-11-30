@@ -9,6 +9,10 @@ on:
       - '.github/workflows/dev-a2-rebuild-validation.yml'
   workflow_dispatch:
 
+concurrency:
+  group: starjump-dev-a2-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   actions: read
   contents: read
