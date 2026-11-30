@@ -214,7 +214,7 @@ jobs:
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
             app/build.gradle.kts
-          SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/10.json"
+          SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json"
           if [ -f "$SCHEMA" ]; then git -C "$PROJECT" add "$SCHEMA"; fi
           git -C "$PROJECT" diff --cached --binary > "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
           cp -a "$BASELINE" "$VERIFY"
