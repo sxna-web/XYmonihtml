@@ -23,3 +23,11 @@
 - H2：receipt-vectors/receipt-vector.schema.json 已关闭 input/prior_receipt/expected_behavior/evidence 的额外字段，并增加事务失败无回执无ACK与重启重放行为。
 - 新增 pending H2-05（generation regression）、H2-06（Room rollback/no receipt/no ACK）、H2-07（restart replay）。所有行为fixture仍pending，未声称双端验证。
 - 本批14项active fixtures通过本地关键schema规则校验；另有5项负面变异样例均被拒绝。该校验器覆盖当前使用的schema关键约束，但不是官方Draft 2020-12完整validator。
+
+
+## 第755批｜官方Schema验证入口（2026-11-30）
+
+- 新增官方Draft 2020-12验证脚本：`tools/protocol_validation/app_groups_v2/validate_schemas.py`。
+- 新增GitHub Actions：`.github/workflows/app-groups-v2-schema-validation.yml`；使用固定版本`jsonschema==4.26.0`，校验两份Schema meta-schema、14个active fixtures及5项负向变异。
+- workflow已写入并read-back；实际Actions run结果尚未取得，不能标记官方校验通过。
+- Schema结构通过不代表H1跨字段/JCS语义、H2回执状态机、H3真实清理/ACK事务通过；所有双端向量继续pending。
