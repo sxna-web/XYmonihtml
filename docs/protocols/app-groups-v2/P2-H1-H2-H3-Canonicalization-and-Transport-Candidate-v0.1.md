@@ -681,4 +681,4 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 
 ### 第772批向量扩展
 
-H1-06/H1-07已作为真正的排列不变性成对fixture加入`hash-vectors/pending/`：两份输入业务数据相同，仅groups、nodes、card_ids、entitlement_ids数组顺序反转。两者仍为pending，必须由APP与Worker独立canonicalizer逐字节输出相同后才可填写expected bytes/SHA。
+H1-06/H1-07已作为真正的排列不变性成对fixture加入`hash-vectors/pending/`：两份输入业务数据相同，仅groups、nodes、card_ids、entitlement_ids数组顺序反转。两者已由APP与Worker独立canonicalizer逐字节输出相同（1860 hex chars / 930 bytes），expected bytes与SHA已填写并标记verified；H1-01..05仍pending，H1整体未冻结。
