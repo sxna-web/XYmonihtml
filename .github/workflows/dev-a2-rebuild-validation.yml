@@ -164,6 +164,9 @@ jobs:
           mkdir -p "$OUT"
           # Test harness is validation-only and is not part of the deliverable source tree.
           rm -rf "$PROJECT/dev-a2-tests"
+          find "$PROJECT" -type d -name __pycache__ -prune -exec rm -rf {} +
+          find "$PROJECT" -type f -name '*.pyc' -delete
+          rm -rf "$PROJECT/.pytest_cache"
           git -C "$PROJECT" add \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
