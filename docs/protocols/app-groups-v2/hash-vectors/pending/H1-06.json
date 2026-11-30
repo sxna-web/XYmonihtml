@@ -77,19 +77,19 @@
   "evidence": [
     {
       "implementation": "Worker",
-      "commit_sha": "455326b95618ce2c10eccfe3dc8ecbc064fdb91c",
+      "commit_sha": "6abd6241b7310377bd43d091b2a6b79b9b0a9a3e",
       "source_path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.mjs",
       "test_path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.test.mjs",
       "test_name": "H1-06/H1-07 are a verified permutation pair with identical canonical bytes and SHA",
-      "verified_at": "2026-11-30T16:18:57Z"
+      "verified_at": "2026-11-30T16:29:17Z"
     },
     {
       "implementation": "APP",
-      "commit_sha": "673cb6710d29535db33da8ce6d4f02de348b67fc",
+      "commit_sha": "976e91ff1f074ae6011df16d95ed1189f0e38f6f",
       "source_path": "app/versions/6.00.50/DEV-A2/rebuild-overlay/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpH1Canonicalizer.kt",
       "test_path": "app/versions/6.00.50/DEV-A2/rebuild-overlay/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpH1CanonicalizerTest.kt",
       "test_name": "h106AndH107PermutationPairMatchesVerifiedGoldenBytesAndSha",
-      "verified_at": "2026-11-30T16:19:05Z"
+      "verified_at": "2026-11-30T16:33:02Z"
     }
   ]
 }
