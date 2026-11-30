@@ -27,7 +27,9 @@
 - APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716当前IN_PROGRESS。
 - 第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity；完整ownership projection/store/PreparedSnapshot绑定已提交，等待Run #171实际CI。
 - 当前预期106项JUnit源码计数，不代表测试通过；Room schema仍v11，无Room业务写入。
-- 下一步唯一首要任务：核验Run #171最终job与JUnit XML；通过后补真实多进程与Room ownership snapshot一致性测试。## 第731批结论
+- 下一步唯一首要任务：核验Run #171最终job与JUnit XML；通过后补真实多进程与Room ownership snapshot一致性测试。
+
+## 第731批结论
 
 - A 15张GET V2表依赖名称与Manifest 0.2.4完全一致；002候选4表/4索引/12 triggers仍只是静态DDL证据。
 - app_card_group_mappings对A GET V2是条件optional：活跃CARD entitlement下缺表/查询失败会使card_groups_error=true、snapshot_complete=false；客户端必须保留last-known-good。它仍是C及CARD管理/history必需。
