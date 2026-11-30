@@ -133,3 +133,13 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 已由 Actions 上传 artifact 后再次下载到隔离检查环境，验证 bundle 内两份 SHA256SUMS 均匹配，source ZIP 可完整解压，并确认包含 Room schema `11.json`。
 - 早期 run `46418089837` 的唯一失败是 packaging step 仍引用旧 `10.json` 路径；已在 commit `835cf7b...` 修正为 `11.json`，最终 run `46419394130` 全绿。
 - 该 Artifact 是源码 ZIP + patch + checksums，不是 APK；未做真机安装、Room instrumentation 或生产环境验证。
+
+
+### 第762批 APP body credential transport v1（2026-11-30）
+
+- APP `StarJumpApi.kt` 已加入纯 Kotlin body credential validator 与 JSON body serializer。
+- Snapshot：POST `/api/app/groups/snapshot`；Links：POST `/api/app/links`；ACK：POST `/api/app/groups/ack`。三类凭证不再放入 URL query；ACK 仍只发送调用方提供的 hash，不在 APP 侧自行推导。
+- Kotlin 单测覆盖 token 去重、非法 device ID、超限 token 集合、空白 token。
+- Run `46422188244` / commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`：**SUCCESS**；Kotlin unit tests、Release Kotlin compile、Room v11 schema、patch round-trip、ZIP/SHA256 全部通过。
+- Artifact `15378628805`（候选源码 ZIP + patch + checksums）；不是 APK。
+- 注意：此批只完成 API client transport 层；尚未接入目录快照持久应用、Room transaction、last-known-good、tombstone cleanup、WorkManager ACK replay。H1/H2/H3 canonicalization 未冻结，禁止生成/猜测 hash。
