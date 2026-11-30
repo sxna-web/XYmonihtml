@@ -1700,3 +1700,5 @@
 
 - 第717批报告最终修订 commit：`8bc3d7ed3fc8ded67e08d2f3e91c5bafaef9308f`；最终报告blob：`a0cf980b89f37088ee2c8e5a5992c8780f5efc8a`。
 - 第717批开发进度本轮最后更新 commit：`151c0ea3d96931ad19e13eb9b366c9b3346c63a9`。
+
+- 第717批会话记录最终补充commit：`f661f2374cb2cfc8980f90e38d3c522b9d7acd6f`；开发进度最终更新commit：`c4fa12e917841ac64f9bde08d077d381649e87e2`。
