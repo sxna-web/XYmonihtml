@@ -109,3 +109,12 @@
 - 用户无需下载、上传或手动运行任何文件。
 - 未连接真实D1、未执行生产SQL/PRAGMA/DDL/DML、未读Secrets、未部署、未merge/cherry-pick。
 - 未生成APK、未做真机测试、未验证生产Worker或APP↔Worker端到端。
+
+
+## 10. 后续复验补充｜Worker Run #38
+
+- 后续SQLite safe-integer边界/批次回滚测试追加后，当前候选HEAD：516f979e79bf7f9043dd2dba2f40d9959b5cd4af。
+- Run #38：46452717230，Job 141967271155 SUCCESS。
+- adapter mock 15/15、Worker handler integration 173/173、SQLite compatibility 6/6；合计194项通过，0失败/跳过。
+- Run #36/#37失败仅为断言文本未包含SQLite trigger真实错误消息，修正后Run #38通过。
+- 这仍是候选Worker + Node内置SQLite/D1 API形状适配器验证，不是Cloudflare D1/workerd/生产验证。
