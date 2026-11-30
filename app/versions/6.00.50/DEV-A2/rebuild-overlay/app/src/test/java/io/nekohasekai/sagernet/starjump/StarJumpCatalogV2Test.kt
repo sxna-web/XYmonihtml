@@ -125,6 +125,11 @@ class StarJumpCatalogV2Test {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnsafeJavaScriptInteger() {
+        StarJumpCatalogV2.parseResponse(response(generation = "9007199254740992"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsupportedGroupMode() {
         StarJumpCatalogV2.parseResponse(response().replace("\"mode\": \"public\"", "\"mode\": \"unknown\""))
     }
