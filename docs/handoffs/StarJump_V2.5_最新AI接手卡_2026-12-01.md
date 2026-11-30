@@ -2,21 +2,22 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第780批，优先于下方历史批次记录）
+## 当前接手状态（第781批，优先于下方历史批次记录）
 
-- APP DEV-A2 HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 SUCCESS，106项JUnit全部通过。
-- Worker49 HEAD 7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 H1 canonicalizer 14/14，Run #328 lifecycle SUCCESS。
-- H1-01..07 vectors全部verified；APP/Worker golden bytes与SHA候选CI通过。H1 profile仍CANDIDATE / NOT FROZEN。
-- APP Coordinator/Preflight可生成per-admin H1，但无Activity/Repository/WorkManager生产caller；无Room atomic apply/H2 durable receipt/ACK/H3 cleanup caller。
-- Worker.js不import/调用H1 canonicalizer；ACK只验证caller hash格式、授权scope与generation并持久化，不重算canonical bytes。推荐APP生成H1、Worker存储opaque caller receipt；待项目负责人确认，不把caller hash当作安全证明。
-- 第778批identity与ownership snapshot候选CI通过；真实多进程AtomicFile锁/Room instrumentation仍未验证。
-- 旧profile backup restore策略A/B待确认。
-- 下一步：确认H1职责推荐及backup restore策略；建立Room instrumentation测试基础。H1冻结前不写Room业务数据/H2 ACK，H3继续BLOCKED。
+- APP DEV-A2候选HEAD：67ec5790b37d14db3698a23c210357514c4074fc；Run #174 / 46534288281 IN_PROGRESS。
+- Run #174 overlay、JVM unit tests与Release Kotlin compile已通过；Room Android instrumentation当前运行中，尚无通过结论。
+- 新增3项Room instrumentation：原子事务回滚、ownership marker投影、旧profile式group删除后maps cascade与独立协议状态残留。
+- DEV-A2 workflow已增加AndroidJUnitRunner/Room Testing依赖注入、API35 x86_64 emulator与connectedOssDebugAndroidTest，并把androidTest纳入源码/PATCH。
+- 原Run #173失败因其在androidTest文件提交前触发，copy目标目录不存在；Run #174已包含测试文件。
+- BackupFragment旧profile import重置proxy_entities/proxy_groups，可能删除remote maps而留下独立sync_state/pending/outbox；未改import行为，策略A/B待确认。
+- H1-01..07向量与候选CI仍已验证；H1职责推荐待项目负责人确认，H1 profile仍CANDIDATE / NOT FROZEN。
+- 真实多进程AtomicFile锁/恢复未验证；无Room schema/migration变化、无Room业务写入/H2 ACK/H3 cleanup。
+- 下一步：取得Run #174最终instrumentation结果与候选Artifact，修复首个真实失败点；通过后继续AtomicFile与多进程测试。
 
 ## 最新批次
-- 第780批报告：docs/audits/StarJump_APP_DEV-A2第780批H1职责边界与真实同步业务调用链审计_2026-12-01.md
-- 第780批会话：docs/handoffs/sessions/2026-12-01-780-h1-responsibility-and-business-call-chain-audit.md
-- 报告commit：c4bd036fae9fc7f15ee56efc05339a89de42744d；会话commit：3fd880a2b3e36f3351d121310bb333ba9629efd6。
+- 第781批报告：docs/audits/StarJump_APP_DEV-A2第781批RoomInstrumentation基础与备份级联风险实测_2026-12-01.md
+- 第781批会话：docs/handoffs/sessions/2026-12-01-781-room-instrumentation-bootstrap.md
+- 报告commit：0be86579e5c11ad0ac19b8c46c63e91ca746cacb；会话commit：08eaac645cff531c62c2df05425ca5f1e29c8e63。
 ## 当前项目位置
 
 - 仓库：sxna-web/XYmonihtml；归档分支：main。
