@@ -2,7 +2,7 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第776批，优先于下方历史批次记录）
+## 当前接手状态（第777批，优先于下方历史批次记录）
 
 - APP DEV-A2阶段A实际CI Run #153已SUCCESS：86项JUnit全部0失败；Release Kotlin compile、Room schema生成、patch round-trip、ZIP和Artifact上传成功。源码Artifact不是APK。
 - Worker49候选Run #328已SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
@@ -20,9 +20,9 @@
 
 ## 最新批次
 
-- 第776批报告：docs/audits/StarJump_APP_DEV-A2第776批Room远端ownership只读加载器与阶段A CI验收_2026-12-01.md
-- 第776批会话：docs/handoffs/sessions/2026-12-01-776-app-room-ownership-readonly-loader.md
-- 报告commit：e2adab83b036dd58bd63b46fb8f6395224db9147；会话commit：3c37e4b54fcfd0f2dce33e8610046395a3e78943。
+- 第777批报告：docs/audits/StarJump_APP_DEV-A2第777批Room原子应用事务边界与备份恢复兼容设计_2026-12-01.md
+- 第777批会话：docs/handoffs/sessions/2026-12-01-777-app-room-atomic-apply-and-backup-design.md
+- 报告commit：eb3ee930ef0021d90ad9e4329df321916680ad84；会话commit：1e4262af2609456ef8a5260cdbe445e65dcab8a8。
 - APP候选HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1；最新CI Run #157 / 46525538238仍IN_PROGRESS，尚待JUnit/Release compile/Artifact验收。
 - 第775批APP Run #153 / 46524356095 SUCCESS，86项JUnit 0失败；Worker Run #328 / 46520776000 SUCCESS。
 - 第776批已增加Room只读ownership DAO投影、fail-closed ownership store、Coordinator接线和8项测试源码；Room schema仍v11，无业务写入。
@@ -62,7 +62,7 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-12-01-776-app-room-ownership-readonly-loader.md
+- 最近会话：docs/handoffs/sessions/2026-12-01-777-app-room-atomic-apply-and-backup-design.md
 - 第730批报告：docs/audits/StarJump_Worker49第730批Evidence模板字段一致性与ABC静态差距矩阵审计_2026-11-30.md
 - 人工采集模板：docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1.1_2026-11-30.md
 - Manifest：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
