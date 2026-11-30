@@ -76,7 +76,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | 阶段 | 验收项 | 状态 |
 |---|---|---|
 | P0 | 恢复 DEV-A1 Artifact、SHA、ZIP、原有 6 项测试 | 已完成 |
-| P1 | V2 parser、Room v11 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | v11候选已编码；Python test与Kotlin/Room compiler待最新 Actions |
+| P1 | V2 parser、Room v11 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | 候选编码完成；Python/SQLite、KSP/Room schema、Kotlin test 与 Release Kotlin compile PASS；源码/补丁 round-trip PASS |
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 未实施 |
@@ -87,12 +87,12 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 ## 6. 当前验证证据
 
 - DEV-A1 本地：`python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v`，6/6 PASS。
-- DEV-A2 候选 Actions：Run `46369745265` 的 `Run existing DEV-A1 and new migration tests` 步骤已完成 SUCCESS；Kotlin/Gradle 编译仍未完成。
+- DEV-A2 候选 Actions：Run `46419394130` 全部步骤 SUCCESS；DEV-A1 与 v11 migration Python tests、Room v11 KSP schema、Kotlin unit tests、Release Kotlin compile、patch apply-check/apply/round-trip、source ZIP integrity 与 SHA-256 checks 均通过。
 - 更新 DAO 后的最新源码 commit：`e4e9fabd9d132ad7b0241937ee3b78851dbacf98`；parser tests commit：`e1cf1a2fb36e80fbe027e90ef8e109d622b56c54`；最新 workflow/clean packaging commit 见候选分支 HEAD。
 - DAO 已移除 REPLACE，改为 ABORT + 显式 Update；墓碑和 ACK 查询按 device/admin 双 scope。
 - 最新 workflow 加入 concurrency group，并在 round-trip diff 前清除 Python bytecode，避免测试副产物污染 patch。
 
-**当前结论：P1 候选代码已编码，尚未完成 Kotlin/Room 编译验收；DEV-A2 全功能尚未重建。**
+**当前结论：P1 候选代码与源码/补丁交付包已完成隔离 CI 验收；DEV-A2 全功能尚未重建，不是可发布 APK。**
 
 
 ### Roomigrant 兼容性补充（2026-11-30）
@@ -120,3 +120,16 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - `0e447daabd70e2aeff662cf90ac1bfd7c7cb1d87`：README status update.
 
 边界：以上是 Room schema/DAO 基础设施，不代表快照 apply transaction、last-known-good、真实 H2 发送、tombstone cleanup、WorkManager 重启重放或 ACK sender 已完成。H1/H2/H3 canonicalization 双端协议仍未冻结；本批不产生或猜测任何 canonical bytes/hash。须以最新 GitHub Actions 的 Python、KSP/Room compiler、Kotlin test 和 clean patch round-trip 结果为准；不是真机 APK 验证。
+
+
+### 第761批 CI 与候选源码包验收结果（2026-11-30）
+
+- 最终 Actions Run：`46419394130`，commit `835cf7b1471929e4f5bac22d7d28b417f5287282`，结论 **SUCCESS**。
+- 通过步骤：DEV-A1 原有测试；Room v11 离线 SQLite migration test；KSP 生成并校验 Room `11.json`；Kotlin unit tests；`app:compileOssReleaseKotlin`；DEV-A1→DEV-A2 patch apply-check/apply；应用后目录 diff round-trip；source ZIP unzip integrity；SHA256SUMS。
+- 候选 Artifact：`StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`，Artifact ID `15378094254`，Actions run 页面：`https://github.com/sxna-web/XYmonihtml/actions/runs/46419394130/artifacts/15378094254`。
+- Artifact bundle SHA-256：`1154195b8c35320695cc99f83e6c897ef964455583707f95afd3e782c29e2548`。
+- Artifact 内 source ZIP：`StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip`，2,398,838 bytes，SHA-256 `f1fb9af9b238bac8eaad08ff73684d1ade2ede20295c63b9318e8116da0bf817`。
+- Artifact 内 patch：`StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch`，69,174 bytes，SHA-256 `687a95adf36b25f7fbbaf4309e91e680b190f3db45537a798ea611c47e8eee97`。
+- 已由 Actions 上传 artifact 后再次下载到隔离检查环境，验证 bundle 内两份 SHA256SUMS 均匹配，source ZIP 可完整解压，并确认包含 Room schema `11.json`。
+- 早期 run `46418089837` 的唯一失败是 packaging step 仍引用旧 `10.json` 路径；已在 commit `835cf7b...` 修正为 `11.json`，最终 run `46419394130` 全绿。
+- 该 Artifact 是源码 ZIP + patch + checksums，不是 APK；未做真机安装、Room instrumentation 或生产环境验证。
