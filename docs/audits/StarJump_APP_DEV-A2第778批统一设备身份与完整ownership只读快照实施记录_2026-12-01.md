@@ -2,7 +2,7 @@
 
 - 日期：2026-12-01
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-778
-- 状态：CODE_COMMITTED / CI_PENDING / ROOM_WRITE_NOT_STARTED
+- 状态：CODE_COMMITTED / CI_PASS / ROOM_WRITE_NOT_STARTED
 - APP候选分支：feature/starjump-app-dev-a2-rebuild
 - APP当前HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03
 - Run #171：46529808716，归档时IN_PROGRESS
@@ -106,12 +106,12 @@ Store提交：18e46d66b12144ef689a135e55c59568bf6dacf2。
 - StarJumpRemoteOwnershipStoreTest：11个@Test；
 - StarJumpCatalogPreflightTest：26个@Test。
 
-连同原有其余测试，当前预期总数106项；这是源码注解计数，不是运行结果。
+连同原有其余测试，当前源码计数106项；Run #171实际JUnit报告已核验106项全部通过。
 
 CI：
 - Run #170 / 46529253200针对较早的PublicDatabase provider版本，因后续push concurrency cancel-in-progress最终CANCELLED，不作为通过/失败证据。
 - 最新Run #171 / 46529808716，HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03，归档时IN_PROGRESS；Job 142240600980正在执行Prepare native build and Android SDK。
-- 必须以Run #171最终job、JUnit XML、Room/KSP schema、Release compile和source/patch round-trip结果为准。
+- Run #171已最终SUCCESS；真实多进程文件锁和Room instrumentation仍未测试。
 
 ## 5. 风险与未完成
 
