@@ -206,7 +206,7 @@ H1当前仅有两个数字字段：
 
 ## 8. 必须补齐的向量缺口
 
-当前H1-01..05均为pending，没有expected bytes/hash。继续保持pending，直到双端实现完成。
+当前H1-01..07均为pending，没有expected bytes/hash。继续保持pending，直到双端实现完成。
 
 发现：
 - H1-02 notes称“同一业务集合换输入顺序”，但它与H1-01实际不是同一业务集合；不能用这两个fixture证明排序不变。
@@ -220,7 +220,7 @@ H1当前仅有两个数字字段：
 - APP `stringList()`尚未对card_ids/entitlement_ids执行ID regex；canonicalizer必须拒绝非法ID，或后续修正parser并补负向测试。
 
 建议新增：
-- H1-06/H1-07：同一业务数据的数组顺序反转成对fixture，canonical bytes必须相同。
+- H1-06/H1-07已新增：同一业务数据的数组顺序反转成对fixture，canonical bytes必须相同。
 - H1-08：nullable字段missing与null语义相同。
 - H1-09：null与空字符串不同。
 - H1-10：Unicode/JCS字符串转义与NFD保持。
