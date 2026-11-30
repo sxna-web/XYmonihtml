@@ -7648,6 +7648,183 @@ function isSuperApi(path) { return path.startsWith("/api/super/"); }
 function isLegacyApi(path) { return path.startsWith("/api/admin/"); }
 function isAuthApi(path) { return path === "/api/auth" || path.startsWith("/api/auth/"); }
 
+const APP_CATALOG_H1_DOMAIN = "starjump.app.groups.h1";
+const APP_CATALOG_H1_VERSION = 1;
+const APP_CATALOG_H1_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const APP_CATALOG_H1_MODES = new Set(["public", "assigned", "card", "free"]);
+const APP_CATALOG_H1_PROTOCOLS = new Set(["vless", "vmess", "trojan", "ss"]);
+
+function assertH1WellFormedString(value, label) {
+  if (typeof value !== "string") throw new TypeError(`H1 ${label} must be a string`);
+  for (let i = 0; i < value.length; i += 1) {
+    const unit = value.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new TypeError(`H1 ${label} contains an unpaired surrogate`);
+      }
+      i += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw new TypeError(`H1 ${label} contains an unpaired surrogate`);
+    }
+  }
+  return value;
+}
+
+function assertH1NonBlank(value, label) {
+  assertH1WellFormedString(value, label);
+  if (!/[^\p{White_Space}]/u.test(value)) {
+    throw new TypeError(`H1 ${label} must not be blank`);
+  }
+  return value;
+}
+
+function normalizeH1OptionalString(value, label, nonBlank = false) {
+  if (value === undefined || value === null) return null;
+  return nonBlank ? assertH1NonBlank(value, label) : assertH1WellFormedString(value, label);
+}
+
+function assertH1Id(value, label) {
+  if (typeof value !== "string" || !APP_CATALOG_H1_ID_RE.test(value)) {
+    throw new TypeError(`H1 ${label} is invalid`);
+  }
+  return value;
+}
+
+function normalizeH1IdArray(value, label) {
+  if (!Array.isArray(value)) throw new TypeError(`H1 ${label} must be an array`);
+  const ids = value.map((item, index) => assertH1Id(item, `${label}[${index}]`));
+  if (new Set(ids).size !== ids.length) throw new TypeError(`H1 ${label} contains duplicate IDs`);
+  return ids.sort();
+}
+
+function serializeH1Jcs(value) {
+  if (value === null) return "null";
+  if (typeof value === "string") {
+    assertH1WellFormedString(value, "string");
+    return JSON.stringify(value);
+  }
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value)) throw new TypeError("H1 number must be a JavaScript safe integer");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(item => serializeH1Jcs(item)).join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("H1 JCS accepts plain objects only");
+    }
+    const keys = Object.keys(value).sort();
+    return `{${keys.map(key => {
+      assertH1WellFormedString(key, "object key");
+      if (value[key] === undefined) throw new TypeError("H1 JCS does not accept undefined");
+      return `${JSON.stringify(key)}:${serializeH1Jcs(value[key])}`;
+    }).join(",")}}`;
+  }
+  throw new TypeError("H1 JCS value type is unsupported");
+}
+
+/**
+ * Pure H1 candidate canonicalizer. Input is the logical single-admin catalog:
+ * { admin_user_id, generation, groups }. Completeness/envelope gates are owned
+ * by the caller before this function is invoked.
+ */
+export function canonicalizeAppCatalogH1(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("H1 input must be an object");
+  }
+  const adminUserId = assertH1Id(input.admin_user_id, "admin_user_id");
+  const generation = input.generation;
+  if (!Number.isSafeInteger(generation) || generation < 0) {
+    throw new TypeError("H1 generation must be a non-negative safe integer");
+  }
+  if (!Array.isArray(input.groups)) throw new TypeError("H1 groups must be an array");
+
+  const seenGroupIds = new Set();
+  const groups = input.groups.map((group, groupIndex) => {
+    if (!group || typeof group !== "object" || Array.isArray(group)) {
+      throw new TypeError(`H1 groups[${groupIndex}] must be an object`);
+    }
+    const groupId = assertH1Id(group.id, `groups[${groupIndex}].id`);
+    if (seenGroupIds.has(groupId)) throw new TypeError("H1 duplicate group ID");
+    seenGroupIds.add(groupId);
+    if (group.admin_user_id !== adminUserId) throw new TypeError("H1 group admin scope mismatch");
+    assertH1NonBlank(group.name, "group.name");
+    if (!APP_CATALOG_H1_MODES.has(group.mode)) throw new TypeError("H1 group mode is invalid");
+    if (group.locked !== true) throw new TypeError("H1 group must be locked");
+    if (typeof group.free !== "boolean" || group.free !== (group.mode === "free")) {
+      throw new TypeError("H1 group free flag does not match mode");
+    }
+    if (!Array.isArray(group.nodes)) throw new TypeError("H1 group nodes must be an array");
+
+    const seenNodeIds = new Set();
+    const nodes = group.nodes.map((node, nodeIndex) => {
+      if (!node || typeof node !== "object" || Array.isArray(node)) {
+        throw new TypeError(`H1 nodes[${nodeIndex}] must be an object`);
+      }
+      const nodeId = assertH1Id(node.id, "node.id");
+      if (seenNodeIds.has(nodeId)) throw new TypeError("H1 duplicate node ID");
+      seenNodeIds.add(nodeId);
+      const uri = assertH1NonBlank(node.uri, "node.uri");
+      if (/[\p{White_Space}]/u.test(uri)) throw new TypeError("H1 node URI contains whitespace");
+      const separator = uri.indexOf("://");
+      if (separator <= 0) throw new TypeError("H1 node URI scheme is invalid");
+      const scheme = uri.slice(0, separator).toLowerCase();
+      if (!APP_CATALOG_H1_PROTOCOLS.has(scheme)) throw new TypeError("H1 node URI scheme is unsupported");
+      const protocol = normalizeH1OptionalString(node.protocol, "node.protocol", true);
+      if (protocol !== null && protocol.toLowerCase() !== scheme) {
+        throw new TypeError("H1 node protocol does not match URI scheme");
+      }
+      const port = node.port === undefined || node.port === null ? null : node.port;
+      if (port !== null && (!Number.isSafeInteger(port) || port < 1 || port > 65535)) {
+        throw new TypeError("H1 node port is invalid");
+      }
+      return {
+        id: nodeId,
+        name: normalizeH1OptionalString(node.name, "node.name", true),
+        port,
+        protocol,
+        server: normalizeH1OptionalString(node.server, "node.server", true),
+        source_name: normalizeH1OptionalString(node.source_name, "node.source_name"),
+        tier: normalizeH1OptionalString(node.tier, "node.tier"),
+        uri,
+      };
+    }).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+
+    return {
+      admin_user_id: adminUserId,
+      card_ids: normalizeH1IdArray(group.card_ids, "group.card_ids"),
+      entitlement_ids: normalizeH1IdArray(group.entitlement_ids, "group.entitlement_ids"),
+      free: group.free,
+      id: groupId,
+      locked: true,
+      mode: group.mode,
+      name: group.name,
+      nodes,
+    };
+  }).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+
+  return serializeH1Jcs({
+    admin_user_id: adminUserId,
+    domain: APP_CATALOG_H1_DOMAIN,
+    generation,
+    groups,
+    version: APP_CATALOG_H1_VERSION,
+  });
+}
+
+export async function hashAppCatalogH1(input, cryptoProvider = globalThis.crypto) {
+  if (!cryptoProvider?.subtle?.digest) throw new Error("WebCrypto SHA-256 is unavailable");
+  const canonicalJson = canonicalizeAppCatalogH1(input);
+  const bytes = new TextEncoder().encode(canonicalJson);
+  const digest = new Uint8Array(await cryptoProvider.subtle.digest("SHA-256", bytes));
+  const sha256 = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  return { canonicalJson, canonicalBytes: bytes, sha256 };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
