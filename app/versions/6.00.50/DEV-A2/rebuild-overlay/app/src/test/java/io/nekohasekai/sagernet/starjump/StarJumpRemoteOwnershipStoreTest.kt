@@ -2,6 +2,8 @@ package io.nekohasekai.sagernet.starjump
 
 import io.nekohasekai.sagernet.database.StarJumpRemoteGroupMapEntity
 import io.nekohasekai.sagernet.database.StarJumpRemoteNodeMapEntity
+import io.nekohasekai.sagernet.database.StarJumpRemoteGroupFlagsRow
+import io.nekohasekai.sagernet.database.StarJumpRemoteProxyMembershipRow
 import io.nekohasekai.sagernet.database.StarJumpRemoteOwnershipRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,8 +52,18 @@ class StarJumpRemoteOwnershipStoreTest {
 
     private fun rows(
         groups: List<StarJumpRemoteGroupMapEntity> = listOf(group()),
-        nodes: List<StarJumpRemoteNodeMapEntity> = listOf(node())
-    ) = StarJumpRemoteOwnershipRows(groups, nodes)
+        nodes: List<StarJumpRemoteNodeMapEntity> = listOf(node()),
+        groupFlags: List<StarJumpRemoteGroupFlagsRow> = groups.map {
+            StarJumpRemoteGroupFlagsRow(it.localGroupId, true, false)
+        },
+        proxyMemberships: List<StarJumpRemoteProxyMembershipRow> = nodes.map { n ->
+            val parent = groups.firstOrNull {
+                it.deviceId == n.deviceId && it.adminUserId == n.adminUserId &&
+                    it.remoteGroupId == n.remoteGroupId
+            }
+            StarJumpRemoteProxyMembershipRow(n.localProxyId, parent?.localGroupId ?: 10L)
+        }
+    ) = StarJumpRemoteOwnershipRows(groups, nodes, groupFlags, proxyMemberships)
 
     @Test
     fun strictReadReturnsOnlyExplicitRemoteMapKeys() {
@@ -152,4 +164,51 @@ class StarJumpRemoteOwnershipStoreTest {
         assertNotNull(value)
         return value!!
     }
+    @Test
+    fun strictReadRejectsGroupRowsWithoutRemoteMarkerOrWithBuiltInMarker() {
+        val missingRemoteMarker = rows(
+            groupFlags = listOf(StarJumpRemoteGroupFlagsRow(10L, false, false))
+        )
+        val first = StarJumpRemoteOwnershipStore.decodeRowsStrict(device, missingRemoteMarker)
+        assertFalse(first.ok)
+        assertEquals("OWNERSHIP_GROUP_LOCAL_ROW_INVALID", first.errorCode)
+
+        val builtIn = rows(
+            groupFlags = listOf(StarJumpRemoteGroupFlagsRow(10L, true, true))
+        )
+        val second = StarJumpRemoteOwnershipStore.decodeRowsStrict(device, builtIn)
+        assertFalse(second.ok)
+        assertEquals("OWNERSHIP_GROUP_LOCAL_ROW_INVALID", second.errorCode)
+    }
+
+    @Test
+    fun strictReadRejectsMissingLocalGroupProjection() {
+        val result = StarJumpRemoteOwnershipStore.decodeRowsStrict(
+            device,
+            rows(groupFlags = emptyList())
+        )
+        assertFalse(result.ok)
+        assertEquals("OWNERSHIP_GROUP_LOCAL_ROW_INVALID", result.errorCode)
+    }
+
+    @Test
+    fun strictReadRejectsProxyMappedToDifferentLocalGroup() {
+        val result = StarJumpRemoteOwnershipStore.decodeRowsStrict(
+            device,
+            rows(proxyMemberships = listOf(StarJumpRemoteProxyMembershipRow(20L, 999L)))
+        )
+        assertFalse(result.ok)
+        assertEquals("OWNERSHIP_NODE_LOCAL_GROUP_MISMATCH", result.errorCode)
+    }
+
+    @Test
+    fun strictReadRejectsMissingLocalProxyProjection() {
+        val result = StarJumpRemoteOwnershipStore.decodeRowsStrict(
+            device,
+            rows(proxyMemberships = emptyList())
+        )
+        assertFalse(result.ok)
+        assertEquals("OWNERSHIP_PROXY_LOCAL_ROW_INVALID", result.errorCode)
+    }
+
 }
