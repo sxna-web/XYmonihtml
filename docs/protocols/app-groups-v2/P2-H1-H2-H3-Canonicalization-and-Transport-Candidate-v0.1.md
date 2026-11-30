@@ -569,3 +569,14 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - Room v11候选pending字段：pendingReasonsJson、attemptCount、lastAttemptAt、nextAttemptAt、lastErrorClass、rowVersion；outbox字段：canonicalBytes(nullable for legacy rows)、nextAttemptAt、ackConfirmedAt、lastErrorClass、rowVersion。outbox已有attempts/lastAttemptAt，不重复添加。
 - 历史outbox缺canonicalBytes时标记blocked_legacy_payload，不得从JSON猜测重建。
 - 本节仅设计；未实现FileLock/Coordinator或Room migration，H3仍BLOCKED / NOT FROZEN。
+
+
+## 18. 第749批补充｜Coordinator调用点与锁顺序契约
+
+第749批报告：docs/audits/StarJump_APP_DEV-A2第749批SelectionCoordinator调用点迁移契约锁顺序与Room11字段差异_2026-11-30.md。
+
+- SelectionCoordinator API须保留各调用点原有manual flag语义；MainActivity selector callback保持manual flag，AutoNodeStartup fallback使用expected ID CAS，: bg QuickToggleShortcut使用同一跨进程FileLock。
+- 全局锁顺序：本地Mutex → 跨进程FileLock → PublicDatabase事务 → SagerDatabase事务；禁止反向获取。
+- H3在FileLock内读取selection快照，并在单个Room事务中完成Chain raw scan、preflight、删除、outbox与pending CAS。
+- Room v11候选字段、历史outbox缺canonicalBytes阻断策略和测试矩阵详见报告。
+- 本批只设计，不创建Coordinator代码、Room migration或测试；H3继续BLOCKED / NOT FROZEN。
