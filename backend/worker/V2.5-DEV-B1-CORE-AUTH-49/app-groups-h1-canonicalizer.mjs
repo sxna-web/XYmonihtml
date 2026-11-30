@@ -162,6 +162,9 @@ export function canonicalizeH1Catalog(catalog) {
     if (groupIds.has(group.id)) throw new TypeError("H1_DUPLICATE_GROUP_ID");
     groupIds.add(group.id);
   }
+  if (groups.filter(group => group.free).length > 1) {
+    throw new TypeError("H1_MULTIPLE_FREE_GROUPS");
+  }
   groups.sort((a, b) => compareAscii(a.id, b.id));
 
   const groupJson = groups.map(group => {
