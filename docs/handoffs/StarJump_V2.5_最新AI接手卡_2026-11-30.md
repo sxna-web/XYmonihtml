@@ -565,3 +565,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 本批Actions最终状态尚未取得。下一步先确认新增测试和Release compile实际结果；失败按首个失败点修复。
 - 通过后再设计纯内存apply plan；H1 profile未双端冻结前，不落Room、不推进H2、不ACK。H3 cleanup保持BLOCKED。
 - 禁止真实D1、生产SQL、Secrets读取、部署、merge main或cherry-pick。
+
+
+## 第764批CI验证完成续接（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第764批补充_远端节点URI预解析CI验证结果_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-764-app-remote-node-uri-preflight-ci.md`。
+- 报告commit：`24d116bb8acca873f0e66550826d963e5ced063c`；会话commit：`2f24c3984bab51e42ddc6cd03ffeddc8eea002f5`。
+- APP候选commit `d27a1df7b97cb12d6f0914c9ab55775aa5fd88b4`；Actions run #67 `46427580470` / job `141880043574` SUCCESS。
+- Room schema、Kotlin unit tests、Release Kotlin compile-only、DEV-A2源码/patch build及上传均成功。候选源码Artifact `15385065609`（2,283,966 bytes）不是APK；测试报告Artifact `15384945628`。
+- **下一步唯一主线：** 在APP候选分支实现纯内存snapshot apply plan及管理员/用户/设备/授权隔离、稳定ID唯一、节点URI一对一解析、元数据一致、整批fail-closed测试；仅生成plan，不写Room、不hash、不ACK、不cleanup。
+- H1双端profile与golden vectors冻结前不得生成hash或提交H2；H3 cleanup保持BLOCKED。继续禁止真实D1、生产SQL/PRAGMA、Secrets、部署、merge main、cherry-pick。
