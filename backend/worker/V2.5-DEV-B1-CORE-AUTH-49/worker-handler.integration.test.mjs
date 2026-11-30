@@ -898,6 +898,23 @@ test("FREE grant cannot ACK a tombstone belonging to another administrator",asyn
   assert.equal(db.batches.some(batch=>batch.some(sql=>sql.includes("INSERT OR IGNORE INTO app_device_catalog_event_acks"))),false);
 });
 
+test("APP ACK accepts v1 JSON body credentials while keeping ACK evidence in the same body",async()=>{
+  const deviceId="device-expired-123",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-body-ack",deviceId);
+  const db=mockDb({
+    appEntitlements:[{id:"ent-body-ack",admin_user_id:"admin-body",device_id:deviceId,status:"expired"}],
+    catalogGenerations:[{admin_user_id:"admin-body",current_generation:9}],
+    catalogAckEvent:{event_id:"evt-body-ack",admin_user_id:"admin-body",generation:9,event_kind:"tombstone",delete_after:1500},
+    deviceAdminSyncRows:[{device_id:deviceId,admin_user_id:"admin-body",applied_generation:9,snapshot_hash:"a".repeat(64)}],
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/ack",method:"POST",sessionPepper:secret,
+    body:{transport_version:1,device_id:deviceId,tokens:[token],schema_version:2,
+      acks:[{event_id:"evt-body-ack",generation:9,result_hash:"b".repeat(64)}]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.ack_count,1);
+});
+
 test("ACK is rejected before the server tombstone deadline",async()=>{
   const db=mockDb({
     appFreeGrants:[{admin_user_id:"u1"}],
@@ -1329,6 +1346,20 @@ test("shared CARD group remains visible when one card mapping is removed but ano
   assert.deepEqual(shared.entitlement_ids,["ent-shared-2"]);
   assert.equal(json.data.groups.filter(g=>g.id==="shared-group"&&g.admin_user_id==="admin-a").length,1);
 });
+test("APP links POST accepts v1 JSON body credentials",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-body-links",deviceId);
+  const db=mockDb({
+    appEntitlements:[{id:"ent-body-links",admin_user_id:"admin-body",card_id:"card-body",
+      expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appLinks:[{id:"link-body",admin_user_id:"admin-body",title:"Body link",url:"https://body.example.test"}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/links",method:"POST",sessionPepper:secret,
+    body:{transport_version:1,device_id:deviceId,tokens:[token]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data[0].id,"link-body");
+});
+
 test("APP links merge every matching active entitlement across administrators",async()=>{
   const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
   const qs=new URLSearchParams({device_id:deviceId});
@@ -1441,6 +1472,32 @@ test("APP groups V2 accepts all active entitlement tokens and returns each admin
   assert.equal(json.data.snapshot_complete,true);
   assert.deepEqual(json.data.catalogs.map(x=>x.admin_user_id),["admin-a","admin-b"]);
   assert.ok(json.data.catalogs.every(x=>x.groups.length===1));
+});
+
+test("APP groups snapshot accepts v1 JSON body credentials without URL secrets",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-body-snapshot",deviceId);
+  const db=mockDb({
+    cardGroupMappingTable:true,
+    appEntitlements:[{id:"ent-body-snapshot",admin_user_id:"admin-body",card_id:"card-body",
+      expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appGroups:[{id:"public-body",admin_user_id:"admin-body",name:"Body group",mode:"public",enabled:1}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",sessionPepper:secret,
+    body:{transport_version:1,schema_version:2,device_id:deviceId,tokens:[token]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
+  assert.equal(json.data.catalogs[0].admin_user_id,"admin-body");
+  assert.equal(db.reads.some(x=>x.args?.includes(token)),false,"token must not be sent in SQL binds");
+});
+
+test("APP body credential transport rejects URL and JSON credential mixing",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot?device_id=device12345678",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:[]}});
+  assert.equal(res.status,400);
+  assert.equal(json.code,"MIXED_CREDENTIAL_TRANSPORT");
+  assert.equal(db.reads.length,0);
 });
 
 test("APP groups V2 returns expired entitlement scope with server purge deadline",async()=>{
