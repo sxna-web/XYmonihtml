@@ -5,10 +5,33 @@
   "canonicalization_version": null,
   "input": {
     "admin_user_id": "admin_26",
-    "generation": 9,
-    "groups": []
+    "generation": 8,
+    "groups": [
+      {
+        "id": "group_a",
+        "admin_user_id": "admin_26",
+        "name": "主线路",
+        "mode": "public",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_a",
+            "source_name": "源一",
+            "name": "东京节点",
+            "protocol": "vless",
+            "server": "example.test",
+            "port": 443,
+            "uri": "vless://node-a@example.test:443",
+            "tier": null
+          }
+        ]
+      }
+    ]
   },
   "notes": [
-    "与 H1-01 内容不同的 generation；generation 纳入 H1，因此摘要输入必须变化。"
+    "与 H1-01 仅 generation 不同；generation 纳入 H1，因此规范化输入应不同。"
   ]
 }
