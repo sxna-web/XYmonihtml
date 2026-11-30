@@ -20,12 +20,12 @@
           {
             "id": "node_u",
             "source_name": null,
-            "name": "",
-            "protocol": null,
-            "server": null,
-            "port": null,
-            "uri": "custom://路径/%2f",
-            "tier": null
+            "name": "é 星跃 🚀",
+            "protocol": "vless",
+            "server": "example.test",
+            "port": 443,
+            "uri": "vless://node-u@example.test:443?type=ws&path=%2f#e%CC%81%20%E6%98%9F%E8%B7%83%20%F0%9F%9A%80",
+            "tier": "free"
           }
         ]
       }
