@@ -167,6 +167,18 @@ def main() -> int:
     bad["input"]["groups"][0]["nodes"][0]["uri"] = None
     expect_rejected(hash_validator, "H1 null node URI", bad)
 
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["name"] = ""
+    expect_rejected(hash_validator, "H1 blank node name", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["protocol"] = ""
+    expect_rejected(hash_validator, "H1 blank node protocol", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["server"] = ""
+    expect_rejected(hash_validator, "H1 blank node server", bad)
+
     h3 = load(BASE / "hash-vectors/pending/H3-01.json")
     bad = copy.deepcopy(h3)
     bad["input"]["node_id"] = "node_should_not_exist_for_group_tombstone"
@@ -192,7 +204,7 @@ def main() -> int:
 
     print("Draft 2020-12 meta-schema: PASS (2 schemas)")
     print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 15)")
-    print("Negative schema mutation checks: PASS (11/11)")
+    print("Negative schema mutation checks: PASS (14/14)")
     print("Negative H1 semantic checks: PASS (4/4)")
     print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
     return 0
