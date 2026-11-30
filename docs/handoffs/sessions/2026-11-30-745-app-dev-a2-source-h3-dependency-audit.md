@@ -35,3 +35,8 @@ H3 BLOCKED / NOT FROZEN。没有写删除代码、没有新增Room migration。�
 
 ## 下一批
 第746批核对Worker event_id唯一性/ACK幂等契约；设计Chain raw BLOB scanner与严格Kryo decoder；设计SelectionCoordinator覆盖全部写入路径；形成schema 11最小迁移草案和回滚/测试计划，不执行迁移。
+
+
+## 补充核验｜Worker event_id唯一性
+
+继续读取候选Worker HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679对应的Worker.js blob 5d766c2d9c4901aa894839a6645096f1bd6de9b8及候选DDL blob 6fd62f714d28aa867a55d98aa3f44a57b13db23e。Worker newId()使用crypto.randomUUID().replace(/-/g, "")，目录event producers使用newId()；候选DDL的app_admin_catalog_events以event_id为全局主键，ACK以(device_id,event_id)为主键并以event_id/admin/generation复合外键绑定。因此Room的(deviceId,eventId)主键与候选Worker生成方式相符，先前PK admin维度疑点降级为需测试验证，不列为硬阻塞。ACK handler仍INSERT OR IGNORE且不比较已存result_hash，异hash重放成功响应风险仍存在。补充核验为静态读取，未运行Worker/SQLite/D1测试，未修改业务代码或DDL。
