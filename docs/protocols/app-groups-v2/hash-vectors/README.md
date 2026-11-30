@@ -64,3 +64,13 @@
 - 新增H1-06（排序基准）与H1-07（完全相同语义数据，仅groups、nodes、card_ids、entitlement_ids数组顺序反转）。
 - 两个fixture均保持`pending_cross_implementation`与`canonicalization_version=null`；预期canonical bytes应相同，但在APP/Worker独立canonicalizer完成前不填写expected bytes/SHA。
 - 官方Schema validator fixture总数从8项H1/H3调整为10项H1/H3（7项H1 + 3项H3），H2仍7项。
+
+
+### H1-06/H1-07 双端验证结果
+
+- 状态：`verified`（仅这两个vector；H1整体仍NOT FROZEN）。
+- APP Run #112 `46458920500`：H1 canonicalizer 7项JUnit全部通过；两份vector输出的canonical bytes各1860个hex字符（930 bytes）。
+- Worker Run #49 `46458202100`：H1 canonicalizer 10项Node tests全部通过。
+- 两端H1-06与H1-07 canonical bytes hex逐字节完全相同，且SHA-256一致：`832bc9d048c84b04dc95d424c188729bb52d2fbb778d9b9d72cf35b302946290`。
+- 已在H1-06/H1-07写入相同expected_canonical_bytes_hex/expected_sha256，canonicalization_version=`h1-jcs-v1`，并记录APP/Worker commit、source path、test path、test name、verified_at。
+- 官方schema/fixture validator仍需在本轮verified fixture更新后再跑一次；APP/Worker候选CI也需在新增golden assertions后再次通过，方可结束第772批。
