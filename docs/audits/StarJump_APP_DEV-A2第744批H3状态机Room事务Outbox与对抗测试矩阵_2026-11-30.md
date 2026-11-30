@@ -57,7 +57,7 @@
 - 修改：docs/protocols/app-groups-v2/README.md（增加第744批入口）。
 - 新增：docs/audits/StarJump_APP_DEV-A2第744批H3状态机Room事务Outbox与对抗测试矩阵_2026-11-30.md。
 - 新增：docs/handoffs/sessions/2026-11-30-744-app-dev-a2-h3-state-machine-room-outbox.md。
-- 待更新：总进度、最新AI接手卡。
+- 已更新：总进度与最新AI接手卡，并已执行GitHub read-back核对。
 
 ## 7. 变更影响、回滚与安全边界
 
