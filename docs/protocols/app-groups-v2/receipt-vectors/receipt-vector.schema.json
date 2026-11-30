@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StarJump APP Groups V2 H2 applied-generation receipt behavior vector",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "vector_id": {
+      "type": "string",
+      "pattern": "^H2-[A-Z0-9][A-Z0-9._-]*$"
+    },
+    "fixture_kind": {
+      "const": "H2_RECEIPT_BEHAVIOR"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending_cross_implementation",
+        "verified"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "description": "Receipt state and attempted applied-generation tuple; no independent H2 digest.",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "admin_user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "prior_receipt": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "device_id",
+        "admin_user_id",
+        "generation",
+        "snapshot_hash"
+      ]
+    },
+    "expected_behavior": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "accept_new_receipt",
+            "idempotent_noop",
+            "isolated_new_receipt",
+            "conflict_same_generation_different_hash",
+            "reject_generation_regression"
+          ]
+        },
+        "stored_generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "stored_snapshot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "must_not_overwrite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "result",
+        "stored_generation",
+        "stored_snapshot_hash",
+        "must_not_overwrite"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "implementation": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "Worker"
+            ]
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "source_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "test_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "test_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "implementation",
+          "commit_sha",
+          "source_path",
+          "test_path",
+          "test_name",
+          "verified_at"
+        ]
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "vector_id",
+    "fixture_kind",
+    "status",
+    "input",
+    "expected_behavior"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "minItems": 2,
+            "allOf": [
+              {
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "implementation": {
+                      "const": "APP"
+                    }
+                  },
+                  "required": [
+                    "implementation"
+                  ]
+                },
+                "minContains": 1
+              },
+              {
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "implementation": {
+                      "const": "Worker"
+                    }
+                  },
+                  "required": [
+                    "implementation"
+                  ]
+                },
+                "minContains": 1
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
