@@ -121,11 +121,14 @@ Room事务开始后重新读取本device、目标admin scope的group/node map和
 - Coordinator目前由调用方传入deviceId，没有统一device identity provider。
 - SagerDatabase与PublicDatabase均使用Room multi-instance invalidation；它不是SharedPreferences跨进程原子get-or-create，也不是两个数据库之间的跨库事务。
 
-建议：
-- 将PublicDatabase现有KeyValuePair表作为device identity权威存储，新增DAO级事务化get-or-create：先查固定key；不存在时INSERT IGNORE候选UUID；再读回唯一获胜值。
-- 将旧SharedPreferences device_id迁移为候选值，数据库读回值为唯一权威；再镜像回旧prefs以兼容旧UI。必须保证并发首次初始化只生成一个最终ID。
-- KeyValuePair为既有表、PublicDatabase当前version=1；该方案可只增加DAO方法，不必新增表/字段/migration，但必须通过多进程/并发Room测试后才可采用。
-- 不允许每个Worker/Activity各自生成deviceId，不允许将临时空值当作FREE-only device。
+初始评估曾建议使用PublicDatabase现有KeyValuePair表，但进一步核对BackupFragment后撤回该方案：当前自定义设置备份会导出全部KeyValuePair，设置导入会reset整个KeyValuePair表；若把deviceId放入该表，会被备份复制到其他设备或在设置导入时删除，可能造成设备身份共享/轮换。
+
+修订后的建议：
+- 将deviceId权威值存放在context.noBackupFilesDir下的AtomicFile中；使用独立lock文件的FileChannel.lock跨进程串行化首次创建，并使用AtomicFile保证崩溃安全写入。
+- ActivationActivity原SharedPreferences device_id仅作为一次性迁移候选和兼容镜像；文件存在后以noBackupFilesDir值为唯一权威。
+- noBackupFilesDir不进入Android Auto Backup；仓库backup_rules.xml/full-backup-content仅显式包含数据库文件，不包含SharedPreferences，因此该设备ID不会随自定义JSON设置备份或Android数据库备份复制到其他设备。
+- DB/file lock不可用、现存identity文件损坏或ID格式错误时整体fail closed，不得生成第二个ID继续请求。
+- 不允许每个Worker/Activity各自生成deviceId，不允许将临时空值当作FREE-only device；真实多进程并发仍需Room/设备级instrumentation或多进程测试验证。
 
 ## 5. 旧备份恢复策略选择（待确认，不能擅自实施）
 
@@ -182,3 +185,10 @@ Room事务开始后重新读取本device、目标admin scope的group/node map和
 3. 对旧profile backup恢复策略A/B取得明确决策；未确认前保持profile import guard设计，不改行为。
 4. H1 profile仍未冻结；继续完成canonicalization双端证据核查，不能先写H2/ACK。
 5. 完成上述准备与独立评审后，才进入Room原子apply实现。
+
+
+## 第777批补充修订｜Device identity存储位置（2026-12-01）
+
+进一步读取app/src/main/res/xml/backup_rules.xml、backup_descriptor.xml和BackupFragment后，撤回PublicDatabase KeyValuePair方案：该表会被自定义设置备份全量导出/重置，不能作为跨设备安全device identity authority。
+
+第778批候选已改为noBackupFilesDir AtomicFile + cross-process FileChannel lock；旧SharedPreferences只作为一次性迁移候选/镜像。该方案不新增Room schema；仍须等待Run #170及后续真实多进程测试，未验收前不得宣称跨进程实测通过。
