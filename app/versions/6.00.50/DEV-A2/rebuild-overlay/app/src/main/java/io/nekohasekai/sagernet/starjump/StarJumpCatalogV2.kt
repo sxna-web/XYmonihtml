@@ -192,7 +192,7 @@ data class StarJumpCatalogV2(
         private fun JsonObject.stringList(k: String): List<String> {
             val values = array(k).mapIndexed { i, e ->
                 require(e.isJsonPrimitive && e.asJsonPrimitive.isString) { "$k[$i] must be string" }
-                e.asString.also { require(it.isNotBlank()) }
+                e.asString.also { require(idPattern.matches(it)) { "$k[$i] must be a valid ID" } }
             }
             require(values.size == values.toSet().size) { "$k contains duplicates" }; return values
         }
