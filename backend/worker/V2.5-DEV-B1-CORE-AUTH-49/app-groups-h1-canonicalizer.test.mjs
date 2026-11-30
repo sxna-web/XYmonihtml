@@ -92,6 +92,9 @@ test("rejects invalid and duplicate card/entitlement IDs", async () => {
   const invalid = structuredClone(base);
   invalid.groups[0].card_ids = ["bad id"];
   assert.throws(() => canonicalizeH1Catalog(invalid));
+  const trailingLineBreak = structuredClone(base);
+  trailingLineBreak.groups[0].card_ids = ["card_a\\n"];
+  assert.throws(() => canonicalizeH1Catalog(trailingLineBreak));
   const duplicate = structuredClone(base);
   duplicate.groups[0].entitlement_ids.push(duplicate.groups[0].entitlement_ids[0]);
   assert.throws(() => canonicalizeH1Catalog(duplicate));
