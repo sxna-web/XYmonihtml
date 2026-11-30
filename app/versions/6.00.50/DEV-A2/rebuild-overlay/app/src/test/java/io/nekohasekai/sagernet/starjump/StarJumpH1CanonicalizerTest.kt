@@ -217,6 +217,27 @@ class StarJumpH1CanonicalizerTest {
     }
 
     @Test
+    fun acceptsMaximumSafeGenerationAndNullableMinimumMaximumPorts() {
+        val original = catalog("H1-06")
+        val group = original.groups.first()
+        val node = group.nodes.first()
+        val maxGeneration = original.copy(
+            generation = 9_007_199_254_740_991L,
+            groups = listOf(group.copy(nodes = listOf(node.copy(port = null))))
+        )
+        val canonical = String(StarJumpH1Canonicalizer.canonicalBytes(maxGeneration), Charsets.UTF_8)
+        assertTrue(canonical.contains("\"generation\":9007199254740991"))
+        assertTrue(canonical.contains("\"port\":null"))
+
+        listOf(1, 65535).forEach { port ->
+            val boundary = original.copy(
+                groups = listOf(group.copy(nodes = listOf(node.copy(port = port))))
+            )
+            StarJumpH1Canonicalizer.canonicalBytes(boundary)
+        }
+    }
+
+    @Test
     fun rejectsMoreThanOneFreeGroupForAnAdministrator() {
         val original = catalog("H1-05")
         val freeGroup = original.groups.single()
