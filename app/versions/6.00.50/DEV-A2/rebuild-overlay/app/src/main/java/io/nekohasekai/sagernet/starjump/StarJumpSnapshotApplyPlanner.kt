@@ -78,12 +78,7 @@ internal object StarJumpSnapshotApplyPlanner {
                 require(group.adminUserId == catalog.adminUserId && groupIds.add(group.id)) {
                     "STARJUMP_APPLY_GROUP_IDENTITY_INVALID"
                 }
-                require(group.name.isNotBlank() &&
-                    (group.protocol == null || group.protocol.isNotBlank()) &&
-                    (group.server == null || group.server.isNotBlank()) &&
-                    (group.port == null || group.port in 1..65535)) {
-                    "STARJUMP_APPLY_NODE_METADATA_INVALID"
-                }
+                require(group.name.isNotBlank()) { "STARJUMP_APPLY_GROUP_METADATA_INVALID" }
                 val groupKey = GroupKey(catalog.adminUserId, group.id)
                 require(incomingGroupKeys.add(groupKey)) { "STARJUMP_APPLY_DUPLICATE_GROUP" }
 
@@ -93,9 +88,12 @@ internal object StarJumpSnapshotApplyPlanner {
                 val plannedNodes = parsed.map { item ->
                     val key = NodeKey(catalog.adminUserId, group.id, item.remote.id)
                     require(incomingNodeKeys.add(key)) { "STARJUMP_APPLY_DUPLICATE_NODE" }
-                    require(item.remote.name == null || item.remote.name.isNotBlank()) {
-                        "STARJUMP_APPLY_NODE_METADATA_INVALID"
-                    }
+                    require(
+                        (item.remote.name == null || item.remote.name.isNotBlank()) &&
+                        (item.remote.protocol == null || item.remote.protocol.isNotBlank()) &&
+                        (item.remote.server == null || item.remote.server.isNotBlank()) &&
+                        (item.remote.port == null || item.remote.port in 1..65535)
+                    ) { "STARJUMP_APPLY_NODE_METADATA_INVALID" }
                     PlannedNode(item.remote, item.bean)
                 }
                 plannedGroups += PlannedGroup(group, plannedNodes)
