@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         StarJumpAdminSyncStateEntity::class, StarJumpPendingTombstoneEntity::class,
         StarJumpAckOutboxEntity::class
     ],
-    version = 10,
+    version = 11,
     autoMigrations = [
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
@@ -40,7 +40,7 @@ abstract class SagerDatabase : RoomDatabase() {
         val instance by lazy {
             SagerNet.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .setJournalMode(JournalMode.TRUNCATE)
                 .allowMainThreadQueries()
                 .enableMultiInstanceInvalidation()
@@ -150,6 +150,14 @@ abstract class SagerDatabase : RoomDatabase() {
                 )""")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_deviceId_adminUserId_generation ON starjump_ack_outbox(deviceId, adminUserId, generation)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_deviceId_status_updatedAt ON starjump_ack_outbox(deviceId, status, updatedAt)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Preserve pending ACK rows; null means legacy evidence must not be sent
+                // until a later protocol implementation has frozen and persisted exact bytes.
+                database.execSQL("ALTER TABLE starjump_ack_outbox ADD COLUMN canonicalAckBytes BLOB")
             }
         }
 
