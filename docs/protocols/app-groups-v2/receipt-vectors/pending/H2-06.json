@@ -1,0 +1,22 @@
+{
+  "vector_id": "H2-06",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "snapshot_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "prior_receipt": null,
+    "simulate_room_transaction_failure": true
+  },
+  "expected_behavior": {
+    "result": "transaction_rollback_no_receipt_no_ack",
+    "must_not_overwrite": true,
+    "receipt_persisted": false,
+    "ack_sent": false
+  },
+  "notes": [
+    "Room完整快照事务失败/回滚；不得写入H2回执，也不得发送applied_generations ACK。"
+  ]
+}
