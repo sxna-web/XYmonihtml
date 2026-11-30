@@ -83,6 +83,16 @@ class StarJumpCatalogV2Test {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsDecimalIntegerLexeme() {
+        StarJumpCatalogV2.parseResponse(response(generation = "7.0"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsExponentIntegerLexeme() {
+        StarJumpCatalogV2.parseResponse(response(generation = "7e0"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsFractionalPort() {
         StarJumpCatalogV2.parseResponse(response(port = "443.5"))
     }
