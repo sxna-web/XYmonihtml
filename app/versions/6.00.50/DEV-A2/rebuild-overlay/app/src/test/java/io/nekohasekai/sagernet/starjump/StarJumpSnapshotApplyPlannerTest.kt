@@ -97,6 +97,15 @@ class StarJumpSnapshotApplyPlannerTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsSpecificSocksProtocolAliasMismatch() {
+        val inconsistent = StarJumpCatalogV2.RemoteNode(
+            "node_01", null, "node_01", "socks5", "127.0.0.1", 1080,
+            "socks4://127.0.0.1:1080#node_01", null
+        )
+        build(snapshot(groups = listOf(group(nodes = listOf(inconsistent)))))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsPortMetadataThatDisagreesWithParsedUri() {
         val inconsistent = node("node_01", "socks5://127.0.0.1:1081#node_01")
         build(snapshot(groups = listOf(group(nodes = listOf(inconsistent)))))
