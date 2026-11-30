@@ -59,3 +59,11 @@
 - H3首次处理若精确remote mapping缺失，不应仅凭缺失新生成already_absent成功ACK；推荐blocked_by_mapping_conflict。
 - P1 parser仍缺JS safe integer边界。
 - 详见：docs/audits/StarJump_APP_DEV-A2第751批H1H2H3字段白名单评审与协议内部一致性审计_2026-11-30.md。H1/H2/H3仍BLOCKED / NOT FROZEN。
+
+
+## 第752批协议决策落实
+
+- H2定义为应用回执(device_id/admin_user_id/generation/H1 snapshot_hash)，不独立生成H2 SHA；行为向量迁至docs/protocols/app-groups-v2/receipt-vectors/。
+- H3首次缺失精确remote mapping时blocked_by_mapping_conflict，不生成already_absent成功hash或ACK；已有terminal outbox仅原样重放。
+- H2 receipt fixtures与H1/H3 hash fixtures已分离；所有新旧有效向量仍pending，未完成双端实现验证。
+- 详见：docs/audits/StarJump_APP_DEV-A2第752批H2回执向量拆分与H3缺失映射FailClosed协议修订_2026-11-30.md。P2仍BLOCKED / NOT FROZEN。
