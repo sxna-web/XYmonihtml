@@ -121,6 +121,11 @@ data class StarJumpAckOutboxEntity(
     val canonicalAckBytes: ByteArray? = null
 )
 
+data class StarJumpRemoteOwnershipRows(
+    val groups: List<StarJumpRemoteGroupMapEntity>,
+    val nodes: List<StarJumpRemoteNodeMapEntity>
+)
+
 @Dao
 interface StarJumpDynamicCatalogDao {
     // Inserts never use SQLite REPLACE: REPLACE deletes the conflicting parent row first
@@ -160,6 +165,21 @@ interface StarJumpDynamicCatalogDao {
 
     @Query("SELECT * FROM starjump_remote_node_map WHERE deviceId = :deviceId AND adminUserId = :adminId AND remoteGroupId = :groupId ORDER BY remoteNodeId")
     fun nodesForGroup(deviceId: String, adminId: String, groupId: String): List<StarJumpRemoteNodeMapEntity>
+
+    /** Read all ownership rows for one device, independent of the current entitlement scope. */
+    @Query("SELECT * FROM starjump_remote_group_map WHERE deviceId = :deviceId ORDER BY adminUserId, remoteGroupId")
+    fun remoteGroupMapsForDevice(deviceId: String): List<StarJumpRemoteGroupMapEntity>
+
+    @Query("SELECT * FROM starjump_remote_node_map WHERE deviceId = :deviceId ORDER BY adminUserId, remoteGroupId, remoteNodeId")
+    fun remoteNodeMapsForDevice(deviceId: String): List<StarJumpRemoteNodeMapEntity>
+
+    /** Both ownership projections must come from one read transaction. */
+    @Transaction
+    fun ownershipRowsForDevice(deviceId: String): StarJumpRemoteOwnershipRows =
+        StarJumpRemoteOwnershipRows(
+            groups = remoteGroupMapsForDevice(deviceId),
+            nodes = remoteNodeMapsForDevice(deviceId)
+        )
 
     @Query("SELECT * FROM starjump_admin_sync_state WHERE deviceId = :deviceId AND adminUserId = :adminId LIMIT 1")
     fun syncState(deviceId: String, adminId: String): StarJumpAdminSyncStateEntity?
