@@ -4,7 +4,7 @@
 - 状态：**IMPLEMENTATION CONTRACT CANDIDATE / NOT FROZEN**
 - Profile主文档：`H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`（canonical profile语义以该文件为准；本文补充实现入口、测试覆盖与审计发现）。
 - 对应协议候选：`P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md`
-- 对应向量：`hash-vectors/pending/H1-01.json` 至 `H1-05.json`
+- 对应向量：`hash-vectors/pending/H1-01.json` 至 `H1-07.json`
 - 目的：把现有H1语义候选转换为APP与Worker可独立实现、可逐字节比较的实施契约。
 - 本文不批准H1冻结，不批准H2 receipt/ACK，不批准Room快照写入或H3 cleanup。
 
@@ -310,3 +310,13 @@ H1只有在以下全部完成后才可标记FROZEN：
 - 因此当前是canonicalizer/vector VERIFIED、preflight coordinator IMPLEMENTED、business sync/apply path NOT WIRED；H1 profile仍CANDIDATE / NOT FROZEN。
 - 当前候选协议职责仍是APP计算H1，Worker接受并持久化调用方hash；是否要求Worker.js重算必须由协议负责人明确，不擅自改变接口。
 - 本节不冻结协议、不授权Room业务写入、ACK、cleanup、真实D1或部署。
+
+
+## 14. 第780批H1职责边界复核（2026-12-01）
+
+- APP `StarJumpCatalogPreflight`从validated Planner plan生成每admin H1；receipt仍只在内存中，Coordinator无生产caller。
+- Worker独立`app-groups-h1-canonicalizer.mjs`由Node golden tests调用，但`Worker.js`没有import/调用；GET snapshot不返回H1。
+- Worker ACK只校验caller snapshot_hash格式、scope与generation并持久化；不重算canonical bytes。当前generation允许小于等于服务端generation，因此Worker不能仅凭当前目录重建历史generation hash。
+- **推荐职责边界（待项目负责人确认）：APP生成H1；Worker把H1作为opaque caller receipt持久化；Worker canonicalizer用于独立互操作测试，不在ACK运行时重算。** 该hash不构成服务端证明或授权凭证。
+- 若要求Worker重算，必须单独设计同代目录投影、generation一致性/CAS、并发更新、历史generation和旧客户端兼容，不在当前ACK路径临时增加调用。
+- H1仍CANDIDATE / NOT FROZEN；本节不授权Room写入、H2 ACK、H3 cleanup或部署。
