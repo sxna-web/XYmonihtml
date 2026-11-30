@@ -51,16 +51,28 @@ object StarJumpApi {
         return code to text
     }
 
-    /** Shared transport contract: credentials stay in JSON body, never in URL query strings. */
-    internal fun credentialsBody(deviceId: String, tokens: List<String>): JSONObject {
+    /** Pure validated credential envelope; unit tests do not depend on Android's mocked org.json. */
+    internal data class BodyCredentials(
+        val transportVersion: Int,
+        val deviceId: String,
+        val tokens: List<String>
+    )
+
+    internal fun bodyCredentials(deviceId: String, tokens: List<String>): BodyCredentials {
         require(Regex("^[A-Za-z0-9_-]{8,80}$").matches(deviceId)) { "INVALID_DEVICE_ID" }
         require(tokens.size <= 100 && tokens.all { it.isNotBlank() && it.length <= 200 }) {
             "INVALID_ENTITLEMENT_TOKENS"
         }
+        return BodyCredentials(1, deviceId, tokens.distinct())
+    }
+
+    /** Serialize credentials only into JSON request bodies, never URL query strings. */
+    private fun credentialsJson(deviceId: String, tokens: List<String>): JSONObject {
+        val credentials = bodyCredentials(deviceId, tokens)
         return JSONObject()
-            .put("transport_version", 1)
-            .put("device_id", deviceId)
-            .put("tokens", JSONArray(tokens.distinct()))
+            .put("transport_version", credentials.transportVersion)
+            .put("device_id", credentials.deviceId)
+            .put("tokens", JSONArray(credentials.tokens))
     }
 
     fun redeem(base: String, code: String, deviceId: String): RedeemResult {
@@ -103,7 +115,7 @@ object StarJumpApi {
     /** Worker49 schema v2 snapshot via body credential transport v1. */
     fun groups(base: String, deviceId: String, tokens: List<String>): CatalogResult {
         return try {
-            val body = credentialsBody(deviceId, tokens).put("schema_version", 2)
+            val body = credentialsJson(deviceId, tokens).put("schema_version", 2)
             val (status, text) = open("$base/api/app/groups/snapshot", "POST", body.toString())
             if (status != 200) {
                 val error = runCatching { JSONObject(text).optString("error", "目录同步失败") }.getOrDefault("目录同步失败")
@@ -143,7 +155,7 @@ object StarJumpApi {
                     .put("generation", item.generation)
                     .put("result_hash", item.resultHash))
             }
-            val body = credentialsBody(deviceId, tokens)
+            val body = credentialsJson(deviceId, tokens)
                 .put("schema_version", 2)
                 .put("applied_generations", appliedJson)
                 .put("acks", acksJson)
