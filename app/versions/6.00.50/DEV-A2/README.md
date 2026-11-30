@@ -82,3 +82,12 @@
 - 此Artifact是DEV-A2源码ZIP/PATCH，不是APK；没有执行真机安装、Room instrumentation、真实D1或APP↔Worker生产端到端验证。
 - 第776批新增显式remote ownership只读DAO projection/store与Coordinator接线；无Entity/字段/索引/migration变化，Room schema保持v11。
 - 下一阶段先完成Room原子应用影响分析、备份导入/恢复兼容策略、事务故障注入与回滚计划；未经独立审查不写Room业务数据。H1仍CANDIDATE / NOT FROZEN；H2 ACK/H3 cleanup未开始。
+
+
+## 第777批｜Room原子应用与备份恢复设计（2026-12-01）
+
+- 设计报告：docs/audits/StarJump_APP_DEV-A2第777批Room原子应用事务边界与备份恢复兼容设计_2026-12-01.md。
+- 第776批ownership loader已通过Run #157；93项JUnit全部通过，Room/KSP、Release compile与source/patch round-trip成功。
+- Room原子apply尚未实现。H1 profile仍CANDIDATE / NOT FROZEN；不得写Room业务数据/H2 ACK。
+- 旧profile backup import会reset proxy tables并级联删除remote maps；恢复策略A/B待确认。禁止按name/URI重新认领。
+- 下一步先实现统一device identity provider与完整只读ownership snapshot，保持不写Room业务数据。
