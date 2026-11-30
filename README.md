@@ -63,3 +63,14 @@ GitHub Actions run 46184869195 已完成且结论 success，Artifact ID 15279088
 - 最新会话记录：[第664批 DEV-A2](docs/handoffs/sessions/2026-11-29-664-app-dev-a2-dynamic-sync.md)。
 - Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` 的 Actions #270 有 140 项集成测试通过；未合并 main、未部署、未写真实 D1。
 - DEV-A2 尚未完成完整 Android Gradle 构建、真机迁移/安装测试，不是发布 APK。下一步先核验用户上传的 DEV-A2 文件，再运行 Android 构建。
+
+
+## 2026-11-30｜DEV-A2 第761批候选重建与 APP body transport
+
+- APP 候选分支：`feature/starjump-app-dev-a2-rebuild`；当前代码基线 commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`。
+- Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`；body credential transport v1、H2/H3 immutable receipt guards 的隔离 CI 已通过。
+- APP Room v11：增加 ACK canonical bytes BLOB 与 H2/H3 持久化 DAO 基础；APP API 层已提供 groups snapshot POST、ACK POST、links POST body transport v1。
+- DEV-A2 Run `46422188244` SUCCESS：Kotlin unit tests、Release Kotlin compile、Room v11 Schema、patch apply/round-trip、ZIP integrity 与 SHA256 全部通过。
+- 最新 Artifact：`StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`，ID `15378628805`。源码 ZIP SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`；patch SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`。
+- **此工件是源码 ZIP + patch + checksums，不是 APK。** 仍未完成 APP 快照应用事务/LKG、H2 真实提交后发送、H3 24h 清理与 WorkManager ACK 重放、真机/Room instrumentation/真实 APP↔Worker 联测。
+- 不要求用户下载或重新上传当前候选文件；不 merge/cherry-pick main、不部署、不执行真实 D1 操作。
