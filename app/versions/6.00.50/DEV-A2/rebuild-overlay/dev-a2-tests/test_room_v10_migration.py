@@ -52,7 +52,7 @@ class RoomV10MigrationTests(unittest.TestCase):
                 VALUES(?, 'event-shared', 'admin-A', 5, 'group', 'group-A', 10, 20, 'pending', 10)""", (device,))
             db.execute("""INSERT INTO starjump_ack_outbox
                 (deviceId,eventId,adminUserId,generation,resultHash,canonicalizationVersion,cleanupOutcomeJson,attempts,status,createdAt,updatedAt)
-                VALUES(?, 'event-shared', 'admin-A', 5, 'a'*64, 1, '{}', 0, 'pending', 10, 10)""", (device,))
+                VALUES(?, 'event-shared', 'admin-A', 5, ?, 1, '{}', 0, 'pending', 10, 10)""", (device, "a" * 64))
         self.assertEqual(2, db.execute("SELECT count(*) FROM starjump_pending_tombstones WHERE eventId='event-shared'").fetchone()[0])
         self.assertEqual(2, db.execute("SELECT count(*) FROM starjump_ack_outbox WHERE eventId='event-shared'").fetchone()[0])
 
