@@ -1680,3 +1680,20 @@
 - 报告创建 commit：`a421e32a6b2c0d3f73206d5e0bcde828f6f7f766`；read-back blob：`cdc9450f63cf84cffeda9bc5207c176fcf8745ef`。
 - 会话记录更新 commit：`7d29f8b6af534675b59b2774d1309322ffade20a`。
 - 开发进度本批归档更新 commit：`1c527d475abe918e3c241d276e767417f4fd1c9e`。
+
+
+---
+
+## 第717批最新接手更新｜Owner-transfer D1参数上限与H2/H3契约细化（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第717批owner-transfer精确SQL与H2H3结果契约审计_2026-11-30.md`；commit `7ae2d4ae22a2342cee975948e1e6aad35132b68b`。
+- 会话：`docs/handoffs/sessions/2026-11-30-717-worker49-owner-transfer-sql-and-ack-contract.md`；commit `79871056b541b66151fb00756b2cf6d80b6bf094`。
+- main起始HEAD：`b550a0fe9dca75ad6c043206f1002779c9001e29`；candidate HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`；compare diverged，ahead 894 / behind 611，merge base `665c978e4e8d847d6700217175187e3c5a5c7c52`。禁止整体merge。
+- **新D1 bind阻断：**owner-transfer首条CAS参数量`10+8E+5M`，可能超过D1每条SQL 100参数限制；必须使用固定数量JSON snapshot bind+count/anti-join精确比较。
+- 双边owner refresh单batch语句序列与generation trigger逐条顺序已细化；batch无公开固定statement数量上限，但受单条参数/SQL/字符串大小、30秒请求时限和Worker CPU/内存约束。
+- user group PUT/member POST/source attach/activated-card disable四个竞态已有最小补丁设计，未实施。
+- H2/H3使用新候选migration 003专用RAISE trigger提供稳定冲突marker；H3使用精确ON CONFLICT DO NOTHING；按D1 batch结果index/meta.changes统计insert/replay。APP DTO不可读时不改变旧ack_count语义。
+- DEV-A2 canonicalizer、H3 result持久化字段及跨进程重启同hash重放仍未证明。不得启用异hash409或猜算法。
+- 本批只读审查/设计；未改业务源码/DDL/API/test/workflow；未执行SQL/测试/Miniflare；未连接真实D1；未改Secrets/bindings；未cherry-pick/merge/部署。
+- 开发进度更新commit：`103822e2e300267fefd45f8106487cf17e047795`。
+- **第718批：**JSON CAS逐占位符/绑定数量审计；migration 003 trigger草案和SQLite fixture设计；四竞态补丁剩余边界；main最小移植清单。Batch77 default-deny不变。
