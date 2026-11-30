@@ -474,3 +474,9 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Schema validation workflow最终修正commit：`867ed4ed0711ac079bcf1a0d107ea6c0d9c7b27c`，已移除pip cache配置；blob `94d1174cb54bdc878906d53a0c9d86ad884af0a5`已read-back。
 - 官方validator实际Actions执行尚未取得run/job/log，继续标记PENDING。不要将workflow存在等同验证通过。
 - 下一步先核实Actions实际run；再对Worker H2同代异hash/H3异hash保护设计隔离候选测试，不改生产/真实D1。
+
+## 第756批续接｜Worker H2/H3冲突保护候选测试契约
+- 报告：docs/audits/StarJump_APP_DEV-A2第756批Worker-H2H3冲突保护候选测试契约审计_2026-11-30.md；会话：docs/handoffs/sessions/2026-11-30-756-app-dev-a2-worker-h2-h3-conflict-test-contract.md。
+- Worker候选HEAD 69e6d87861c065d03075be92b98b7bd32f7e8679。H2同代异hash覆盖风险、H3 INSERT OR IGNORE异hash静默成功风险仍存在；现有SQLite测试没有候选DDL异hash保护证明。
+- 已形成H2/H3 DDL/handler/batch原子性/并发测试契约；仅文档，不是实现或通过结果。
+- 下一步先取得Schema validation workflow实际Actions run/job/log；若未运行需解决。APP-GROUP-SYNC-003及候选handler修改需单独授权，不能触碰真实D1。H3 cleanup继续BLOCKED。
