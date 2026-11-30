@@ -288,3 +288,11 @@ H1只有在以下全部完成后才可标记FROZEN：
 - H1-01..05仍未完成各自双端golden bytes证据；MAX_SAFE合法上界、port null/边界、FREE/NFD/percent-encoded URI等仍需形成完整向量与跨端比较。
 - H1 canonicalizer尚未接入完整业务链：无Groups snapshot -> Planner -> Room单事务 -> H2 receipt/outbox -> ACK的调用链；不得因此推进Room/H2/ACK。
 - H1 profile仍NOT FROZEN；H3 cleanup仍BLOCKED。
+
+
+### 12.5 主分支协议验证与归档
+
+- H1-06/H1-07 fixture evidence已刷新为APP最终验证HEAD `976e91ff1f074ae6011df16d95ed1189f0e38f6f`与Worker最终验证HEAD `6abd6241b7310377bd43d091b2a6b79b9b0a9a3e`。
+- 主分支Schema/fixture Run #47 `46463465755`、Run #48 `46463642396`均SUCCESS。
+- 第772批报告：`docs/audits/StarJump_APP_DEV-A2第772批H1双端Canonicalizer实现_排列向量验证与Unicode空白一致性CI验收_2026-12-01.md`；会话：`docs/handoffs/sessions/2026-12-01-772-h1-dual-canonicalizer-whitespace-ci.md`。
+- H1整体仍NOT FROZEN；H1-01..05 pending；APP/Worker业务调用链仍未接入canonicalizer。
