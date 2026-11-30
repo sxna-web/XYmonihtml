@@ -39,6 +39,17 @@ internal object StarJumpRemoteNodeParser {
         require(uri.isNotBlank() && uri == uri.trim() && uri.none { it.isWhitespace() }) {
             "STARJUMP_NODE_URI_INVALID"
         }
+        val supported = uri.startsWith("sn://") ||
+            uri.startsWith("socks://") || uri.startsWith("socks4://") ||
+            uri.startsWith("socks4a://") || uri.startsWith("socks5://") ||
+            uri.startsWith("http://") || uri.startsWith("https://") ||
+            uri.startsWith("vmess://") || uri.startsWith("vless://") ||
+            uri.startsWith("trojan://") || uri.startsWith("trojan-go://") ||
+            uri.startsWith("ss://") || uri.startsWith("naive+") ||
+            uri.startsWith("hysteria://") || uri.startsWith("hysteria2://") ||
+            uri.startsWith("hy2://") || uri.startsWith("tuic://") ||
+            uri.startsWith("anytls://")
+        require(supported) { "STARJUMP_NODE_URI_UNSUPPORTED" }
         val bean = try {
             when {
                 uri.startsWith("sn://") -> parseUniversal(uri)
@@ -53,8 +64,7 @@ internal object StarJumpRemoteNodeParser {
                 uri.startsWith("hysteria://") -> parseHysteria1(uri)
                 uri.startsWith("hysteria2://") || uri.startsWith("hy2://") -> parseHysteria2(uri)
                 uri.startsWith("tuic://") -> parseTuic(uri)
-                uri.startsWith("anytls://") -> parseAnytls(uri)
-                else -> throw IllegalArgumentException("STARJUMP_NODE_URI_UNSUPPORTED")
+                else -> parseAnytls(uri)
             }
         } catch (_: Exception) {
             // Never propagate parser messages: some libraries include the input URI.
