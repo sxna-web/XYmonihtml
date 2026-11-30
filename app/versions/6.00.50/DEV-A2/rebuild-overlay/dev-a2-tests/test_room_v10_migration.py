@@ -9,6 +9,11 @@ class RoomV10MigrationTests(unittest.TestCase):
         source = Path("app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt").read_text()
         self.assertIn("version = 10", source)
         self.assertIn("MIGRATION_9_10", source)
+        entity_source = Path("app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt").read_text()
+        self.assertNotIn("OnConflictStrategy.REPLACE", entity_source)
+        self.assertIn("OnConflictStrategy.ABORT", entity_source)
+        self.assertIn("@Update", entity_source)
+        self.assertIn("WHERE deviceId = :deviceId AND adminUserId = :adminId", entity_source)
         migration = source.split("val MIGRATION_9_10", 1)[1].split("val groupDao", 1)[0]
         statements = re.findall(r'database\.execSQL\("""(.*?)"""\)', migration, re.S)
         statements += re.findall(r'database\.execSQL\("((?:[^"\\\\]|\\\\.)*)"\)', migration)
