@@ -57,3 +57,5 @@
 - APP 候选分支 `feature/starjump-app-dev-a2-rebuild` 在 commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57` 增加 body transport v1 API。
 - Worker 对应 body transport handler 的集成测试在 Worker Auth49 run `46419243897`、Schema run `46419244006` 均 PASS；APP DEV-A2 run `46422188244` Kotlin tests、Release Kotlin compile、patch round-trip 均 PASS。
 - APP API methods 已提供 groups snapshot / ACK / links POST；groups 与 ACK 尚未连接 Room 事务、LKG、H2/H3 cleanup/outbox worker，因此端到端同步仍 BLOCKED。
+
+- FREE-only compatibility: body credential parser permits an empty token array while preserving strict validation for each supplied token. This is required because a device with a valid per-admin FREE grant may have no card entitlement token; server-side completeness checks still reject an empty/incomplete token set whenever device-bound card entitlements exist. Integration test verifies POST snapshot returns the FREE catalog for that case. Worker runs `46423919477` (handler/syntax) and `46423919502` (SQLite schema) both **SUCCESS**.
