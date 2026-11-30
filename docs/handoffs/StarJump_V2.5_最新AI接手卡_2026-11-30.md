@@ -171,3 +171,21 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - P3 快照事务/LKG/H2 网络回执：NOT IMPLEMENTED。
 - P4 H3 清理/持久 outbox/WorkManager 重放：NOT IMPLEMENTED。
 - 真机、Room instrumentation、正式 APK、真实 APP↔Worker staging 联测：NOT VERIFIED。
+
+
+## 第762批续接｜Worker body transport 安全边界补强（2026-11-30）
+
+- Worker 分支 `feature/starjump-worker-dynamic-groups-ab` 最新实现 commit：`c271892d5b0032fb8c985f02ac93f12f539769d2`。
+- Worker Auth49 run `46424308154`、Schema run `46424308158` 均 **SUCCESS**。
+- body reader 强制 JSON Content-Type；snapshot/links 32 KiB、ACK 64 KiB，按流字节数与解码后字节数双重限制。
+- transport_version 必须为 JSON number 1；device_id/token 不 trim；空白值拒绝；token 精确去重；URL/body 混用返回 `CREDENTIAL_TRANSPORT_CONFLICT`。
+- Groups snapshot 和 ACK body 允许空 token list，以兼容无卡密的 FREE-only 设备；仍由服务端 FREE grant 授权。Links 保持至少一个 entitlement token，不允许 FREE grant 访问 Links。
+- 新增覆盖 FREE-only snapshot/ACK、links 空 token拒绝、32 KiB snapshot 与 64 KiB ACK body 上限等集成测试。
+- 该 FREE-only 空列表语义是对早期 transport draft 通用 token 1–100 条款的业务兼容细化，需回到协议候选文档评审；不能扩大 Links 权限。
+- Worker 与 APP 仍仅候选分支；没有真实 D1、生产 Worker 部署、Secrets 修改或 main merge。
+
+### 最新候选状态
+- APP 候选代码 commit：`82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`；APP Actions run `46422188244` SUCCESS，Kotlin tests、Release Kotlin compile、patch round-trip 与源码包校验通过。
+- APP 文档同步后的验证 run `46423298498` SUCCESS。
+- APP Artifact ID `15378628805`；source ZIP SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`；patch SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`。
+- 下一首要任务仍是 P2/H1/H2/H3 双端固定向量与完整快照事务/LKG；未冻结摘要算法前不得生成或提交 H1/H2/H3 hash。
