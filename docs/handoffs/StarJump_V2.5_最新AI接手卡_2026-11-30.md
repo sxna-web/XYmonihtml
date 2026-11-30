@@ -575,3 +575,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Room schema、Kotlin unit tests、Release Kotlin compile-only、DEV-A2源码/patch build及上传均成功。候选源码Artifact `15385065609`（2,283,966 bytes）不是APK；测试报告Artifact `15384945628`。
 - **下一步唯一主线：** 在APP候选分支实现纯内存snapshot apply plan及管理员/用户/设备/授权隔离、稳定ID唯一、节点URI一对一解析、元数据一致、整批fail-closed测试；仅生成plan，不写Room、不hash、不ACK、不cleanup。
 - H1双端profile与golden vectors冻结前不得生成hash或提交H2；H3 cleanup保持BLOCKED。继续禁止真实D1、生产SQL/PRAGMA、Secrets、部署、merge main、cherry-pick。
+
+
+## 第765批最新进度（2026-11-30）
+
+- APP候选分支：`feature/starjump-app-dev-a2-rebuild`；HEAD `8da306f4d222191fc463809fbc723dd37f158ccc`。
+- 第765批纯内存快照应用规划器及测试已进入候选构建；Run #73 `46429445019` / Job `141885003485` SUCCESS。
+- 报告：`docs/audits/StarJump_APP_DEV-A2第765批纯内存快照应用规划器与CI验证归档_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-765-app-snapshot-apply-planner-ci.md`。
+- 候选源码Artifact `15384532518`（2,288,837 bytes，非APK）；测试报告Artifact `15384712388`。
+- 规划器只生成内存plan，不写Room、不hash、不ACK、不cleanup；显式ownership保留，缺失映射不删除，整批失败关闭。
+- 下一步：核查planner所有输入约束与测试边界；明确H1 canonical JSON/JCS白名单、数字/字符串编码规则及APP/Worker双端golden vectors。H1冻结并双端逐字节一致后才进入Room事务/H2。
+- H1/H2继续BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED。严禁真实D1、生产SQL/PRAGMA、Secrets、部署、merge main或cherry-pick。
