@@ -2,6 +2,15 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
+## 第781批最新状态补充（Run #174诊断后）
+
+- 当前APP候选分支HEAD：`9e8f01888a09d7576f2f55966b84dc0e6dda6409`。
+- Run #174 / 46534288281最终FAIL原因为模拟器环境：默认`-accel off`时emulator拒绝软件CPU仿真，ADB设备不存在，instrumentation用例未执行；JVM tests与Release Kotlin compile均通过。
+- 已修正workflow，在模拟器步骤设置`ANDROID_I_WANT_MY_TCG: yes`以允许TCG软件仿真；Run #175 / 46536867437当前IN_PROGRESS，现已完成源码恢复、overlay、迁移测试、Room schema/KSP步骤正在执行，instrumentation步骤尚未开始。
+- Run #174诊断Artifact：15435160569（仅测试报告，不是源码包/APK）；源码/PATCH构建因instrumentation失败跳过。
+- 第781批报告、会话、DEV-A2 README和总进度已补记Run #174根因与Run #175重试。
+- 下一步：等待Run #175，重点检查模拟器是否成功启动以及三项Room instrumentation的真实结果；成功后核验源码/PATCH Artifact。不得将模拟器启动失败写成Room测试失败，也不得将未执行写成通过。
+
 ## 当前接手状态（第781批，优先于下方历史批次记录）
 
 - APP DEV-A2候选HEAD：67ec5790b37d14db3698a23c210357514c4074fc；Run #174 / 46534288281 IN_PROGRESS。
