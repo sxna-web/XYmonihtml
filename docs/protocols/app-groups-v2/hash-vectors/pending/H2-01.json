@@ -1,0 +1,15 @@
+{
+  "vector_id": "H2-01",
+  "hash_kind": "H2",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "notes": [
+    "H2 是 applied-generation receipt canonical bytes；snapshot_hash 指向 H1；H2 不另算 SHA。"
+  ]
+}
