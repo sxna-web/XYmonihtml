@@ -33,3 +33,12 @@
 - Room instrumentation、真机与APP↔Worker真实端到端。
 
 本目录候选不是发布APK。未完成上述验收前不得部署或发布。真实D1、Worker生产、Secrets和部署保持保护状态。
+
+
+## 第747批多进程/Chain源码核验补充
+
+- 已重新下载并校验P1 Artifact 15356875728；外层SHA 4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374、内层源码SHA 229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6一致。
+- Manifest确认多个组件运行在: bg进程，QuickToggleShortcut在: bg直接写selectedProxy；DataStore选择存于PublicDatabase，H3实体位于独立SagerDatabase。进程内Mutex不足。
+- schema10确认proxy_entities.chainBean为BLOB、type=8；ChainBean/AbstractBean完整格式与KryoConverter吞错缺陷详见第747批报告。
+- 第747批报告：docs/audits/StarJump_APP_DEV-A2第747批多进程选择竞态Chain严格解码与Room10字段实证审计_2026-11-30.md。
+- H3继续BLOCKED / NOT FROZEN；未修改业务代码或Room migration。
