@@ -74,3 +74,12 @@ workflow早期patch round-trip可能受Python测试产生的`__pycache__`影响�
 ## 8. 下一批第一优先
 
 核验Run `46370218000` 的job/steps/artifacts；先解决Kotlin/Room compiler或Gradle错误，生成候选DEV-A2 ZIP/PATCH仅限P1 overlay（如通过）。随后在P2协议冻结前，继续审查H1/H2/H3证据门槛；未冻结的hash算法不得进入代码。完整DEV-A2仍需继续分阶段实现。
+
+
+## 第736批补记｜Roomigrant注解遗漏发现与修复
+
+- 检查DEV-A1原始恢复源码时发现 `SagerDatabase.kt` 原有 `@GenerateRoomMigrations` 和Roomigrant 0.3.4依赖；第一版overlay覆盖该文件时未保留注解。
+- 已在overlay恢复注解与import；在Python迁移测试中增加静态断言，避免后续覆盖时再次丢失。
+- 提交：`2036251ac7eb4efa4a3591c83c0779f137bfa825`、`b811e30f3972676fdeb6fc60ce3ab7ed22ee808e`、`a11e5423dbafd7b6b0677c0f1c17f4259707d56c`。
+- 当前候选HEAD `a11e5423dbafd7b6b0677c0f1c17f4259707d56c`；最新Actions Run `46370814201` queued。之前Run `46370218000` 被concurrency取消，不能算成功或失败的源码验证。
+- 下一步等最新Run完成，重点看Roomigrant/KSP/Room compiler是否成功生成并校验schema。
