@@ -131,3 +131,14 @@ generation分配触发器在当前generation已达到MAX_SAFE_INTEGER时，先�
 - 最新Run #38汇总：adapter mock 15/15、Worker handler integration 173/173、SQLite-backed compatibility 6/6；总计194项通过，0失败/跳过。
 - Run #36 46452440643与Run #37 46452619506失败仅为测试断言没有匹配SQLite trigger的真实错误文本（catalog generation exhausted / applied generation exceeds catalog）；修正断言后Run #38通过，不是generation安全门禁失效。
 - Run #38为候选分支CI + Node内置SQLite/D1 API形状适配器，不代表真实Cloudflare D1、workerd或生产验证。未连接D1、未部署。
+
+
+## 10. Run #38补充验收（2026-11-30）
+
+第770批最终又增加了Worker真实SQLite D1-shape adapter边界回归：
+
+- Worker候选分支HEAD后续更新为：`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`。
+- 新增/调整文件：`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.sqlite-compat.integration.test.mjs`，Blob `59183b5442439374854dd0835b822146a2e9aa1e`。
+- Run #38：`46452717230` / Job `141967271155` SUCCESS。Worker syntax、adapter syntax、15项adapter tests、173项handler integration、5项SQLite-backed ACK compatibility tests全部通过。
+- SQLite-backed测试直接使用候选DDL与D1 adapter形状，验证MAX_SAFE_INTEGER可作为最终generation；下一代通过Worker D1 batch写入时被trigger/CHECK拒绝，前置resource mutation和overflow event均回滚；unsafe state/applied generation也被拒绝。
+- 因此本批最终Worker候选HEAD应以`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`为准。第5节原始HEAD `045580...`是Run #34/#321共同验收时的HEAD；Run #38是追加的最终SQLite兼容性回归证据。
