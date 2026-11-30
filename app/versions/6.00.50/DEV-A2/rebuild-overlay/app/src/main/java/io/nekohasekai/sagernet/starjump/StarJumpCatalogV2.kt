@@ -28,10 +28,19 @@ data class StarJumpCatalogV2(
         val resourceType: String, val groupId: String, val nodeId: String?,
         val createdAt: Long, val deleteAfter: Long
     )
+    data class Entitlement(
+        val id: String, val adminUserId: String, val cardId: String?,
+        val expiresAt: String?, val purgeAt: String?, val status: String?
+    )
+    data class ExpiredEntitlement(
+        val id: String, val adminUserId: String, val cardId: String?,
+        val expiresAtEpoch: Long, val purgeAtEpoch: Long, val status: String
+    )
     data class Metadata(
         val entitled: Boolean?, val adminUserId: String?, val adminUserIds: List<String>,
         val activeAdminUserIds: List<String>, val expiredAdminUserIds: List<String>,
-        val freeAdminUserIds: List<String>, val cardGroupsReady: Boolean?,
+        val freeAdminUserIds: List<String>, val entitlements: List<Entitlement>,
+        val expiredEntitlements: List<ExpiredEntitlement>, val cardGroupsReady: Boolean?,
         val cardGroupsError: Boolean
     )
 
@@ -66,6 +75,9 @@ data class StarJumpCatalogV2(
                     require(g.id("admin_user_id") == admin) { "Cross-admin group" }
                     val mode = g.string("mode")
                     require(mode in modes) { "Invalid group mode" }
+                    val locked = g.bool("locked")
+                    val free = g.bool("free")
+                    require(locked && (free == (mode == "free"))) { "Invalid group lock/free semantics" }
                     val nodeIds = HashSet<String>()
                     val nodes = g.array("nodes").mapIndexed { ni, ne ->
                         val n = ne.obj("nodes[$ni]")
@@ -77,20 +89,22 @@ data class StarJumpCatalogV2(
                             n.optionalString("protocol"), n.optionalString("server"), port,
                             n.string("uri"), n.optionalString("tier"))
                     }
-                    RemoteGroup(id, admin, g.string("name"), mode, g.bool("locked"), g.bool("free"),
+                    RemoteGroup(id, admin, g.string("name"), mode, locked, free,
                         g.stringList("card_ids"), g.stringList("entitlement_ids"), nodes,
                         g.bool("nodes_complete"))
                 }
+                require(groups.count { it.free } <= 1) { "More than one FREE group in an admin catalog" }
                 AdminCatalog(admin, c.long("generation").also { require(it >= 0) }, groups)
             }
+            val generationByAdmin = catalogs.associate { it.adminUserId to it.generation }
             val eventIds = HashSet<String>()
             val tombstones = data.array("tombstones").mapIndexed { i, e ->
                 val t = e.obj("tombstones[$i]")
                 val eventId = t.id("event_id")
                 require(eventIds.add(eventId)) { "Duplicate tombstone event" }
                 val admin = t.id("admin_user_id")
-                require(admin in catalogIds) { "Tombstone outside catalog scope" }
-                val generation = t.long("generation").also { require(it > 0) }
+                val catalogGeneration = generationByAdmin[admin] ?: error("Tombstone outside catalog scope")
+                val generation = t.long("generation").also { require(it in 1..catalogGeneration) }
                 val kind = t.string("resource_type")
                 require(kind == "group" || kind == "node") { "Invalid tombstone type" }
                 val nodeId = t.optionalString("node_id")
@@ -99,13 +113,36 @@ data class StarJumpCatalogV2(
                 val deadline = t.long("delete_after").also { require(it >= created) }
                 Tombstone(eventId, admin, generation, kind, t.id("group_id"), nodeId, created, deadline)
             }
-            val metadata = Metadata(
-                data.optionalBoolean("entitled"), data.optionalString("admin_user_id"),
-                data.stringList("admin_user_ids"), data.stringList("active_admin_user_ids"),
-                data.stringList("expired_admin_user_ids"), data.stringList("free_admin_user_ids"),
-                data.optionalBoolean("card_groups_ready"), data.optionalBoolean("card_groups_error") ?: false
-            )
+            val metadata = parseMetadata(data, catalogIds)
             return StarJumpCatalogV2(serverTime, complete, catalogs, tombstones, metadata)
+        }
+
+        private fun parseMetadata(data: JsonObject, catalogIds: Set<String>): Metadata {
+            val adminIds = data.stringList("admin_user_ids")
+            val activeIds = data.stringList("active_admin_user_ids")
+            val expiredIds = data.stringList("expired_admin_user_ids")
+            val freeIds = data.stringList("free_admin_user_ids")
+            require((adminIds + activeIds + expiredIds + freeIds).all { it in catalogIds }) {
+                "Metadata admin scope is not present in catalogs"
+            }
+            val entitlements = data.array("entitlements").mapIndexed { i, e ->
+                val item = e.obj("entitlements[$i]")
+                Entitlement(item.id("id"), item.id("admin_user_id"), item.optionalString("card_id"),
+                    item.optionalString("expires_at"), item.optionalString("purge_at"), item.optionalString("status"))
+                    .also { require(it.adminUserId in catalogIds) }
+            }
+            val expired = data.array("expired_entitlements").mapIndexed { i, e ->
+                val item = e.obj("expired_entitlements[$i]")
+                ExpiredEntitlement(
+                    item.id("id"), item.id("admin_user_id"), item.optionalString("card_id"),
+                    item.long("expires_at_epoch").also { require(it >= 0) },
+                    item.long("purge_at_epoch").also { require(it >= 0) },
+                    item.string("status")
+                ).also { require(it.adminUserId in catalogIds) }
+            }
+            return Metadata(data.optionalBoolean("entitled"), data.optionalString("admin_user_id"),
+                adminIds, activeIds, expiredIds, freeIds, entitlements, expired,
+                data.optionalBoolean("card_groups_ready"), data.optionalBoolean("card_groups_error") ?: false)
         }
 
         private fun JsonElement.obj(label: String): JsonObject {
