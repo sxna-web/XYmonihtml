@@ -1,0 +1,169 @@
+# H1 Canonicalization Profile Candidate v1
+
+日期：2026-11-30  
+状态：CANDIDATE / NOT FROZEN  
+适用：APP Groups V2 单管理员完整目录摘要 H1
+
+> 本文把P2 v0.1中已提出的候选规则收敛成可实施、可测试的精确输入契约。它仍是候选；只有APP与Worker独立实现、全部golden canonical bytes逐字节相同、SHA-256一致并完成业务调用链审计后，才可由项目负责人批准冻结。
+
+## 1. Digest定义
+
+候选常量：
+
+- domain：starjump.app.groups.h1
+- version：整数 1
+- canonicalization_version（fixture/持久化元数据）：h1-jcs-v1
+
+对每个管理员单独构造canonical root object，字段为：
+- admin_user_id
+- domain
+- generation
+- groups
+- version
+
+示例语义：admin_user_id=admin_26、domain=starjump.app.groups.h1、generation=7、groups=[]、version=1。
+
+最终摘要：
+
+- canonicalBytes = UTF8(JCS(canonicalRootObject))
+- snapshotHash = lowercaseHex(SHA-256(canonicalBytes))
+
+规则：
+- JCS为RFC 8785 JSON Canonicalization Scheme。
+- UTF-8无BOM，无前缀、无后缀换行。
+- Domain与version直接进入canonical JSON root；不再额外拼接domain prefix。
+- H1是单admin、单generation的完整目录摘要；多个admin必须分别计算。
+- canonicalization_version是本地fixture/持久化元数据，不是root object字段；root使用数值version:1。
+
+## 2. Root白名单与门禁
+
+Root仅包含五个字段，缺一或多余字段均不得进入canonicalizer：
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| admin_user_id | string | ID pattern [A-Za-z0-9_-]{1,80} |
+| domain | string | 固定starjump.app.groups.h1 |
+| generation | integer | 0..9007199254740991，必须是JSON整数 |
+| groups | array | 仅当前admin完整目录的groups |
+| version | integer | 固定1 |
+
+生成H1前必须满足：
+1. HTTP/envelope成功，schema_version=2。
+2. snapshot_complete=true。
+3. card_groups_error不为true。
+4. 所有group.nodes_complete=true。
+5. 当前admin catalog恰好一个；group.admin_user_id全部等于root admin_user_id。
+6. group/node/card/entitlement IDs有效且无重复。
+7. 所有非null数字为JSON整数，且处于JS safe integer范围。
+8. URI、protocol、server、port通过APP parser与Planner一致性校验。
+9. 任一门禁失败，不生成可提交H1、不写入新快照、不推进H2；保留last-known-good。
+
+## 3. Group白名单
+
+每个group仅包含以下九个字段：
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| admin_user_id | string | 必须等于root admin_user_id |
+| card_ids | string[] | 每个ID有效、无重复；canonicalize前按ASCII字节升序 |
+| entitlement_ids | string[] | 每个ID有效、无重复；canonicalize前按ASCII字节升序 |
+| free | boolean | 必须等于mode == free |
+| id | string | 有效group ID；同一admin内唯一 |
+| locked | boolean | 当前APP parser要求固定true |
+| mode | string | public、assigned、card、free之一 |
+| name | string | 非空白 |
+| nodes | array | 允许空数组；每个node按id排序 |
+
+Group canonical sort：按group.id ASCII字节升序。不能使用Worker当前SQL/Map顺序或UI展示顺序。
+
+## 4. Node白名单
+
+每个node仅包含以下八个字段：
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| id | string | 有效node ID；同一group内唯一 |
+| name | string/null | null允许；非null必须非空白 |
+| port | integer/null | null允许；非null必须1..65535 |
+| protocol | string/null | null允许；非null必须非空白，且与URI scheme一致 |
+| server | string/null | null允许；非null必须非空白，且与URI解析host一致 |
+| source_name | string/null | null允许；空字符串与null不同 |
+| tier | string/null | null允许；空字符串与null不同 |
+| uri | string | 必需、非空白、无空白字符；按原始字符串保留 |
+
+Node canonical sort：按node.id ASCII字节升序。不能按name、created_at、来源顺序或UI排序。
+
+## 5. 缺失、null、空串与未知字段
+
+- 可选字段缺失与显式JSON null归一为null，并且canonical object中必须输出该字段。
+- 空字符串与null不同；除上表明确要求非空白的字段外，空字符串保留，不trim。
+- 必需字段缺失、类型错误或null均拒绝。
+- 未知响应字段不进入H1白名单；不能因为Worker响应新增字段就自动改变旧H1。若新字段改变APP可见目录语义，必须提升profile version并增加新向量。
+- ID数组重复元素拒绝，不静默去重；排序只改变顺序，不改变集合内容。
+
+## 6. Unicode、URI与字符串
+
+- 不做NFC/NFD归一化；两个Unicode序列即使视觉相同，也保持原始码点序列差异。
+- 不trim、不大小写折叠、不URL decode、不重写URI、不解析后再序列化URI。
+- URI中的percent-encoding大小写、fragment原文、query顺序均按原字符串保留。
+- 拒绝未配对UTF-16 high/low surrogate；不得依赖TextEncoder把非法surrogate替换为U+FFFD。
+- 对合法Unicode字符串按RFC 8785 JCS转义；canonical bytes使用严格UTF-8。
+- JCS对象键按UTF-16 code unit排序。当前schema所有对象键均为ASCII固定字段名，因此APP/Worker都必须遵守相同固定白名单。
+
+## 7. 数字
+
+- Root generation与version必须是JSON整数；generation为非负safe integer。
+- Node port为null或1..65535整数。
+- 禁止浮点数、指数形式、数字字符串、NaN、Infinity、超safe integer。
+- Kotlin侧必须保留/检查原始JSON数字词法；不能只调用BigDecimal.toBigIntegerExact后接受1.0或1e2。
+- Worker侧必须使用Number.isSafeInteger并拒绝非整数；JCS数值序列化只接收上述整数。
+
+## 8. Canonicalization顺序
+
+1. 校验完整snapshot gates与admin scope。
+2. 对单个admin提取Root/Group/Node白名单字段；可选缺失字段显式补null。
+3. 拒绝非法ID、重复ID、非法类型、非法数字、非法Unicode、URI/metadata不一致。
+4. 对card_ids、entitlement_ids按ASCII字节升序。
+5. 对每个group.nodes按node.id ASCII字节升序。
+6. 对root.groups按group.id ASCII字节升序。
+7. 对对象执行RFC 8785 JCS。
+8. 对canonical JSON执行严格UTF-8编码。
+9. 计算SHA-256并输出64位小写hex。
+
+UI排序、用户拖动顺序、Worker SQL返回顺序不得进入canonical内容。
+
+## 9. 双端实现与验收要求
+
+APP与Worker必须独立实现相同规则，不得让一端调用另一端结果，也不得仅比较最终SHA而跳过canonical bytes比对。
+
+每个H1向量至少要有：
+- 输入JSON；
+- canonicalization_version；
+- expected_canonical_json或expected_canonical_bytes_hex；
+- expected_sha256；
+- APP独立测试commit/test证据；
+- Worker独立测试commit/test证据；
+- APP/Worker canonical bytes逐字节比较证据。
+
+必须覆盖：
+- groups/nodes/card_ids/entitlement_ids输入顺序反转；
+- FREE group；
+- null vs missing vs empty string；
+- NFD/NFC差异与emoji；
+- percent-encoded URI原文保留；
+- port null与边界1/65535；
+- generation 0/MAX_SAFE_INTEGER/越界/decimal/exponent；
+- duplicate IDs、admin scope mismatch、unsupported scheme、metadata mismatch；
+- unpaired surrogate拒绝。
+
+H1-01..05目前仍为pending_cross_implementation，canonicalization_version仍为null，没有expected bytes/SHA。不得伪造golden值。
+
+## 10. 与H2/H3关系
+
+- H2只记录device/admin/generation/H1 snapshot_hash应用回执，不生成独立H2 SHA。
+- H3独立按event canonical profile处理；不得复用H1 hash代替H3 result hash。
+- H1实现通过前不写Room snapshot、不创建H2 receipt、不发送ACK、不执行H3 cleanup。
+
+## 11. 当前状态
+
+CANDIDATE / NOT FROZEN。本文是实施候选契约，不表示APP/Worker canonicalizer、SHA业务链、Room事务、ACK或生产环境已实现/验证。
