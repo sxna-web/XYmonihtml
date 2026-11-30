@@ -314,3 +314,17 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - proxy_entities.groupId没有group FK；DataStore.selectedProxy和ChainBean BLOB引用也没有Room FK。删除当前选中proxy或被chain引用的proxy必须显式保护。
 - 不能复用普通GroupManager/ProfileManager删除流程；H3需专用精确事务与选择状态处理。
 - 补充报告commit：`e429beb899b7ca7caba1bef49729eda058e86883`；P2候选文档补充commit：`a32ec97ec85158628ae81176b2ccb6f01b2f74a6`。
+
+---
+
+## 第743批续接｜H3 Chain引用暂缓清理规则已确认（2026-11-30）
+
+- 第743批报告：docs/audits/StarJump_APP_DEV-A2第743批H3_Chain引用暂缓清理规则与重试边界_2026-11-30.md
+- 第743批会话：docs/handoffs/sessions/2026-11-30-743-app-dev-a2-h3-chain-reference-defer.md
+- P2候选规范：docs/protocols/app-groups-v2/P2-H1-H2-H3-Canonicalization-and-Transport-Candidate-v0.1.md，新增第12节。
+- 用户已明确选择“Chain仍引用则暂缓清理”：保留ProxyEntity、remote map和Chain原内容；pending blocked_by_chain_reference；不生成成功H3、不ACK；引用解除后重试。
+- selectedProxy也必须保护，pending blocked_by_selected_proxy，不静默清空/替换。
+- group tombstone整组fail-closed preflight：任何Chain引用、selectedProxy、未映射本地节点或mapping不一致，整组不做部分删除；不自动demote、不自动迁移。
+- 清理成功与H3 outbox在同一Room事务固定；服务端ACK确认后才完成。pending reason不属于成功H3 outcome。
+- APP/Worker业务代码未修改；未运行Android/Room/Kotlin/JCS/Worker测试；未连接D1、未执行SQL、未读取Secrets、未部署/merge/cherry-pick。
+- **P2仍BLOCKED / NOT FROZEN。** 第744批优先形成H3状态机与Room事务/outbox设计及对抗测试矩阵；继续保持生产安全边界。
