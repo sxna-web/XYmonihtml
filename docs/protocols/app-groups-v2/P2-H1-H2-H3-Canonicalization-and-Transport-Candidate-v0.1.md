@@ -681,4 +681,16 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 
 ### 第772批向量扩展
 
-H1-06/H1-07已作为真正的排列不变性成对fixture加入`hash-vectors/pending/`：两份输入业务数据相同，仅groups、nodes、card_ids、entitlement_ids数组顺序反转。两者已由APP与Worker独立canonicalizer逐字节输出相同（1860 hex chars / 930 bytes），expected bytes与SHA已填写并标记verified；H1-01..05仍pending，H1整体未冻结。
+H1-06/H1-07已作为真正的排列不变性成对fixture加入`hash-vectors/pending/`：两份输入业务数据相同，仅groups、nodes、card_ids、entitlement_ids数组顺序反转。两者已由APP与Worker独立canonicalizer逐字节输出相同（1860 hex chars / 930 bytes），expected bytes与SHA已填写并标记verified。
+
+### 第773批H1-01..05双端Golden验证
+
+- H1-01..05均已由APP与Worker独立实现输出canonical bytes，逐字节完全一致后再核对SHA-256；五项均标记`verified`并记录两端commit/source/test证据。
+- H1-01基础public目录：457 bytes，SHA `9b84b179f52e3f9f9935a64a3a798406787d5f8ba855cd82a3863c939736216f`。
+- H1-02无序数组与Trojan节点：616 bytes，SHA `048ac3abaac20ac72dc4445ec3262c3b27fe633c3b0b5ed1b693af0ef85b49ba`。
+- H1-03 NFD/emoji/percent-encoded URI：488 bytes，SHA `560bb5d3116e9e461d3b257a000fd3e9a6957b3e5cacdd959b50723d5fe39eef`。
+- H1-04仅generation变化：457 bytes，SHA `e2128df7b42daf1b43daf00cd916de17f0d48cc8ceea46e623a3b3ba334c869a`。
+- H1-05唯一FREE组：464 bytes，SHA `8d3d429a4ce1157a2f343a9a8d37a6d242bc20baa2869af9c4f45729d820130f`。
+- APP Run #136 `46469036930` SUCCESS；Worker Auth49 Run #75 `46469026607` SUCCESS；主分支官方Draft 2020-12 schema/fixture Run #57 `46470051344` SUCCESS。
+- APP纯函数JUnit与Release Kotlin compile-only通过；Worker H1 suite 14/14、auth adapter 15/15、handler integration 173/173、SQLite本地ACK兼容6/6通过。
+- H1-01..07向量全部verified，但H1仍NOT FROZEN：APP/Worker业务调用链尚未接入canonicalizer，完整snapshot -> Planner -> Room原子事务 -> H2 receipt/outbox -> ACK尚未建立；不因此启动H2或H3 cleanup。
