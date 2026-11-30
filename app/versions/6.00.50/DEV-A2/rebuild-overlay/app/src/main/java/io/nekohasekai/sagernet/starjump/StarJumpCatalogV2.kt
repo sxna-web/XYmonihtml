@@ -4,6 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.math.BigDecimal
+import java.math.BigInteger
 
 /** Strict parser for the Worker49 schema v2 response from POST /api/app/groups/snapshot. */
 data class StarJumpCatalogV2(
@@ -179,6 +180,9 @@ data class StarJumpCatalogV2(
         private fun JsonElement.integer(k: String): Long {
             require(isJsonPrimitive && asJsonPrimitive.isNumber) { "$k must be a JSON number" }
             val n = try { BigDecimal(asString).toBigIntegerExact() } catch (_: Exception) { throw IllegalArgumentException("$k must be an integer") }
+            require(n.abs() <= BigInteger.valueOf(9_007_199_254_740_991L)) {
+                "$k is outside the interoperable JavaScript safe-integer range"
+            }
             require(n.bitLength() <= 63) { "$k is outside Long range" }; return n.toLong()
         }
         private fun JsonObject.stringList(k: String): List<String> {
