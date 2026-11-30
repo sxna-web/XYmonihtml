@@ -100,3 +100,18 @@
 ## 9. 追加状态边界
 
 本补充仍不表示四协议测试通过。H1/H2/H3未冻结，不写Room、不生成hash、不ACK、不清理。没有APK、真机、真实D1、Worker API或生产部署验证。
+
+
+## 10. Run #97最终验收（2026-11-30）
+
+- 最新APP候选HEAD：498498878e11778a14ddf796de15aa53167e40f0。
+- GitHub Actions Run #97：46445982056，最终SUCCESS；Job 141943579180 SUCCESS。
+- Room Schema 11生成：SUCCESS；Kotlin unit tests：SUCCESS；Release Kotlin compile-only：SUCCESS；DEV-A2 patch build/apply-check/apply/round-trip：SUCCESS；source ZIP integrity/SHA：SUCCESS；Artifact上传：SUCCESS。
+- 已下载JUnit报告Artifact 15392105666并读取XML：CatalogV2 22项、SnapshotApplyPlanner 13项、RemoteNodeParser 10项；合计45 tests，0 failures、0 errors、0 skipped。四协议正向解析测试均通过，包括VLESS IPv6默认443、Trojan百分号编码默认443、VMess URL-safe Base64/Unicode名称、SS IPv6/8388。
+- 候选Artifact：StarJump-6.00.50-DEV-A2-Rebuilt-Candidate，ID 15391925926，2,293,758 bytes；下载后外层Artifact SHA-256：99aa51e2a15d068e8b6c292b1c921459a0f4392058ae2894fdefcbf3ddaf859f。
+- 内层源码ZIP：2,408,148 bytes；SHA-256：a0ac16b8789af2896c65a00370c5b9b027ed6d9128a4b1c1fb9952b118816f6a；788 entries；ZIP integrity PASS，包含Room schema 11.json。
+- 内层DEV-A1→DEV-A2 patch：108,392 bytes；SHA-256：2444ecc370316784264e20d54df71ce695f69a9c45fd1104481d0ceeae7c57a0。
+- 已对下载Artifact重新执行SHA256SUMS核对、source ZIP完整性检查，并确认包内Utils.kt lazy reflection、V2RayFmt纯Kotlin VMess decoder/VLESS fallback隔离、四协议测试向量均存在。CI已验证patch round-trip；本地下载复核未重新应用patch，因为本地未保留本轮干净DEV-A1恢复目录。
+- 测试报告Artifact 15392105666，4,179 bytes；SHA-256：a4b7c92c2511962674894c7433ee7cb02b1fa50ed2f1a09f940d4806e6ecf69a。
+- **结论：本批四协议APP真实解析单元测试与候选源码/补丁构建验收通过。Artifact是源码ZIP+patch+checksums，不是APK。** 不代表真机、Room instrumentation、真实D1、生产Worker或APP↔Worker端到端验证。
+- 下一步：进入H1 canonical JSON/JCS字段白名单、排序、数字/字符串编码与APP/Worker golden vectors审计；profile双端冻结且逐字节一致前，不写Room快照、不生成H2 hash/receipt、不ACK、不执行H3 cleanup。
