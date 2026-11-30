@@ -1,0 +1,21 @@
+{
+  "vector_id": "H2-03",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_87654321",
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prior_receipt": null
+  },
+  "expected_behavior": {
+    "result": "isolated_new_receipt",
+    "stored_generation": 7,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": false
+  },
+  "notes": [
+    "仅设备身份变化；不同设备独立保存同一管理员/代次回执，不相互覆盖。"
+  ]
+}
