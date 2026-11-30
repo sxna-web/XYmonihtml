@@ -210,3 +210,10 @@ H3继续 BLOCKED / NOT FROZEN。阻塞项：
 2. 输出逐文件SelectionCoordinator接管清单和禁止直接写入的静态检查规则。
 3. 为ACK hash guard准备隔离SQLite测试夹具和增量candidate migration文本草案，但不执行migration、不修改Worker handler。
 4. 只有上述证据和APP canonical bytes固定向量齐全后，才评审是否进入APP/Worker实现阶段。
+
+
+## 第747批补充更正｜Manifest确认多进程
+
+第746批将单进程Mutex作为“需先核验进程模型”的条件方案。第747批直接读取DEV-A2 Artifact的AndroidManifest后确认QuickToggleShortcut、QuickEnable/DisableShortcut、ProxyService、VpnService、TileService、BootReceiver和Room MultiInstanceInvalidationService均使用: bg进程；QuickToggleShortcut在: bg直接写selectedProxy/manual flag。选择值位于PublicDatabase，H3对象位于独立SagerDatabase。
+
+因此进程内Mutex方案不适用于当前APP。必须改用跨进程共享锁覆盖selection snapshot至Room commit，或把选择状态迁入SagerDatabase并处理备份/升级兼容。详见第747批报告：docs/audits/StarJump_APP_DEV-A2第747批多进程选择竞态Chain严格解码与Room10字段实证审计_2026-11-30.md。第746批报告中原“单进程Mutex”条件方案由本补充覆盖，不得按旧建议实施。
