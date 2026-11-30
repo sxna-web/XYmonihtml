@@ -1,0 +1,53 @@
+{
+  "vector_id": "H1-02",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "groups": [
+      {
+        "id": "group_b",
+        "admin_user_id": "admin_26",
+        "name": "备用",
+        "mode": "card",
+        "locked": true,
+        "free": false,
+        "card_ids": [
+          "card_b",
+          "card_a"
+        ],
+        "entitlement_ids": [
+          "ent_b",
+          "ent_a"
+        ],
+        "nodes": [
+          {
+            "id": "node_b",
+            "source_name": "源B",
+            "name": "B节点",
+            "protocol": "vless",
+            "server": "b.example",
+            "port": 8443,
+            "uri": "vless://node-b@b.example:8443#B%E8%8A%82%E7%82%B9",
+            "tier": "gold"
+          },
+          {
+            "id": "node_a",
+            "source_name": "源A",
+            "name": "A节点",
+            "protocol": "trojan",
+            "server": "a.example",
+            "port": 443,
+            "uri": "trojan://password@a.example:443#A",
+            "tier": null
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "本fixture内部groups/nodes/card_ids/entitlement_ids输入顺序并非ID升序；canonicalizer应按ID升序，不依赖输入顺序。本fixture不是与H1-01相同业务数据的成对排列向量；真正的排列成对向量为H1-06/H1-07。"
+  ]
+}
