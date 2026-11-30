@@ -1,0 +1,24 @@
+{
+  "vector_id": "H2-02",
+  "fixture_kind": "H2_RECEIPT_BEHAVIOR",
+  "status": "pending_cross_implementation",
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prior_receipt": {
+      "generation": 7,
+      "snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "expected_behavior": {
+    "result": "idempotent_noop",
+    "stored_generation": 7,
+    "stored_snapshot_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "must_not_overwrite": true
+  },
+  "notes": [
+    "同一设备/管理员/代次/同一H1摘要重复提交；必须幂等，不创建第二份状态、不覆盖原回执。"
+  ]
+}
