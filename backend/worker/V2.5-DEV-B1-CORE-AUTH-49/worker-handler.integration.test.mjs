@@ -1496,8 +1496,54 @@ test("APP body credential transport rejects URL and JSON credential mixing",asyn
   const {res,json}=await call(db,{path:"/api/app/groups/snapshot?device_id=device12345678",method:"POST",
     body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:[]}});
   assert.equal(res.status,400);
-  assert.equal(json.code,"MIXED_CREDENTIAL_TRANSPORT");
+  assert.equal(json.code,"CREDENTIAL_TRANSPORT_CONFLICT");
   assert.equal(db.reads.length,0);
+});
+
+test("APP body transport requires numeric version 1 and rejects string versions",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:"1",schema_version:2,device_id:"device12345678",tokens:["token-a"]}});
+  assert.equal(res.status,400);
+  assert.equal(json.code,"INVALID_CREDENTIAL_TRANSPORT");
+  assert.equal(db.reads.length,0);
+});
+
+test("APP body transport rejects empty token sets",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:[]}});
+  assert.equal(res.status,400);
+  assert.equal(json.code,"INVALID_ENTITLEMENT_TOKENS");
+  assert.equal(db.reads.length,0);
+});
+
+test("APP body transport rejects whitespace in device ID and tokens without normalization",async()=>{
+  for (const body of [
+    {transport_version:1,schema_version:2,device_id:" device12345678",tokens:["token-a"]},
+    {transport_version:1,schema_version:2,device_id:"device12345678",tokens:[" token-a"]},
+    {transport_version:1,schema_version:2,device_id:"device12345678",tokens:["token-a "]},
+  ]) {
+    const db=mockDb();
+    const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",body});
+    assert.equal(res.status,400,JSON.stringify(json));
+    assert.ok(["INVALID_DEVICE_ID","INVALID_ENTITLEMENT_TOKENS"].includes(json.code));
+    assert.equal(db.reads.length,0);
+  }
+});
+
+test("APP body transport preserves exact token strings while deduplicating exact duplicates",async()=>{
+  const deviceId="device-12345678",secret="test-pepper-test-pepper-test-pepper";
+  const token=await appEntitlementToken(secret,"ent-body-exact",deviceId);
+  const db=mockDb({
+    appEntitlements:[{id:"ent-body-exact",admin_user_id:"admin-exact",card_id:"card-exact",
+      expires_at:"2099-01-01 00:00:00",status:"active"}],
+    appGroups:[{id:"public-exact",admin_user_id:"admin-exact",name:"Exact",mode:"public",enabled:1}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",sessionPepper:secret,
+    body:{transport_version:1,schema_version:2,device_id:deviceId,tokens:[token,token]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
 });
 
 test("APP groups V2 returns expired entitlement scope with server purge deadline",async()=>{
