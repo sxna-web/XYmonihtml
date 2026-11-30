@@ -95,7 +95,7 @@ H1 排序是身份稳定排序，不是 UI 展示排序。不得让用户拖动�
 
 H2 是 APP 对某设备、某管理员、某 generation 的**本地事务提交回执记录**，不是另一份目录内容，也不独立产生新的 SHA。
 
-Canonical receipt payload：
+逻辑回执字段（不是独立摘要payload）：
 - domain：`starjump.app.groups.h2`
 - version：候选版本 1
 - device_id
@@ -103,7 +103,7 @@ Canonical receipt payload：
 - generation
 - snapshot_hash（必须是该管理员 H1 的 64 位小写 SHA-256）
 
-H2 canonical bytes 使用与 H1 相同的 JCS/UTF-8/整数/字符串规则；H2 不再对 receipt 计算第二个 hash。现有 ACK JSON 的 `snapshot_hash` 字段继续承载 H1 值，避免把 H2 receipt digest 错装进旧字段。
+H2 不生成独立 canonical bytes 或第二个 SHA。ACK JSON 的 `snapshot_hash` 字段继续承载 H1 值；H2只记录设备、管理员、generation与该H1摘要的应用回执状态。不得把H2另造的digest写入`snapshot_hash`。
 
 状态规则：
 - 仅在完整快照的 Room transaction 成功 commit 后创建 H2 receipt 并发送 applied_generations。
@@ -134,7 +134,6 @@ Canonical payload 候选字段：
 
 候选 outcome：
 - `deleted`：精确 device/admin/resource scope 的远端映射清理已完成；只处理远端映射归属资源，不删除手动节点、其他管理员映射或仍被其他来源引用的共享资源。
-- `already_absent`：精确目标映射在本次处理前已不存在，按幂等 no-op 完成。
 - `superseded_by_newer_generation`：同一资源已有更高 generation 的 upsert/恢复事件；不得删除新资源，旧墓碑按 superseded 结果处理。
 
 任何权限/身份不匹配、数据库事务失败、未到 delete_after、清理结果不确定都不是成功 outcome：不创建 H3、不 ACK，保留 pending 并重试/报警。
@@ -270,7 +269,7 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 | group tombstone | group map 不存在，但同名或同标记 ProxyGroup 仍存在 | 不得按名称/标记猜测归属；若出现映射/标记不一致，进入完整性异常处理 | 不 ACK，待修复 |
 | node tombstone | 精确 node map 与对应 ProxyEntity 存在，且该 ProxyEntity未被 ChainBean 引用 | 仅删除精确映射拥有的 ProxyEntity；不得删除同名节点或其他组节点 | 完成后可候选 deleted |
 | node tombstone | 精确 node map存在，但 ProxyEntity 被 ChainBean 引用 | 不删 ProxyEntity、不改写 chain；需明确本地保留与分组展示策略 | 规则确认前不 ACK |
-| node tombstone | 精确 node map不存在 | 不删除任何 ProxyEntity；仅在确认没有映射不一致后可候选 already_absent | 可候选 already_absent |
+| node tombstone | 精确 node map不存在 | 不删除任何 ProxyEntity；标记 blocked_by_mapping_conflict，保留对象 | 不生成H3、不ACK |
 | group/node tombstone | 同一资源已有更高 generation upsert | 不执行旧删除；保留新资源 | 可候选 superseded_by_newer_generation |
 
 ### 10.3 必须保持的限制
@@ -602,3 +601,12 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - **H2内部矛盾：**协议正文称H2复用H1 snapshot_hash、不生成第二个SHA；但hash-vector schema把H2列为hash_kind且verified必须填写expected_sha256。第751批建议默认H2作为receipt behavior vectors，不单独生成H2 digest；需先确认后调整schema/目录。
 - **H3 already_absent风险：**首次处理事件若精确remote mapping缺失，不能仅凭缺失认定成功；按既有精确映射所有权规则建议blocked_by_mapping_conflict，不ACK。已有terminal outbox则原样重放。
 - H1/H2/H3仍BLOCKED / NOT FROZEN；本批不修改13个pending JSON，不生成golden bytes/SHA。
+
+
+### 第752批协议决策落实
+
+- 用户授权按推荐方案继续：H2仅为(device_id, admin_user_id, generation, H1 snapshot_hash)应用回执，不独立生成H2 SHA，也不定义独立H2 hash canonical bytes。
+- H2向量从hash-vector目录拆出，改用receipt behavior schema；验证首次接受、同值幂等、设备隔离、同代异H1冲突。H2-01..04均保持pending，等待APP与Worker真实实现测试。
+- H3首次处理缺少精确remote mapping时统一blocked_by_mapping_conflict；不把already_absent作为可新生成的成功outcome。已有terminal outbox只原样重放，不重新推断/计算。
+- H3-02/H3-05原already_absent hash候选已退役，语义转入rejection-cases；H3哈希向量不再包含这两项。
+- 以上是协议候选规则落实，不表示APP/Worker实现或双端测试已通过；P2继续BLOCKED / NOT FROZEN。
