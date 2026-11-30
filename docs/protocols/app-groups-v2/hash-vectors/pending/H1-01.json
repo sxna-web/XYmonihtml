@@ -1,0 +1,37 @@
+{
+  "vector_id": "H1-01",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "groups": [
+      {
+        "id": "group_a",
+        "admin_user_id": "admin_26",
+        "name": "主线路",
+        "mode": "public",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_a",
+            "source_name": "源一",
+            "name": "东京节点",
+            "protocol": "vless",
+            "server": "example.test",
+            "port": 443,
+            "uri": "vless://node-a@example.test:443",
+            "tier": null
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "基础完整单管理员目录；nodes_complete 与 snapshot_complete 作为前置门禁，不进入 H1。"
+  ]
+}
