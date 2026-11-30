@@ -1,0 +1,266 @@
+package io.nekohasekai.sagernet.starjump
+
+import io.nekohasekai.sagernet.database.StarJumpEntitlementEntity
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StarJumpCatalogPreflightTest {
+
+    private val device = "device_12345678"
+    private val admin = "admin_26"
+
+    private fun entitlement(
+        key: String,
+        tokenCiphertext: String = "cipher:$key",
+        adminUserId: String = admin,
+        status: String = "active"
+    ) = StarJumpEntitlementEntity(
+        entitlementKey = key,
+        entitlementId = key,
+        adminUserId = adminUserId,
+        cardId = "card_$key",
+        expiresAt = null,
+        status = status,
+        tokenCiphertext = tokenCiphertext,
+        lastVerifiedAt = null,
+        createdAt = 1L,
+        updatedAt = 1L
+    )
+
+    @Test
+    fun strictEntitlementDecoderReturnsCompleteActiveTokenSet() {
+        val result = StarJumpEntitlementStore.decodeActiveRows(
+            listOf(entitlement("one"), entitlement("inactive", status = "revoked"), entitlement("two"))
+        ) { ciphertext -> ciphertext.removePrefix("cipher:") }
+
+        assertTrue(result.ok)
+        assertEquals(null, result.errorCode)
+        assertEquals(listOf("one", "two"), result.entitlements.map { it.token })
+    }
+
+    @Test
+    fun strictEntitlementDecoderFailsClosedInsteadOfReturningPartialTokens() {
+        val result = StarJumpEntitlementStore.decodeActiveRows(
+            listOf(entitlement("good"), entitlement("broken"), entitlement("later"))
+        ) { ciphertext ->
+            if (ciphertext == "cipher:broken") error("decrypt failed")
+            ciphertext.removePrefix("cipher:")
+        }
+
+        assertFalse(result.ok)
+        assertEquals("ENTITLEMENT_TOKEN_DECRYPT_FAILED", result.errorCode)
+        assertTrue(result.entitlements.isEmpty())
+    }
+
+    @Test
+    fun strictEntitlementDecoderRejectsBlankTokenAndAdminIdentity() {
+        val blankToken = StarJumpEntitlementStore.decodeActiveRows(listOf(entitlement("blank"))) { "  " }
+        assertFalse(blankToken.ok)
+        assertEquals("ENTITLEMENT_TOKEN_INVALID", blankToken.errorCode)
+        assertTrue(blankToken.entitlements.isEmpty())
+
+        val blankAdmin = StarJumpEntitlementStore.decodeActiveRows(
+            listOf(entitlement("admin", adminUserId = " "))
+        ) { "valid-token" }
+        assertFalse(blankAdmin.ok)
+        assertEquals("ENTITLEMENT_ADMIN_ID_INVALID", blankAdmin.errorCode)
+    }
+
+    @Test
+    fun strictEntitlementDecoderAllowsAConfirmedEmptyStore() {
+        val result = StarJumpEntitlementStore.decodeActiveRows(emptyList()) { error("must not be called") }
+        assertTrue(result.ok)
+        assertTrue(result.entitlements.isEmpty())
+    }
+
+    private fun remoteNode(
+        id: String = "node_a",
+        name: String = "东京节点",
+        uri: String = "vless://00000000-0000-0000-0000-000000000001@node.example:443"
+    ) = StarJumpCatalogV2.RemoteNode(
+        id = id,
+        sourceName = "源一",
+        name = name,
+        protocol = "vless",
+        server = "node.example",
+        port = 443,
+        uri = uri,
+        tier = "free"
+    )
+
+    private fun remoteGroup(
+        id: String = "group_a",
+        adminUserId: String = admin,
+        name: String = "主线路",
+        nodes: List<StarJumpCatalogV2.RemoteNode> = listOf(remoteNode())
+    ) = StarJumpCatalogV2.RemoteGroup(
+        id = id,
+        adminUserId = adminUserId,
+        name = name,
+        mode = "public",
+        locked = true,
+        free = false,
+        cardIds = emptyList(),
+        entitlementIds = emptyList(),
+        nodes = nodes,
+        nodesComplete = true
+    )
+
+    private fun snapshot(
+        catalogs: List<StarJumpCatalogV2.AdminCatalog> = listOf(
+            StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup()))
+        ),
+        tombstones: List<StarJumpCatalogV2.Tombstone> = emptyList(),
+        serverTime: Long = 100L,
+        complete: Boolean = true,
+        cardGroupsError: Boolean = false,
+        metadataAdminIds: List<String> = catalogs.map { it.adminUserId }
+    ) = StarJumpCatalogV2(
+        serverTime = serverTime,
+        snapshotComplete = complete,
+        catalogs = catalogs,
+        tombstones = tombstones,
+        metadata = StarJumpCatalogV2.Metadata(
+            entitled = true,
+            adminUserId = metadataAdminIds.firstOrNull(),
+            adminUserIds = metadataAdminIds,
+            activeAdminUserIds = metadataAdminIds,
+            expiredAdminUserIds = emptyList(),
+            freeAdminUserIds = emptyList(),
+            entitlements = emptyList(),
+            expiredEntitlements = emptyList(),
+            cardGroupsReady = true,
+            cardGroupsError = cardGroupsError
+        )
+    )
+
+    private fun emptyOwnership() = StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership(
+        groups = emptySet(),
+        nodes = emptySet()
+    )
+
+    @Test
+    fun preflightBuildsOneH1ReceiptPerAdminFromTheValidatedPlan() {
+        val catalog = StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup()))
+        val prepared = StarJumpCatalogPreflight.prepare(
+            snapshot(catalogs = listOf(catalog)),
+            device,
+            emptyOwnership()
+        )
+
+        assertEquals(device, prepared.plan.deviceId)
+        assertEquals(setOf(admin), prepared.plan.adminUserIds)
+        assertEquals(setOf(admin), prepared.h1Receipts.keys)
+        val receipt = prepared.h1Receipts.getValue(admin)
+        assertEquals(7L, receipt.generation)
+        assertEquals(1, receipt.canonicalizationVersion)
+        assertEquals(
+            StarJumpH1Canonicalizer.sha256Hex(receipt.canonicalBytes()),
+            receipt.snapshotHash
+        )
+        val plannedCatalog = StarJumpCatalogV2.AdminCatalog(
+            admin,
+            prepared.plan.generations.getValue(admin),
+            prepared.plan.groups.filter { it.remote.adminUserId == admin }.map { it.remote }
+        )
+        assertArrayEquals(
+            StarJumpH1Canonicalizer.canonicalBytes(plannedCatalog),
+            receipt.canonicalBytes()
+        )
+    }
+
+    @Test
+    fun preflightGeneratesIndependentReceiptsForMultipleAdmins() {
+        val adminB = "admin_27"
+        val first = StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup()))
+        val second = StarJumpCatalogV2.AdminCatalog(
+            adminB,
+            3L,
+            listOf(remoteGroup(id = "group_b", adminUserId = adminB, name = "备用线路",
+                nodes = listOf(remoteNode(id = "node_b", name = "备用节点"))))
+        )
+        val prepared = StarJumpCatalogPreflight.prepare(
+            snapshot(catalogs = listOf(first, second), metadataAdminIds = listOf(admin, adminB)),
+            device,
+            emptyOwnership()
+        )
+
+        assertEquals(setOf(admin, adminB), prepared.h1Receipts.keys)
+        assertEquals(7L, prepared.h1Receipts.getValue(admin).generation)
+        assertEquals(3L, prepared.h1Receipts.getValue(adminB).generation)
+        assertNotEquals(
+            prepared.h1Receipts.getValue(admin).snapshotHash,
+            prepared.h1Receipts.getValue(adminB).snapshotHash
+        )
+    }
+
+    @Test
+    fun preflightH1ExcludesServerTimeAndTombstones() {
+        val base = snapshot()
+        val withServerOnlyChanges = snapshot(
+            serverTime = 999L,
+            tombstones = listOf(
+                StarJumpCatalogV2.Tombstone(
+                    eventId = "event_1",
+                    adminUserId = admin,
+                    generation = 7L,
+                    resourceType = "group",
+                    groupId = "group_old",
+                    nodeId = null,
+                    createdAt = 10L,
+                    deleteAfter = 86_410L
+                )
+            )
+        )
+        val a = StarJumpCatalogPreflight.prepare(base, device, emptyOwnership())
+        val b = StarJumpCatalogPreflight.prepare(withServerOnlyChanges, device, emptyOwnership())
+        assertEquals(
+            a.h1Receipts.getValue(admin).snapshotHash,
+            b.h1Receipts.getValue(admin).snapshotHash
+        )
+    }
+
+    @Test
+    fun preflightRejectsIncompleteSnapshotAndEmptyAdminScope() {
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(snapshot(complete = false), device, emptyOwnership())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(snapshot(catalogs = emptyList()), device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preflightRejectsMetadataScopeMismatchBeforeProducingReceipts() {
+        val bad = snapshot(metadataAdminIds = listOf(admin, "admin_other"))
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preflightRejectsUriMetadataMismatchBeforeProducingReceipts() {
+        val badNode = remoteNode(uri = "vless://00000000-0000-0000-0000-000000000001@other.example:443")
+        val bad = snapshot(catalogs = listOf(
+            StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup(nodes = listOf(badNode))))
+        ))
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+        }
+    }
+
+    @Test
+    fun preparedReceiptBytesAreDefensivelyCopied() {
+        val prepared = StarJumpCatalogPreflight.prepare(snapshot(), device, emptyOwnership())
+        val receipt = prepared.h1Receipts.getValue(admin)
+        val first = receipt.canonicalBytes()
+        first[0] = 0
+        val second = receipt.canonicalBytes()
+        assertEquals('{'.code.toByte(), second[0])
+    }
+}
