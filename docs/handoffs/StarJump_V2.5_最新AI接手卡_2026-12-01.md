@@ -732,61 +732,54 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ---
 
-# 2026-12-01 最新状态覆盖｜第773批完成与业务调用链审计
+# 2026-12-01 最新状态覆盖｜第773批完成与第774批设计
 
 > 本节为当前状态最高优先级覆盖；本卡前文冲突的历史HEAD、批次状态与下一步均以本节为准。
 
 ## 当前分支与CI
 
 - 归档分支：main。
-- APP候选分支：feature/starjump-app-dev-a2-rebuild；验证HEAD 49d72c94729a41dd8698e9e530c8a28923693d9c；Run #136 46469036930 / Job 142025764769 SUCCESS。
-- Worker候选分支：feature/starjump-worker-dynamic-groups-ab；验证HEAD ed6be2e785c16fe8be21b375d8fbe851dd4227cc；Auth49 Run #75 46469026607 / Job 142025525108 SUCCESS。
+- APP候选：feature/starjump-app-dev-a2-rebuild；验证HEAD 49d72c94729a41dd8698e9e530c8a28923693d9c；Run #136 46469036930 / Job 142025764769 SUCCESS。
+- Worker候选：feature/starjump-worker-dynamic-groups-ab；验证HEAD ed6be2e785c16fe8be21b375d8fbe851dd4227cc；Auth49 Run #75 46469026607 / Job 142025525108 SUCCESS。
 - Main官方Schema/fixture Run #57 46470051344 / Job 142029174038 SUCCESS：Draft 2020-12 meta-schema 2/2；fixtures 17/17；schema负向14/14；H1语义负向7/7；H1 7 verified、0 pending。
 
-## 第773批最终报告与会话
+## 第773批最终状态
 
 - 最终报告：docs/audits/StarJump_APP_DEV-A2第773批H1-01至07双端Golden验收与业务调用链缺口审计_2026-12-01.md。
 - 会话：docs/handoffs/sessions/2026-12-01-773-h1-golden-and-business-callchain-audit.md。
-- 报告commit：004eb83099e21595c97977a3f21ccf8e06b29e35。
-- 会话commit：6b4fecd3a62363423caa26f28b73d981751d045d。
-- 总进度commit：caf52c1676cc96036213e40167717a50093b77ea。
-- 前序实施计划：docs/audits/StarJump_APP_DEV-A2第773批H1-01至05双端Golden向量补齐实施计划_2026-12-01.md。
+- 报告commit：004eb83099e21595c97977a3f21ccf8e06b29e35；会话commit：6b4fecd3a62363423caa26f28b73d981751d045d。
+- H1-01..07全部fixture级verified，每项有APP/Worker独立source/test证据。
+- APP Run #136：JUnit 58/58（Catalog24、H1Canonicalizer11、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped；Room schema 11、Release Kotlin compile-only、patch round-trip、ZIP/SHA成功。
+- Worker Run #75：H1 14/14、adapter 15/15、handler 173/173、SQLite local compatibility 6/6、syntax PASS。
+- H1整体仍CANDIDATE / NOT FROZEN；APP API/Planner/H1未接入实际业务调用链，Worker H1模块仅测试引用。
 
-## H1向量状态
+## 第774批设计结果
 
-- H1-01..07全部fixture级verified，每项均有APP/Worker独立source/test证据；main官方Schema Run #57明确7 verified / 0 pending。
-- APP Run #136：JUnit 58/58（Catalog24、H1Canonicalizer11、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped；Room schema 11、Release Kotlin compile-only、patch round-trip、ZIP/SHA和Artifact成功。
-- Worker Run #75：H1 14/14、adapter 15/15、handler integration 173/173、SQLite local compatibility 6/6、syntax PASS。
-- APP Artifact 15402767843为DEV-A2源码ZIP+patch+checksums，不是APK；内层source ZIP SHA 5e97f1fe81850a6f03097b34c9def0d410a1a46ec5b8e70e329753fbc25391ad；patch SHA 61d889f32bc3ff5be394b6ddfd8197fecda072f4503746b188282791f211e24a。
+- 报告：docs/audits/StarJump_APP_DEV-A2第774批APP同步协调器与Room事务接线实施设计_2026-12-01.md。
+- 会话：docs/handoffs/sessions/2026-12-01-774-app-sync-coordinator-room-transaction-design.md。
+- 报告commit：9fcd27822eda14f079be18c00fd04b90848f3768。
+- 会话commit：c1cd00fb31d2f731abdbdbf8f4c1f4784bfb8953。
+- 总进度commit：0bc19c6e9598800cf0d2ed537ab31fc1dcc90fdf。
+- 设计结论：先建立唯一Coordinator，严格读取entitlements→Groups V2 fetch/parse/completeness→显式ownership→Planner→Plan-bound per-admin H1→PreparedSnapshot；所有预检在Room事务外。未来Room单事务写local group/node、ownership maps、server tombstones与H2 receipt；commit后ACK。
+- 新风险：EntitlementStore.readAll()会把DAO错误转成空tokens、单token解密错误静默丢弃；同步前必须strict读取并fail closed。
+- 新风险：StarJumpApi.acknowledge()未验证响应device_id/applied_admin_count/ack_count；必须按请求批次严格核验。
+- Worker ACK当前存在H2_RECEIPT_HASH_CONFLICT与H3_ACK_RESULT_HASH_CONFLICT 409映射；候选DDL 002有identity triggers，但Worker handler mock仍保留不同result_hash重放静默忽略的旧测试，需要修正mock与DDL行为对齐。
+- server tombstone与device-level access disappearance必须区分；当前pending tombstone表不能用伪造event_id代表local-only cleanup。
+- H3 cleanup继续BLOCKED；raw ChainBean BLOB scanner和跨进程SelectionCoordinator ownership proof未完成。
+- 本批为设计，不修改业务代码/Room/API/Worker/DDL，不写Room、不ACK、不cleanup。
 
-## 完整业务调用链审计结果
+## 第775批唯一首要任务
 
-本次已下载并检查Run #136完整DEV-A2源码Artifact（799 ZIP entries，204 Kotlin/Java files），并扫描Worker49 JS/MJS源码：
+实施阶段A纯内存预检与凭证读取硬化：
+1. 为StarJumpEntitlementStore增加strict读取结果；任何DAO或单token解密错误均停止同步，不得降级成tokens=[]。
+2. 建立唯一PreparedSnapshot/Coordinator：Groups V2 strict parse与completeness gates → 当前显式ownership → SnapshotApplyPlanner → 从同一Plan生成每admin H1。
+3. 加入纯内存单元测试，证明任何失败都不写Room、不生成可提交receipt、不ACK，并保留LKG。
+4. 不进入Room snapshot写入，不做H3 cleanup；Room单事务另行实施计划与故障注入验收。
 
-- StarJumpApi.groups()与acknowledge()有方法定义，但没有任何业务调用者；ActivationActivity仅调用redeem/resolve/links/version。
-- StarJumpSnapshotApplyPlanner仅被JUnit测试引用；StarJumpH1Canonicalizer仅被JUnit测试引用。
-- StarJumpDynamicCatalogDao已有DAO原语，但没有完整snapshot group/node mappings + admin applied state/H2 receipt + ACK outbox的单一Room事务入口。
-- 没有StarJump专用WorkManager/CoroutineWorker、24h cleanup scheduler或ACK outbox retry caller。
-- Worker app-groups-h1-canonicalizer.mjs仅被Node测试引用；Worker.js未import/call该模块。ACK route检查snapshot_hash/result_hash格式并处理ACK，不重算H1。
-- 因此当前没有完整API snapshot → parser → Planner → H1 → Room atomic apply → H2 receipt/outbox → post-commit ACK业务链。
+## 永久安全边界
 
-## 当前状态与禁止越级
-
-- H1向量集已验证，但H1 profile整体仍CANDIDATE / NOT FROZEN。
-- 不得写新Room snapshot，不得推进H2 receipt/outbox，不得发送ACK。
-- H3 cleanup继续BLOCKED；ChainBean raw BLOB scanner与跨进程SelectionCoordinator ownership proof未完成。
-- 不连接真实D1，不执行生产SQL/PRAGMA/DDL/DML，不读取Secrets，不部署Worker/APP，不merge/cherry-pick候选业务分支。
-- 不得将CI/SQLite/Node测试或源码Artifact描述为真实D1、生产Worker、真机、APK或端到端验收。
-
-## 第774批唯一首要任务
-
-先形成并审核APP同步协调器实施设计，不直接开启Room写入：
-1. 定义device/admin entitlement scope获取与token完整性。
-2. 定义Groups V2 fetch、strict parse、snapshot completeness/CARD error/nodes completeness gates。
-3. 明确Planner计划与每admin H1输入的绑定，保证H1只来自同一次已验证、同admin、同generation的完整snapshot。
-4. 设计Room单事务覆盖group/node本地记录、remote ownership maps、applied generation/H2 receipt和ACK outbox。
-5. 事务提交后才允许ACK；失败时从outbox原样重试固定bytes/hash/version。
-6. 覆盖LKG、partial snapshot、generation rollback/conflict、同代同hash/异hash、进程重启、并发、手动节点和跨admin隔离测试。
-7. H3 raw ChainBean BLOB scanner与跨进程SelectionCoordinator ownership proof继续BLOCKED。
-
-先写影响分析、事务设计、风险、回滚和测试计划，再实施。用户无需下载或重新上传已存在GitHub的源码Artifact。
+- 真实D1 default-deny；不连接/执行SQL/PRAGMA/DDL/DML。
+- 不读取Secrets/bindings，不部署Worker/APP，不merge/cherry-pick候选业务代码。
+- 不把CI/SQLite/Node测试或源码Artifact描述为真实D1、生产Worker、真机、APK或端到端验收。
+- 不恢复五个固定槽位/静态订阅URL；不覆盖手动节点、其他来源或其他管理员数据。
+- 用户无需下载或重新上传已存在GitHub的源码Artifact。
