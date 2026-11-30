@@ -227,3 +227,22 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - **下一批唯一首要任务：**核验Run `46373258128`最终结果；成功后验证ZIP integrity、PATCH apply/round-trip、SHA-256和Artifact；失败则按首个失败点继续修复。
 - 不得把P1候选当作完整DEV-A2或APK。H1/H2/H3、token双端迁移、snapshot/LKG、tombstone/ACK、FREE/CARD/expiry、手动节点保护均待实现。
 - 永久边界：不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；Room instrumentation、真机、真实APP↔Worker端到端仍未验。
+
+
+## 第739批续接｜DEV-A2 Room Schema KSP两阶段生成验证（2026-11-30）
+
+- 第739批报告：`docs/audits/StarJump_APP_DEV-A2第739批RoomSchema_KSP读取失败诊断与两阶段生成验证修复_2026-11-30.md`
+- 第739批会话：`docs/handoffs/sessions/2026-11-30-739-app-dev-a2-room-schema-ksp-two-pass.md`
+- 报告commit：`58b9f16e8aade1493c7ffb55176f1e9164669ca6`；会话commit：`eda4255725bdd7452b4fa3f57ceb8877b6b94c18`。
+
+### 第739批结论
+- Run 30 `46373258128` FAIL：Room KSP在解析Schema JSON时EOFException，JSON路径`$.database.entities[1].fields[7].affinity`；源码/PATCH打包未执行，无DEV-A2 Artifact。
+- DEV-A1恢复Artifact `15351530659`重新下载检查；历史SagerDatabase schema 1至6的JSON均有效。日志未给出实际出错文件路径，不能认定历史输入schema损坏；同轮Room/Roomigrant schema读写时序仅为待验证假设。
+- 候选workflow新增两阶段KSP：Room-only pass先生成完整schema10并进行JSON/version校验；随后恢复`@GenerateRoomMigrations`再执行原JUnit/release compile。最终候选提交 `9c52444f684d58e3e4c685cffd0e4e5f67b423eb`，workflow blob `1a71b36496e7977864365ed16aab7b7a0af34284`已read-back。
+- 最新Run 33 `46374968606` / Job `141700261195`，head为最终workflow提交；最后核验in_progress，尚未执行Room schema步骤，Artifacts为空。
+
+### 第740批唯一首要任务
+核验Run `46374968606`两阶段KSP、schema10 JSON校验、Roomigrant、JUnit和release compile；如全部成功，再验证PATCH apply/round-trip、ZIP完整性、SHA256SUMS和Artifact本体。失败则以首个实际错误为准继续排查，不将假设写成根因。
+
+### 安全边界
+仍仅使用6.00.50 DEV与已校验DEV-A1恢复Artifact；不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不改Worker/生产、不部署、不merge/cherry-pick；不覆盖原始6.00.50 ZIP/DEV-A1；P1候选不等于完整DEV-A2或APK。
