@@ -41,6 +41,7 @@ internal object StarJumpCatalogH1Canonicalizer {
         }
 
         val seenGroupIds = HashSet<String>()
+        require(catalog.groups.count { it.free } <= 1) { "STARJUMP_H1_MULTIPLE_FREE_GROUPS" }
         val groups = catalog.groups.map { group ->
             val groupId = validId(group.id, "group.id")
             require(seenGroupIds.add(groupId)) { "STARJUMP_H1_DUPLICATE_GROUP" }
