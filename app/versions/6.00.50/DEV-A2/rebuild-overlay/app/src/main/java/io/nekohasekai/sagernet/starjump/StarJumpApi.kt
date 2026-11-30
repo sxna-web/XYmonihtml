@@ -24,7 +24,7 @@ object StarJumpApi {
     )
 
     data class ResolveResult(val ok: Boolean, val adminUserId: String?, val adminName: String?, val freeEnabled: Boolean, val error: String?)
-    data class LinkItem(val title: String, val url: String?)
+    data class LinkItem(val title: String, val url: String)
     data class CatalogResult(val ok: Boolean, val catalog: StarJumpCatalogV2?, val error: String?)
     data class AckResult(val ok: Boolean, val code: String?, val error: String?)
 
@@ -173,7 +173,7 @@ object StarJumpApi {
             val arr = JSONObject(text).optJSONArray("data") ?: return emptyList()
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                LinkItem(o.optString("title"), o.optString("url").takeIf { value -> value.isNotBlank() && value != "null" })
+                LinkItem(o.optString("title"), o.optString("url"))
             }
         } catch (_: Exception) {
             emptyList()
