@@ -468,3 +468,9 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - Worker候选HEAD重新核验：`69e6d87861c065d03075be92b98b7bd32f7e8679`。H2同代异snapshot_hash仍可覆盖；H3 ACK仍INSERT OR IGNORE且缺显式异result_hash冲突保护；token query迁移/旧客户端能力协商未冻结。
 - H1/H2/H3仍BLOCKED / NOT FROZEN；H3 cleanup保持禁止。Chain strict BLOB scan、跨进程SelectionCoordinator、Room canonical bytes outbox、Worker H2/H3冲突保护仍为硬阻塞。
 - 第756批第一优先：核实Schema验证workflow实际run/job/log；然后推进Worker H2/H3冲突保护候选测试与兼容契约，只做隔离候选，不连接真实D1、不部署、不merge/cherry-pick。
+
+
+### 第755批追加核对
+- Schema validation workflow最终修正commit：`867ed4ed0711ac079bcf1a0d107ea6c0d9c7b27c`，已移除pip cache配置；blob `94d1174cb54bdc878906d53a0c9d86ad884af0a5`已read-back。
+- 官方validator实际Actions执行尚未取得run/job/log，继续标记PENDING。不要将workflow存在等同验证通过。
+- 下一步先核实Actions实际run；再对Worker H2同代异hash/H3异hash保护设计隔离候选测试，不改生产/真实D1。
