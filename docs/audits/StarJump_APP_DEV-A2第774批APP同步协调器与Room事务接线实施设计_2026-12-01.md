@@ -106,7 +106,16 @@
 - 外键把remote node map绑定到对应remote group map与本地ProxyEntity。
 - 只有显式mapping行能证明资源归属；未映射的历史本地节点/手动节点不得更新或删除。
 
-### 2.5 Room事务建议
+### 2.5 设备身份与WorkManager进程边界
+
+完整源码还确认：
+- ActivationActivity内的deviceId()目前是私有方法，从starjump SharedPreferences读取device_id；缺失时生成"d"+UUID并通过apply()异步保存。
+- SagerNet配置WorkManager默认进程为应用: bg；现有SubscriptionUpdater通过RemoteWorkManager调度CoroutineWorker。
+- 因此未来同步Worker不能自己生成另一个deviceId，也不能假定Activity私有方法可复用。主进程与:bg进程必须读取同一个持久身份；两个进程首次并发初始化不能生成两个不同设备ID。
+- 建议把设备ID提升为共享DeviceIdentity provider，并使用跨进程原子持久化（优先评估Room singleton row + INSERT OR IGNORE + read-back；如需Room migration，单独设计与测试）。迁移现有SharedPreferences device_id时必须保留旧ID，不能因升级换绑设备/丢失既有FREE grant与entitlement绑定。
+- 同步Worker使用既有WorkManager依赖和RemoteWorkManager模式；同设备同步任务必须唯一串行。H3节点清理还涉及主进程/后台进程共享选择状态，因此不能因有WorkManager就放开cleanup。
+
+### 2.6 Room事务建议
 
 当前DAO有insert/update primitives、persistAppliedGenerationReceipt和persistCanonicalAckEvidence，但没有完整快照应用事务入口。
 
@@ -127,7 +136,7 @@ Room receipt规则：
 - 高generation只有在本次完整快照及Planner/H1全部成功后才可提交。
 - H1 version string h1-jcs-v1在Room Int列中映射为数值1；映射必须集中定义，不允许各调用点自行转换。
 
-### 2.6 H2 ACK与响应验证
+### 2.7 H2 ACK与响应验证
 
 Worker当前ACK route：
 - snapshot_hash/result_hash只做64位小写SHA-256格式检查，不重算canonical内容。
@@ -145,7 +154,7 @@ APP当前StarJumpApi.acknowledge只检查HTTP 200和JSON ok=true，没有校验d
 
 每批最多100个applied与100个acks。H2 receipt已在Room sync state持久化，可在进程重启后重新读取并重发；同代异hash收到409时必须停止原样重试，重新拉取完整快照并诊断冲突。
 
-### 2.7 H3与设备级权限消失
+### 2.8 H3与设备级权限消失
 
 两类情况必须分开：
 
@@ -161,6 +170,15 @@ B. 完整snapshot中某设备不再拥有某group/node（如CARD mapping/entitle
 - 实施前必须决定：新增独立device-local cleanup表，或对pending表增加明确origin/source与ackEligible字段及Room migration；未决定前只保留现有映射，不删除本地数据。
 - 该本地差异清理同样遵循server_time+86400的业务规则，但不得向Worker发送不存在的event ACK。
 
+### 2.9 备份导入与远端ownership恢复
+
+完整源码检查BackupFragment与ProxyGroup序列化后，确认：
+- 当前doBackup()导出只包含rules/settings，不导出profiles/groups。
+- 但startImport()/finishImport()仍兼容旧的profile-containing backup；勾选配置导入时会reset proxy_entities和proxy_groups，再插入旧备份中的profiles/groups。
+- ProxyGroup当前序列化版本写入starJumpBuiltIn，但没有写入starJumpRemote；starjump_remote_group_map / starjump_remote_node_map不在旧备份payload中。reset proxy_groups会通过外键级联删除remote group/node maps；而sync-state、pending tombstones与ACK outbox没有同样的本地group外键关系，可能保留旧状态。
+- 因此导入旧配置备份后，remote groups可能变成未标记的本地组，ownership maps丢失而H2 receipt/pending events残留；未来同步若按无映射处理会创建新remote group，旧组则安全地留作本地数据，但可能出现重复展示。
+- 接线前必须设计恢复策略：导入前备份/保护StarJump同步状态；导入后将旧remote mapping/state标记为needs-resync或执行受控清理；绝不能按名称/URI重新认领旧组。任何自动删除都必须经过H3门禁。
+
 ## 3. 需要先修复/补测的缺口矩阵
 
 | 编号 | 缺口 | 风险 | 处理建议 |
@@ -174,7 +192,8 @@ B. 完整snapshot中某设备不再拥有某group/node（如CARD mapping/entitle
 | G7 | device-local absence与server tombstone共用pending表模型不清 | 伪造event/误发ACK/误删 | 先定义local-only cleanup记录语义 |
 | G8 | H3 raw ChainBean scanner与SelectionCoordinator跨进程证明缺失 | 误删手动/共享/当前选中节点 | cleanup保持BLOCKED |
 | G9 | Worker H3 handler mock仍有“不同result_hash重放被忽略”的旧行为测试，而候选DDL trigger定义应拒绝不同hash | mock与DDL行为不一致 | 后续将handler mock升级为触发器一致模型，并保留SQLite DDL测试 |
-| G10 | ProxyGroup.starJumpRemote备份/恢复序列化语义未完成专项核对 | 恢复备份后ownership marker可能丢失 | 接线前核对backup/import对remote maps与marker的处理，不允许按名称重建ownership |
+| G10 | 旧配置备份导入会重置groups/profiles，但payload不含remote maps且ProxyGroup不序列化starJumpRemote | ownership maps级联丢失，sync-state/pending/outbox可能残留并造成重复本地组 | 定义restore/resync策略；不按名称/URI认领ownership |
+| G11 | Activity私有deviceId()使用SharedPreferences apply，WorkManager运行于:bg进程 | 多进程首次初始化/缓存可能产生不同设备ID，导致entitlement与FREE grant分裂 | 共享跨进程原子DeviceIdentity，迁移保留既有ID |
 
 ## 4. 实施分阶段与测试
 
