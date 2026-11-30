@@ -31,3 +31,12 @@ H2不计算第二个摘要。APP仅在完整快照的Room事务成功commit后�
 ## 安全边界
 
 仅使用合成device/admin ID与合成H1摘要；不得放入真实token、卡密或用户数据。
+
+
+## 第754批补充（2026-11-30）
+
+- pending/H2-05.json：generation regression，低代不得覆盖高代。
+- pending/H2-06.json：Room事务失败/回滚，不持久化回执、不发送ACK。
+- pending/H2-07.json：事务提交后响应丢失并重启，重放完全相同的generation/H1摘要。
+- Schema已收紧：input、prior_receipt、expected_behavior及evidence均关闭未知字段；成功回执与事务失败场景使用不同的条件约束。
+- 三个新fixture均为合成数据，保持pending；没有APP/Worker双端测试证据，不得标记verified。
