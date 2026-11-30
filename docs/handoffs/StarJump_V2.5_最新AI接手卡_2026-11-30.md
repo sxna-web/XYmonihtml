@@ -597,3 +597,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 候选源码Artifact `15386455534`（2,290,007 bytes，非APK）；JUnit报告Artifact `15386555425`。
 - 下一步：审查planner字段完整性/协议别名映射，冻结H1 canonical JSON/JCS字段白名单、排序和编码规则，建立APP/Worker双端golden vectors。H1冻结且双端逐字节一致前不得写Room、hash、H2或ACK；H3 cleanup继续BLOCKED。
 - 继续严禁真实D1、生产SQL/PRAGMA、Secrets读取、部署、merge main或cherry-pick。
+
+
+## 第767批最新进度（2026-11-30）
+
+- APP候选HEAD：`fda8b93f2a8000bdd8483856c43b319af10bde09`，分支 `feature/starjump-app-dev-a2-rebuild`。
+- Run #83 `46437684832` / Job `141914039256` SUCCESS；39项JUnit全部通过（CatalogV2 22、RemoteNodeParser 6、SnapshotApplyPlanner 11；0失败/错误/跳过）。
+- URI scheme已按大小写不敏感分派；具体协议别名精确匹配，通用socks保留SOCKS家族兼容。Worker候选分支当前订阅导入核心协议核对为VMess、SS、VLESS、Trojan。
+- 报告：`docs/audits/StarJump_APP_DEV-A2第767批URI大小写与协议别名映射一致性CI验证归档_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-767-app-uri-case-protocol-alias-ci.md`。
+- 候选源码Artifact `15388486535`（2,289,940 bytes，非APK）；JUnit报告Artifact `15387706953`。
+- 下一步：为Worker当前四种导入协议建立APP正向解析及server/port/protocol一致性测试向量，核对默认端口、IPv6、编码边界；再冻结H1 canonical JSON/JCS字段白名单、排序/编码规则及APP/Worker双端golden vectors。
+- H1/H2继续未冻结，H3 cleanup继续BLOCKED；禁止真实D1、生产SQL/PRAGMA、Secrets、部署、merge main或cherry-pick。当前验证不代表真机或端到端验证。
