@@ -366,3 +366,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - SelectionCoordinator必须覆盖7类选择写入入口并锁住snapshot到Room commit；先证明单进程，否则需跨进程协调或迁入Room。
 - Room v11字段候选与历史outbox canonicalBytes缺失处理见报告；不从JSON猜测原始bytes。
 - P2继续BLOCKED / NOT FROZEN。第747批先核对Manifest进程、raw BLOB列名、Kryo严格解码和Room v10 schema，形成逐文件Coordinator改造清单。
+
+
+## 第747批续接｜多进程选择竞态、Chain严格解码与Room v10字段实证审计（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第747批多进程选择竞态Chain严格解码与Room10字段实证审计_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-747-app-dev-a2-multiprocess-chain-room-audit.md。
+- P1 Artifact 15356875728已重新下载，外层/内层ZIP SHA与第745批一致，ZIP完整性通过。
+- Manifest确认QuickToggleShortcut、ProxyService、VpnService、TileService、BootReceiver等使用: bg进程；QuickToggleShortcut在: bg直接写selectedProxy。DataStore选择位于PublicDatabase，H3数据位于独立SagerDatabase；MultiInstanceInvalidation不是互斥锁。
+- 第746批单进程Mutex方案已被第747批实证覆盖。H3必须采用跨进程共享锁或将selection迁入SagerDatabase并处理备份/升级兼容。
+- schema10确认chainBean BLOB列和TYPE_CHAIN=8；ChainBean/AbstractBean完整格式及严格解码要求见报告。KryoConverter吞错，坏BLOB不能当空引用。
+- Room v10字段/DAO缺口已实证；H3仍BLOCKED / NOT FROZEN。
+- 第748批：比较跨进程FileLock与迁入SagerDatabase方案；建立Chain strict decoder fixtures；形成schema11 migration diff及历史outbox canonicalBytes缺失处理，不执行migration、不写H3删除代码。
