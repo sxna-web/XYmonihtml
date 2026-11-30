@@ -1782,3 +1782,16 @@
 - candidate migration目录目前无003。B ACK/H2/H3 blocked；C owner-transfer blocked。
 - 第723批第一优先：candidate Worker SQL引用列逐表提取，并与历史Staging快照/旧静态清单做差异矩阵；明确历史快照之后新增/变更/未知列。随后再决定manifest是否需要0.2 evidence metadata。
 - 安全边界：只读；不执行SQL/D1，不读取Secrets/bindings，不启动Miniflare/workerd，不改业务代码/DDL/test/workflow，不整体merge/部署。任何候选实现仍需用户明确授权。
+
+
+## 第723批最新接手更新｜Candidate Worker SQL列引用与历史D1差异（2026-11-30）
+
+- 报告：docs/audits/StarJump_Worker49第723批CandidateWorkerSQL列引用与历史D1结构差异审计_2026-11-30.md。
+- 独立会话记录：docs/handoffs/sessions/2026-11-30-723-worker49-sql-column-reference-and-schema-diff.md。
+- main本批起始HEAD：9ea74ba865f99639053b963ecfe4e5f167149afd；candidate HEAD：69e6d87861c065d03075be92b98b7bd32f7e8679；diverged，ahead894/behind658，merge base 665c978e4e8d847d6700217175187e3c5a5c7c52。
+- 对6个含SQL的candidate实现文件静态扫描434条直接prepare SQL字面量。8张当前candidate-only引用表均有对应候选迁移定义；SYNC-001的两张旧模型表未发现当前Worker直接引用。
+- **新增阻断：**历史2026-11-28 Staging快照的node_sync_logs缺trigger_kind、duration_ms、missing_nodes；candidate Worker写入/读取使用这3列。旧CORE-AUTH-48的ALTER尝试会吞掉异常；CORE-AUTH-49 candidate没有这些ALTER。当前schema-status只检查该表存在，不检查列。真实当前D1状态未知，标记HISTORICAL_SCHEMA_DIFF / CURRENT_SCHEMA_UNKNOWN / BLOCKED。
+- app_groups SELECT * 12处，历史快照已给出完整7列；其他历史基础表候选显式引用列未发现快照缺列。
+- 最新Auth49 CI：Run 46295899846 SUCCESS，handler 157/157、adapter 15/15、SQLite ACK 5/5，Worker/adapter syntax PASS；不代表真实D1/Worker runtime/Staging/生产。
+- 本批仅文档；未改Worker/API/APP/DDL/tests/workflow，未连接D1，未执行SQL/DDL，未读取Secrets/bindings，未merge/cherry-pick/deploy。
+- **第724批第一优先：**设计manifest evidence metadata v0.2草案，按历史用户提供快照、旧Worker字段提示、candidate migration、candidate SQL引用、未知证据分层；明确node_sync_logs列差异和表名-only schema-status边界。保持只读；任何candidate实现/测试/DDL变更需用户明确授权，Batch77 default-deny继续。
