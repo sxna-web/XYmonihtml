@@ -1,0 +1,95 @@
+# DEV-A2 重建实施计划（隔离候选）
+
+日期：2026-11-30  
+APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artifact  
+候选分支：`feature/starjump-app-dev-a2-rebuild`  
+性质：实施计划与候选代码目录说明，不是已完成的 DEV-A2。
+
+## 1. 输入基线与版本身份
+
+- DEV-A1 恢复来源：Actions Run `46362492204` / Artifact `15351530659`。
+- 内层恢复源码 ZIP SHA-256：`aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c`。
+- Workflow 每次从该 Artifact 重新取干净副本，验证 SHA 后才叠加本目录候选文件。
+- DEV-A1 原始历史归档和 6.00.50 原始 ZIP 均不覆盖。
+- 新 DEV-A2 ZIP/PATCH 必须使用新 SHA，不复用遗失历史包 SHA。
+
+## 2. 影响范围
+
+### APP 源码候选
+
+第一阶段已加入的 overlay：
+- `app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt`：Worker49 schema_version=2 response DTO/parser；拒绝错误类型、越权管理员组、重复身份和非法墓碑；不完整快照不可应用。
+- `app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt`：Room 动态组/节点映射、管理员同步代次、墓碑和 ACK outbox 实体/DAO。
+- `app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt`：Room v9→v10 additive migration。
+- `app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt`：parser tests。
+- `app/build.gradle.kts`：只在原工程未声明 JUnit 4.13.2 时补 test dependency。
+
+后续仍须实施的主链路（当前尚未完成）：
+- API 请求/响应与 entitlement token 集合管理；
+- 多管理员 catalog 原子写入、generation 单调性、同代内容冲突门禁；
+- last-known-good 保护与快照提交后 H2 ACK；
+- tombstone 精确资源身份、24 小时期限、管理员/设备 scope 隔离；
+- H3 cleanup outcome/hash 在同一 Room 事务持久化，WorkManager 重启后复用原 hash；
+- ACK 100 条分批、逐事件确认与失败重试；
+- FREE/CARD/过期授权语义、手动节点/历史本地节点保护；
+- 同步触发点、唯一 WorkManager 周期任务和退避。
+
+### 数据库影响
+
+- 仅 APP 本地 Room 从 v9 增量至 v10；新增 5 张表及索引。
+- 不重写旧分组、节点、规则、entitlement 数据。
+- 映射键包含 deviceId + adminUserId + remote resource ID；pending tombstone/ACK 以 deviceId + eventId 区分设备。
+- 删除映射时必须显式按 device/admin/resource scope 操作；禁止 `OnConflictStrategy.REPLACE`，避免 SQLite REPLACE 删除父行并触发级联删除。
+- 尚未生成/验收 Room exported schema 与真实 Room instrumentation migration report。
+- 不连接 Cloudflare D1，不执行 SQL/PRAGMA/DDL/DML。
+
+### API / Worker 影响
+
+- 目标契约为候选 Worker49 GET `/api/app/groups?schema_version=2` 与 POST `/api/app/groups/ack`。
+- 当前 Worker GET 从 URL query 接收 device_id 与重复 token；token query 暴露风险仍未解决。
+- 不得单边把 APP 改成 POST token body；须在独立双端兼容计划中处理，当前候选 parser 不声称解决该问题。
+- H1/H2/H3 canonicalization 尚未双端冻结；禁止猜测字段白名单/排序/Unicode/数字编码，禁止把整个 HTTP response 直接 hash。
+- Worker ACK 当前只校验 hash 格式、同 event INSERT OR IGNORE、ack_count 为请求条目数；逐事件 receipt/异 hash冲突均未实现。APP 不得提前清除 pending。
+
+## 3. 风险与兼容门槛
+
+1. Room v10 migration 若实体 schema 与 SQL 不一致，Room 校验会失败；必须以 Gradle Room compiler 与 exported schema 为证据。
+2. Room 10 没有已批准 downgrade migration；未完成备份/升级回滚策略前不得作为可发布 APK。
+3. 多管理员必须以 (device, admin, resource) 作为完整作用域，不能只用名称或全局 ID 映射。
+4. 快照不完整或 card_groups_error 必须保留 last-known-good，不能把缺组当删除。
+5. H2 只能在对应管理员完整快照 Room transaction commit 后发送。
+6. H3 hash 必须和精确 cleanup outcome 在同一事务固定；重启后只能读取旧 hash，不可重新计算替换。
+7. 24h deadline 未到不得清理/ACK；更高 generation 已恢复的资源不得被旧 tombstone 删除。
+8. 过期 entitlement scope 只用于授权清理与 ACK，不恢复 CARD 节点读取；FREE grant 独立处理。
+9. 手动节点、其他订阅来源、旧本地组不得被动态目录清理。
+10. token 不得写入日志、源码、明文持久化或测试 artifact。
+
+## 4. 回滚与保护
+
+- 候选分支独立保存；main、DEV-A1、原始 ZIP 和 Worker49 候选分支不做 merge/cherry-pick。
+- 源码阶段回滚：丢弃本分支 overlay commit，重新从已校验 DEV-A1 Artifact 构建干净副本。
+- Room v10 已安装设备的数据库回滚尚无安全 downgrade 方案；发布前必须准备向前修复/备份恢复策略，不能通过清空用户数据作为默认回滚。
+- 本轮不部署、不签名、不发布、不改生产 Worker/D1/Secrets。
+
+## 5. 分阶段验收门槛
+
+| 阶段 | 验收项 | 状态 |
+|---|---|---|
+| P0 | 恢复 DEV-A1 Artifact、SHA、ZIP、原有 6 项测试 | 已完成 |
+| P1 | V2 parser、Room v10 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | 已编码；Python test step 已过；Kotlin/Room compiler待 Actions |
+| P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
+| P3 | 原子快照/LKG/代次单调/提交后 H2 | 未实施 |
+| P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 未实施 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 未实施 |
+| P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成 |
+| P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 未完成 |
+
+## 6. 当前验证证据
+
+- DEV-A1 本地：`python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v`，6/6 PASS。
+- DEV-A2 候选 Actions：Run `46369745265` 的 `Run existing DEV-A1 and new migration tests` 步骤已完成 SUCCESS；Kotlin/Gradle 编译仍未完成。
+- 更新 DAO 后的最新源码 commit：`e4e9fabd9d132ad7b0241937ee3b78851dbacf98`；parser tests commit：`e1cf1a2fb36e80fbe027e90ef8e109d622b56c54`；最新 workflow/clean packaging commit 见候选分支 HEAD。
+- DAO 已移除 REPLACE，改为 ABORT + 显式 Update；墓碑和 ACK 查询按 device/admin 双 scope。
+- 最新 workflow 加入 concurrency group，并在 round-trip diff 前清除 Python bytecode，避免测试副产物污染 patch。
+
+**当前结论：P1 候选代码已编码，尚未完成 Kotlin/Room 编译验收；DEV-A2 全功能尚未重建。**
