@@ -89,27 +89,11 @@ class StarJumpCatalogV2Test {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsDuplicateCatalogAdmin() {
-        val raw = response().replace(
-            "\"catalogs\": [{",
-            "\"catalogs\": [{"
-        ).replace(
-            "\"catalogs\": [{\n              \"admin_user_id\": \"admin-A\",",
-            "\"catalogs\": [{\n              \"admin_user_id\": \"admin-A\","
-        )
-        val duplicate = raw.replace(
-            "\"groups\": [{",
-            "\"groups\": [{"
-        ).replace(
-            "\"tombstones\": [],",
-            "\"tombstones\": [],"
-        )
-        // Duplicate the single catalog object while retaining its complete field shape.
-        val catalogStart = duplicate.indexOf("\"catalogs\": [") + "\"catalogs\": [".length
-        val catalogEnd = duplicate.indexOf("],\n            \"tombstones\"", catalogStart)
-        val catalog = duplicate.substring(catalogStart, catalogEnd)
-        val duplicated = duplicate.substring(0, catalogStart) + catalog + "," + catalog +
-            duplicate.substring(catalogEnd)
-        StarJumpCatalogV2.parseResponse(duplicated)
+        val root = com.google.gson.JsonParser.parseString(response()).asJsonObject
+        val data = root.getAsJsonObject("data")
+        val catalogs = data.getAsJsonArray("catalogs")
+        catalogs.add(catalogs[0].deepCopy())
+        StarJumpCatalogV2.parseResponse(root.toString())
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -124,13 +108,13 @@ class StarJumpCatalogV2Test {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsDuplicateNodeIdentity() {
-        val raw = response().replace(
-            "\"id\": \"node-A\", \"name\": \"节点\"",
-            "\"id\": \"node-A\", \"name\": \"节点\""
-        )
-        val node = raw.substringAfter("\"nodes\": [").substringBefore("],\n                \"nodes_complete\"")
-        val duplicated = raw.replace(node, "$node, $node")
-        StarJumpCatalogV2.parseResponse(duplicated)
+        val root = com.google.gson.JsonParser.parseString(response()).asJsonObject
+        val data = root.getAsJsonObject("data")
+        val catalogs = data.getAsJsonArray("catalogs")
+        val groups = catalogs[0].asJsonObject.getAsJsonArray("groups")
+        val nodes = groups[0].asJsonObject.getAsJsonArray("nodes")
+        nodes.add(nodes[0].deepCopy())
+        StarJumpCatalogV2.parseResponse(root.toString())
     }
 
 }
