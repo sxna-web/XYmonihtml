@@ -91,6 +91,8 @@ jobs:
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlanner.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
+          cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpH1Canonicalizer.kt" \
+             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/database/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt" \
@@ -108,6 +110,11 @@ jobs:
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlannerTest.kt" \
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
+          cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpH1CanonicalizerTest.kt" \
+             "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
+          mkdir -p "$PROJECT/app/src/test/resources/starjump-h1"
+          cp "$OVERLAY/app/src/test/resources/starjump-h1/"*.json \
+             "$PROJECT/app/src/test/resources/starjump-h1/"
           mkdir -p "$PROJECT/dev-a2-tests"
           cp "$OVERLAY/dev-a2-tests/test_room_v10_migration.py" "$PROJECT/dev-a2-tests/"
           grep -q 'testImplementation("junit:junit:4.13.2")' "$PROJECT/app/build.gradle.kts" || \
@@ -229,6 +236,7 @@ jobs:
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParser.kt \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlanner.kt \
+            app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpH1Canonicalizer.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt \
             app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt \
@@ -236,6 +244,9 @@ jobs:
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlannerTest.kt \
+            app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpH1CanonicalizerTest.kt \
+            app/src/test/resources/starjump-h1/H1-06.json \
+            app/src/test/resources/starjump-h1/H1-07.json \
             app/build.gradle.kts
           SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json"
           if [ -f "$SCHEMA" ]; then git -C "$PROJECT" add "$SCHEMA"; fi
