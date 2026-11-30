@@ -6072,7 +6072,7 @@ function parseAppBodyCredentials(body, url) {
       !/^[A-Za-z0-9_-]{8,80}$/.test(body.device_id)) {
     return { response: fail("设备标识无效", 400, { code: "INVALID_DEVICE_ID" }) };
   }
-  if (!Array.isArray(body.tokens) || body.tokens.length < 1 || body.tokens.length > 100 ||
+  if (!Array.isArray(body.tokens) || body.tokens.length > 100 ||
       body.tokens.some(value => typeof value !== "string" || !value ||
         value.length > 200 || value !== value.trim())) {
     return { response: fail("授权令牌集合无效", 400, { code: "INVALID_ENTITLEMENT_TOKENS" }) };
