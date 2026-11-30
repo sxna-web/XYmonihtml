@@ -586,3 +586,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 规划器只生成内存plan，不写Room、不hash、不ACK、不cleanup；显式ownership保留，缺失映射不删除，整批失败关闭。
 - 下一步：核查planner所有输入约束与测试边界；明确H1 canonical JSON/JCS白名单、数字/字符串编码规则及APP/Worker双端golden vectors。H1冻结并双端逐字节一致后才进入Room事务/H2。
 - H1/H2继续BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED。严禁真实D1、生产SQL/PRAGMA、Secrets、部署、merge main或cherry-pick。
+
+
+## 第766批最新进度（2026-11-30）
+
+- APP候选分支 `feature/starjump-app-dev-a2-rebuild`；HEAD `ef292f768ec25df946cb34077832152d91640674`。
+- Run #77 `46432089471` / Job `141894245304` SUCCESS；实际检查JUnit XML：36项测试全部通过（Catalog 22、RemoteNodeParser 5、SnapshotApplyPlanner 9）。
+- 新增planner协议scheme、server、port与解析Bean一致性门禁；不一致整批拒绝。
+- 报告：`docs/audits/StarJump_APP_DEV-A2第766批节点协议元数据一致性门禁与CI验证归档_2026-11-30.md`；会话：`docs/handoffs/sessions/2026-11-30-766-app-node-metadata-consistency-ci.md`。
+- 候选源码Artifact `15386455534`（2,290,007 bytes，非APK）；JUnit报告Artifact `15386555425`。
+- 下一步：审查planner字段完整性/协议别名映射，冻结H1 canonical JSON/JCS字段白名单、排序和编码规则，建立APP/Worker双端golden vectors。H1冻结且双端逐字节一致前不得写Room、hash、H2或ACK；H3 cleanup继续BLOCKED。
+- 继续严禁真实D1、生产SQL/PRAGMA、Secrets读取、部署、merge main或cherry-pick。
