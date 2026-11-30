@@ -59,3 +59,10 @@
 第772批唯一首要任务：实现APP/Worker独立H1 canonicalizer与测试入口，补齐真实排列成对fixture、missing/null、empty/null、Unicode/JCS转义、MAX_SAFE_INTEGER及rejection cases；APP parser补card_ids/entitlement_ids ID regex。双端bytes一致前不填写expected bytes/SHA，不标verified。
 
 H1/H2/H3继续NOT FROZEN；不得写Room snapshot、H2 receipt/ACK或H3 cleanup。真实D1 default-deny；不执行生产SQL/PRAGMA/DDL/DML，不读Secrets、不部署、不merge/cherry-pick。
+
+
+## 10. H1 profile version metadata对齐补充
+
+- 主profile候选文档：`docs/protocols/app-groups-v2/H1-CANONICALIZATION-PROFILE-CANDIDATE-v1.md`，commit `9a24efd8a26de68c4853f39c390f25d82f5b0ee4`。
+- profile明确`canonicalization_version=h1-jcs-v1`，root payload使用数值`version:1`。本会话原先建议metadata字符串"1"已更正。
+- 实施契约修订commit：`3f1cfc5d3e3bd5460e5623fa503e69db4d62a253`；报告修订commit：`e5d3ea06ae515d8831d4c1942f823bf93f533088`；README索引commit：`2c7c268332ea0298abf3fb884bb851a5aa3d6fab`。
