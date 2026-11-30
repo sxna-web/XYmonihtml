@@ -614,3 +614,15 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 
 - H2是应用回执状态，不是hash类型。H2逻辑身份仅为device_id + admin_user_id + generation + H1 snapshot_hash；不生成H2独立canonical bytes或SHA。H2行为fixture迁入receipt-vectors。
 - H3首次缺少精确remote map必须blocked_by_mapping_conflict；already_absent从新生成成功outcome中移除。已有terminal outbox仅可原样重放。
+
+
+## 17. 第753批Schema与双端源码兼容负面核验（2026-11-30）
+
+- 11项active fixtures通过轻量schema关键规则检查；这不是官方JSON Schema Draft 2020-12完整验证。
+- hash schema的input未定义H1/H3严格分支字段结构；receipt schema的input/expected_behavior/prior_receipt未关闭额外字段。schema通过不能替代字段白名单验证。
+- H2缺少generation regression、Room rollback/no receipt/no ACK、restart replay fixtures；H2-04冲突行为依赖能力协商，但fixture未声明能力模式。
+- APP P1 parser仅检查Long范围；BigDecimal.toBigIntegerExact会接受1.0与1e2，且未限制JS safe integer。必须在parser层按原始数字词法拒绝decimal/exponent并限制±(2^53−1)。
+- APP P1无Groups V2/ACK API调用、canonicalizer、H1/H2/H3业务链；Room v10无canonical bytes专用持久化字段。
+- ChainBean在Kryo BLOB中；现有converter吞掉KryoException，缺raw BLOB strict scanner。Manifest有: bg多进程，selectedProxy写入分散且无SelectionCoordinator。
+- Worker49 applied_generations同代异snapshot_hash可覆盖；H3使用INSERT OR IGNORE且没有逐事件receipt。SQLite测试文件自行创建的hash guard trigger不在候选APP-GROUP-SYNC-002.sql中，不能作为候选DDL保护证据。
+- H1/H2/H3继续BLOCKED / NOT FROZEN；H3清理实现继续禁止，直到schema/兼容、strict Chain scan、跨进程选择协调、Room原始canonical bytes和Worker冲突保护全部有证据。
