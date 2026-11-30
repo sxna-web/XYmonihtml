@@ -51,3 +51,11 @@
 - Worker GET V2不生成snapshot_hash；ACK只校验64位hex，不重新计算摘要；H2同代异hash可覆盖，H3异hash可能静默忽略。
 - H1/H2/H3固定向量13项全部pending，无golden bytes/SHA，无双端verified证据。
 - 第750批报告：docs/audits/StarJump_APP_DEV-A2第750批H1H2H3双端冻结证据与P1实现缺口审计_2026-11-30.md。P2继续BLOCKED / NOT FROZEN。
+
+
+## 第751批协议字段审计补充
+
+- 发现H2协议正文“不生成独立SHA”与hash-vector schema要求H2 verified时填写expected_sha256存在内部矛盾。
+- H3首次处理若精确remote mapping缺失，不应仅凭缺失新生成already_absent成功ACK；推荐blocked_by_mapping_conflict。
+- P1 parser仍缺JS safe integer边界。
+- 详见：docs/audits/StarJump_APP_DEV-A2第751批H1H2H3字段白名单评审与协议内部一致性审计_2026-11-30.md。H1/H2/H3仍BLOCKED / NOT FROZEN。
