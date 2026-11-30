@@ -6,7 +6,8 @@ const MODES = new Set(["public", "assigned", "card", "free"]);
 const HEX = "0123456789abcdef";
 
 function requireId(value, label) {
-  if (typeof value !== "string" || !ID_PATTERN.test(value)) {
+  const match = typeof value === "string" ? ID_PATTERN.exec(value) : null;
+  if (!match || match[0] !== value) {
     throw new TypeError(`H1_INVALID_ID:${label}`);
   }
   return value;
