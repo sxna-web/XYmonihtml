@@ -620,3 +620,12 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - **下一步唯一首要任务：**核验Run #94最终结果与JUnit XML。四协议实际解析全通过后，再核验Release compile、patch apply/round-trip、ZIP完整性/SHA和Artifact；失败按首个真实异常修复。
 - 四协议正向解析未得到最终CI PASS前不得宣布通过；不得删除失败测试或以scheme-only测试替代真实解析。
 - 永久边界不变：真实D1 default-deny；不连接D1、不执行生产SQL/PRAGMA/DDL/DML、不读取Secrets、不部署、不merge/cherry-pick。H1/H2/H3仍未冻结；不写Room、不hash、不ACK、不H3 cleanup。候选Artifact若生成仍是源码ZIP/PATCH，不是APK。
+
+
+### 第768批第二轮修复续接（2026-11-30）
+
+- Run #94 46443900498最终FAIL：45项JUnit中2项失败；Artifact 15390633777。XML显示深层NGUtil.tryDecodeBase64日志仍触发gojni加载失败。
+- 已追加候选修复：纯Kotlin VMess Base64解码、VLESS跳过VMess专用legacy fallback、移除VMess JSON路径TextUtils依赖；URL-safe Base64/Unicode名称断言已加入。
+- 最新APP候选HEAD：498498878e11778a14ddf796de15aa53167e40f0；最新Run #97：46445982056，URL：https://github.com/sxna-web/XYmonihtml/actions/runs/46445982056；截至本次补记仍pending/queued。Run #96 46445565117因并发策略取消。
+- **下一步唯一首要任务：**核验Run #97最终job/steps/JUnit XML；若四协议通过，再核验Release compile、patch round-trip、ZIP integrity/SHA及Artifact本体。若失败按第一个真实异常修复。不得删除失败测试或宣称未验证项通过。
+- 第768批报告和会话记录已追加Run #94失败根因及第二轮修复；总进度已更新。永久安全边界不变：真实D1 default-deny、不读Secrets、不部署、不merge/cherry-pick；H1/H2/H3未冻结，不写Room、不hash、不ACK、不H3 cleanup。
