@@ -1,0 +1,240 @@
+# 第774批设计报告｜APP同步协调器与Room原子事务接线实施设计
+
+- 日期：2026-12-01
+- 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-774
+- 状态：DESIGN_ONLY / NO_BUSINESS_CODE_CHANGE / ROOM_WRITE_NOT_AUTHORIZED_BY_THIS_DESIGN
+- 基线：APP 6.00.50 DEV-A2候选HEAD 49d72c94729a41dd8698e9e530c8a28923693d9c
+- Worker候选HEAD：ed6be2e785c16fe8be21b375d8fbe851dd4227cc
+
+## 1. 目标与设计结论
+
+目标是将现有APP Groups V2 API、严格DTO parser、纯内存Planner、H1 canonicalizer、Room DAO primitives、H2/H3持久化模型组织成唯一同步流程。
+
+本报告只定义安全接线边界，不修改业务代码，不执行Room写入，不发送ACK，不执行H3 cleanup。
+
+核心建议：
+1. 使用单一APP协调器作为唯一入口，所有步骤使用同一份不可变snapshot/plan，避免H1与实际写入的数据脱节。
+2. 网络、DTO解析、完整性门禁、节点URI解析、Planner和H1必须在Room写事务外完成；任一失败时保持last-known-good。
+3. 只有通过全部预检的PreparedSnapshot才可进入Room事务。
+4. 每个admin的group/node本地实体、明确remote ownership map、applied generation与H1 receipt必须在同一个Room事务提交。
+5. 事务提交后才允许发送H2 applied-generation ACK；网络失败时从Room sync state恢复重试。
+6. H3 cleanup仍独立阻塞；不得把全局server tombstone与设备级entitlement消失混为同一种事件。
+
+## 2. 已核实源码入口
+
+### 2.1 API与凭证
+
+文件：
+- app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+- app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementStore.kt
+- app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+
+现有能力：
+- StarJumpApi.groups(base, deviceId, tokens) POST /api/app/groups/snapshot，JSON body包含transport_version=1、device_id、tokens、schema_version=2。
+- Worker允许tokens=[]，但只有服务端确认设备有FREE grant时才返回FREE目录；CARD可见性仍由服务端授权验证决定。
+- StarJumpEntitlementStore.readAll(context)返回本地status=active的token，并解密后传入API。
+- ActivationActivity当前只调用redeem/resolve/links/version，没有调用groups/acknowledge。
+
+必须先修正的凭证风险：
+- readAll()会在整体DAO异常时返回空列表；单条token解密失败时也会静默丢弃该token。
+- 如果设备本来有CARD entitlement，读取失败被压成tokens=[]可能被误当成FREE-only请求。同步协调器必须使用严格读取结果：DAO失败、任一活动凭证解密失败或凭证身份字段缺失时，直接停止同步，不得把错误降级成空token列表。
+- 只有确认本地没有可用CARD token且没有读取错误时，才允许发起tokens=[]的FREE-only查询。
+
+### 2.2 DTO与完整性门禁
+
+文件：
+- StarJumpCatalogV2.kt
+- StarJumpSnapshotApplyPlanner.kt
+- StarJumpRemoteNodeParser.kt
+- StarJumpH1Canonicalizer.kt
+
+字段映射：
+
+| Worker V2响应 | APP DTO | 规则/用途 |
+|---|---|---|
+| data.schema_version | parser gate | 必须等于2 |
+| data.snapshot_complete | snapshotComplete | false时保留LKG |
+| data.server_time | serverTime | 仅用于服务器时间基准，不进入H1 |
+| data.catalogs[].admin_user_id | AdminCatalog.adminUserId | 每admin独立目录 |
+| data.catalogs[].generation | AdminCatalog.generation | 非负safe integer |
+| groups[].id/admin_user_id/name/mode/locked/free | RemoteGroup | ID、admin、FREE/locked语义校验 |
+| groups[].card_ids/entitlement_ids | RemoteGroup lists | H1再次执行ID pattern/重复检查 |
+| groups[].nodes_complete | nodesComplete | 任一false则不得应用/H1 |
+| nodes[].id/source_name/name/protocol/server/port/uri/tier | RemoteNode | H1白名单字段；URI及metadata一致性由Parser/Planner门禁 |
+| data.tombstones[] | Tombstone | 与H1分离，按admin/event/generation处理 |
+| metadata.card_groups_error | metadata.cardGroupsError | true时保留LKG |
+| metadata.admin_user_ids/active/expired/free | Metadata lists | Planner检查这些ID均落在当前scope内 |
+
+必须按以下顺序执行：
+1. HTTP 200与JSON ok=true；
+2. strict parse及schema_version=2；
+3. snapshotComplete=true、cardGroupsError=false、所有nodesComplete=true；
+4. derive admin scope并做metadata scope闭包检查；
+5. 读取现有ownership，只从starjump_remote_group_map/starjump_remote_node_map构造ExistingRemoteOwnership；
+6. Planner.build()解析全部远端URI、检查protocol/server/port与Bean一致性、检查group/node身份和scope；
+7. Planner成功后，从同一Plan中的remote groups与generations构造每admin H1输入并计算canonical bytes/SHA；
+8. 以上全部成功后才构造PreparedSnapshot，允许进入Room事务。
+
+不要从group名称、URI、displayName、subscription URL或本地旧节点推断远端所有权。不得把历史本地组自动认领为remote group。
+
+### 2.3 H1与Planner绑定
+
+当前StarJumpH1Canonicalizer输入类型是AdminCatalog，而Planner输出Plan。建议增加一个唯一的内部桥接入口：
+- 输入同一次Planner成功返回的Plan；
+- 以plan.adminUserIds和plan.generations为根；
+- 从plan.groups中筛选对应admin的PlannedGroup.remote，构造AdminCatalog；
+- 仅对plan.adminUserIds中的admin生成H1；
+- 断言每个admin的catalog generation与plan.generations一致；
+- 禁止调用方另外传入任意AdminCatalog或外部snapshotHash。
+
+这样H1的内容来自Planner已经接受的同一组remote DTO；Planner的Bean只用于本地实体转换，不进入H1白名单。H1不包含server_time、metadata、tombstones、nodes_complete或UI顺序。
+
+### 2.4 本地数据模型与ownership
+
+文件：
+- database/ProxyGroup.kt
+- database/ProxyEntity.kt
+- database/StarJumpDynamicCatalogEntity.kt
+- database/SagerDatabase.kt
+- database/ProfileManager.kt
+
+现有模型：
+- ProxyGroup.starJumpRemote是明确的远端分组标记；starJumpBuiltIn是历史内置组标记。两者不能互相替代。
+- ProxyEntity存放协议Bean；StarJumpRemoteNodeParser返回AbstractBean，可通过ProxyEntity.putBean(bean)转换。
+- starjump_remote_group_map主键(deviceId,adminUserId,remoteGroupId)，localGroupId唯一。
+- starjump_remote_node_map主键(deviceId,adminUserId,remoteGroupId,remoteNodeId)，localProxyId唯一。
+- 外键把remote node map绑定到对应remote group map与本地ProxyEntity。
+- 只有显式mapping行能证明资源归属；未映射的历史本地节点/手动节点不得更新或删除。
+
+### 2.5 Room事务建议
+
+当前DAO有insert/update primitives、persistAppliedGenerationReceipt和persistCanonicalAckEvidence，但没有完整快照应用事务入口。
+
+建议采用RoomDatabase.withTransaction作为唯一外层事务，统一操作：
+1. 对每个incoming remote group按显式ownership map复用localGroupId；不存在时创建starJumpRemote=true的新ProxyGroup。
+2. 对每个incoming remote node按显式node map复用localProxyId；不存在时创建ProxyEntity并调用putBean。
+3. 更新本地节点Bean与对应remote node map；group/node map使用ABORT + UPDATE，不使用REPLACE。
+4. 更新group map的mode/name/cardIds/entitlementIds/generation。
+5. 写入本次snapshot真实返回的server tombstone记录（只记录，不在本事务执行删除）。
+6. 对每个admin持久化appliedGeneration + H1 snapshotHash + canonicalizationVersion=1。
+7. 任一步骤失败，整个Room事务回滚；不得留下部分group/node、ownership map或H2 receipt。
+8. 事务提交后再触发UI/selector刷新与ACK发送；回调不能在事务中造成外部副作用。
+
+Room receipt规则：
+- 同device/admin/generation同hash同version：幂等成功。
+- 同generation不同hash或version：冲突并回滚。
+- 低于本地已应用generation：拒绝倒退。
+- 高generation只有在本次完整快照及Planner/H1全部成功后才可提交。
+- H1 version string h1-jcs-v1在Room Int列中映射为数值1；映射必须集中定义，不允许各调用点自行转换。
+
+### 2.6 H2 ACK与响应验证
+
+Worker当前ACK route：
+- snapshot_hash/result_hash只做64位小写SHA-256格式检查，不重算canonical内容。
+- 同device/admin/generation不同snapshot_hash由候选DDL guard拒绝，返回409 H2_RECEIPT_HASH_CONFLICT。
+- 同device/event不同result_hash由候选DDL guard拒绝，返回409 H3_ACK_RESULT_HASH_CONFLICT。
+- ACK_STATE_CHANGED等状态冲突也返回409。
+- 成功响应data包含device_id、applied_admin_count、ack_count；两个count表示请求条目数，不是新增数据库行数。
+
+APP当前StarJumpApi.acknowledge只检查HTTP 200和JSON ok=true，没有校验data.device_id与请求deviceId一致，也没有校验applied_admin_count/ack_count是否等于本批请求数量。建议改为严格AckResult，至少验证：
+- response.ok=true；
+- response.data.device_id == request.deviceId；
+- applied_admin_count == 本批applied条目数；
+- ack_count == 本批acks条目数；
+- 任一缺失/不匹配均不得标记本批ACK完成。
+
+每批最多100个applied与100个acks。H2 receipt已在Room sync state持久化，可在进程重启后重新读取并重发；同代异hash收到409时必须停止原样重试，重新拉取完整快照并诊断冲突。
+
+### 2.7 H3与设备级权限消失
+
+两类情况必须分开：
+
+A. Worker返回的真实server tombstone：
+- 有event_id/admin/generation/resource_type/group_id/node_id/created_at/delete_after。
+- 写入本地pending记录；delete_after未到之前不删除。
+- 清理后才生成H3 result hash和ACK outbox。
+- 当前H3仍BLOCKED：必须先完成严格raw ChainBean BLOB scanner和跨进程SelectionCoordinator ownership proof。
+
+B. 完整snapshot中某设备不再拥有某group/node（如CARD mapping/entitlement/member范围变化），但Worker没有发出全局tombstone：
+- 不得伪造server event_id，也不得写成可ACK的真实tombstone。
+- 当前starjump_pending_tombstones表以eventId为主键并服务于event ACK，没有独立local-only cleanup origin字段。
+- 实施前必须决定：新增独立device-local cleanup表，或对pending表增加明确origin/source与ackEligible字段及Room migration；未决定前只保留现有映射，不删除本地数据。
+- 该本地差异清理同样遵循server_time+86400的业务规则，但不得向Worker发送不存在的event ACK。
+
+## 3. 需要先修复/补测的缺口矩阵
+
+| 编号 | 缺口 | 风险 | 处理建议 |
+|---|---|---|---|
+| G1 | EntitlementStore失败/单token解密失败被静默转换为空或少量tokens | CARD目录可能被误读为FREE-only | 增加严格读取结果；任何凭证读取错误中止同步 |
+| G2 | groups()/acknowledge()无业务调用者 | 纯函数和API不构成实际功能 | 唯一Coordinator接线 |
+| G3 | Planner/H1仅测试调用 | H1 hash未绑定真实应用目录 | Plan→H1唯一桥接入口 |
+| G4 | DAO没有完整跨表Room事务 | partial snapshot可能造成本地状态不一致 | RoomDatabase.withTransaction |
+| G5 | AckResult未核验响应device/count | 可能错误标记ACK成功 | 严格解析并核验响应字段 |
+| G6 | H2 receipt与本地目录变更未同事务 | receipt可能领先或落后于实际数据 | 同一Room事务提交 |
+| G7 | device-local absence与server tombstone共用pending表模型不清 | 伪造event/误发ACK/误删 | 先定义local-only cleanup记录语义 |
+| G8 | H3 raw ChainBean scanner与SelectionCoordinator跨进程证明缺失 | 误删手动/共享/当前选中节点 | cleanup保持BLOCKED |
+| G9 | Worker H3 handler mock仍有“不同result_hash重放被忽略”的旧行为测试，而候选DDL trigger定义应拒绝不同hash | mock与DDL行为不一致 | 后续将handler mock升级为触发器一致模型，并保留SQLite DDL测试 |
+| G10 | ProxyGroup.starJumpRemote备份/恢复序列化语义未完成专项核对 | 恢复备份后ownership marker可能丢失 | 接线前核对backup/import对remote maps与marker的处理，不允许按名称重建ownership |
+
+## 4. 实施分阶段与测试
+
+### 阶段A：只读/纯内存预检（第一阶段）
+
+- strict entitlement read result；
+- API groups fetch；
+- strict DTO parse/completeness；
+- current ownership load；
+- Planner；
+- Plan-bound per-admin H1；
+- 生成PreparedSnapshot，不写Room、不ACK。
+
+测试：
+- token DAO error、单token decrypt error均停止；
+- FREE-only空tokens仅在无读取错误时进入服务端grant校验；
+- snapshot_complete=false、card_groups_error=true、nodes_complete=false均保留LKG；
+- admin scope mismatch、metadata越权、duplicate IDs、URI metadata mismatch均拒绝；
+- H1与同一个Plan的admin/generation/groups绑定；
+- 同一语义数组重排产生同bytes；同generation业务字段变化产生不同bytes。
+
+### 阶段B：Room原子应用（第二阶段）
+
+- 只接受PreparedSnapshot；
+- 一个Room事务内写local groups/nodes/maps/H2 receipt；
+- no REPLACE；
+- 不删除缺失资源；
+- rollback任何一步失败。
+
+测试：
+- group/node新增、更新、重放；
+- map唯一约束/外键失败；
+- 同generation同hash重放；
+- 同generation异hash冲突；
+- generation倒退拒绝；
+- transaction中途故障后所有表回滚；
+- 手动节点、其他订阅来源、其他admin映射不受影响；
+- app重启后读取的appliedGeneration/hash与真实本地mapping一致。
+
+### 阶段C：post-commit H2 ACK（第三阶段）
+
+- Room commit成功后才发送applied generations；
+- 按最多100 admin entries分批；
+- ACK响应校验device_id和count；
+- 网络超时不清除本地receipt，重启后重发；
+- H2_RECEIPT_HASH_CONFLICT / ACK_STATE_CHANGED触发重新snapshot，而不是盲目重试旧payload。
+
+### 阶段D：H3 cleanup（暂不实施）
+
+只有raw ChainBean BLOB scanner、跨进程SelectionCoordinator ownership proof、local-only absence记录语义和Room instrumentation通过后，才允许实现24h cleanup与固定ACK outbox replay。
+
+## 5. 兼容、回滚与安全边界
+
+- 本报告无代码/数据库变更，不需回滚。
+- 未来Room新增字段/表需增量Room migration和完整schema校验；禁止清空数据库或覆盖用户数据作为回滚。
+- 远端ownership只来自显式map；绝不按name/URI认领。
+- 手动节点、其他订阅来源、其他admin数据必须保持不变。
+- 真实D1 default-deny；不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets、不部署、不merge/cherry-pick。
+- GitHub Actions/SQLite/Node不等于真实Room instrumentation、真实D1、Cloudflare Worker runtime或真机验证。
+
+## 6. 下一步
+
+建议第775批先实施阶段A纯内存预检与strict entitlement read result，并为PreparedSnapshot增加Plan-bound H1证据；暂不写Room、不ACK、不做H3 cleanup。阶段B必须在独立影响分析、Room事务设计和故障注入测试计划审查后再实施。
