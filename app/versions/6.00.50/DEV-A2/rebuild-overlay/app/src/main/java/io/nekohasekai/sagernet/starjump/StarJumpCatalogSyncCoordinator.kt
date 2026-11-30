@@ -36,9 +36,9 @@ internal object StarJumpCatalogSyncCoordinator {
         }
 
         val ownership = StarJumpRemoteOwnershipStore.readAllStrict(deviceId)
-        if (!ownership.ok || ownership.ownership == null) {
+        if (!ownership.ok || ownership.ownership == null || ownership.snapshot == null) {
             return PreparationResult.Rejected(
-                ownership.errorCode ?: "OWNERSHIP_READ_FAILED"
+                ownership.errorCode ?: "OWNERSHIP_SNAPSHOT_MISSING"
             )
         }
 
