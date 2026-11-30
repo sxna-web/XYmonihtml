@@ -592,3 +592,13 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - Worker GET V2不生成snapshot_hash；ACK只验证64位hex，不重新计算内容hash；H2同代异hash可覆盖，H3异hash仍可能被INSERT OR IGNORE静默接受。
 - 13个pending向量逐文件read-back均保持pending_cross_implementation、canonicalization_version=null、无expected bytes/SHA。
 - H1/H2/H3全部继续BLOCKED / NOT FROZEN；不得生成猜测golden hash或启用异hash冲突语义。
+
+
+## 20. 第751批字段白名单与内部一致性问题
+
+第751批报告：docs/audits/StarJump_APP_DEV-A2第751批H1H2H3字段白名单评审与协议内部一致性审计_2026-11-30.md。
+
+- H1字段白名单逐项评审见报告；建议groups/nodes/card_ids/entitlement_ids按稳定身份键排序，展示顺序独立；safe integer必须与Worker JS一致。
+- **H2内部矛盾：**协议正文称H2复用H1 snapshot_hash、不生成第二个SHA；但hash-vector schema把H2列为hash_kind且verified必须填写expected_sha256。第751批建议默认H2作为receipt behavior vectors，不单独生成H2 digest；需先确认后调整schema/目录。
+- **H3 already_absent风险：**首次处理事件若精确remote mapping缺失，不能仅凭缺失认定成功；按既有精确映射所有权规则建议blocked_by_mapping_conflict，不ACK。已有terminal outbox则原样重放。
+- H1/H2/H3仍BLOCKED / NOT FROZEN；本批不修改13个pending JSON，不生成golden bytes/SHA。
