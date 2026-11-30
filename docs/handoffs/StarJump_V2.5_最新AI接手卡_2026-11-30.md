@@ -378,3 +378,14 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - schema10确认chainBean BLOB列和TYPE_CHAIN=8；ChainBean/AbstractBean完整格式及严格解码要求见报告。KryoConverter吞错，坏BLOB不能当空引用。
 - Room v10字段/DAO缺口已实证；H3仍BLOCKED / NOT FROZEN。
 - 第748批：比较跨进程FileLock与迁入SagerDatabase方案；建立Chain strict decoder fixtures；形成schema11 migration diff及历史outbox canonicalBytes缺失处理，不执行migration、不写H3删除代码。
+
+
+## 第748批续接｜跨进程SelectionCoordinator推荐方案与Room v11最小迁移草案（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第748批跨进程SelectionCoordinator推荐方案与Room11最小迁移草案_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-748-app-dev-a2-selection-lock-schema11-plan.md。
+- 方案比较后推荐稳定FileLock + 每进程Mutex；选择双键在PublicDatabase事务中原子写入；H3锁覆盖selection snapshot到Room commit。
+- 任何直接DataStore setter旁路都会阻断H3；进程内Mutex已由Manifest多进程证据排除。
+- H3 raw Chain scan、preflight、delete、outbox必须同一SagerDatabase事务。
+- Room v11字段候选及历史outbox canonicalBytes缺失策略见报告；未创建/执行migration。
+- H3仍BLOCKED / NOT FROZEN。第749批完成Coordinator伪代码/调用点迁移顺序、锁测试计划、Room10→11字段diff，不改业务代码。
