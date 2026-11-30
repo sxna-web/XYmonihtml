@@ -122,13 +122,13 @@ test("rejects duplicate group/node identity and cross-admin groups", async () =>
 test("ECMAScript whitespace-only names and URI whitespace are rejected", async () => {
   const base = structuredClone((await fixture("H1-06")).input);
   const blankGroup = structuredClone(base);
-  blankGroup.groups[0].name = "\\ufeff";
+  blankGroup.groups[0].name = "\ufeff";
   assert.throws(() => canonicalizeH1Catalog(blankGroup));
   const blankNode = structuredClone(base);
-  blankNode.groups[0].nodes[0].name = "\\u00a0";
+  blankNode.groups[0].nodes[0].name = "\u00a0";
   assert.throws(() => canonicalizeH1Catalog(blankNode));
   const uriWhitespace = structuredClone(base);
-  uriWhitespace.groups[0].nodes[0].uri = "vless://host\\ufeff";
+  uriWhitespace.groups[0].nodes[0].uri = "vless://host\ufeff";
   assert.throws(() => canonicalizeH1Catalog(uriWhitespace));
 });
 
