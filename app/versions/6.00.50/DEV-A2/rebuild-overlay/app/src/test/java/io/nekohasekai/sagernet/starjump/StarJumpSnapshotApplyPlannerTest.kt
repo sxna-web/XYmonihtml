@@ -84,6 +84,12 @@ class StarJumpSnapshotApplyPlannerTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsProtocolMetadataThatDisagreesWithUriScheme() {
+        val inconsistent = node("node_01", "trojan://password@127.0.0.1:1080#node_01")
+        build(snapshot(groups = listOf(group(nodes = listOf(inconsistent)))))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsPortMetadataThatDisagreesWithParsedUri() {
         val inconsistent = node("node_01", "socks5://127.0.0.1:1081#node_01")
         build(snapshot(groups = listOf(group(nodes = listOf(inconsistent)))))
