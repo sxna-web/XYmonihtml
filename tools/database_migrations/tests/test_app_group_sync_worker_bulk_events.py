@@ -315,5 +315,115 @@ class WorkerBulkCatalogEventSqlTests(unittest.TestCase):
         self.assertIn("MAX(e2.generation)", sql)
 
 
+    def test_generation_columns_are_bounded_by_javascript_safe_integer(self):
+        max_safe = 9007199254740991
+        state_sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='app_admin_catalog_state'"
+        ).fetchone()[0]
+        event_sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='app_admin_catalog_events'"
+        ).fetchone()[0]
+        progress_sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='app_device_admin_sync_state'"
+        ).fetchone()[0]
+        ack_sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='app_device_catalog_event_acks'"
+        ).fetchone()[0]
+        for ddl in (state_sql, event_sql, progress_sql, ack_sql):
+            self.assertIn(str(max_safe), ddl)
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at) "
+                "VALUES('admin-unsafe',?,1000)",
+                (max_safe + 1,),
+            )
+        self.db.execute(
+            "INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at) "
+            "VALUES('admin-progress',?,1000)",
+            (max_safe,),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO app_device_admin_sync_state"
+                "(device_id,admin_user_id,applied_generation,last_seen_at) VALUES(?,?,?,1000)",
+                ("device-unsafe", "admin-progress", max_safe + 1),
+            )
+
+    def test_single_event_can_reach_max_safe_then_next_generation_fails_closed(self):
+        max_safe = 9007199254740991
+        self.db.execute(
+            "INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at) "
+            "VALUES('admin-max',?,1000)",
+            (max_safe - 1,),
+        )
+        insert_event = """INSERT INTO app_admin_catalog_events
+            (event_id,admin_user_id,generation,event_kind,resource_type,group_id,node_id,
+             payload_json,content_hash,created_at,delete_after)
+            VALUES(?, 'admin-max', ?, 'upsert', 'node', 'group-max', 'node-max', '{}', '', 1000, NULL)"""
+        self.db.execute(insert_event, ("evt-max", max_safe))
+        self.assertEqual(
+            self.db.execute(
+                "SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='admin-max'"
+            ).fetchone()[0],
+            max_safe,
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "catalog generation exhausted"):
+            self.db.execute(insert_event, ("evt-overflow", max_safe + 1))
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM app_admin_catalog_events WHERE admin_user_id='admin-max'"
+            ).fetchone()[0],
+            1,
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='admin-max'"
+            ).fetchone()[0],
+            max_safe,
+        )
+
+    def test_worker_bulk_generation_overflow_rolls_back_whole_sql_and_resource_transaction(self):
+        max_safe = 9007199254740991
+        self.db.execute(
+            "INSERT INTO app_admin_catalog_state(admin_user_id,current_generation,updated_at) "
+            "VALUES('admin-bulk-max',?,1000)",
+            (max_safe - 1,),
+        )
+        self.db.executescript(
+            "CREATE TABLE resource_probe(id TEXT PRIMARY KEY, value TEXT NOT NULL);"
+            "INSERT INTO resource_probe(id,value) VALUES('resource-1','before');"
+        )
+        events = [
+            {"event_id": "evt-bulk-max-1", "kind": "upsert", "group_id": "group-a",
+             "node_id": "node-a", "payload_json": "{}"},
+            {"event_id": "evt-bulk-overflow", "kind": "tombstone", "group_id": "group-a",
+             "node_id": "node-b", "payload_json": "{}"},
+        ]
+        self.db.commit()
+        self.db.execute("BEGIN")
+        self.db.execute("UPDATE resource_probe SET value='after' WHERE id='resource-1'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "catalog generation exhausted"):
+            self.db.execute(self.sql, ("admin-bulk-max", json.dumps(events), "admin-bulk-max"))
+        self.db.rollback()
+
+        self.assertEqual(
+            self.db.execute("SELECT value FROM resource_probe WHERE id='resource-1'").fetchone()[0],
+            "before",
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT current_generation FROM app_admin_catalog_state WHERE admin_user_id='admin-bulk-max'"
+            ).fetchone()[0],
+            max_safe - 1,
+        )
+        self.assertEqual(
+            self.db.execute(
+                "SELECT COUNT(*) FROM app_admin_catalog_events WHERE admin_user_id='admin-bulk-max'"
+            ).fetchone()[0],
+            0,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
