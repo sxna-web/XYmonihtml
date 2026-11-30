@@ -22,9 +22,12 @@ internal object StarJumpCatalogSyncCoordinator {
     fun prepare(
         context: Context,
         base: String,
-        deviceId: String,
-        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership
+        deviceId: String
     ): PreparationResult {
+        if (!Regex("^[A-Za-z0-9_-]{8,80}$").matches(deviceId)) {
+            return PreparationResult.Rejected("INVALID_DEVICE_ID")
+        }
+
         val credentials = StarJumpEntitlementStore.readAllStrict(context)
         if (!credentials.ok) {
             return PreparationResult.Rejected(
@@ -32,9 +35,16 @@ internal object StarJumpCatalogSyncCoordinator {
             )
         }
 
+        val ownership = StarJumpRemoteOwnershipStore.readAllStrict(deviceId)
+        if (!ownership.ok || ownership.ownership == null) {
+            return PreparationResult.Rejected(
+                ownership.errorCode ?: "OWNERSHIP_READ_FAILED"
+            )
+        }
+
         val tokens = credentials.entitlements.map { it.token }
         val response = StarJumpApi.groups(base, deviceId, tokens)
-        return prepareFrom(credentials, response, deviceId, existing)
+        return prepareFrom(credentials, response, deviceId, ownership.ownership)
     }
 
     /**
