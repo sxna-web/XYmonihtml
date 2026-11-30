@@ -157,7 +157,7 @@ APP与Worker必须独立实现相同规则，不得让一端调用另一端结�
 - duplicate IDs、admin scope mismatch、unsupported scheme、metadata mismatch；
 - unpaired surrogate拒绝。
 
-H1-01..05仍为`pending_cross_implementation`；H1-06/H1-07已完成APP/Worker双端canonical bytes逐字节一致验证，状态为`verified`，两向量expected bytes与SHA均相同。H1整体仍为`CANDIDATE / NOT FROZEN`；不得将H1-06/07的局部验证扩大解释为全部H1向量、业务调用链或生产环境已验证。
+H1-01..07均已有APP/Worker双端独立canonicalizer逐字节验证证据，状态均为`verified`；其中H1-01..05于第773批补齐，H1-06/07于第772批完成。H1整体仍为`CANDIDATE / NOT FROZEN`；不得将fixture互操作验证扩大解释为业务调用链或生产环境已验证。；H1-06/H1-07已完成APP/Worker双端canonical bytes逐字节一致验证，状态为`verified`，两向量expected bytes与SHA均相同。H1整体仍为`CANDIDATE / NOT FROZEN`；不得将H1-06/07的局部验证扩大解释为全部H1向量、业务调用链或生产环境已验证。
 
 ## 10. 与H2/H3关系
 
