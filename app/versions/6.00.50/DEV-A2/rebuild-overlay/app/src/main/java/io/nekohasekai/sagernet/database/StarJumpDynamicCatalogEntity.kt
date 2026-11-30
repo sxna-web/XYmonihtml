@@ -121,9 +121,22 @@ data class StarJumpAckOutboxEntity(
     val canonicalAckBytes: ByteArray? = null
 )
 
+data class StarJumpRemoteGroupFlagsRow(
+    val id: Long,
+    val starJumpRemote: Boolean,
+    val starJumpBuiltIn: Boolean
+)
+
+data class StarJumpRemoteProxyMembershipRow(
+    val id: Long,
+    val groupId: Long
+)
+
 data class StarJumpRemoteOwnershipRows(
     val groups: List<StarJumpRemoteGroupMapEntity>,
-    val nodes: List<StarJumpRemoteNodeMapEntity>
+    val nodes: List<StarJumpRemoteNodeMapEntity>,
+    val groupFlags: List<StarJumpRemoteGroupFlagsRow> = emptyList(),
+    val proxyMemberships: List<StarJumpRemoteProxyMembershipRow> = emptyList()
 )
 
 @Dao
@@ -173,13 +186,27 @@ interface StarJumpDynamicCatalogDao {
     @Query("SELECT * FROM starjump_remote_node_map WHERE deviceId = :deviceId ORDER BY adminUserId, remoteGroupId, remoteNodeId")
     fun remoteNodeMapsForDevice(deviceId: String): List<StarJumpRemoteNodeMapEntity>
 
-    /** Both ownership projections must come from one read transaction. */
+    /** Lightweight projections deliberately avoid decoding ProxyEntity protocol/ChainBean BLOBs. */
+    @Query("SELECT id, starJumpRemote, starJumpBuiltIn FROM proxy_groups WHERE id IN (:localGroupIds)")
+    fun remoteGroupFlagsForIds(localGroupIds: List<Long>): List<StarJumpRemoteGroupFlagsRow>
+
+    @Query("SELECT id, groupId FROM proxy_entities WHERE id IN (:localProxyIds)")
+    fun remoteProxyMembershipsForIds(localProxyIds: List<Long>): List<StarJumpRemoteProxyMembershipRow>
+
+    /** All map and local-parent projections must come from one read transaction. */
     @Transaction
-    fun ownershipRowsForDevice(deviceId: String): StarJumpRemoteOwnershipRows =
-        StarJumpRemoteOwnershipRows(
-            groups = remoteGroupMapsForDevice(deviceId),
-            nodes = remoteNodeMapsForDevice(deviceId)
+    fun ownershipRowsForDevice(deviceId: String): StarJumpRemoteOwnershipRows {
+        val groups = remoteGroupMapsForDevice(deviceId)
+        val nodes = remoteNodeMapsForDevice(deviceId)
+        val groupIds = groups.map { it.localGroupId }.distinct()
+        val proxyIds = nodes.map { it.localProxyId }.distinct()
+        return StarJumpRemoteOwnershipRows(
+            groups = groups,
+            nodes = nodes,
+            groupFlags = if (groupIds.isEmpty()) emptyList() else remoteGroupFlagsForIds(groupIds),
+            proxyMemberships = if (proxyIds.isEmpty()) emptyList() else remoteProxyMembershipsForIds(proxyIds)
         )
+    }
 
     @Query("SELECT * FROM starjump_admin_sync_state WHERE deviceId = :deviceId AND adminUserId = :adminId LIMIT 1")
     fun syncState(deviceId: String, adminId: String): StarJumpAdminSyncStateEntity?
