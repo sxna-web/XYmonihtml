@@ -97,6 +97,8 @@ jobs:
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/database/"
           python3 "$OVERLAY/dev-a2-tests/apply_jvm_socket_reflection_fix.py" \
             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt"
+          python3 "$OVERLAY/dev-a2-tests/guard_v2ray_parser_logging.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
           mkdir -p "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump"
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt" \
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
@@ -227,6 +229,7 @@ jobs:
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlanner.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt \
+            app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt \
