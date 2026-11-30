@@ -37,3 +37,7 @@
 2. 再推进Worker H2/H3冲突保护候选测试和兼容契约评审，不触碰真实D1。
 3. H3 cleanup继续BLOCKED。
 
+
+
+## 补充更正
+- Workflow最终修正提交：`867ed4ed0711ac079bcf1a0d107ea6c0d9c7b27c`；read-back确认已移除pip cache配置，blob `94d1174cb54bdc878906d53a0c9d86ad884af0a5`。未取得Actions run/job/log，官方验证仍PENDING。
