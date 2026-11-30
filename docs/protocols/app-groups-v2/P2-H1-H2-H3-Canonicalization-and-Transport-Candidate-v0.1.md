@@ -507,3 +507,32 @@ P1全量源码中selectedProxy写入/清空散落于SwitchActivity、Configurati
 ### 14.5 本批结论
 
 H3继续 BLOCKED / NOT FROZEN。三项硬阻塞：严格Chain BLOB扫描缺失、全局SelectionCoordinator缺失、pending/outbox持久化凭证字段不足/事件主键作用域待确认。先解决这三项再进入H3实现；不得用通用GroupManager/ProfileManager删除路径替代专用事务。
+
+
+## 15. 第746批补充｜ACK异hash冲突、Chain严格扫描与选择协调
+
+审计报告：docs/audits/StarJump_APP_DEV-A2第746批ACK哈希冲突Chain严格扫描SelectionCoordinator与Room11方案_2026-11-30.md。本节为候选设计，不代表实现或测试通过。
+
+### 15.1 Worker ACK幂等冲突
+
+第746批直接读取候选Worker.js与APP-GROUP-SYNC-002.sql确认：
+- ACK仍使用`INSERT OR IGNORE`，未比较已存admin_user_id、generation、result_hash；
+- Worker没有`ACK_RESULT_HASH_CONFLICT`专用错误映射；
+- 候选DDL没有ACK hash冲突trigger；
+- 同device/event异hash重放可能保留首次记录但仍返回成功。
+
+候选修复保持(device_id,event_id)主键和append-only；新增独立APP-GROUP-SYNC-003候选增量migration的BEFORE INSERT guard。同device/event已存在行的admin/generation/hash全部相同则幂等忽略；任一不同则ABORT，Worker映射409 `ACK_RESULT_HASH_CONFLICT`。冲突guard必须在数据库事务内，不依赖batch前SELECT。旧ack_count请求条目数语义保持不变。必须先SQLite验证trigger与OR IGNORE执行顺序，再按Batch77准入进行隔离D1验证；本批未写DDL或Worker代码。
+
+### 15.2 Chain严格扫描
+
+H3必须使用raw BLOB projection绕开KryoConverters吞错路径。所有Chain行必须在同一Room read transaction中成功严格解码；坏版本、非法长度、截断、尾随数据、缺失引用目标或读取失败一律scan_failed，不得以空列表继续删除。完整设计与instrumentation清单见报告。
+
+### 15.3 SelectionCoordinator
+
+SelectionCoordinator统一接管所有selectedProxy/manual flag写入口；持锁范围必须覆盖读取选择快照、H3 preflight直至Room commit。DataStore与Room并非同一事务，进程内Mutex只有在证明全APP单进程且无旁路写入时才足够；多进程或无法证明时必须采用跨进程协调或把选择状态纳入Room事务，不能降级为短锁。
+
+### 15.4 Room v11候选字段
+
+pending候选：pendingReasonsJson、attemptCount、lastAttemptAt、nextAttemptAt、lastErrorClass、rowVersion。
+outbox候选：canonicalBytes、ackConfirmedAt、lastErrorClass、rowVersion。
+旧outbox缺少原始canonicalBytes时禁止从cleanupOutcomeJson猜测重建并重发；必须阻断并进入版本化恢复流程。先做schema10字段映射与schema diff，未证明必要前不做migration。
