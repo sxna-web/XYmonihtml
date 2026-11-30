@@ -82,12 +82,12 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 未实施 |
 | P5 | FREE/CARD/expiry/手动节点保护与触发点 | 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成 |
-| P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 未完成 |
+| P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
 ## 6. 当前验证证据
 
 - DEV-A1 本地：`python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v`，6/6 PASS。
-- DEV-A2 候选 Actions：Run `46419394130` 全部步骤 SUCCESS；DEV-A1 与 v11 migration Python tests、Room v11 KSP schema、Kotlin unit tests、Release Kotlin compile、patch apply-check/apply/round-trip、source ZIP integrity 与 SHA-256 checks 均通过。
+- DEV-A2 候选 Actions：Run `46422188244`（commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`）全部步骤 SUCCESS；DEV-A1 与 v11 migration Python tests、Room v11 KSP schema、Kotlin unit tests、Release Kotlin compile、patch apply-check/apply/round-trip、source ZIP integrity 与 SHA-256 checks 均通过。Run `46419394130` 是上一轮基线验收。
 - 更新 DAO 后的最新源码 commit：`e4e9fabd9d132ad7b0241937ee3b78851dbacf98`；parser tests commit：`e1cf1a2fb36e80fbe027e90ef8e109d622b56c54`；最新 workflow/clean packaging commit 见候选分支 HEAD。
 - DAO 已移除 REPLACE，改为 ABORT + 显式 Update；墓碑和 ACK 查询按 device/admin 双 scope。
 - 最新 workflow 加入 concurrency group，并在 round-trip diff 前清除 Python bytecode，避免测试副产物污染 patch。
@@ -143,3 +143,18 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - Run `46422188244` / commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`：**SUCCESS**；Kotlin unit tests、Release Kotlin compile、Room v11 schema、patch round-trip、ZIP/SHA256 全部通过。
 - Artifact `15378628805`（候选源码 ZIP + patch + checksums）；不是 APK。
 - 注意：此批只完成 API client transport 层；尚未接入目录快照持久应用、Room transaction、last-known-good、tombstone cleanup、WorkManager ACK replay。H1/H2/H3 canonicalization 未冻结，禁止生成/猜测 hash。
+
+
+### 第761批后续：APP body credential transport v1 与重新验收（2026-11-30）
+
+- APP `StarJumpApi.kt` 新增 Worker49 schema v2 snapshot POST、ACK POST 和 links POST；设备 ID 与全部 entitlement tokens 放入 JSON body，`transport_version=1`，不拼接到 URL query。
+- links 原调用签名保持兼容，因此 ActivationActivity 既有 `StarJumpApi.links(base(), deviceId(), tokens)` 调用自动走 POST body；groups/ACK API 已提供，但尚未接入完整 Room apply/cleanup/ACK 业务链。
+- 新增纯数据凭证 envelope 校验（不依赖 Android mock JSON），验证设备 ID、token 数量、空值和去重。
+- 首次测试发现 JVM Android mock 的 `JSONObject.put()` 不可用；已抽出纯 Kotlin `bodyCredentials()` 并修正测试，避免把测试环境限制误判为接口错误。
+- 最终 Actions Run：`46422188244`，commit `82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`，结论 **SUCCESS**；Kotlin unit tests、`app:compileOssReleaseKotlin`、patch apply/round-trip、source ZIP 与 SHA 校验均通过。
+- Artifact：`StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`，ID `15378628805`，页面 `https://github.com/sxna-web/XYmonihtml/actions/runs/46422188244/artifacts/15378628805`。
+- 下载复验后的外层 Artifact SHA-256：`82ba25acd24325eae1d0f4eadb77631251a297a4ca56c3f81adc6fb31aa272a5`。
+- 内层 source ZIP：2,399,951 bytes，SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`。
+- 内层 patch：77,810 bytes，SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`。
+- 外层 ZIP 完整性、内层 SHA256SUMS、source ZIP 完整性均在隔离环境再次验证通过。
+- 本 Artifact 仍是源码 ZIP + patch + checksum，不是 APK；没有完成真机安装、Room instrumentation、动态分组实际应用/重启恢复或生产环境验证。
