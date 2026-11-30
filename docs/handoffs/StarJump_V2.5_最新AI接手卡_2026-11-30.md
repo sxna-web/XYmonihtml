@@ -328,3 +328,16 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 清理成功与H3 outbox在同一Room事务固定；服务端ACK确认后才完成。pending reason不属于成功H3 outcome。
 - APP/Worker业务代码未修改；未运行Android/Room/Kotlin/JCS/Worker测试；未连接D1、未执行SQL、未读取Secrets、未部署/merge/cherry-pick。
 - **P2仍BLOCKED / NOT FROZEN。** 第744批优先形成H3状态机与Room事务/outbox设计及对抗测试矩阵；继续保持生产安全边界。
+
+
+## 第744批续接｜DEV-A2 H3状态机、Room事务与Outbox设计（2026-11-30）
+
+- 第744批报告：docs/audits/StarJump_APP_DEV-A2第744批H3状态机Room事务Outbox与对抗测试矩阵_2026-11-30.md。
+- 第744批会话：docs/handoffs/sessions/2026-11-30-744-app-dev-a2-h3-state-machine-room-outbox.md。
+- P2候选协议第13节新增每事件状态机、Node/Group preflight、Room DAO/Repository职责、单事务顺序、DataStore选择协调门禁、持久化字段需求、WorkManager恢复规则及24项对抗测试矩阵。
+- 严格沿用第743批用户确认规则：group tombstone整组fail-closed；Chain引用、selectedProxy、未映射本地节点、mapping不一致任一存在均不做部分删除、不ACK；不自动demote/迁移。
+- 本批仅文档设计，未运行测试；未修改APP/Worker业务代码或Room schema/migration；P2仍BLOCKED / NOT FROZEN。
+- 第745批第一优先：审计DEV-A2 P1源码ZIP本体中的ChainBean DAO/读写/反序列化、selectedProxy与manual flag全部写入点、Room v10 pending/outbox字段与唯一索引、WorkManager恢复入口；形成字段级映射和SelectionCoordinator覆盖证明。未证明前不实现H3清理代码。
+
+### 安全边界
+不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不修改Worker/生产、不部署、不merge/cherry-pick；不覆盖6.00.50原始ZIP或DEV-A1历史归档。P1 Artifact是源码候选，不是APK或完整DEV-A2。
