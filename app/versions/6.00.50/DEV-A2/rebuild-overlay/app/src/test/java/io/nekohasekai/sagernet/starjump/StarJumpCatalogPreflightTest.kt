@@ -289,7 +289,7 @@ class StarJumpCatalogPreflightTest {
             StarJumpCatalogV2.AdminCatalog(admin, 7L, listOf(remoteGroup(nodes = listOf(badNode))))
         ))
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+            prepareSnapshot(bad)
         }
     }
 
@@ -353,7 +353,7 @@ class StarJumpCatalogPreflightTest {
             freeAdminIds = emptyList()
         )
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+            prepareSnapshot(bad)
         }
     }
 
@@ -364,14 +364,14 @@ class StarJumpCatalogPreflightTest {
             activeAdminIds = emptyList()
         )
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(bad, device, emptyOwnership())
+            prepareSnapshot(bad)
         }
     }
 
     @Test
     fun preflightRejectsCardGroupErrorBeforeProducingReceipts() {
         assertThrows(IllegalArgumentException::class.java) {
-            StarJumpCatalogPreflight.prepare(snapshot(cardGroupsError = true), device, emptyOwnership())
+            prepareSnapshot(snapshot(cardGroupsError = true))
         }
     }
 
