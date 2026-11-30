@@ -49,3 +49,7 @@ DEV-A2 P1此前已核实仍缺Groups V2 GET/ACK业务调用、canonicalizer/JCS/
 2. 若官方验证失败，按第一处失败修复schema或脚本，不放宽字段白名单。
 3. 后续独立工作应先补Worker H2同代异hash与H3异hash原子冲突保护的候选测试/DDL设计，再解决APP兼容协商；不执行真实D1。
 4. H3清理继续BLOCKED，直到Chain严格扫描、跨进程选择协调、Room canonical bytes outbox和Worker冲突语义均有可复核证据。
+
+
+## 补充更正
+- Workflow修正提交：`867ed4ed0711ac079bcf1a0d107ea6c0d9c7b27c`；删除setup-python的pip cache配置，避免无requirements/pyproject依赖清单时缓存路径解析失败。read-back blob：`94d1174cb54bdc878906d53a0c9d86ad884af0a5`。此修正已写入main，但Actions实际执行仍PENDING。
