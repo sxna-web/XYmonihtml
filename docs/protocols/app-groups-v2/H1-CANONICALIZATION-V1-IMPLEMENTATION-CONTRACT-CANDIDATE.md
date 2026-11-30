@@ -254,3 +254,37 @@ H1只有在以下全部完成后才可标记FROZEN：
 - 不写Room snapshot、不持久化H2 receipt、不调用ACK。
 - H3 cleanup继续BLOCKED；ChainBean raw BLOB scanner与SelectionCoordinator ownership proof等门禁不变。
 - 不连接真实D1、不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。
+
+
+## 12. 第772批实现状态补充（2026-12-01）
+
+本节更新第771批审计后新增的候选实现，不改变本文CANDIDATE / NOT FROZEN状态。
+
+### 12.1 双端纯函数已新增
+
+- APP：`StarJumpH1Canonicalizer.kt`，当前实现commit `5bbc526b5af672ef59fb07b521a19d1ddbe40996`；测试文件`StarJumpH1CanonicalizerTest.kt`，最新测试提交`976e91ff1f074ae6011df16d95ed1189f0e38f6f`。
+- Worker：`app-groups-h1-canonicalizer.mjs`，实现commit `96207ebc65a6ed2105e650990972e0aec5e1ea6f`；测试文件最新提交`6abd6241b7310377bd43d091b2a6b79b9b0a9a3e`。
+- 两端独立构造root envelope、白名单投影、排序数组、拒绝重复/非法ID、safe-integer、非法Unicode和URI空白；不访问D1/env/request，不写Room、不触发ACK。
+
+### 12.2 H1-06/H1-07双端证据
+
+- H1-06/H1-07为同一业务数据，仅groups/nodes/card_ids/entitlement_ids输入顺序反转。
+- 两个向量canonical bytes完全相同；SHA-256均为`832bc9d048c84b04dc95d424c188729bb52d2fbb778d9b9d72cf35b302946290`。
+- APP Run #115 `46460487997` / Job `141995148989` SUCCESS；JUnit共54项（Catalog24、H1Canonicalizer7、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped；Release Kotlin compile-only、patch apply/round-trip、ZIP/SHA与源码Artifact上传成功。
+- Worker Run #52 `46460436546` / Job `141994866238` SUCCESS；H1 canonicalizer Node tests 10/10；Worker adapter与handler集成、SQLite本地兼容测试全部成功。
+- Worker最新白空格边界补测Run #54 `46462422797` SUCCESS；APP相同补测Run #118 `46462413766`在本补充写入时仍in_progress，最终结论待补。
+- H1-06/H1-07可以作为已验证排列不变性向量；H1-01..05仍pending，不能据此冻结整个H1。
+
+### 12.3 白空格跨运行时一致性修复
+
+- 审计发现Kotlin `Char.isWhitespace/isNotBlank`与ECMAScript `trim()/\\s`在U+FEFF等码点上的判定存在潜在差异。
+- APP已改为显式ECMAScript WhiteSpace + LineTerminator码点集合；Worker使用ECMAScript自身的trim/`\\s`语义。
+- APP/Worker测试均覆盖U+FEFF、U+00A0名称空白拒绝和URI空白拒绝。早期测试提交曾误写双反斜线，已修正为真实Unicode码点；只有最新正确测试提交才可作为证据。
+- Profile主文档已修正root白名单措辞、H1-06/07 verified状态说明，并明确跨端空白码点集合。Profile修订commit `565b47fdef4c7c405630c0370406858f3ef09b28`。
+
+### 12.4 当前阻塞
+
+- APP Run #118最终结果尚未取得；不得提前将白空格补测记为APP PASS。
+- H1-01..05仍未完成各自双端golden bytes证据；MAX_SAFE合法上界、port null/边界、FREE/NFD/percent-encoded URI等仍需形成完整向量与跨端比较。
+- H1 canonicalizer尚未接入完整业务链：无Groups snapshot -> Planner -> Room单事务 -> H2 receipt/outbox -> ACK的调用链；不得因此推进Room/H2/ACK。
+- H1 profile仍NOT FROZEN；H3 cleanup仍BLOCKED。
