@@ -513,3 +513,21 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 2. APP-GROUP-SYNC-003及Worker handler业务代码修改仍需用户单独明确授权；获得授权后仅在隔离候选分支实施。
 3. 若用户/有权限操作者提供Schema Actions run ID/URL，读取jobs、steps和完整日志；否则官方Draft 2020-12验证继续PENDING。
 4. H3 cleanup在Chain raw BLOB strict scan、跨进程SelectionCoordinator、Room canonical bytes outbox、Worker冲突语义及端到端恢复测试全部有证据前保持BLOCKED。
+
+
+## 第759批续接｜APP H2回执持久化与旧客户端Token传输兼容审计（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第759批APP端H2回执持久化与旧客户端Token传输兼容差异审计_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-759-app-h2-receipt-and-token-transport-audit.md`。
+- 报告commit：`d7cde631a89cc13fca6ef2a40f64931832c166b6`；会话commit：`b8b262e3ad4ec2eb988af19814709adb62ca272f`；进度commit：`3b8b5744bc25fc86d5e2b2fab0411a6a27de822a`。
+- APP P1 Artifact 15356875728重新下载复核：外层SHA `4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374`；内层源码ZIP SHA `229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6`。
+- 实证：StarJumpApi无Groups V2/ACK API或transport_version body credentials；links仍GET query token。Room v10虽有H2/ACK outbox预留实体，但相关DAO无业务调用方；没有完整快照事务、H2 commit-after-transaction receipt、rollback/no ACK、进程重启replay或WorkManager ACK replay worker。
+- outbox没有专用canonical bytes字段，DAO更新缺expectedStatus/rowVersion条件，未见原子claim/lease；不能证明逐字节原样重放。
+- StarJumpCatalogV2 integer仍接受1.0/1e2且未限制JS safe integer；12个JUnit均为parser用例。Worker Groups V2/ACK仍query凭证；新body transport只在候选规范中，未落地。
+- 本批只读审计与文档归档；未改业务代码、DDL、Room migration、Secrets；未连接真实D1、执行SQL、部署、merge或cherry-pick。
+
+### 第760批下一步
+1. 需要用户明确授权后，才能在隔离候选分支实施APP Groups V2/H1/H2与Worker body transport/H2/H3冲突保护；该授权不包含真实D1或生产部署。
+2. 若获授权，优先先实现APP API/DTO与Worker兼容body transport，保持旧query入口；再实现H1 JCS和双端固定向量；随后实现Room原子快照/H2 receipt与ACK outbox原始canonical bytes持久化/重放。
+3. 未获授权时只继续只读核查与文档整理。P2/H1/H2/H3仍BLOCKED / NOT FROZEN；H3 cleanup继续BLOCKED。
+4. 官方Schema Actions仍需run ID/job/log证据；未取得前保持PENDING / UNVERIFIED。
