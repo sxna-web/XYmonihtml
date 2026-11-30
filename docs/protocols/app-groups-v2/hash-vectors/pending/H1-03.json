@@ -1,0 +1,37 @@
+{
+  "vector_id": "H1-03",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "groups": [
+      {
+        "id": "group_u",
+        "admin_user_id": "admin_26",
+        "name": "é 星跃 🚀",
+        "mode": "assigned",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_u",
+            "source_name": null,
+            "name": "",
+            "protocol": null,
+            "server": null,
+            "port": null,
+            "uri": "custom://路径/%2f",
+            "tier": null
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "保留输入 Unicode 序列；不做 NFC/NFD 归一；null 与空字符串不同；URI 不重写。"
+  ]
+}
