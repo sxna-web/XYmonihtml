@@ -1117,7 +1117,7 @@ async function readJson(req, { allowEmpty = false, maxBytes = MAX_BODY, requireC
     } catch {
       throw new Error("请求体不是合法的 UTF-8");
     }
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY) throw new Error("请求体超过 32 KiB 限制");
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error(`请求体超过 ${Math.floor(maxBytes / 1024)} KiB 限制`);
   }
   if (!raw.trim()) {
     if (allowEmpty) return {};
