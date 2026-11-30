@@ -49,5 +49,5 @@
 
 1. Worker H2/H3 冲突映射与 body credential transport 的隔离 CI 已通过；下一步需在受控 D1 兼容测试环境验证 SQLite trigger 错误信息在 D1 batch 中的实际包装形式（不得触碰生产 D1）。
 2. APP DEV-A2 已开始 Room v11 H2/H3 持久化基础；但快照 apply transaction、last-known-good、事务提交后 H2 发送、H3 cleanup、WorkManager 持久重放及 ACK sender 仍未实现。
-3. APP 客户端尚未切换到 Worker body credential transport v1；旧 query 路由仍保留兼容，双端迁移需在 APP 候选分支实现并联测。
+3. APP 候选分支已在 `StarJumpApi.kt` 接入 POST snapshot、POST links、POST ACK 的 body credential transport v1；APP run `46422188244` PASS。尚未完成目录快照持久应用/ACK outbox 调用链，因此只是 transport client integration，不等于动态分组完整双端联通。
 4. P2/H1/H2/H3 canonicalization 双端固定算法/向量仍 BLOCKED / NOT FROZEN；不得猜测算法。H3 cleanup 仍 BLOCKED。
