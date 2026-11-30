@@ -2,16 +2,21 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第779批，优先于下方历史批次记录）
+## 当前接手状态（第780批，优先于下方历史批次记录）
 
-- APP DEV-A2最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 SUCCESS，106项JUnit全部通过，Room/KSP与Release Kotlin compile成功。
-- Worker49最新HEAD 7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 H1 canonicalizer 14/14，Run #328 lifecycle测试SUCCESS。
-- H1-01..07向量均verified；APP H1CanonicalizerTest 11/11；H1 profile仍CANDIDATE / NOT FROZEN。
-- Coordinator/Preflight已有API→strict credentials/ownership→Planner→H1可调用路径，但无Activity/WorkManager生产caller；无Room apply/H2 ACK/H3 cleanup。
-- 第778批统一device identity与完整ownership snapshot已通过候选CI；真实多进程AtomicFile锁和Room instrumentation仍未验证。
-- 旧profile backup restore策略A/B待确认；H1职责需明确Worker只存储APP hash还是需重算。
-- 下一步：完成H1职责审查与业务调用链设计，建立Room instrumentation和备份恢复方案；H1冻结前不写Room业务数据/H2 ACK，H3继续BLOCKED。
+- APP DEV-A2 HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 SUCCESS，106项JUnit全部通过。
+- Worker49 HEAD 7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 H1 canonicalizer 14/14，Run #328 lifecycle SUCCESS。
+- H1-01..07 vectors全部verified；APP/Worker golden bytes与SHA候选CI通过。H1 profile仍CANDIDATE / NOT FROZEN。
+- APP Coordinator/Preflight可生成per-admin H1，但无Activity/Repository/WorkManager生产caller；无Room atomic apply/H2 durable receipt/ACK/H3 cleanup caller。
+- Worker.js不import/调用H1 canonicalizer；ACK只验证caller hash格式、授权scope与generation并持久化，不重算canonical bytes。推荐APP生成H1、Worker存储opaque caller receipt；待项目负责人确认，不把caller hash当作安全证明。
+- 第778批identity与ownership snapshot候选CI通过；真实多进程AtomicFile锁/Room instrumentation仍未验证。
+- 旧profile backup restore策略A/B待确认。
+- 下一步：确认H1职责推荐及backup restore策略；建立Room instrumentation测试基础。H1冻结前不写Room业务数据/H2 ACK，H3继续BLOCKED。
 
+## 最新批次
+- 第780批报告：docs/audits/StarJump_APP_DEV-A2第780批H1职责边界与真实同步业务调用链审计_2026-12-01.md
+- 第780批会话：docs/handoffs/sessions/2026-12-01-780-h1-responsibility-and-business-call-chain-audit.md
+- 报告commit：c4bd036fae9fc7f15ee56efc05339a89de42744d；会话commit：3fd880a2b3e36f3351d121310bb333ba9629efd6。
 ## 当前项目位置
 
 - 仓库：sxna-web/XYmonihtml；归档分支：main。
