@@ -21,8 +21,10 @@ class StarJumpH1CanonicalizerTest {
     private fun optionalString(obj: JsonObject, key: String): String? =
         obj.get(key)?.takeUnless { it.isJsonNull }?.asString
 
-    private fun catalog(name: String): StarJumpCatalogV2.AdminCatalog {
-        val input = fixture(name).getAsJsonObject("input")
+    private fun catalog(name: String): StarJumpCatalogV2.AdminCatalog =
+        catalogFromInput(fixture(name).getAsJsonObject("input"))
+
+    private fun catalogFromInput(input: JsonObject): StarJumpCatalogV2.AdminCatalog {
         val admin = input.get("admin_user_id").asString
         val groups = input.getAsJsonArray("groups").map { element ->
             val group = element.asJsonObject
@@ -94,27 +96,33 @@ class StarJumpH1CanonicalizerTest {
 
     @Test
     fun missingAndNullOptionalFieldsNormalizeToSameCanonicalBytes() {
-        val original = catalog("H1-06")
-        val group = original.groups.first()
-        val node = group.nodes.first()
-        val missing = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(sourceName = null)))))
-        val explicitNull = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(sourceName = null)))))
+        val missingInput = fixture("H1-06").getAsJsonObject("input").deepCopy()
+        val nullInput = fixture("H1-06").getAsJsonObject("input").deepCopy()
+        val missingNode = missingInput.getAsJsonArray("groups")[0].asJsonObject
+            .getAsJsonArray("nodes")[0].asJsonObject
+        val nullNode = nullInput.getAsJsonArray("groups")[0].asJsonObject
+            .getAsJsonArray("nodes")[0].asJsonObject
+        missingNode.remove("source_name")
+        nullNode.add("source_name", com.google.gson.JsonNull.INSTANCE)
         assertArrayEquals(
-            StarJumpH1Canonicalizer.canonicalBytes(missing),
-            StarJumpH1Canonicalizer.canonicalBytes(explicitNull)
+            StarJumpH1Canonicalizer.canonicalBytes(catalogFromInput(missingInput)),
+            StarJumpH1Canonicalizer.canonicalBytes(catalogFromInput(nullInput))
         )
     }
 
     @Test
     fun emptyOptionalStringRemainsDifferentFromNull() {
-        val original = catalog("H1-06")
-        val group = original.groups.first()
-        val node = group.nodes.first()
-        val empty = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(sourceName = "")))))
-        val nil = original.copy(groups = listOf(group.copy(nodes = listOf(node.copy(sourceName = null)))))
+        val emptyInput = fixture("H1-06").getAsJsonObject("input").deepCopy()
+        val nullInput = fixture("H1-06").getAsJsonObject("input").deepCopy()
+        val emptyNode = emptyInput.getAsJsonArray("groups")[0].asJsonObject
+            .getAsJsonArray("nodes")[0].asJsonObject
+        val nullNode = nullInput.getAsJsonArray("groups")[0].asJsonObject
+            .getAsJsonArray("nodes")[0].asJsonObject
+        emptyNode.addProperty("source_name", "")
+        nullNode.add("source_name", com.google.gson.JsonNull.INSTANCE)
         assertNotEquals(
-            hex(StarJumpH1Canonicalizer.canonicalBytes(empty)),
-            hex(StarJumpH1Canonicalizer.canonicalBytes(nil))
+            hex(StarJumpH1Canonicalizer.canonicalBytes(catalogFromInput(emptyInput))),
+            hex(StarJumpH1Canonicalizer.canonicalBytes(catalogFromInput(nullInput)))
         )
     }
 
