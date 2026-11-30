@@ -1,0 +1,111 @@
+{
+  "schema_id": "STARJUMP_D1_READ_ONLY_SCHEMA_EVIDENCE_RECORD",
+  "schema_version": "0.1.0-draft",
+  "status": "DESIGN_ONLY_NOT_CAPTURED",
+  "purpose": "Define a safe, provenance-preserving record for future read-only D1 schema evidence. This object is a template contract, not a capture result.",
+  "target_identity": {
+    "provider": "cloudflare_d1",
+    "environment": "REQUIRED_EXPLICIT_VALUE",
+    "database_alias": "REQUIRED_OPERATOR_ASSIGNED_ALIAS",
+    "opaque_target_ref": "REQUIRED_STABLE_NONSECRET_REFERENCE",
+    "binding_alias": "OPTIONAL_NONSECRET_BINDING_NAME",
+    "raw_database_id": "PROHIBITED",
+    "account_id": "PROHIBITED",
+    "credentials": "PROHIBITED"
+  },
+  "capture": {
+    "capture_id": "REQUIRED_UNIQUE_ID",
+    "captured_at_utc": "REQUIRED_ISO8601_UTC",
+    "collector_version": "REQUIRED",
+    "operator_or_tool_identity": "REQUIRED_NONSECRET_ID",
+    "read_only_intent": true,
+    "read_only_execution_verified": "REQUIRED_BOOLEAN",
+    "mutating_statement_count": 0,
+    "secret_accessed": false,
+    "deployment_performed": false
+  },
+  "source_revision": {
+    "worker_branch": "REQUIRED_REF",
+    "worker_commit": "REQUIRED_SHA",
+    "manifest_path": "REQUIRED_PATH",
+    "manifest_blob_sha": "REQUIRED_SHA",
+    "migration_revision_set": [
+      "REQUIRED_PATH_AND_BLOB_SHA"
+    ]
+  },
+  "introspection": {
+    "allowed_sources": [
+      "sqlite_master",
+      "PRAGMA table_info",
+      "PRAGMA index_list",
+      "PRAGMA index_info",
+      "PRAGMA foreign_key_list"
+    ],
+    "objects": {
+      "tables": [],
+      "indexes": [],
+      "triggers": []
+    },
+    "per_table_columns": [],
+    "foreign_keys": [],
+    "trigger_definitions": [],
+    "unrecognized_objects": []
+  },
+  "normalized_snapshot": {
+    "canonicalization": "UTF-8 JSON with stable key ordering; arrays sorted by object identity; SQL text preserved separately",
+    "sha256": "REQUIRED_SHA256_OF_CANONICAL_NORMALIZED_SNAPSHOT",
+    "byte_length": "REQUIRED_INTEGER",
+    "object_counts": {
+      "tables": 0,
+      "indexes": 0,
+      "triggers": 0,
+      "columns": 0,
+      "foreign_keys": 0
+    }
+  },
+  "capability_readiness": {
+    "A_catalog_v2": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    },
+    "B_device_ack_h2_h3": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    },
+    "C_card_owner_transfer": {
+      "status": "UNKNOWN",
+      "missing_objects": [],
+      "conflicts": [],
+      "evidence_refs": []
+    }
+  },
+  "redaction": {
+    "raw_database_id_included": false,
+    "account_id_included": false,
+    "secrets_included": false,
+    "subscription_urls_included": false,
+    "card_codes_included": false,
+    "user_data_included": false,
+    "sql_literals_reviewed_for_sensitive_values": "REQUIRED"
+  },
+  "evidence_limits": [
+    "A read-only schema snapshot proves only the target and capture time recorded here.",
+    "It does not prove Worker deployment identity unless worker branch/commit is independently tied to deployed version.",
+    "It does not prove application behavior or migration history beyond visible schema objects.",
+    "No target identity or capture may be inferred from a repository branch name.",
+    "Any target mismatch, incomplete object inventory or collector error keeps readiness UNKNOWN."
+  ],
+  "safety": {
+    "read_only_only": true,
+    "no_ddl": true,
+    "no_dml": true,
+    "no_state_initialization": true,
+    "no_secrets_access": true,
+    "no_deploy": true,
+    "no_auto_migration": true
+  }
+}
