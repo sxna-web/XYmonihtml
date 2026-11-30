@@ -2,15 +2,15 @@
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
 
-## 当前接手状态（第778批，优先于下方历史批次记录）
+## 当前接手状态（第779批，优先于下方历史批次记录）
 
-- APP DEV-A2 Run #157 / 46525538238 SUCCESS，93项JUnit全部0失败；Room/KSP、Release Kotlin compile、source/patch round-trip和Artifact上传成功。Candidate Artifact 15429302450是源码ZIP/PATCH，不是APK。
-- Worker49 Run #328 / 46520776000 SUCCESS；仅隔离SQLite/Node/Worker测试，不是生产D1或Cloudflare runtime验收。
-- APP最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS，Job 142240600980；106项JUnit全部0失败，Room/KSP、Release Kotlin compile、source/patch round-trip和Artifact上传成功。
-- Room schema仍v11，无新增Entity/字段/index/migration。第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity、完整只读ownership rows和PreparedSnapshot绑定。
-- 第778批新增13项测试源码；Run #171实际106项JUnit全部通过。真实多进程文件锁/AtomicFile恢复仍待instrumentation验证。
-- 第777批已完成Room原子apply事务、备份恢复与故障注入设计；第778批未写Room业务数据。H1仍CANDIDATE / NOT FROZEN；旧profile backup恢复策略A/B待确认。
-- 下一步：核验Run #171最终结果；通过后补真实多进程identity/AtomicFile恢复与Room ownership snapshot一致性测试。H1未冻结前不做Room apply/H2 ACK；H3继续BLOCKED。
+- APP DEV-A2最新HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 SUCCESS，106项JUnit全部通过，Room/KSP与Release Kotlin compile成功。
+- Worker49最新HEAD 7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 H1 canonicalizer 14/14，Run #328 lifecycle测试SUCCESS。
+- H1-01..07向量均verified；APP H1CanonicalizerTest 11/11；H1 profile仍CANDIDATE / NOT FROZEN。
+- Coordinator/Preflight已有API→strict credentials/ownership→Planner→H1可调用路径，但无Activity/WorkManager生产caller；无Room apply/H2 ACK/H3 cleanup。
+- 第778批统一device identity与完整ownership snapshot已通过候选CI；真实多进程AtomicFile锁和Room instrumentation仍未验证。
+- 旧profile backup restore策略A/B待确认；H1职责需明确Worker只存储APP hash还是需重算。
+- 下一步：完成H1职责审查与业务调用链设计，建立Room instrumentation和备份恢复方案；H1冻结前不写Room业务数据/H2 ACK，H3继续BLOCKED。
 
 ## 当前项目位置
 
@@ -21,13 +21,12 @@
 
 ## 最新批次
 
-- 第778批报告：docs/audits/StarJump_APP_DEV-A2第778批统一设备身份与完整ownership只读快照实施记录_2026-12-01.md
-- 第778批会话：docs/handoffs/sessions/2026-12-01-778-app-device-identity-and-full-ownership-snapshot.md
-- 报告commit：846e2d54a2d4452b5605a2d0b2fe63718f14befc；会话commit：997de3bf5652d60397d325caf30392472bf74f45。
-- APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS，106/106 JUnit PASS。
-- 第778批新增noBackupFilesDir AtomicFile+FileChannel.lock device identity；完整ownership projection/store/PreparedSnapshot绑定已提交，等待Run #171实际CI。
-- 106项JUnit已实跑通过；Room schema仍v11，无Room业务写入。
-- 下一步唯一首要任务：核验Run #171最终job与JUnit XML；通过后补真实多进程与Room ownership snapshot一致性测试。
+- 第779批报告：docs/audits/StarJump_APP_DEV-A2第779批H1向量状态复核与业务调用链冻结门槛审计_2026-12-01.md
+- 第779批会话：docs/handoffs/sessions/2026-12-01-779-h1-vector-and-business-path-freeze-gate-audit.md
+- 报告commit：6f8c99d03e9a09e48f2a3d7604b92c7bb9dbdf27；会话commit：0f6d3c5d5f62f8d2d96bb8ec7f1f5ed8f9db7c4f。
+- H1-01..07 vectors全部verified；APP Run #171 H1 tests 11/11，Worker Run #76 H1 tests 14/14。
+- APP Coordinator/Preflight已串接API→Planner→H1，但仍无生产caller、Room apply或H2 ACK。
+- H1 profile仍CANDIDATE / NOT FROZEN；下一步明确APP/Worker H1职责与真实同步调用链，不提前写Room/ACK/cleanup。
 
 ## 第731批结论
 
@@ -63,7 +62,7 @@
 - docs/星跃管理平台V2.5_功能基线与权限验收规范.md
 - docs/audits/StarJump_V2.5_工具可靠性项目连续性与总进度控制总方案_V1_2026-11-27.md
 - docs/星跃管理平台V2.5_开发进度与测试验收记录.md
-- 最近会话：docs/handoffs/sessions/2026-12-01-778-app-device-identity-and-full-ownership-snapshot.md
+- 最近会话：docs/handoffs/sessions/2026-12-01-779-h1-vector-and-business-path-freeze-gate-audit.md
 - 第730批报告：docs/audits/StarJump_Worker49第730批Evidence模板字段一致性与ABC静态差距矩阵审计_2026-11-30.md
 - 人工采集模板：docs/backend/StarJump_D1只读SchemaEvidence采集交接模板_v0.1.1_2026-11-30.md
 - Manifest：tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.4.json
