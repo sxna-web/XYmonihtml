@@ -1,0 +1,246 @@
+# APP Groups V2｜P2 摘要与凭证传输协议候选规范 v0.1
+
+- 日期：2026-11-30
+- APP 基线：6.00.50 DEV
+- APP P1 候选：`feature/starjump-app-dev-a2-rebuild`，已验证源码 Artifact 内层 SHA-256：`229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6`；对应候选提交：`9c52444f684d58e3e4c685cffd0e4e5f67b423eb`
+- Worker 候选：`feature/starjump-worker-dynamic-groups-ab`；接手卡记录 HEAD：`69e6d87861c065d03075be92b98b7bd32f7e8679`
+- 状态：**协议候选 v0.1；未完成双端冻结；禁止据此直接修改业务代码、DDL 或部署。**
+
+## 1. 本文结论与证据边界
+
+本批读取了 P1 源码 ZIP 本体，确认：
+- `StarJumpCatalogV2.kt` 是严格、无副作用的 schema_version=2 响应解析器；它不是 canonicalizer。
+- `StarJumpDynamicCatalogEntity.kt` 已有管理员同步状态、墓碑结果字段和 ACK outbox 字段，但尚无执行同步、生成 H1/H2/H3、持久化 H3 结果及重启重放的业务调用链。
+- `StarJumpApi.kt` 当前有 redeem/resolve/links/version；links 仍将 entitlement token 放入 GET query。当前 ZIP 中没有 Groups V2 GET/ACK Retrofit/API 调用实现。
+- Worker49 当前 GET groups V2 与 POST groups/ack 都从 URL query 读取 device_id 和重复 token；ACK body 包含 schema_version、applied_generations、acks。Worker 当前只验证摘要是 64 位小写 hex，不重算内容。
+- Worker GET 返回字段、数组来源顺序和完整性门禁以本规范第 2 节为准；Worker 现有数组顺序不能直接作为跨端 hash 顺序。
+
+因此，本文件将“协议设计候选”与“已由源码证明的实现”分开。P1 CI 12/12 通过不代表 P2 已实现或 APP↔Worker 已互通。
+
+## 2. H1：管理员目录内容摘要（候选规范）
+
+### 2.1 语义
+
+H1 是**单个管理员、单个 generation 的完整目录内容摘要**。每个管理员单独计算，不对整个 HTTP response 求 hash。
+
+生成前置门禁：
+1. HTTP 成功且响应 envelope `ok=true`；
+2. `schema_version=2`；
+3. `snapshot_complete=true`；
+4. `card_groups_error` 不得为 true；
+5. 所有 group 的 `nodes_complete=true`；
+6. 解析器拒绝重复管理员目录、重复 group/node/event 身份、越权管理员归属、非法类型和非法 ID。
+
+任一门禁失败：不生成可提交 H1、不写入新快照、不推进 H2；保留 last-known-good。
+
+### 2.2 Canonical payload 字段白名单
+
+每个管理员生成一个 payload：
+
+- domain：`starjump.app.groups.h1`
+- version：候选版本 1（**待双端评审冻结后才可写入 fixture 的 canonicalization_version**）
+- admin_user_id：该 catalog 的管理员 ID
+- generation：该 catalog 的 generation
+- groups：仅该管理员的 group 集合
+
+每个 group 仅纳入：
+- `id`
+- `admin_user_id`
+- `name`
+- `mode`
+- `locked`
+- `free`
+- `card_ids`
+- `entitlement_ids`
+- `nodes`
+
+每个 node 仅纳入：
+- `id`
+- `source_name`
+- `name`
+- `protocol`
+- `server`
+- `port`
+- `uri`
+- `tier`
+
+规范化规则：
+- group 按 `id` 的 ASCII 字节升序；node 按 `id` 的 ASCII 字节升序。
+- `card_ids`、`entitlement_ids` 按 ASCII 字节升序；重复 ID 拒绝，不静默去重。
+- ID 必须符合现有 `[A-Za-z0-9_-]{1,80}` 约束。
+- group 内的 `admin_user_id` 必须与 catalog admin 一致。
+- 可选字符串字段缺失与 JSON null 归一为 null；空字符串保留为独立值。不得 trim、大小写折叠或 URL decode。
+- 必需字段缺失、类型错误、非法数字、重复身份均拒绝。
+- generation、port 等数字必须为 JSON 整数且处于 JavaScript safe integer 范围；禁止浮点数、科学计数法输入、数字字符串。
+- 字符串不做 NFC/NFD 归一化；保留原 Unicode 内容，拒绝未配对 UTF-16 surrogate；以 UTF-8 编码。
+- 对象使用 RFC 8785 JCS 序列化；集合数组先按上述业务身份键排序，再执行 JCS。
+- SHA-256 作用于 canonical UTF-8 bytes；输出 64 位小写 hex。
+
+明确排除：
+- 外层 `ok`、HTTP 状态、错误文案；
+- `server_time`、request/trace ID；
+- 其他管理员 catalog；
+- `tombstones[]`（由 H3 独立处理）；
+- `snapshot_complete`、`nodes_complete`、`card_groups_error` 等门禁字段；
+- entitlement/readiness metadata（entitlements、expired_entitlements、active/expired/free admin ID 列表、card_groups_ready）；
+- 未列入白名单的未知字段。
+
+未来任何影响 APP 可见目录语义的新字段，必须更新 hash 白名单并提升 hash profile version；不能只增加响应字段而继续沿用旧 H1 版本。
+
+### 2.3 H1 与展示排序分离
+
+H1 排序是身份稳定排序，不是 UI 展示排序。不得让用户拖动顺序、DAO 默认顺序或 Worker 当前 SQL 查询顺序改变 H1。UI 需要的 sort/created_at 顺序应单独存储/展示；若未来排序本身成为用户可见且需同步的业务语义，再通过新的字段与 hash version 纳入。
+
+## 3. H2：管理员代次已应用回执（候选规范）
+
+H2 是 APP 对某设备、某管理员、某 generation 的**本地事务提交回执记录**，不是另一份目录内容，也不独立产生新的 SHA。
+
+Canonical receipt payload：
+- domain：`starjump.app.groups.h2`
+- version：候选版本 1
+- device_id
+- admin_user_id
+- generation
+- snapshot_hash（必须是该管理员 H1 的 64 位小写 SHA-256）
+
+H2 canonical bytes 使用与 H1 相同的 JCS/UTF-8/整数/字符串规则；H2 不再对 receipt 计算第二个 hash。现有 ACK JSON 的 `snapshot_hash` 字段继续承载 H1 值，避免把 H2 receipt digest 错装进旧字段。
+
+状态规则：
+- 仅在完整快照的 Room transaction 成功 commit 后创建 H2 receipt 并发送 applied_generations。
+- Room transaction 回滚/异常时，不写 H2、不发送 ACK。
+- 同 device/admin/generation + 同 H1：幂等重放。
+- 同 device/admin/generation + 不同 H1：候选协议定义为冲突，不允许静默覆盖；但服务端拒绝行为必须通过新能力协商启用，不能对旧客户端全局启用。
+- generation 只允许单调推进；低代不能回退。
+- HTTP 超时、响应丢失或进程重启时，从 Room 已持久化状态重放同一个 generation/H1，不重新计算后覆盖。
+- 多设备、多管理员严格隔离。
+
+注意：Worker 当前同代不同 snapshot_hash 会覆盖；本规范不代表 Worker 已实现冲突保护。启用新语义前必须先有 APP hash 稳定证据、Worker batch 内原子冲突保护和旧客户端兼容门禁。
+
+## 4. H3：单个墓碑事件清理结果摘要（候选规范）
+
+H3 只证明一个精确 tombstone event 在一个设备上的本地处理结果；不得用 H1 代替。
+
+Canonical payload 候选字段：
+- domain：`starjump.app.groups.h3`
+- version：候选版本 1
+- device_id
+- admin_user_id
+- event_id
+- generation
+- resource_type（group 或 node）
+- group_id
+- node_id（group event 固定为 null；node event 必须为有效 ID）
+- outcome（见下方枚举）
+
+候选 outcome：
+- `deleted`：精确 device/admin/resource scope 的远端映射清理已完成；只处理远端映射归属资源，不删除手动节点、其他管理员映射或仍被其他来源引用的共享资源。
+- `already_absent`：精确目标映射在本次处理前已不存在，按幂等 no-op 完成。
+- `superseded_by_newer_generation`：同一资源已有更高 generation 的 upsert/恢复事件；不得删除新资源，旧墓碑按 superseded 结果处理。
+
+任何权限/身份不匹配、数据库事务失败、未到 delete_after、清理结果不确定都不是成功 outcome：不创建 H3、不 ACK，保留 pending 并重试/报警。
+
+H3 不纳入：当前时间、执行耗时、WorkManager run ID、随机 request ID、重试次数、设备本地路径、异常堆栈、HTTP 状态/文案。结果枚举与远端映射清理边界必须在 APP 实施前由实体/DAO和历史数据关系再次复核；如实际清理模型无法准确映射上述三种 outcome，必须先修订规范，不得伪造 deleted。
+
+持久化规则：
+- cleanup outcome、canonicalization version、canonical bytes 对应的 result_hash、pending/confirmed 状态必须在同一 Room transaction 固定。
+- outbox 首次生成后，canonical bytes/hash 不可因重试、重启、WorkManager 重排或 canonicalizer 升级而重新计算覆盖。
+- 旧 pending 事件按已存 version/hash 原样重放；新事件才使用新 version。
+- 服务端 ACK 已写入但响应丢失时，同 event 必须重放原 result_hash。
+- APP 只有在服务端确认后才能将 pending 改为 confirmed。
+
+## 5. 统一 canonical JSON / SHA-256 profile（候选）
+
+| 项目 | 候选规则 |
+|---|---|
+| JSON 规范 | RFC 8785 JCS |
+| 字符编码 | UTF-8，无 BOM |
+| Unicode | 不做 NFC/NFD 归一；拒绝未配对 surrogate |
+| 对象键 | JCS UTF-16 code unit 排序 |
+| 集合数组 | 先按协议定义的 ASCII 稳定身份键排序 |
+| 整数 | JSON integer，限制在 ±(2^53−1)；generation/时间/计数按各字段非负约束 |
+| 浮点/数字字符串 | 拒绝 |
+| 可选字符串 | 缺失与 null 归一 null；空字符串保留 |
+| URI | 按原字符串逐字符保留；不 parse/rewrite/decode/大小写折叠 |
+| hash | SHA-256，64 位小写 hex |
+| 版本 | H1/H2/H3 分域，profile version 独立升级 |
+
+JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不能让一端直接复用另一端输出。若 Android/Kotlin 使用的 JCS 实现与 Worker 输出不逐字节一致，不能通过“hash碰巧相同”绕过 canonical bytes 比对。
+
+## 6. Token Query Transport 双端迁移候选 v1
+
+### 6.1 目标
+
+新客户端不再把 entitlement bearer token 放在 URL query。新协议凭证统一放 JSON body；旧 query 只保留为受控兼容入口，绝不在新 body 路由内 fallback 到 query。
+
+### 6.2 新路由与请求体
+
+1. Groups V2 snapshot：
+   - 新路由：`POST /api/app/groups/snapshot`
+   - body：`{ "transport_version": 1, "schema_version": 2, "device_id": "...", "tokens": ["..."] }`
+   - 成功响应沿用现有 schema_version=2 response data 形状，避免把传输迁移和目录响应升级绑在一起。
+
+2. Groups ACK：
+   - 保留 `POST /api/app/groups/ack`。
+   - 新 body 在现有 `schema_version`、`applied_generations`、`acks` 外增加 `transport_version: 1`、`device_id`、`tokens`。
+   - 新模式下 device_id/tokens 只从 body 读取；query 中出现 device_id 或 token 时返回稳定 400 `CREDENTIAL_TRANSPORT_CONFLICT`。
+   - 旧客户端没有 transport_version 时暂按原 query 读取，不改变其响应字段和行为。
+
+3. Links：
+   - 新路由：`POST /api/app/links`
+   - body：`{ "transport_version": 1, "device_id": "...", "tokens": ["..."] }`
+   - 保持 Links 既有“至少一个 token 匹配即可返回对应管理员 links”的 partial-token 语义；不得套用 Groups V2 完整 token-set 规则，也不新增 FREE grant 访问 Links 的权限。
+   - 旧 `GET /api/app/links` query 入口在兼容期保留。
+
+### 6.3 Body 校验与拒绝规则
+
+- Content-Type 必须为 application/json。
+- `device_id` 使用现有 8–80 字符 ASCII ID 规则。
+- `tokens` 必须为 1–100 个非空字符串，每个最多 200 字符；APP 发送前去重。新模式不接受 token 空白修剪，前后空白直接拒绝。
+- 新 body 路由不得从 query 读取 token/device_id；不得在 query 与 body 同时出现时择一继续。
+- Groups V2 仍要求设备全部有效 entitlement token 集合完整；FREE grants 继续由服务端按 device_id 推导。
+- ACK 仍允许历史/过期 entitlement token 仅用于 tombstone ACK 授权；FREE grant 继续独立加入 ACK scope。ACK 不得误用 Groups 的完整 token-set 规则。
+- Links 仍是 partial-token 语义；三类 API 的授权范围不得统一化。
+- ACK body 最大建议 64 KiB（因为 body 同时包含最多 100 个 token、100 个 applied progress 和 100 个 event ACK）；snapshot/links body 最大 32 KiB。超限返回 413，解析失败不访问业务数据。
+- 任何日志、错误、诊断、审计输出不得包含 token、完整请求 body 或带凭证 URL；只记录 transport mode、数量、脱敏错误码。
+- 旧 query 入口不得在新客户端中继续使用；退役必须有最低 APP 版本/调用量证据及单独批准，不能在本候选规范中臆造日期。
+
+### 6.4 双端部署顺序与回滚
+
+1. 先在隔离候选 Worker 增加 body 路由/模式与测试，保持旧 query 路由可用。
+2. Worker 候选测试通过后，先完成独立部署审批；未获授权不得部署。
+3. 再由 APP 新版本切换 body transport；旧版本继续使用 query 兼容入口。
+4. 监控仅记录脱敏 transport 统计；不得读取或输出真实 token。
+5. 回滚 APP 时可恢复旧版本继续走 query；回滚 Worker 时必须确认没有已发布 APP 依赖 body-only 能力。不得先删除旧入口。
+6. 旧 query 退役是单独变更，须先证明旧 APP 调用已降至零/达到明确策略并经批准。
+
+### 6.5 新旧请求判定
+
+- 新模式以明确的 `transport_version=1` 为标记；body 路由缺失/非法标记时拒绝，不猜测。
+- 新模式发现 query token/device_id：拒绝，不 fallback。
+- 旧模式仅对现有兼容路由按既有 query 行为解析；body 内不得悄悄提供另一套 token。
+- 不允许同一请求同时提供两种凭证来源。
+
+## 7. H1/H2/H3 与 Transport 固定向量计划
+
+固定输入放在 `docs/protocols/app-groups-v2/hash-vectors/pending/`：
+- H1：单管理员完整目录、集合输入顺序反转、Unicode/null/URI边界、generation变化；
+- H2：同一设备/管理员/代次回执重放、同代异hash、跨设备隔离；
+- H3：group/node精确清理、already_absent、superseded、进程重启后同hash重放。
+
+当前所有 fixture 均为 `pending_cross_implementation`、`canonicalization_version=null`，没有伪造 expected bytes/SHA。双端代码与测试完成后，逐字节核对 canonical bytes，再填写 golden SHA 和 APP/Worker 独立证据。
+
+## 8. P2 冻结门槛（全部满足才可标记 FROZEN）
+
+1. APP 的真实 V2 DTO/API 调用链、Room 快照事务、H1/H2/H3 canonicalizer、H3 cleanup outcome/outbox 重启恢复源码可读。
+2. Worker49 的 V2 response builder、ACK handler、token transport 路由及兼容测试逐项核对。
+3. APP 与 Worker 对每个 H1/H2/H3 fixture 独立输出 canonical bytes；逐字节完全一致。
+4. 每个 hash fixture 同时具备 APP 与 Worker commit/source/test 证据；未达成的 fixture 不得标 verified。
+5. Groups/ACK/Links 三类 token 授权 scope 通过正向/负向测试，确认无 query fallback、无日志泄密。
+6. H2 同代冲突与 H3 异hash冲突只在新能力 opt-in 后启用；旧客户端行为保持兼容。
+7. Worker mock/隔离 SQLite 通过后仍需另行进行 D1 兼容验证；不能把 SQLite/mock 等同真实 D1。
+
+**当前状态：BLOCKED / NOT FROZEN。** 本批只形成协议候选与固定语义输入；未实现 APP/Worker 业务代码，未生成任何 golden hash，未执行双端互操作测试。
+
+## 9. 本批禁止事项
+
+不修改 APP/Worker 业务源码、API handler、DDL、migration、Secrets/bindings；不连接真实 D1；不执行 SQL/PRAGMA/DDL/DML；不部署、不 merge/cherry-pick；不启用 H2/H3 异hash 409；不移除旧 query 兼容入口；不生成可安装 APK。
