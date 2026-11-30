@@ -82,3 +82,28 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 2. 从Worker49完整提取sync commit/log routes的表/列闭包，梳理整体bundle route gate合取。
 3. 核对APP DEV-A2源码工件是否已在GitHub可读取；没有源码时不推测客户端snapshot_complete/last-known-good行为。
 4. 保持只读，不实现readiness gate、不连接D1、不运行迁移。
+
+
+## 第733批续接｜CARD独立Gate、Sync route闭包与DEV-A2归档核查（2026-11-30）
+
+- 第733批报告：docs/audits/StarJump_Worker49第733批CARD管理独立Gate同步路由字段闭包与DEVA2归档核查_2026-11-30.md
+- 第733批会话：docs/handoffs/sessions/2026-11-30-733-worker49-card-gates-sync-route-dev-a2-audit.md
+- 报告create commit：effad5881ef5bbdc78e0cd25e02a39078fbfca27
+- 会话create commit：a49317cc82408cfa7a3697f39b3196ff516e92ca
+- 总进度update commit：3f9e7ba5fe6036659decfaf07541582ef8d2aaa7
+
+### 第733批结论
+- CARD admin/history现有三表名preflight不完整：CARD admin SQL还访问app_cards、app_groups、admin_vip_activations、admin_user_scopes、app_admin_catalog_state/events、admin_audit_events；history path还读取app_cards/mapping_history并写admin_audit_events。
+- CARD admin与C owner-transfer独立gate；A CARD mapping是活跃CARD entitlement条件依赖；B ACK不直接依赖CARD mapping/admin/history。
+- Worker49 sync routes为POST /api/admin/sync、GET /api/user/sync-logs、GET /api/admin/sync-logs、GET /api/admin/sync-tasks。核心表闭包含subscription_sources、source_ownership、source_approvals、subscription_sync_state、sync_tasks、sync_task_stage、sync_task_manifests、node_records、node_identity_aliases、node_sync_logs、admin_audit_events；条件目录事件依赖app_group_sources/app_groups/app_admin_catalog_state/events；另有source_quota辅助记录和admin_audit汇总记录。
+- node_sync_logs三列trigger_kind/duration_ms/missing_nodes被commit INSERT及两个logs SELECT使用；schema UNKNOWN、sync-route BLOCKED。完整Worker49 bundle仍不能deploy-ready。
+- DEV-A2 ZIP/PATCH在GitHub main目标路径均404；README仍要求上传。客户端last-known-good/hash/ACK实际行为UNKNOWN。
+- 原始6.00.50 ZIP存在，blob SHA 176f88023962f27c759157f456cb85e0b295b563。
+
+### 永久边界保持
+Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不读取Secrets/bindings；不修改业务源码/DDL/tests/workflow；不部署、不merge/cherry-pick；不擅自新增node_sync_logs迁移。APP基线6.00.50 DEV。
+
+### 第734批唯一首要任务
+1. 将CARD admin/history与sync route的字段、索引、唯一约束、FK、trigger要求整理成Matrix v0.1.3草案，保留v0.1.2原件。
+2. 对照candidate migrations逐项检查覆盖情况，标明仅候选DDL、缺失和runtime UNKNOWN。
+3. 继续只读；不实现readiness、不连接D1、不执行迁移。DEV-A2未上传时，客户端行为继续标UNKNOWN。
