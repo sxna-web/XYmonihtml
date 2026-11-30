@@ -54,14 +54,18 @@ internal object StarJumpSnapshotApplyPlanner {
             scope.adminUserIds.all { Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }) {
             "STARJUMP_APPLY_INVALID_ADMIN_SCOPE"
         }
-        require(snapshot.applicable) { "STARJUMP_APPLY_INCOMPLETE_SNAPSHOT" }
+        require(snapshot.snapshotComplete && !snapshot.metadata.cardGroupsError &&
+            snapshot.catalogs.all { catalog -> catalog.groups.all { it.nodesComplete } }) {
+            "STARJUMP_APPLY_INCOMPLETE_SNAPSHOT"
+        }
 
         val catalogsByAdmin = snapshot.catalogs.associateBy { it.adminUserId }
         require(catalogsByAdmin.size == snapshot.catalogs.size &&
             catalogsByAdmin.keys == scope.adminUserIds) {
             "STARJUMP_APPLY_ADMIN_SCOPE_MISMATCH"
         }
-        require(snapshot.metadata.adminUserIds.toSet().all { it in scope.adminUserIds } &&
+        require((snapshot.metadata.adminUserId == null || snapshot.metadata.adminUserId in scope.adminUserIds) &&
+            snapshot.metadata.adminUserIds.toSet().all { it in scope.adminUserIds } &&
             snapshot.metadata.activeAdminUserIds.toSet().all { it in scope.adminUserIds } &&
             snapshot.metadata.expiredAdminUserIds.toSet().all { it in scope.adminUserIds } &&
             snapshot.metadata.freeAdminUserIds.toSet().all { it in scope.adminUserIds }) {
