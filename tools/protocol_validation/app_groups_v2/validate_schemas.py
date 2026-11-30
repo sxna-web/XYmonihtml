@@ -229,7 +229,16 @@ def main() -> int:
     print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 17)")
     print("Negative schema mutation checks: PASS (14/14)")
     print("Negative H1 semantic checks: PASS (7/7)")
-    print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
+    verified_h1 = sum(
+        1 for path in hash_files
+        if load(path).get("hash_kind") == "H1" and load(path).get("status") == "verified"
+    )
+    pending_h1 = sum(
+        1 for path in hash_files
+        if load(path).get("hash_kind") == "H1" and load(path).get("status") != "verified"
+    )
+    print(f"H1 vector status: {verified_h1} verified, {pending_h1} pending")
+    print("Status note: individual verified H1 vectors have dual APP/Worker evidence; overall H1 business-path integration is not frozen.")
     return 0
 
 
