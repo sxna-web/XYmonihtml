@@ -19,7 +19,7 @@
 
 - ChainBean.proxies位于ProxyEntity Kryo BLOB；当前KryoConverters会吞掉KryoException并返回默认初始化对象，不能直接用当前getAll()+converter证明Chain扫描完整。
 - selectedProxy有多个直接写入入口，尚无统一SelectionCoordinator。
-- Room v10已有pending tombstone和ACK outbox实体，但缺少明确的多值pending reason/重试调度字段与canonical bytes持久化证据；事件主键未包含adminUserId，需核对Worker event_id唯一性作用域。
+- Room v10已有pending tombstone和ACK outbox实体，但缺少明确的多值pending reason/重试调度字段与canonical bytes持久化证据；事件主键为(deviceId,eventId)，候选Worker使用crypto.randomUUID生成event_id且候选DDL以event_id为全局主键；仍需双端测试验证。Worker ACK异hash重放问题独立存在。
 - 未发现H3 cleanup/ACK replay Worker或H3业务调用链；StarJumpApi.kt没有Groups V2 GET/ACK方法。
 - 详见：docs/audits/StarJump_APP_DEV-A2第745批P1源码H3依赖路径与Room字段缺口审计_2026-11-30.md。
 
