@@ -168,3 +168,39 @@ H1-01..07均已有APP/Worker双端独立canonicalizer逐字节验证证据，状
 ## 11. 当前状态
 
 CANDIDATE / NOT FROZEN。本文是实施候选契约，不表示APP/Worker canonicalizer、SHA业务链、Room事务、ACK或生产环境已实现/验证。
+
+
+## 13. 当前证据状态覆盖历史pending记录（2026-12-01）
+
+本节为当前状态权威补记；第12.4/12.5及更早章节中“H1-01..05 pending”、旧branch HEAD、旧Run状态均保留作历史记录，不再代表当前状态。
+
+### 13.1 Golden vectors
+
+H1-01..07全部为status=verified。每个向量JSON均记录APP与Worker实现/测试commit、test name、expected canonical bytes与SHA。H1-06/07为数组顺序反转对，canonical bytes与SHA一致。
+
+### 13.2 最新双端实现验证
+
+- APP DEV-A2：branch feature/starjump-app-dev-a2-rebuild，HEAD b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS；106项JUnit全部通过，StarJumpH1CanonicalizerTest 11/11。
+- Worker49：branch feature/starjump-worker-dynamic-groups-ab，HEAD 7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 / 46520776119 SUCCESS；H1 canonicalizer Node tests 14/14，日志确认H1-01..07 expected bytes/SHA匹配。
+- Worker lifecycle Run #328 / 46520776000同HEAD SUCCESS。上述为候选CI/Node/SQLite证据，不是生产Cloudflare runtime或D1验收。
+
+### 13.3 当前APP调用链状态
+
+第775-778批后，APP已具备可调用的Coordinator/Preflight路径：
+strict entitlement read → device-scoped ownership snapshot → Groups V2 fetch → strict catalog parse → Planner → H1 canonical bytes/SHA → PreparedSnapshot。
+
+但源码检索确认StarJumpCatalogSyncCoordinator.prepare在app/src/main没有Activity/Worker/Repository生产调用者；没有Room atomic apply、H2 durable receipt/ACK调用者或H3 cleanup调用者。H1目前可由Preflight生成，但尚未进入实际APP同步业务运行。
+
+### 13.4 当前冻结结论
+
+- H1-01..07互操作向量：VERIFIED。
+- APP/Worker canonicalizer实现与候选CI：VERIFIED。
+- H1 profile：仍为CANDIDATE / NOT FROZEN。
+
+冻结前仍需：
+1. 审核并明确H1职责：当前候选协议由APP生成H1，Worker接收/持久化调用方hash；Worker独立canonicalizer用于互操作测试，Worker.js目前不重算H1。需由协议负责人明确是否维持此职责边界。
+2. 完成Coordinator生产调用者、Room atomic apply、H2 durable receipt/commit后ACK的业务调用链审计。
+3. 证明不完整snapshot/transaction failure不会覆盖last-known-good。
+4. 冻结前完成独立协议复核与回滚准备。
+
+本节不将profile状态改为FROZEN，不授权Room业务写入/H2 ACK/H3 cleanup。
