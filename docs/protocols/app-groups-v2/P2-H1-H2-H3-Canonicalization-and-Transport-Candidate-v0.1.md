@@ -283,3 +283,11 @@ JCS库的实际实现必须由 Kotlin 与 Worker 两端各自独立完成；不�
 6. H3 outcome 至少需要覆盖“远端清理完成”“已不存在”“被新代替”；若保留本地对象，必须定义可重放的明确 outcome，且不能把“远端映射删除”谎称成“本地节点完全删除”。
 
 **结论：H3 仍 BLOCKED / NOT FROZEN。** 当前P1实体足以确认远端映射的精确身份，但不足以决定混合本地节点、chain引用节点的最终保留/迁移体验。该产品行为明确前，不生成相应H3 golden vector、不写清理业务代码、不 ACK 不确定结果。
+
+## 11. P1 UI 与选择状态补充（第742批）
+
+- reserved/remote group在GroupFragment与GroupSettingsActivity中不可编辑、不可普通删除/拖动；ConfigurationFragment和ProfileManager也对reserved group节点删除/编辑操作做保护。
+- `proxy_entities.groupId`没有指向`proxy_groups.id`的外键；删除group不会自动清理proxy rows，普通GroupManager.deleteGroup额外执行整组deleteByGroup。
+- `DataStore.selectedProxy`与`selectedProxyManuallyChosen`在独立配置存储中，没有数据库FK；删除当前选中远端节点时必须显式清除或安全重选。
+- ChainBean BLOB引用、当前选中节点与remote map都必须纳入H3删除前检查；通用GroupManager/ProfileManager删除方法不能作为墓碑内部执行器。
+- 这进一步证明H3必须由专用精确作用域Room事务实现，并对本地引用/选择状态有明确策略；当前无该实现，H3仍NOT FROZEN。
