@@ -46,7 +46,7 @@
 | 15 | newGroupsSnapshotJson | target admin 完整分组快照 |
 | 16 | newGroupCount | target admin 分组数 |
 
-**固定总数：16个 bound parameters**，与 E、M、G_old、G_new 的数量无关。若实现继续使用 cardId 等基础绑定，按本表顺序重构 SQL 与 bind 数组；不要把 count 插值到 SQL 文本中。
+**固定总数：16个 bound parameters**，与 E、M、G_old、G_new 的数量无关。SQL必须使用D1支持的编号占位符 `?1` 至 `?16`；重复引用同一编号（例如cardId始终引用`?1`）只绑定一次。若继续使用匿名`?`，重复字段会增加绑定数量，便不再是本表的16项契约。不要把count插值到SQL文本中。
 
 ### 2.3 四种 JSON 快照字段白名单
 
@@ -64,19 +64,19 @@
 3. JSON 输入在进入 SQL 前拒绝重复主键、缺字段、错误类型和非法 owner；
 4. 快照本身的行数等于 count；不得只校验数据库行都在 JSON 中而忽略 JSON 重复项。
 
-Entitlement 比较使用 nullable 字段的 SQL `IS` 语义（如 `e.starts_at IS json_extract(j.value,'$.starts_at')`），并比较 device/status/owner。Mapping 必须 JOIN/LEFT JOIN 验证 group owner 与 mode，不能只比较 mapping 自身字段。Group 快照按 `group_id + admin_user_id` 比较。
+Entitlement 比较使用 nullable 字段的 SQL `IS` 语义（如 `e.starts_at IS json_extract(j.value,'$.starts_at')`），并比较 device/status/owner。Mapping 必须 JOIN/LEFT JOIN 验证 group owner 与 mode，不能只比较 mapping 自身字段。Group 快照按 `group_id + admin_user_id` 比较。编号绑定映射固定为：`?1 cardId`、`?2 oldAdminId`、`?3 status`、`?4 manualDisabled`、`?5 expiresAt`、`?6 targetAdminId`、`?7 sessionId`、`?8 actorId`、`?9 entitlementJson`、`?10 entitlementCount`、`?11 mappingJson`、`?12 mappingCount`、`?13 oldGroupsJson`、`?14 oldGroupCount`、`?15 newGroupsJson`、`?16 newGroupCount`。cardId、oldAdminId等在SQL中重复使用时，必须重复引用相同编号，不增加bind值。
 
 建议 SQL 结构（仅设计示意，不是已执行 migration）：
 
 ```sql
 -- entitlement：count + anti-join
-(SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = ?)
-  = ?
+(SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = ?1)
+  = ?10
 AND NOT EXISTS (
   SELECT 1 FROM app_entitlements e
-   WHERE e.card_id = ?
+   WHERE e.card_id = ?1
      AND NOT EXISTS (
-       SELECT 1 FROM json_each(?) j
+       SELECT 1 FROM json_each(?9) j
         WHERE json_extract(j.value,'$.id') = e.id
           AND json_extract(j.value,'$.admin_user_id') = e.admin_user_id
           AND json_extract(j.value,'$.device_id') IS e.device_id
