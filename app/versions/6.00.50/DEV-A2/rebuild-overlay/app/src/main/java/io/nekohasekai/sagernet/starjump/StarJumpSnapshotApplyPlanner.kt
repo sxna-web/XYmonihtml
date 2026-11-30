@@ -42,6 +42,15 @@ internal object StarJumpSnapshotApplyPlanner {
         val retainedExistingNodes: Set<NodeKey>
     )
 
+    private fun normalizedHost(value: String): String {
+        val host = if (value.startsWith("[") && value.endsWith("]")) {
+            value.substring(1, value.length - 1)
+        } else {
+            value
+        }
+        return host.lowercase()
+    }
+
     fun build(
         snapshot: StarJumpCatalogV2,
         scope: Scope,
@@ -98,6 +107,11 @@ internal object StarJumpSnapshotApplyPlanner {
                         (item.remote.server == null || item.remote.server.isNotBlank()) &&
                         (item.remote.port == null || item.remote.port in 1..65535)
                     ) { "STARJUMP_APPLY_NODE_METADATA_INVALID" }
+                    require(
+                        (item.remote.server == null ||
+                            normalizedHost(item.remote.server) == normalizedHost(item.bean.serverAddress)) &&
+                        (item.remote.port == null || item.remote.port == item.bean.serverPort)
+                    ) { "STARJUMP_APPLY_NODE_URI_METADATA_MISMATCH" }
                     PlannedNode(item.remote, item.bean)
                 }
                 plannedGroups += PlannedGroup(group, plannedNodes)
