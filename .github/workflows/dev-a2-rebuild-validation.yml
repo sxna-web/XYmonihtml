@@ -167,6 +167,8 @@ jobs:
           find "$PROJECT" -type d -name __pycache__ -prune -exec rm -rf {} +
           find "$PROJECT" -type f -name '*.pyc' -delete
           rm -rf "$PROJECT/.pytest_cache"
+          # LibCore build emits this generated AAR beside its source scripts; it is not part of the DEV-A1 baseline or source patch.
+          rm -f "$PROJECT/libcore/libcore.aar"
           git -C "$PROJECT" add \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
