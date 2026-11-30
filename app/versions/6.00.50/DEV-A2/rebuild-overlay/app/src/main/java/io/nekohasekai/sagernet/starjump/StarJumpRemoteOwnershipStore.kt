@@ -11,9 +11,18 @@ import io.nekohasekai.sagernet.database.StarJumpRemoteOwnershipRows
  */
 internal object StarJumpRemoteOwnershipStore {
 
+    data class OwnershipSnapshot(
+        val deviceId: String,
+        val groups: List<io.nekohasekai.sagernet.database.StarJumpRemoteGroupMapEntity>,
+        val nodes: List<io.nekohasekai.sagernet.database.StarJumpRemoteNodeMapEntity>,
+        val groupFlags: List<io.nekohasekai.sagernet.database.StarJumpRemoteGroupFlagsRow>,
+        val proxyMemberships: List<io.nekohasekai.sagernet.database.StarJumpRemoteProxyMembershipRow>
+    )
+
     data class StrictReadResult(
         val ok: Boolean,
         val ownership: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership?,
+        val snapshot: OwnershipSnapshot?,
         val errorCode: String?
     )
 
@@ -22,7 +31,7 @@ internal object StarJumpRemoteOwnershipStore {
 
     fun readAllStrict(deviceId: String): StrictReadResult {
         if (!devicePattern.matches(deviceId)) {
-            return StrictReadResult(false, null, "INVALID_DEVICE_ID")
+            return StrictReadResult(false, null, null, "INVALID_DEVICE_ID")
         }
         return readRowsStrict(deviceId) {
             SagerDatabase.instance.starJumpDynamicCatalogDao()
@@ -36,12 +45,12 @@ internal object StarJumpRemoteOwnershipStore {
         loadRows: () -> StarJumpRemoteOwnershipRows
     ): StrictReadResult {
         if (!devicePattern.matches(deviceId)) {
-            return StrictReadResult(false, null, "INVALID_DEVICE_ID")
+            return StrictReadResult(false, null, null, "INVALID_DEVICE_ID")
         }
         val rows = try {
             loadRows()
         } catch (_: Exception) {
-            return StrictReadResult(false, null, "OWNERSHIP_STORE_UNAVAILABLE")
+            return StrictReadResult(false, null, null, "OWNERSHIP_STORE_UNAVAILABLE")
         }
         return decodeRowsStrict(deviceId, rows)
     }
@@ -51,45 +60,67 @@ internal object StarJumpRemoteOwnershipStore {
         rows: StarJumpRemoteOwnershipRows
     ): StrictReadResult {
         if (!devicePattern.matches(deviceId)) {
-            return StrictReadResult(false, null, "INVALID_DEVICE_ID")
+            return StrictReadResult(false, null, null, "INVALID_DEVICE_ID")
         }
 
         val groupKeys = LinkedHashSet<StarJumpSnapshotApplyPlanner.GroupKey>()
         val localGroupIds = HashSet<Long>()
+        val localGroupByKey = HashMap<StarJumpSnapshotApplyPlanner.GroupKey, Long>()
         for (row in rows.groups) {
+            val key = StarJumpSnapshotApplyPlanner.GroupKey(row.adminUserId, row.remoteGroupId)
             if (row.deviceId != deviceId ||
                 !idPattern.matches(row.adminUserId) ||
                 !idPattern.matches(row.remoteGroupId) ||
                 row.localGroupId <= 0L ||
                 row.generation < 0L ||
-                !groupKeys.add(
-                    StarJumpSnapshotApplyPlanner.GroupKey(row.adminUserId, row.remoteGroupId)
-                ) ||
+                !groupKeys.add(key) ||
                 !localGroupIds.add(row.localGroupId)
             ) {
-                return StrictReadResult(false, null, "OWNERSHIP_GROUP_MAP_INVALID")
+                return StrictReadResult(false, null, null, "OWNERSHIP_GROUP_MAP_INVALID")
             }
+            localGroupByKey[key] = row.localGroupId
+        }
+
+        val flagsById = rows.groupFlags.associateBy { it.id }
+        if (flagsById.size != rows.groupFlags.size ||
+            flagsById.keys != localGroupIds ||
+            rows.groupFlags.any { !it.starJumpRemote || it.starJumpBuiltIn }
+        ) {
+            return StrictReadResult(false, null, null, "OWNERSHIP_GROUP_LOCAL_ROW_INVALID")
         }
 
         val nodeKeys = LinkedHashSet<StarJumpSnapshotApplyPlanner.NodeKey>()
         val localProxyIds = HashSet<Long>()
-        val knownGroups = groupKeys
         for (row in rows.nodes) {
-            val parent = StarJumpSnapshotApplyPlanner.GroupKey(row.adminUserId, row.remoteGroupId)
+            val parentKey = StarJumpSnapshotApplyPlanner.GroupKey(row.adminUserId, row.remoteGroupId)
+            val nodeKey = StarJumpSnapshotApplyPlanner.NodeKey(
+                row.adminUserId, row.remoteGroupId, row.remoteNodeId
+            )
             if (row.deviceId != deviceId ||
                 !idPattern.matches(row.adminUserId) ||
                 !idPattern.matches(row.remoteGroupId) ||
                 !idPattern.matches(row.remoteNodeId) ||
                 row.localProxyId <= 0L ||
-                parent !in knownGroups ||
-                !nodeKeys.add(
-                    StarJumpSnapshotApplyPlanner.NodeKey(
-                        row.adminUserId, row.remoteGroupId, row.remoteNodeId
-                    )
-                ) ||
+                parentKey !in groupKeys ||
+                !nodeKeys.add(nodeKey) ||
                 !localProxyIds.add(row.localProxyId)
             ) {
-                return StrictReadResult(false, null, "OWNERSHIP_NODE_MAP_INVALID")
+                return StrictReadResult(false, null, null, "OWNERSHIP_NODE_MAP_INVALID")
+            }
+        }
+
+        val membershipById = rows.proxyMemberships.associateBy { it.id }
+        if (membershipById.size != rows.proxyMemberships.size ||
+            membershipById.keys != localProxyIds
+        ) {
+            return StrictReadResult(false, null, null, "OWNERSHIP_PROXY_LOCAL_ROW_INVALID")
+        }
+        for (row in rows.nodes) {
+            val expectedGroupId = localGroupByKey[
+                StarJumpSnapshotApplyPlanner.GroupKey(row.adminUserId, row.remoteGroupId)
+            ] ?: return StrictReadResult(false, null, null, "OWNERSHIP_NODE_PARENT_MISSING")
+            if (membershipById[row.localProxyId]?.groupId != expectedGroupId) {
+                return StrictReadResult(false, null, null, "OWNERSHIP_NODE_LOCAL_GROUP_MISMATCH")
             }
         }
 
@@ -98,6 +129,13 @@ internal object StarJumpRemoteOwnershipStore {
             ownership = StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership(
                 groups = groupKeys,
                 nodes = nodeKeys
+            ),
+            snapshot = OwnershipSnapshot(
+                deviceId = deviceId,
+                groups = rows.groups.toList(),
+                nodes = rows.nodes.toList(),
+                groupFlags = rows.groupFlags.toList(),
+                proxyMemberships = rows.proxyMemberships.toList()
             ),
             errorCode = null
         )
