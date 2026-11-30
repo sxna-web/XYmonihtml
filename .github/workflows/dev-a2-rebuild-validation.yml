@@ -217,13 +217,34 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
+          ANDROID_EMULATOR_WAIT_TIME: 120
         with:
-          api-level: 35
+          # API 30 is sufficient for these Room tests and has a substantially
+          # lighter framework boot than API 35 under software TCG emulation.
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: cd "$RUNNER_TEMP/project" && ./gradlew --no-daemon app:connectedOssDebugAndroidTest
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
+          script: |
+            set -euo pipefail
+            cd "$RUNNER_TEMP/project"
+            # The emulator action can report boot completion before Android's
+            # package/activity services are ready under slow TCG emulation.
+            ready=0
+            for attempt in $(seq 1 36); do
+              if adb shell cmd package list packages >/dev/null 2>&1 &&
+                 adb shell am get-current-user >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+              echo "Android framework services are not ready (attempt $attempt/36)."
+              sleep 5
+            done
+            test "$ready" -eq 1
+            adb shell cmd package list packages | head -n 5
+            ./gradlew --no-daemon app:connectedOssDebugAndroidTest
 
       - name: Upload Kotlin and Room test reports for diagnosis
         if: always()
