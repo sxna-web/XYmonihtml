@@ -1,31 +1,35 @@
 # StarJump APP 6.00.50 DEV-A2 重建归档目录
 
-本目录原计划存放历史 DEV-A2 完整源码包与 DEV-A1→DEV-A2 补丁。历史目标文件并未找回；原历史SHA只作旧归档线索，不代表当前重建产物。
+本目录用于登记DEV-A2重建候选及其构建工件。历史目标文件并未找回；旧历史SHA仅作识别线索，不代表当前重建产物。
 
 ## 当前重建状态（2026-11-30）
 
-- DEV-A1已从原始6.00.50源码 + DEV-A1 patch恢复，Actions Run `46362492204` / Artifact `15351530659`，内层源码SHA-256：
-  `aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c`。
-- DEV-A2 P1候选位于分支 `feature/starjump-app-dev-a2-rebuild`，overlay目录：
-  `app/versions/6.00.50/DEV-A2/rebuild-overlay/`。
-- 当前阶段包括V2严格parser、Room v10 additive schema、device/admin/event隔离映射、墓碑与ACK outbox实体/DAO、解析器测试与SQLite迁移测试。
-- 最新验证Run：`46370814201`。当前仍在LibCore AAR构建阶段；最新11项JUnit、Roomigrant/KSP/Room compiler和源码/补丁round-trip尚未全部核验。
-- 新DEV-A2源码ZIP/PATCH尚未生成可交付Artifact。完成后在本README登记真实文件大小、SHA-256和Actions Artifact ID。
+- DEV-A1恢复基线：Actions Run 46362492204 / Artifact 15351530659；内层源码SHA-256：aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c。
+- DEV-A2 P1候选分支：feature/starjump-app-dev-a2-rebuild。
+- P1候选提交：9c52444f684d58e3e4c685cffd0e4e5f67b423eb。
+- P1构建Run：46374968606；主Artifact ID：15356875728。
+- 外层Artifact ZIP SHA-256：4fd83d145a93cd8d924828f98549178e22806ae08c21b3b0c9c4ca47008a5374。
+- 内层源码ZIP SHA-256：229ab65f28777d64ac9a84f020f5e58d84d4fbdb35d9c564b5a48cf6230d57d6。
+- DEV-A1→DEV-A2 PATCH SHA-256：928500955634bdb31a4afb315a14b642b252abfd918345f4fdf0615e074c4c80。
+- 第740批已核验：Room-only KSP/schema10 JSON校验、JUnit 12/12、Release Kotlin compile、PATCH apply round-trip、ZIP完整性、SHA256SUMS和Artifact上传成功。
+- 第745批重新下载Artifact 15356875728，外层/内层ZIP与PATCH SHA均复核一致；内层源码ZIP含784个条目。
+- 上述产物只代表DEV-A2 P1源码候选ZIP/PATCH，不是APK、不可作为安装包，也不代表完整DEV-A2。Room instrumentation、真机、APP↔Worker真实E2E和真实D1运行时仍未验证。
 
-## 历史目标SHA（仅供识别旧归档，不可复用）
+## 第745批源码审计发现
 
-- 历史DEV-A2 ZIP SHA-256：`5c3decb10525091c634d3fc6a6c677c708e4c7e34f8e1e674ce97cbb78735d13`。
-- 历史DEV-A1→DEV-A2 patch SHA-256：`eb8f95a1919c1815347ae808d207153a5a37800635bd7466f51686801a185868`。
-
-以上SHA不对应当前重建文件。当前候选必须使用新SHA。
+- ChainBean.proxies位于ProxyEntity Kryo BLOB；当前KryoConverters会吞掉KryoException并返回默认初始化对象，不能直接用当前getAll()+converter证明Chain扫描完整。
+- selectedProxy有多个直接写入入口，尚无统一SelectionCoordinator。
+- Room v10已有pending tombstone和ACK outbox实体，但缺少明确的多值pending reason/重试调度字段与canonical bytes持久化证据；事件主键未包含adminUserId，需核对Worker event_id唯一性作用域。
+- 未发现H3 cleanup/ACK replay Worker或H3业务调用链；StarJumpApi.kt没有Groups V2 GET/ACK方法。
+- 详见：docs/audits/StarJump_APP_DEV-A2第745批P1源码H3依赖路径与Room字段缺口审计_2026-11-30.md。
 
 ## 尚未完成
 
-- 原子快照应用、last-known-good、generation/H2；
 - H1/H2/H3双端canonicalization与固定向量；
-- 24小时墓碑清理、H3稳定摘要持久化、WorkManager与逐事件ACK；
+- 原子快照应用、last-known-good、generation/H2；
+- Chain raw BLOB严格扫描、SelectionCoordinator、24小时墓碑清理/H3稳定摘要持久化、WorkManager与逐事件ACK；
+- Groups V2/ACK APP API和token query transport双端迁移；
 - FREE/CARD/expiry、手动节点保护与UI接入；
-- token query transport双端迁移；
-- 完整Gradle APK构建、Room instrumentation、真机与APP↔Worker真实端到端。
+- Room instrumentation、真机与APP↔Worker真实端到端。
 
 本目录候选不是发布APK。未完成上述验收前不得部署或发布。真实D1、Worker生产、Secrets和部署保持保护状态。
