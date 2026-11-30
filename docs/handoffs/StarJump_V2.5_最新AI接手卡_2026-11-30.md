@@ -629,3 +629,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 最新APP候选HEAD：498498878e11778a14ddf796de15aa53167e40f0；最新Run #97：46445982056，URL：https://github.com/sxna-web/XYmonihtml/actions/runs/46445982056；截至本次补记仍pending/queued。Run #96 46445565117因并发策略取消。
 - **下一步唯一首要任务：**核验Run #97最终job/steps/JUnit XML；若四协议通过，再核验Release compile、patch round-trip、ZIP integrity/SHA及Artifact本体。若失败按第一个真实异常修复。不得删除失败测试或宣称未验证项通过。
 - 第768批报告和会话记录已追加Run #94失败根因及第二轮修复；总进度已更新。永久安全边界不变：真实D1 default-deny、不读Secrets、不部署、不merge/cherry-pick；H1/H2/H3未冻结，不写Room、不hash、不ACK、不H3 cleanup。
+
+
+## 第768批最终验收｜Worker四协议APP解析向量CI通过（2026-11-30）
+
+- APP候选HEAD：498498878e11778a14ddf796de15aa53167e40f0；Run #97 46445982056 / Job 141943579180 SUCCESS。
+- Room Schema 11、Kotlin unit tests、Release Kotlin compile-only、patch apply-check/apply/round-trip、ZIP/SHA与Artifact上传均SUCCESS；JUnit XML 45/45 PASS（Catalog22、Planner13、RemoteParser10；0 failures/errors/skipped）。
+- 候选Artifact 15391925926，2,293,758 bytes；内层源码ZIP SHA-256 a0ac16b8789af2896c65a00370c5b9b027ed6d9128a4b1c1fb9952b118816f6a（2,408,148 bytes，788 entries）；patch SHA-256 2444ecc370316784264e20d54df71ce695f69a9c45fd1104481d0ceeae7c57a0（108,392 bytes）。外层Artifact SHA-256 99aa51e2a15d068e8b6c292b1c921459a0f4392058ae2894fdefcbf3ddaf859f。测试报告Artifact 15392105666。
+- 第768批报告和会话记录已归档；总进度已更新。Artifact仅是DEV-A2候选源码ZIP+patch+checksums，不是APK，不代表真机/Room instrumentation/真实D1/生产Worker/APP↔Worker端到端验证。
+- **下一步唯一首要任务：**只读审计并冻结H1 canonical JSON/JCS字段白名单、排序、数字/字符串/Unicode编码规则；对照Worker stableJson与APP拟实现，建立APP/Worker双端golden vectors并逐字节验证。H1未冻结前不写Room快照、不生成H2 hash/receipt、不ACK、不执行H3 cleanup。
+- 安全边界不变：真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML，不读Secrets，不部署，不merge/cherry-pick。用户无需下载或上传本批文件。
