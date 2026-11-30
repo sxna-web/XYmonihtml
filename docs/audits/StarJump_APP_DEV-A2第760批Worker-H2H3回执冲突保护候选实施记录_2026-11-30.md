@@ -1,0 +1,43 @@
+# StarJump APP DEV-A2 第760批｜Worker H2/H3 回执冲突保护候选实施记录
+
+日期：2026-11-30
+基线：Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab`
+性质：隔离候选代码变更；未部署、未连接真实 D1。
+
+## 授权边界
+
+用户已明确授权在 APP/Worker 独立候选分支修改业务代码、测试与 CI。该授权不包含真实 D1、生产 Secrets、生产部署、合并 main 或 cherry-pick。
+
+## 本批已提交变更
+
+提交：
+- `5d713d97c4b802a16f4d44f90910f272efa49076`：新增候选 DDL H2/H3 immutable identity guards、SQLite 专项测试、CI 步骤，并在 Worker ACK handler 将候选冲突映射为 HTTP 409。
+- `88a54541a8f533b30f42f76d0708afffd19641dd`：修正 SQLite fixture 的管理员目录代次初始化顺序，先从 generation 0 插入 event 1/2，再写设备进度。
+
+涉及文件：
+- `tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql`
+- `tools/database_migrations/tests/test_app_group_sync_h2_h3_conflict_guards.py`
+- `.github/workflows/starjump-dynamic-groups-lifecycle-v2.yml`
+- `backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js`
+
+## 规则
+
+1. H2：同一 device/admin/generation 已存在不同 snapshot_hash 时，拒绝覆盖并抛出 `H2_RECEIPT_HASH_CONFLICT`；相同摘要重放允许。
+2. H3：同一 device/event 已存在不同 admin、generation 或 result_hash 时，拒绝插入并抛出 `H3_ACK_RESULT_HASH_CONFLICT`；相同事件、相同摘要的重放仍幂等。
+3. Worker 将以上两类冲突映射为 HTTP 409 稳定错误码，不将冲突误报成功。
+4. 变更仅落在候选分支和候选 migration 文件；未对真实 D1 执行 migration。
+
+## 验证状态
+
+- 已 read-back 确认两个 trigger 存在、测试 fixture generation 初始化修正、workflow 包含新测试命令、Worker 包含 H3 409 映射。
+- GitHub commit combined status 返回空 statuses；当前可用接口未取得该 workflow 的 run ID/job/log。
+- 因此 SQLite 专项测试与 CI 仍为 **PENDING / UNVERIFIED**，不能宣称通过。
+- 本批未执行真实 D1、Cloudflare workerd/Miniflare、生产 Worker 或 APP APK 验证。
+
+## 未完成与下一步
+
+1. 取得并核验 workflow 实际 run/job/log；若失败按首个真实失败点修复。
+2. 补充 Worker handler 集成测试：H2 同代异 hash 409、H3 同 event 异 hash 409、完全相同重放 200、batch rollback 不留下部分 ACK。
+3. 完成 Worker body-token transport 的 POST snapshot / ACK body / POST links 双端兼容实现与旧 query 负向测试；当前本批尚未接入该路由。
+4. APP DEV-A2 overlay 尚未修改；Room H2 receipt、canonical bytes outbox、事务提交后 ACK 与进程重启重放尚未实现。
+5. P2/H1/H2/H3 仍 BLOCKED / NOT FROZEN；H3 cleanup 仍 BLOCKED。
