@@ -626,3 +626,27 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 - ChainBean在Kryo BLOB中；现有converter吞掉KryoException，缺raw BLOB strict scanner。Manifest有: bg多进程，selectedProxy写入分散且无SelectionCoordinator。
 - Worker49 applied_generations同代异snapshot_hash可覆盖；H3使用INSERT OR IGNORE且没有逐事件receipt。SQLite测试文件自行创建的hash guard trigger不在候选APP-GROUP-SYNC-002.sql中，不能作为候选DDL保护证据。
 - H1/H2/H3继续BLOCKED / NOT FROZEN；H3清理实现继续禁止，直到schema/兼容、strict Chain scan、跨进程选择协调、Room原始canonical bytes和Worker冲突保护全部有证据。
+
+
+## 18. 第754批严格向量Schema与H2行为覆盖补充（2026-11-30）
+
+### 18.1 H1/H3 hash vector schema
+
+- `input` 必须匹配H1或H3的封闭结构；H1输入仅允许admin_user_id、generation、groups；H3输入仅允许device_id、admin_user_id、event_id、generation、resource_type、group_id、node_id、outcome。
+- H1 group/node对象及证据对象均关闭额外字段；必需字段、ID格式、集合唯一性、类型与JS safe integer上限由schema表达。
+- H3 group tombstone的node_id必须为null；node tombstone的node_id必须为有效ID。
+- schema仍只约束fixture结构；H1中group.admin_user_id与顶层admin_user_id相等、集合排序、UTF-8/JCS与原始JSON数字词法等语义，仍须由实现测试单独证明，不能仅凭JSON Schema宣称。
+
+### 18.2 H2 receipt behavior schema与新增向量
+
+- input/prior_receipt/expected_behavior/evidence均关闭额外字段。
+- H2-05：已有generation较高时拒绝低代回执，保留旧generation与H1 hash。
+- H2-06：Room事务失败/回滚时不持久化H2 receipt且不发送ACK。
+- H2-07：事务已提交但响应丢失、进程重启后，从持久化回执重放相同generation/H1 hash，不重新生成或覆盖。
+- 三项均为pending行为输入；没有APP与Worker真实实现和双端测试证据前不得改为verified。
+
+### 18.3 第754批验证边界
+
+- H1/H3 7项与H2 7项，共14项active fixtures通过本批自编关键schema规则校验；5项负面变异测试（H1未知字段、H3 group/node_id错配、H2 prior_receipt未知字段、H2 rollback错误ACK、H2错误ID前缀）均被拒绝。
+- 这不是官方JSON Schema Draft 2020-12完整validator结果；schema尚未通过官方validator检查。
+- 不代表APP/Worker实现、JCS/SHA互操作、Room事务、ACK网络行为或生产数据库验证通过。
