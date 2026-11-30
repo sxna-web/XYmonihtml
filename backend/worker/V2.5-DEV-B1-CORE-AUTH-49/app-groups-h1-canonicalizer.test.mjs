@@ -98,6 +98,21 @@ test("JCS string escaping preserves valid Unicode and does not normalize", async
   assert.equal(JSON.parse(json).groups[0].nodes[0].source_name, value);
 });
 
+test("accepts the maximum safe generation and nullable/minimum/maximum node ports", async () => {
+  const base = structuredClone((await fixture("H1-06")).input);
+  base.generation = Number.MAX_SAFE_INTEGER;
+  base.groups[0].nodes[0].port = null;
+  let canonical = new TextDecoder().decode(canonicalizeH1Catalog(base));
+  assert.match(canonical, /"generation":9007199254740991/);
+  assert.match(canonical, /"port":null/);
+
+  for (const port of [1, 65535]) {
+    const input = structuredClone(base);
+    input.groups[0].nodes[0].port = port;
+    assert.doesNotThrow(() => canonicalizeH1Catalog(input));
+  }
+});
+
 test("rejects unsafe or non-integer generation values", async () => {
   const base = structuredClone((await fixture("H1-06")).input);
   for (const generation of [Number.MAX_SAFE_INTEGER + 1, -1, 1.5, "12"]) {
