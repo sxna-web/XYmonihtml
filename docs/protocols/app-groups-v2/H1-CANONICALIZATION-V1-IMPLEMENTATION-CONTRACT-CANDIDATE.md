@@ -296,3 +296,17 @@ H1只有在以下全部完成后才可标记FROZEN：
 - 主分支Schema/fixture Run #47 `46463465755`、Run #48 `46463642396`均SUCCESS。
 - 第772批报告：`docs/audits/StarJump_APP_DEV-A2第772批H1双端Canonicalizer实现_排列向量验证与Unicode空白一致性CI验收_2026-12-01.md`；会话：`docs/handoffs/sessions/2026-12-01-772-h1-dual-canonicalizer-whitespace-ci.md`。
 - H1整体仍NOT FROZEN；H1-01..05 pending；APP/Worker业务调用链仍未接入canonicalizer。
+
+
+## 13. 当前实现与验证状态覆盖历史HEAD/待实现描述（2026-12-01）
+
+本节覆盖早期章节中旧branch HEAD、旧Run状态和“APP canonicalizer尚不存在”等历史描述；历史记录保留，不删除。
+
+- APP DEV-A2当前HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716 SUCCESS；StarJumpH1CanonicalizerTest 11/11，整个APP JUnit 106/106。
+- Worker49当前HEAD：7c98184bfc0f830ab8dbb87a0dbec2639cd8c73f；Run #76 / 46520776119 SUCCESS；H1 canonicalizer Node tests 14/14，覆盖H1-01..07 golden bytes/permutation；Worker.js仍未import/调用该canonicalizer。
+- H1-01..07向量JSON均status=verified，expected bytes/SHA已在APP与Worker候选CI中核对。
+- APP已有StarJumpH1Canonicalizer、StarJumpCatalogPreflight与StarJumpCatalogSyncCoordinator.prepare路径；它串接strict entitlement read、device-scoped ownership snapshot、Groups V2 fetch、Planner和H1 receipts。
+- Coordinator尚无Activity/WorkManager/Repository生产调用者；没有Room atomic apply/H2 durable receipt/ACK/H3 cleanup调用者。
+- 因此当前是canonicalizer/vector VERIFIED、preflight coordinator IMPLEMENTED、business sync/apply path NOT WIRED；H1 profile仍CANDIDATE / NOT FROZEN。
+- 当前候选协议职责仍是APP计算H1，Worker接受并持久化调用方hash；是否要求Worker.js重算必须由协议负责人明确，不擅自改变接口。
+- 本节不冻结协议、不授权Room业务写入、ACK、cleanup、真实D1或部署。
