@@ -30,7 +30,7 @@ internal object StarJumpH1Canonicalizer {
             require(group.adminUserId == adminId) { "H1_CROSS_ADMIN_GROUP" }
             require(groupIds.add(requireId(group.id, "group.id"))) { "H1_DUPLICATE_GROUP_ID" }
             require(group.nodesComplete) { "H1_INCOMPLETE_GROUP_NODES" }
-            require(group.name.isNotBlank()) { "H1_INVALID_GROUP_NAME" }
+            require(!isH1WhitespaceOnly(group.name)) { "H1_INVALID_GROUP_NAME" }
             require(group.mode in modes) { "H1_INVALID_GROUP_MODE" }
             require(group.locked && group.free == (group.mode == "free")) {
                 "H1_INVALID_GROUP_LOCK_FREE"
@@ -42,12 +42,12 @@ internal object StarJumpH1Canonicalizer {
             val nodes = group.nodes.map { node ->
                 require(nodeIds.add(requireId(node.id, "node.id"))) { "H1_DUPLICATE_NODE_ID" }
                 require(node.port == null || node.port in 1..65535) { "H1_INVALID_NODE_PORT" }
-                require(node.uri.isNotBlank() && node.uri.none { it.isWhitespace() }) {
+                require(!isH1WhitespaceOnly(node.uri) && !containsH1Whitespace(node.uri)) {
                     "H1_INVALID_NODE_URI"
                 }
-                require(node.name == null || node.name.isNotBlank()) { "H1_INVALID_NODE_NAME" }
-                require(node.protocol == null || node.protocol.isNotBlank()) { "H1_INVALID_NODE_PROTOCOL" }
-                require(node.server == null || node.server.isNotBlank()) { "H1_INVALID_NODE_SERVER" }
+                require(node.name == null || !isH1WhitespaceOnly(node.name)) { "H1_INVALID_NODE_NAME" }
+                require(node.protocol == null || !isH1WhitespaceOnly(node.protocol)) { "H1_INVALID_NODE_PROTOCOL" }
+                require(node.server == null || !isH1WhitespaceOnly(node.server)) { "H1_INVALID_NODE_SERVER" }
                 listOf(node.sourceName, node.name, node.protocol, node.server, node.tier)
                     .filterNotNull().forEach(::validateUnicode)
                 validateUnicode(node.uri)
@@ -129,6 +129,36 @@ internal object StarJumpH1Canonicalizer {
         values.joinToString(prefix = "[", postfix = "]", separator = ",") { quote(it) }
 
     private fun nullableString(value: String?): String = value?.let(::quote) ?: "null"
+
+    // Match ECMAScript WhiteSpace + LineTerminator exactly so Kotlin and Worker
+    // reject the same blank fields and URI whitespace (including U+FEFF).
+    private fun isH1Whitespace(codePoint: Int): Boolean = when (codePoint) {
+        0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0,
+        0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff -> true
+        in 0x2000..0x200a -> true
+        else -> false
+    }
+
+    private fun isH1WhitespaceOnly(value: String): Boolean {
+        if (value.isEmpty()) return true
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            if (!isH1Whitespace(codePoint)) return false
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
+    private fun containsH1Whitespace(value: String): Boolean {
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            if (isH1Whitespace(codePoint)) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
 
     private fun validateUnicode(value: String) {
         var index = 0
