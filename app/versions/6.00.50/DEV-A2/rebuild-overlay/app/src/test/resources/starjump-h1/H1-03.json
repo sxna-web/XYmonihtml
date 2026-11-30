@@ -1,0 +1,37 @@
+{
+  "vector_id": "H1-03",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 8,
+    "groups": [
+      {
+        "id": "group_u",
+        "admin_user_id": "admin_26",
+        "name": "é 星跃 🚀",
+        "mode": "assigned",
+        "locked": true,
+        "free": false,
+        "card_ids": [],
+        "entitlement_ids": [],
+        "nodes": [
+          {
+            "id": "node_u",
+            "source_name": null,
+            "name": "é 星跃 🚀",
+            "protocol": "vless",
+            "server": "example.test",
+            "port": 443,
+            "uri": "vless://node-u@example.test:443?type=ws&path=%2f#e%CC%81%20%E6%98%9F%E8%B7%83%20%F0%9F%9A%80",
+            "tier": "free"
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "保留输入 Unicode 序列；不做 NFC/NFD 归一；null 与空字符串不同；URI 不重写。"
+  ]
+}
