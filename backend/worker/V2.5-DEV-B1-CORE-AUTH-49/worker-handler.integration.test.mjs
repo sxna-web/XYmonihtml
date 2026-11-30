@@ -1492,6 +1492,45 @@ test("APP groups snapshot accepts v1 JSON body credentials without URL secrets",
   assert.equal(db.reads.some(x=>x.args?.includes(token)),false,"token must not be sent in SQL binds");
 });
 
+test("APP FREE-only snapshot accepts an empty token list in body transport v1",async()=>{
+  const deviceId="device-free-only-1";
+  const db=mockDb({
+    appFreeGrants:[{device_id:deviceId,admin_user_id:"admin-free-only"}],
+    appGroups:[{id:"free-only",admin_user_id:"admin-free-only",name:"Free only",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"admin-free-only",current_generation:3}],
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
+    body:{transport_version:1,schema_version:2,device_id:deviceId,tokens:[]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
+  assert.equal(json.data.catalogs[0].admin_user_id,"admin-free-only");
+});
+
+test("APP FREE-grant-only tombstone ACK accepts an empty token list in body transport v1",async()=>{
+  const deviceId="device-free-only-2";
+  const db=mockDb({
+    appFreeGrants:[{device_id:deviceId,admin_user_id:"admin-free-only"}],
+    catalogGenerations:[{admin_user_id:"admin-free-only",current_generation:9}],
+    catalogAckEvent:{event_id:"evt-free-only",admin_user_id:"admin-free-only",generation:9,event_kind:"tombstone",delete_after:1500},
+    deviceAdminSyncRows:[{device_id:deviceId,admin_user_id:"admin-free-only",applied_generation:9,snapshot_hash:"a".repeat(64)}],
+    serverTime:2000,
+  });
+  const {res,json}=await call(db,{path:"/api/app/groups/ack",method:"POST",
+    body:{transport_version:1,device_id:deviceId,tokens:[],schema_version:2,
+      acks:[{event_id:"evt-free-only",generation:9,result_hash:"b".repeat(64)}]}});
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.ack_count,1);
+});
+
+test("APP links body transport still requires at least one entitlement token",async()=>{
+  const db=mockDb();
+  const {res,json}=await call(db,{path:"/api/app/links",method:"POST",
+    body:{transport_version:1,device_id:"device12345678",tokens:[]}});
+  assert.equal(res.status,400);
+  assert.equal(json.code,"INVALID_ENTITLEMENT_TOKENS");
+  assert.equal(db.reads.length,0);
+});
+
 test("APP body credential transport rejects URL and JSON credential mixing",async()=>{
   const db=mockDb();
   const {res,json}=await call(db,{path:"/api/app/groups/snapshot?device_id=device12345678",method:"POST",
