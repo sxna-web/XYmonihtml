@@ -43,3 +43,9 @@ APP 基线：6.00.50 DEV
 
 ## 回滚
 只删除独立 recovery 分支即可撤销恢复 workflow；main 的业务源码、原始 ZIP、DEV-A1/DEV-A2 归档均未修改。
+
+
+## 追加｜main 手动恢复入口
+- 为避免 GitHub App 提交不触发 push workflow，已在 main 新增手动触发 workflow：`.github/workflows/dev-a2-recovery-bootstrap.yml`。
+- commit `c31f533414186fe4a399e63e2c02228cb7013641`；blob `935d3f9905a0f06bf8b5651eb357844c0cc2bc63`；回读确认手动触发、SHA 校验、DEV-A1 patch apply、六项 unittest、Artifact upload 均存在。
+- 尚未运行；需在 GitHub Actions 页面手动点击 Run workflow。未把未运行状态写成成功。
