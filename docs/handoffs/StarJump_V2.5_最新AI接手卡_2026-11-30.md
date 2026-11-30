@@ -354,3 +354,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 ### 当前安全边界
 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets/bindings、不修改Worker/生产、不部署、不merge/cherry-pick；不覆盖6.00.50原始ZIP或DEV-A1历史归档。P1 Artifact是源码候选ZIP/PATCH，不是APK或完整DEV-A2。
+
+
+## 第746批续接｜ACK哈希冲突、Chain严格扫描、SelectionCoordinator与Room v11方案（2026-11-30）
+
+- 报告：docs/audits/StarJump_APP_DEV-A2第746批ACK哈希冲突Chain严格扫描SelectionCoordinator与Room11方案_2026-11-30.md。
+- 会话：docs/handoffs/sessions/2026-11-30-746-app-dev-a2-ack-chain-selection-schema-design.md。
+- Worker候选分支与main compare：diverged，candidate ahead 894 / behind 816；merge base 665c978e4e8d847d6700217175187e3c5a5c7c52。候选Worker.js blob 5d766c2d9c4901aa894839a6645096f1bd6de9b8；候选APP-GROUP-SYNC-002.sql blob 6fd62f714d28aa867a55d98aa3f44a57b13db23e。
+- ACK仍INSERT OR IGNORE；无既有result_hash比较、无ACK_RESULT_HASH_CONFLICT映射、无DDL hash guard。异hash重复可能仍返回成功。仅形成APP-GROUP-SYNC-003候选trigger设计，未写代码/DDL。
+- Chain必须raw BLOB projection + strict decoder；坏BLOB/非法版本/长度/截断/缺失引用一律scan_failed。
+- SelectionCoordinator必须覆盖7类选择写入入口并锁住snapshot到Room commit；先证明单进程，否则需跨进程协调或迁入Room。
+- Room v11字段候选与历史outbox canonicalBytes缺失处理见报告；不从JSON猜测原始bytes。
+- P2继续BLOCKED / NOT FROZEN。第747批先核对Manifest进程、raw BLOB列名、Kryo严格解码和Room v10 schema，形成逐文件Coordinator改造清单。
