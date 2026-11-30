@@ -15,6 +15,11 @@ class StarJumpCatalogV2Test {
         assertFalse(body.tokens.any { it == "token" })
     }
 
+    @Test fun appCredentialsAllowEmptyTokenSetForFreeGrantOnlyDevice() {
+        val body = StarJumpApi.bodyCredentials("device-12345678", emptyList())
+        assertTrue(body.tokens.isEmpty())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidBodyCredentialDeviceId() {
         StarJumpApi.bodyCredentials("bad id", listOf("secret-token"))
@@ -85,6 +90,14 @@ class StarJumpCatalogV2Test {
 
     @Test fun incompleteSnapshotIsNeverApplicable() {
         assertFalse(StarJumpCatalogV2.parseResponse(response(complete = "false")).applicable)
+    }
+
+    @Test fun incompleteSnapshotIsNotReportedAsApiSuccess() {
+        val parsed = StarJumpCatalogV2.parseResponse(response(complete = "false"))
+        val result = StarJumpApi.catalogResult(parsed)
+        assertFalse(result.ok)
+        assertNotNull(result.catalog)
+        assertNotNull(result.error)
     }
 
     @Test(expected = IllegalArgumentException::class)
