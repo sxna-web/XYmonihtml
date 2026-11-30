@@ -1528,7 +1528,8 @@ test("APP Groups V2 fails closed on unsafe, negative, fractional, or nonnumeric 
     const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
       body:{transport_version:1,schema_version:2,device_id:"device-unsafe-01",tokens:[]}});
     assert.equal(res.status,500,JSON.stringify({current_generation,json}));
-    assert.equal(json.code,"INTERNAL_ERROR");
+    assert.equal(json.ok,false);
+    assert.match(json.error,/服务器处理失败/);
     assert.equal(json.data,undefined);
   }
 });
