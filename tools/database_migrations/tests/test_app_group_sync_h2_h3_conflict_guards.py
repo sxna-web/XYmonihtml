@@ -12,7 +12,7 @@ class H2H3ConflictGuardTests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(DDL.read_text(encoding="utf-8"))
-        self.db.execute("INSERT INTO app_admin_catalog_state VALUES('admin-a', 2, 1000)")
+        self.db.execute("INSERT INTO app_admin_catalog_state VALUES('admin-a', 0, 1000)")
         self.db.execute("INSERT INTO app_admin_catalog_events "
                         "(event_id,admin_user_id,generation,event_kind,resource_type,group_id,"
                         "node_id,payload_json,content_hash,created_at,delete_after) "
