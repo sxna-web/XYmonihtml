@@ -46,10 +46,10 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 ### API / Worker 影响
 
 - 目标契约为候选 Worker49 GET `/api/app/groups?schema_version=2` 与 POST `/api/app/groups/ack`。
-- 当前 Worker GET 从 URL query 接收 device_id 与重复 token；token query 暴露风险仍未解决。
-- 不得单边把 APP 改成 POST token body；须在独立双端兼容计划中处理，当前候选 parser 不声称解决该问题。
+- Worker 候选已增加 body credential transport v1：POST `/api/app/groups/snapshot`、POST `/api/app/links` 与 POST ACK JSON body 使用 `transport_version=1`、`device_id`、`tokens`；保留旧 query 路由兼容，并拒绝 URL/body 凭证混用。Worker 隔离 CI 已通过。
+- APP 客户端仍未切换到 body transport；后续须在 APP 候选中改造网络请求并联测，不得单边移除旧 query 兼容。
 - H1/H2/H3 canonicalization 尚未双端冻结；禁止猜测字段白名单/排序/Unicode/数字编码，禁止把整个 HTTP response 直接 hash。
-- Worker ACK 当前只校验 hash 格式、同 event INSERT OR IGNORE、ack_count 为请求条目数；逐事件 receipt/异 hash冲突均未实现。APP 不得提前清除 pending。
+- Worker 候选 ACK 已增加 H2/H3 immutable conflict triggers 与 409 映射，并通过隔离 SQLite/mock CI；尚未在真实 D1 验证 trigger error wrapping、batch rollback 与 D1 SDK 的实际异常文本。APP 不得提前清除 pending。
 
 ## 3. 风险与兼容门槛
 
