@@ -1736,4 +1736,4 @@
 - 本批仅静态审计和文档；无业务代码/DDL/test修改，无SQLite/Miniflare/D1运行，无部署/merge。
 - 第720批优先形成schema manifest及静态测试计划；未经用户明确授权不改候选源码/测试。Batch77真实D1 default-deny继续。
 
-- 第719批报告创建commit：abf104704b5d61cc573ed7ac40993e254abc56b8；会话创建commit：3db671c8b98c20350ad41e85717af187d3b526b4；会话补录报告SHA后的最终commit：8a09acf3b8e2b990ce6d98d87c26344e0ee3ce94。
+- 第719批报告创建commit：abf104704b5d61cc573ed7ac40993e254abc56b8；会话创建commit：3db671c8b98c20350ad41e85717af187d3b526b4；会话补录归档身份后的更新commit：96f42fe8d2b97b4b19f535de024384e1ae239b9a。
