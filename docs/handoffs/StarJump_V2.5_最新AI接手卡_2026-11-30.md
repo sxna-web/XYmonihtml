@@ -203,3 +203,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 4. APP现有API尚无groups V2/ACK调用链；token仍走URL query，需双端迁移，不得单边改APP。
 
 永久边界不变：Batch77真实D1 default-deny；不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；完整Room instrumentation、真机与APP↔Worker端到端仍待验。
+
+
+## 第737批续接｜DEV-A2重复项测试夹具修复（2026-11-30）
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第737批Kotlin重复项测试夹具修复与重跑记录_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-737-app-dev-a2-kotlin-fixture-fix.md`。
+- 报告commit：`d009612d2a0a439f1c586505543d33adc2a930eb`；会话commit：`ae6642e2bc46afde3c813acff2e5959be944839b`。
+- Run `46370814201` FAIL（Job `141686980503`）：12项JUnit有2项fixture失败；KSP和测试源码编译完成，release Kotlin compile与ZIP/PATCH打包未验收。
+- 已在候选分支提交测试夹具修复：`cf06a3176e6d9464290b6e8834aaa764cbdd0a31`；新测试blob `dfd910057ac5db57e47faf753bbd0892e94443e7`。两项重复数据测试改用Gson结构化JSON追加重复对象；read-back SHA一致。
+- push触发的新Actions run尚未核验，不能标记测试通过或已有DEV-A2 ZIP/PATCH。
+- **下一批唯一首要任务：**查找并核验push触发的新run/job/log/artifact；若JUnit通过，再完成Room/Roomigrant/exported schema与release compile；通过后才做patch round-trip和ZIP完整性核验。
+- 永久边界：6.00.50 DEV基线；不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；Room instrumentation、真机与APP↔Worker端到端仍待验。
