@@ -73,6 +73,9 @@ def validate_h1_semantics(instance: dict, path: Path) -> None:
         raise AssertionError(f"{path}: generation must be a JSON integer in JS safe range")
     validate_utf8_strings(data, str(path))
 
+    if sum(1 for group in data["groups"] if group["free"] is True) > 1:
+        raise AssertionError(f"{path}: administrator may have at most one global FREE group")
+
     seen_groups = set()
     for group in data["groups"]:
         if group["admin_user_id"] != admin_id:
@@ -164,6 +167,13 @@ def main() -> int:
     bad["input"]["groups"][0]["free"] = False
     expect_rejected(hash_validator, "H1 FREE mode/free flag mismatch", bad)
 
+    bad = copy.deepcopy(h1_free)
+    second_free = copy.deepcopy(bad["input"]["groups"][0])
+    second_free["id"] = "group_free_2"
+    second_free["nodes"][0]["id"] = "node_free_2"
+    bad["input"]["groups"].append(second_free)
+    expect_semantic_rejected("H1 multiple FREE groups", bad)
+
     bad = copy.deepcopy(h1)
     bad["input"]["groups"][0]["locked"] = False
     expect_rejected(hash_validator, "H1 unlocked group", bad)
@@ -218,7 +228,7 @@ def main() -> int:
     print("Draft 2020-12 meta-schema: PASS (2 schemas)")
     print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 17)")
     print("Negative schema mutation checks: PASS (14/14)")
-    print("Negative H1 semantic checks: PASS (6/6)")
+    print("Negative H1 semantic checks: PASS (7/7)")
     print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
     return 0
 
