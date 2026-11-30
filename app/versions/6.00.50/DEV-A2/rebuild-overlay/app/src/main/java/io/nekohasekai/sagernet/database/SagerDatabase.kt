@@ -71,6 +71,7 @@ abstract class SagerDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Additive-only: historical groups, nodes, rules and entitlements are never rewritten.
                 database.execSQL("""CREATE TABLE IF NOT EXISTS starjump_remote_group_map (
+                    deviceId TEXT NOT NULL,
                     adminUserId TEXT NOT NULL,
                     remoteGroupId TEXT NOT NULL,
                     localGroupId INTEGER NOT NULL,
@@ -80,35 +81,39 @@ abstract class SagerDatabase : RoomDatabase() {
                     entitlementIdsJson TEXT NOT NULL,
                     generation INTEGER NOT NULL,
                     updatedAt INTEGER NOT NULL,
-                    PRIMARY KEY(adminUserId, remoteGroupId),
+                    PRIMARY KEY(deviceId, adminUserId, remoteGroupId),
                     FOREIGN KEY(localGroupId) REFERENCES proxy_groups(id) ON UPDATE NO ACTION ON DELETE CASCADE
                 )""")
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_starjump_remote_group_map_localGroupId ON starjump_remote_group_map(localGroupId)")
 
                 database.execSQL("""CREATE TABLE IF NOT EXISTS starjump_remote_node_map (
+                    deviceId TEXT NOT NULL,
                     adminUserId TEXT NOT NULL,
                     remoteGroupId TEXT NOT NULL,
                     remoteNodeId TEXT NOT NULL,
                     localProxyId INTEGER NOT NULL,
                     sourceName TEXT,
                     updatedAt INTEGER NOT NULL,
-                    PRIMARY KEY(adminUserId, remoteGroupId, remoteNodeId),
-                    FOREIGN KEY(adminUserId, remoteGroupId) REFERENCES starjump_remote_group_map(adminUserId, remoteGroupId) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    PRIMARY KEY(deviceId, adminUserId, remoteGroupId, remoteNodeId),
+                    FOREIGN KEY(deviceId, adminUserId, remoteGroupId) REFERENCES starjump_remote_group_map(deviceId, adminUserId, remoteGroupId) ON UPDATE NO ACTION ON DELETE CASCADE,
                     FOREIGN KEY(localProxyId) REFERENCES proxy_entities(id) ON UPDATE NO ACTION ON DELETE CASCADE
                 )""")
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_starjump_remote_node_map_localProxyId ON starjump_remote_node_map(localProxyId)")
 
                 database.execSQL("""CREATE TABLE IF NOT EXISTS starjump_admin_sync_state (
-                    adminUserId TEXT NOT NULL PRIMARY KEY,
+                    deviceId TEXT NOT NULL,
+                    adminUserId TEXT NOT NULL,
                     appliedGeneration INTEGER NOT NULL,
                     snapshotHash TEXT,
                     canonicalizationVersion INTEGER,
                     appliedAt INTEGER NOT NULL,
-                    updatedAt INTEGER NOT NULL
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY(deviceId, adminUserId)
                 )""")
 
                 database.execSQL("""CREATE TABLE IF NOT EXISTS starjump_pending_tombstones (
-                    eventId TEXT NOT NULL PRIMARY KEY,
+                    deviceId TEXT NOT NULL,
+                    eventId TEXT NOT NULL,
                     adminUserId TEXT NOT NULL,
                     generation INTEGER NOT NULL,
                     resourceType TEXT NOT NULL,
@@ -120,13 +125,15 @@ abstract class SagerDatabase : RoomDatabase() {
                     cleanupOutcomeJson TEXT,
                     resultHash TEXT,
                     canonicalizationVersion INTEGER,
-                    updatedAt INTEGER NOT NULL
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY(deviceId, eventId)
                 )""")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_pending_tombstones_adminUserId_generation ON starjump_pending_tombstones(adminUserId, generation)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_pending_tombstones_status_deleteAfter ON starjump_pending_tombstones(status, deleteAfter)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_pending_tombstones_deviceId_adminUserId_generation ON starjump_pending_tombstones(deviceId, adminUserId, generation)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_pending_tombstones_deviceId_status_deleteAfter ON starjump_pending_tombstones(deviceId, status, deleteAfter)")
 
                 database.execSQL("""CREATE TABLE IF NOT EXISTS starjump_ack_outbox (
-                    eventId TEXT NOT NULL PRIMARY KEY,
+                    deviceId TEXT NOT NULL,
+                    eventId TEXT NOT NULL,
                     adminUserId TEXT NOT NULL,
                     generation INTEGER NOT NULL,
                     resultHash TEXT NOT NULL,
@@ -136,10 +143,11 @@ abstract class SagerDatabase : RoomDatabase() {
                     lastAttemptAt INTEGER,
                     status TEXT NOT NULL,
                     createdAt INTEGER NOT NULL,
-                    updatedAt INTEGER NOT NULL
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY(deviceId, eventId)
                 )""")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_adminUserId_generation ON starjump_ack_outbox(adminUserId, generation)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_status_updatedAt ON starjump_ack_outbox(status, updatedAt)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_deviceId_adminUserId_generation ON starjump_ack_outbox(deviceId, adminUserId, generation)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_starjump_ack_outbox_deviceId_status_updatedAt ON starjump_ack_outbox(deviceId, status, updatedAt)")
             }
         }
 
