@@ -21,3 +21,14 @@
 2. 成功后核对source ZIP/PATCH包含androidTest和依赖配置。
 3. 补AtomicFile持久化/损坏恢复/跨进程identity测试。
 4. 旧profile backup策略A/B待用户确认；H1职责推荐待确认，H1不冻结。
+
+
+## 补记：Run #174最终诊断与下一次重试
+
+- Run #174最终FAIL，唯一失败步骤为Room Android instrumentation模拟器启动。
+- 原因：`reactivecircus/android-emulator-runner`在该GitHub runner上以`-accel off`启动模拟器，emulator提示软件CPU仿真未授权；日志明确建议设置`ANDROID_I_WANT_MY_TCG=yes`。随后ADB找不到emulator-5554并超时。
+- 因模拟器未启动，三个Room instrumentation用例没有执行；不得登记为测试通过或测试断言失败。
+- JVM tests、Room schema/KSP生成、Release Kotlin compile均成功。候选源码/PATCH打包步骤被跳过。
+- 已提交workflow修正：`9e8f01888a09d7576f2f55966b84dc0e6dda6409`，在instrumentation action步骤设置`ANDROID_I_WANT_MY_TCG: yes`。
+- Run #175 / 46536867437已触发，状态QUEUED。下一步先等待并核对Run #175模拟器启动与真实测试结果，再继续源码Artifact核验。
+- Run #174诊断报告Artifact：15435160569；不是源码包、APK或发布产物。
