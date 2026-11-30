@@ -1,0 +1,53 @@
+{
+  "vector_id": "H1-02",
+  "hash_kind": "H1",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "admin_user_id": "admin_26",
+    "generation": 7,
+    "groups": [
+      {
+        "id": "group_b",
+        "admin_user_id": "admin_26",
+        "name": "备用",
+        "mode": "card",
+        "locked": true,
+        "free": false,
+        "card_ids": [
+          "card_b",
+          "card_a"
+        ],
+        "entitlement_ids": [
+          "ent_b",
+          "ent_a"
+        ],
+        "nodes": [
+          {
+            "id": "node_b",
+            "source_name": "源B",
+            "name": "B节点",
+            "protocol": "vless",
+            "server": "b.example",
+            "port": 8443,
+            "uri": "vless://b",
+            "tier": "gold"
+          },
+          {
+            "id": "node_a",
+            "source_name": "源A",
+            "name": "A节点",
+            "protocol": "trojan",
+            "server": "a.example",
+            "port": 443,
+            "uri": "trojan://a",
+            "tier": null
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "同一业务集合换输入顺序；canonicalizer 应按 group/node/card/entitlement ID 规则排序。"
+  ]
+}
