@@ -63,6 +63,12 @@ jobs:
           BASELINE="$RUNNER_TEMP/dev-a1-baseline"
           OVERLAY="$GITHUB_WORKSPACE/app/versions/6.00.50/DEV-A2/rebuild-overlay"
           cp -a "$PROJECT" "$BASELINE"
+          git -C "$BASELINE" init -q
+          git -C "$BASELINE" config user.name "StarJump DEV-A2 Builder"
+          git -C "$BASELINE" config user.email "actions@users.noreply.github.com"
+          git -C "$BASELINE" add -A
+          git -C "$BASELINE" commit -qm "Verified DEV-A1 baseline"
+          cp -a "$BASELINE/.git" "$PROJECT/.git"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt" \
@@ -124,13 +130,7 @@ jobs:
           VERIFY="$RUNNER_TEMP/patch-verify"
           OUT="$RUNNER_TEMP/dev-a2-output"
           mkdir -p "$OUT"
-          git -C "$PROJECT" init -q
-          git -C "$PROJECT" config user.name "StarJump DEV-A2 Builder"
-          git -C "$PROJECT" config user.email "actions@users.noreply.github.com"
           git -C "$PROJECT" add -A
-          git -C "$PROJECT" commit -qm "DEV-A1 verified baseline"
-          # The baseline commit is only a local patch-generation anchor.
-          git -C "$PROJECT" rm -r --cached . >/dev/null
           git -C "$PROJECT" add app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
@@ -145,7 +145,7 @@ jobs:
             --exclude=.git --exclude=.gradle --exclude=build --exclude=local.properties \
             --exclude=libcore.aar --exclude=dev-a2-tests
           (cd "$PROJECT" && zip -qr "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip" . \
-            -x '.git/*' '.gradle/*' '**/build/*' '**/__pycache__/*' '*.pyc' 'local.properties')
+            -x '.git/*' '.gradle/*' '**/build/*' '**/__pycache__/*' '*.pyc' 'local.properties' 'dev-a2-tests/*')
           (
             cd "$OUT"
             sha256sum StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip \
