@@ -2,7 +2,7 @@
 
 - 日期：2026-12-01
 - 批次：SJ-APP-650-DYNAMIC-GROUPS-AB-776
-- 状态：STAGE_A_CI_PASS / OWNERSHIP_LOADER_CODE_COMMITTED / LATEST_CI_PENDING
+- 状态：STAGE_A_CI_PASS / OWNERSHIP_LOADER_CI_PASS
 - APP候选分支：feature/starjump-app-dev-a2-rebuild
 - APP当前观察HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1
 - Worker候选分支：feature/starjump-worker-dynamic-groups-ab
@@ -101,7 +101,7 @@ Coordinator提交：291e67e3d017815ba6db1d76bd64b44e2296e9c2。
 
 ### 4.4 测试源码
 
-新增StarJumpRemoteOwnershipStoreTest.kt，8项测试覆盖：
+新增StarJumpRemoteOwnershipStoreTest.kt，7项测试覆盖：
 - 只从显式map构造keys；
 - 合法空ownership；
 - DAO读取异常fail closed；
@@ -115,21 +115,28 @@ Coordinator提交：291e67e3d017815ba6db1d76bd64b44e2296e9c2。
 ## 5. 最新候选CI状态
 
 - 新HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1。
-- Run #157：46525538238。
-- 截至本报告归档时状态：IN_PROGRESS；当前执行到Room schema生成步骤，Kotlin测试与Release compile尚未执行完成。
+- Run #157：46525538238；Job：142225476001；结论SUCCESS。
+- Actions：https://github.com/sxna-web/XYmonihtml/actions/runs/46525538238
+- Room schema/KSP、Kotlin unit tests、compileOssReleaseKotlin、source/patch round-trip、ZIP integrity与Artifact upload全部SUCCESS；Build LibCore AAR因缓存命中而SKIPPED。
+- 下载JUnit XML并逐项解析：原有六套86项 + StarJumpRemoteOwnershipStoreTest 7项 = 93项；0 failures、0 errors、0 skipped。
+- 测试报告Artifact：15429337311；candidate Artifact：15429302450。
+- 外层Artifact ZIP：2,336,273 bytes；SHA-256 54b3d52a0bcb3ce53cdf322c83b30bb7ed572e83333bb6fd55255b260deb0af8。
+- 内层DEV-A2源码ZIP：2,436,978 bytes；SHA-256 74582567d38135d80031eb1fa6546f1167fd29334e9137443389b9da9889c170。
+- PATCH：205,075 bytes；SHA-256 fa3c9f35b8977de13c9c09cd96d008400b69b9c2686745e10fb470ed3bd64cb5。
+- 外层/内层ZIP integrity、SHA256SUMS、DAO/Store/Coordinator及新增测试路径均已本地复核通过；源码ZIP有805个条目。
+- 该Artifact仍是源码ZIP/PATCH，不是APK；compileOssReleaseKotlin不等于APK构建或真机验证。
 - Run #154/#155/#156因同一branch concurrency cancel-in-progress在连续提交时被取消；不作为通过或失败证据。
-- Run #157是包含全部ownership DAO/store/coordinator/test改动的最终候选验证，应以其最终job与JUnit XML为准。
 
 ## 6. 风险、限制与下一步
 
-- Run #157必须最终SUCCESS，并核对新增8项测试JUnit XML、原86项回归、Room/KSP schema、Release compile、patch round-trip、ZIP integrity与新SHA。
+- Run #157已SUCCESS；93项JUnit均通过，Room/KSP schema、Release compile、patch round-trip、ZIP integrity与Artifact SHA均已核验。
 - 目前只完成ownership只读读取；尚无Room原子应用器。
 - 备份导入会丢失remote map而可能保留sync state/outbox的历史问题仍未解决；不得按name/URI重新认领。
 - device ID跨进程稳定性仍需审计；当前Coordinator只接收调用方传入deviceId。
 - ACK响应device_id/applied_admin_count/ack_count严格核验尚未实现。
 - server tombstone与device-local absence仍必须分离；无event_id不得伪造ACK。
 - H1 profile仍CANDIDATE / NOT FROZEN；Room snapshot/H2 ACK/H3 cleanup仍未启动。
-- 下一步：先完成Run #157最终验收；若通过，形成Room原子应用独立影响分析、事务边界、旧备份/恢复兼容策略、故障注入与回滚计划，未经单独审查不写Room业务数据。
+- 下一步：形成Room原子应用独立影响分析、事务边界、旧备份/恢复兼容策略、故障注入与回滚计划；未经独立审查不写Room业务数据。
 
 ## 7. 永久安全边界
 
