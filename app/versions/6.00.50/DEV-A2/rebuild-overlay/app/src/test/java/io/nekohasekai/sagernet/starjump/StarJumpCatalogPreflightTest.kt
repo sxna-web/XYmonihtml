@@ -33,19 +33,19 @@ class StarJumpCatalogPreflightTest {
     )
 
     @Test
-    fun strictEntitlementDecoderReturnsCompleteActiveTokenSet() {
-        val result = StarJumpEntitlementStore.decodeActiveRows(
+    fun strictEntitlementDecoderIncludesEveryRetainedProofToken() {
+        val result = StarJumpEntitlementStore.decodeAllRows(
             listOf(entitlement("one"), entitlement("inactive", status = "revoked"), entitlement("two"))
         ) { ciphertext -> ciphertext.removePrefix("cipher:") }
 
         assertTrue(result.ok)
         assertEquals(null, result.errorCode)
-        assertEquals(listOf("one", "two"), result.entitlements.map { it.token })
+        assertEquals(listOf("one", "inactive", "two"), result.entitlements.map { it.token })
     }
 
     @Test
     fun strictEntitlementDecoderFailsClosedInsteadOfReturningPartialTokens() {
-        val result = StarJumpEntitlementStore.decodeActiveRows(
+        val result = StarJumpEntitlementStore.decodeAllRows(
             listOf(entitlement("good"), entitlement("broken"), entitlement("later"))
         ) { ciphertext ->
             if (ciphertext == "cipher:broken") error("decrypt failed")
@@ -59,12 +59,12 @@ class StarJumpCatalogPreflightTest {
 
     @Test
     fun strictEntitlementDecoderRejectsBlankTokenAndAdminIdentity() {
-        val blankToken = StarJumpEntitlementStore.decodeActiveRows(listOf(entitlement("blank"))) { "  " }
+        val blankToken = StarJumpEntitlementStore.decodeAllRows(listOf(entitlement("blank"))) { "  " }
         assertFalse(blankToken.ok)
         assertEquals("ENTITLEMENT_TOKEN_INVALID", blankToken.errorCode)
         assertTrue(blankToken.entitlements.isEmpty())
 
-        val blankAdmin = StarJumpEntitlementStore.decodeActiveRows(
+        val blankAdmin = StarJumpEntitlementStore.decodeAllRows(
             listOf(entitlement("admin", adminUserId = " "))
         ) { "valid-token" }
         assertFalse(blankAdmin.ok)
@@ -73,13 +73,13 @@ class StarJumpCatalogPreflightTest {
 
     @Test
     fun strictEntitlementDecoderRejectsWorkerTokenLengthAndCountLimits() {
-        val longToken = StarJumpEntitlementStore.decodeActiveRows(listOf(entitlement("long"))) {
+        val longToken = StarJumpEntitlementStore.decodeAllRows(listOf(entitlement("long"))) {
             "x".repeat(201)
         }
         assertFalse(longToken.ok)
         assertEquals("ENTITLEMENT_TOKEN_INVALID", longToken.errorCode)
 
-        val tooMany = StarJumpEntitlementStore.decodeActiveRows(
+        val tooMany = StarJumpEntitlementStore.decodeAllRows(
             (1..101).map { entitlement("token_$it") }
         ) { ciphertext -> ciphertext.removePrefix("cipher:") }
         assertFalse(tooMany.ok)
@@ -88,8 +88,26 @@ class StarJumpCatalogPreflightTest {
     }
 
     @Test
+    fun strictEntitlementDecoderRejectsDuplicateTokensAndDaoFailures() {
+        val duplicate = StarJumpEntitlementStore.decodeAllRows(
+            listOf(entitlement("one"), entitlement("two", tokenCiphertext = "cipher:one"))
+        ) { ciphertext -> ciphertext.removePrefix("cipher:") }
+        assertFalse(duplicate.ok)
+        assertEquals("ENTITLEMENT_TOKEN_DUPLICATE", duplicate.errorCode)
+        assertTrue(duplicate.entitlements.isEmpty())
+
+        val daoFailure = StarJumpEntitlementStore.readRowsStrict(
+            loadRows = { error("database unavailable") },
+            decrypt = { error("must not be called") }
+        )
+        assertFalse(daoFailure.ok)
+        assertEquals("ENTITLEMENT_STORE_UNAVAILABLE", daoFailure.errorCode)
+        assertTrue(daoFailure.entitlements.isEmpty())
+    }
+
+    @Test
     fun strictEntitlementDecoderAllowsAConfirmedEmptyStore() {
-        val result = StarJumpEntitlementStore.decodeActiveRows(emptyList()) { error("must not be called") }
+        val result = StarJumpEntitlementStore.decodeAllRows(emptyList()) { error("must not be called") }
         assertTrue(result.ok)
         assertTrue(result.entitlements.isEmpty())
     }
