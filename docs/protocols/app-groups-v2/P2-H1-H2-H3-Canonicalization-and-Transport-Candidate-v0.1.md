@@ -668,3 +668,12 @@ pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见
 
 - Actions Run #15（46449965754）SUCCESS：Draft 2020-12 meta-schema 2/2；8项H1/H3 + 7项H2 fixtures共15/15；schema负向变异11/11；H1跨字段/语义负向检查4/4。
 - H1-01..05与H3/H2 fixtures仍全部pending_cross_implementation；不代表canonicalizer、JCS、SHA、H2 receipt、H3 cleanup或ACK实现通过。
+
+
+## 第771批补充｜H1 Canonicalization v1实施契约候选（2026-11-30）
+
+实施契约候选与双端测试入口设计见：
+
+`docs/protocols/app-groups-v2/H1-CANONICALIZATION-V1-IMPLEMENTATION-CONTRACT-CANDIDATE.md`
+
+该文件仅细化候选root envelope、字段白名单、数组排序、JCS/Unicode/数字规则、APP/Worker映射与双端fixture测试入口；**不代表H1冻结或已有canonicalizer实现**。H1-01..05继续pending，未填写canonical bytes/SHA。
