@@ -5,7 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.math.BigDecimal
 
-/** Strict, side-effect-free parser for Worker49 GET /api/app/groups?schema_version=2. */
+/** Strict parser for the Worker49 schema v2 response from POST /api/app/groups/snapshot. */
 data class StarJumpCatalogV2(
     val serverTime: Long,
     val snapshotComplete: Boolean,
