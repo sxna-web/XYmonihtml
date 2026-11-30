@@ -1,0 +1,19 @@
+{
+  "vector_id": "H3-03",
+  "hash_kind": "H3",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "event_id": "event_003",
+    "generation": 10,
+    "resource_type": "node",
+    "group_id": "group_a",
+    "node_id": "node_a",
+    "outcome": "superseded_by_newer_generation"
+  },
+  "notes": [
+    "更高 generation 已恢复同资源；旧墓碑不能删除新资源。"
+  ]
+}
