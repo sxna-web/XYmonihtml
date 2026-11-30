@@ -145,3 +145,29 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 5. 完整Gradle/Room instrumentation/真机/真实APP↔Worker测试保持单独待验；Batch77真实D1 default-deny、不连接D1、不执行SQL、不读取Secrets、不部署、不merge/cherry-pick。
 
 DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在当前工作环境，并保留GitHub Actions Artifact 30天。
+
+
+## 第761批续接｜DEV-A2 Room v11、APP body transport 与源码包验收（2026-11-30）
+
+- APP 候选分支：`feature/starjump-app-dev-a2-rebuild`；最新 APP 代码 commit：`82c2dc9dd5bc60033fabf6e208a2cb0a76643f57`。
+- Worker 候选分支：`feature/starjump-worker-dynamic-groups-ab`；Worker body transport v1 与 H2/H3 冲突保护隔离 CI 已通过，未部署。
+- APP Room v10→v11 additive migration：ACK outbox 增加可空 `canonicalAckBytes BLOB`，旧行保留 NULL；新增 H2 同代 hash/version 冲突拒绝与 H3 canonical ACK bytes/hash/version 一次性持久化 DAO 基础。
+- APP API 层新增 groups snapshot POST、ACK POST 与 links POST；凭证统一放 JSON body（transport_version=1），links 原调用签名兼容，因此既有 ActivationActivity links 调用会走 POST。groups/ACK 尚未接入真实 Room apply/cleanup/重放业务链。
+- 首次新测试失败是 Android JVM mock `JSONObject.put()` 不支持；已拆分纯 Kotlin `bodyCredentials()`，修正测试后通过。
+- Actions Run `46422188244` / commit `82c2dc9...` **SUCCESS**：Room v11 KSP schema、Python/SQLite migration、Kotlin unit tests、Release Kotlin compile、patch apply/round-trip、ZIP integrity 和 SHA256。
+- Artifact ID `15378628805`：`StarJump-6.00.50-DEV-A2-Rebuilt-Candidate`。源码 ZIP SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`；patch SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`；外层 Artifact SHA-256 `82ba25acd24325eae1d0f4eadb77631251a297a4ca56c3f81adc6fb31aa272a5`。已下载至隔离环境并复核 ZIP integrity 与内层 SHA256SUMS。
+- 第761批实施记录：`app/versions/6.00.50/DEV-A2/rebuild-overlay/IMPLEMENTATION-PLAN.md`；会话记录：`docs/handoffs/sessions/2026-11-30-761-app-room-v11-h2-h3-persistence.md`。
+
+### 下一批首要任务（第762批）
+1. 先按协议冻结门槛核对 P2/H1/H2/H3 canonicalization 固定向量；不得在没有 golden vectors 时生成/猜测 snapshot_hash 或 result_hash。
+2. APP 端实现安全的完整快照事务与 last-known-good：管理员 scope + generation 单调、节点/分组映射、跨管理员隔离、快照不完整时零写入；先设计并测试，不允许直接把解析成功等同于应用成功。
+3. 依据 DEV-A1 原始节点导入/URI parser 复用已有协议解析器，完成远端节点到 ProxyEntity 的明确映射；不允许把未知 URI 或不支持协议静默写入错误类型。
+4. 事务提交后才允许生成/发送 H2；H3 仅在 delete_after 到期且本地清理完成后写入不可变 outbox；后续 WorkManager 按原始 bytes 重放。
+5. APP groups snapshot 与 Worker POST body transport 进行隔离契约测试；真实 D1、生产 Worker、Secrets、部署和 main merge 仍禁止。
+
+### 当前真实状态
+- P1 基础与源码/补丁包隔离 CI：PASS。
+- P2 canonicalization 双端冻结：BLOCKED / NOT FROZEN。
+- P3 快照事务/LKG/H2 网络回执：NOT IMPLEMENTED。
+- P4 H3 清理/持久 outbox/WorkManager 重放：NOT IMPLEMENTED。
+- 真机、Room instrumentation、正式 APK、真实 APP↔Worker staging 联测：NOT VERIFIED。
