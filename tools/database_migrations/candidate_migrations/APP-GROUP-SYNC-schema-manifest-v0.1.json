@@ -1,0 +1,857 @@
+{
+  "manifest_id": "STARJUMP-APP-GROUP-SYNC-SCHEMA",
+  "manifest_version": "0.1.0-draft",
+  "created_at": "2026-11-30",
+  "status": "candidate_static_contract_not_runtime_verified",
+  "source_branch": "feature/starjump-worker-dynamic-groups-ab",
+  "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+  "source_migration": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql",
+    "blob_sha": "6fd62f714d28aa867a55d98aa3f44a57b13db23e"
+  },
+  "safety": {
+    "candidate_only": true,
+    "approved_for_d1": false,
+    "execute_sql": false,
+    "auto_migrate": false,
+    "readiness_must_be_read_only": true,
+    "unknown_schema_fails_closed": true
+  },
+  "capabilities": {
+    "A_catalog_v2": {
+      "requires": [
+        "app_admin_catalog_state",
+        "app_admin_catalog_events",
+        "app_device_admin_sync_state",
+        "app_device_catalog_event_acks",
+        "all_002_indexes",
+        "all_002_triggers",
+        "get_groups_business_dependencies"
+      ],
+      "purpose": [
+        "GET /api/app/groups?schema_version=2",
+        "catalog event producers"
+      ]
+    },
+    "B_device_ack_h2_h3": {
+      "requires": [
+        "A_catalog_v2",
+        "trg_app_device_sync_snapshot_hash_conflict",
+        "trg_app_device_event_ack_hash_conflict"
+      ],
+      "purpose": [
+        "POST /api/app/groups/ack"
+      ],
+      "current_status": "blocked_003_missing"
+    },
+    "C_card_owner_transfer": {
+      "requires": [
+        "A_catalog_v2",
+        "owner_transfer_business_dependencies",
+        "old_and_new_admin_full_group_snapshot_cas",
+        "fixed_16_bind_json_snapshots",
+        "same_batch_bidirectional_catalog_events"
+      ],
+      "purpose": [
+        "APP card owner transfer"
+      ],
+      "current_status": "blocked_incomplete"
+    }
+  },
+  "tables": [
+    {
+      "name": "app_admin_catalog_state",
+      "migration": "002",
+      "columns": [
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "current_generation",
+          "INTEGER",
+          true,
+          "0"
+        ],
+        [
+          "updated_at",
+          "INTEGER",
+          true,
+          null
+        ]
+      ],
+      "primary_key": [
+        "admin_user_id"
+      ],
+      "checks": [
+        "current_generation >= 0"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "app_admin_catalog_events",
+      "migration": "002",
+      "columns": [
+        [
+          "event_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "generation",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "event_kind",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "resource_type",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "group_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "node_id",
+          "TEXT",
+          false,
+          null
+        ],
+        [
+          "payload_json",
+          "TEXT",
+          false,
+          null
+        ],
+        [
+          "content_hash",
+          "TEXT",
+          true,
+          "''"
+        ],
+        [
+          "created_at",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "delete_after",
+          "INTEGER",
+          false,
+          null
+        ]
+      ],
+      "primary_key": [
+        "event_id"
+      ],
+      "unique_constraints": [
+        [
+          "admin_user_id",
+          "generation"
+        ],
+        [
+          "event_id",
+          "admin_user_id",
+          "generation"
+        ]
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "admin_user_id"
+          ],
+          "references": {
+            "table": "app_admin_catalog_state",
+            "columns": [
+              "admin_user_id"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "generation > 0",
+        "event_kind IN ('upsert','tombstone')",
+        "resource_type IN ('group','node')",
+        "group requires node_id IS NULL; node requires node_id IS NOT NULL",
+        "upsert requires delete_after IS NULL",
+        "tombstone requires delete_after = created_at + 86400"
+      ]
+    },
+    {
+      "name": "app_device_admin_sync_state",
+      "migration": "002",
+      "columns": [
+        [
+          "device_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "applied_generation",
+          "INTEGER",
+          true,
+          "0"
+        ],
+        [
+          "snapshot_hash",
+          "TEXT",
+          true,
+          "''"
+        ],
+        [
+          "last_applied_at",
+          "INTEGER",
+          false,
+          null
+        ],
+        [
+          "last_seen_at",
+          "INTEGER",
+          true,
+          null
+        ]
+      ],
+      "primary_key": [
+        "device_id",
+        "admin_user_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "admin_user_id"
+          ],
+          "references": {
+            "table": "app_admin_catalog_state",
+            "columns": [
+              "admin_user_id"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "applied_generation >= 0"
+      ]
+    },
+    {
+      "name": "app_device_catalog_event_acks",
+      "migration": "002",
+      "columns": [
+        [
+          "device_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "event_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "generation",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "acked_at",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "result_hash",
+          "TEXT",
+          true,
+          "''"
+        ]
+      ],
+      "primary_key": [
+        "device_id",
+        "event_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "generation"
+          ],
+          "references": {
+            "table": "app_admin_catalog_events",
+            "columns": [
+              "event_id",
+              "admin_user_id",
+              "generation"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "generation > 0"
+      ]
+    }
+  ],
+  "indexes": [
+    {
+      "name": "ix_app_catalog_events_admin_generation",
+      "table": "app_admin_catalog_events",
+      "columns": [
+        "admin_user_id",
+        "generation"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_catalog_events_admin_tombstone",
+      "table": "app_admin_catalog_events",
+      "columns": [
+        "admin_user_id",
+        "event_kind",
+        "delete_after",
+        "generation"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_device_sync_admin_seen",
+      "table": "app_device_admin_sync_state",
+      "columns": [
+        "admin_user_id",
+        "last_seen_at"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_device_event_acks_event",
+      "table": "app_device_catalog_event_acks",
+      "columns": [
+        "event_id",
+        "admin_user_id",
+        "generation"
+      ],
+      "unique": false
+    }
+  ],
+  "triggers": [
+    {
+      "name": "trg_app_catalog_event_generation_guard",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "catalog state row exists for NEW.admin_user_id",
+        "NEW.generation = current_generation + 1"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_event_advance_generation",
+      "table": "app_admin_catalog_events",
+      "timing": "AFTER INSERT",
+      "assertions": [
+        "advance matching app_admin_catalog_state.current_generation to NEW.generation",
+        "set updated_at = NEW.created_at"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_events_no_update",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE UPDATE",
+      "assertions": [
+        "abort all updates; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_events_no_delete",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort all deletes; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_ack_validate",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "event matches event_id/admin_user_id/generation",
+        "event_kind is tombstone",
+        "acked_at >= delete_after",
+        "device sync state applied_generation >= ACK generation"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_acks_no_update",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE UPDATE",
+      "assertions": [
+        "abort all updates; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_acks_no_delete",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort all deletes; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_generation_guard_insert",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "admin catalog state exists",
+        "NEW.applied_generation <= current_generation"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_generation_guard_update",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE OF applied_generation, admin_user_id",
+      "assertions": [
+        "admin catalog state exists for NEW.admin_user_id",
+        "NEW.applied_generation <= current_generation"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_state_generation_guard",
+      "table": "app_admin_catalog_state",
+      "timing": "BEFORE UPDATE OF current_generation",
+      "assertions": [
+        "NEW.current_generation = OLD.current_generation + 1"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_state_no_delete",
+      "table": "app_admin_catalog_state",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort state deletion"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_no_generation_rollback",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE OF applied_generation",
+      "assertions": [
+        "NEW.applied_generation >= OLD.applied_generation"
+      ]
+    }
+  ],
+  "planned_003_triggers": [
+    {
+      "name": "trg_app_device_sync_snapshot_hash_conflict",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE",
+      "marker": "APP_SNAPSHOT_HASH_CONFLICT",
+      "condition": "same device/admin and same applied_generation but different snapshot_hash",
+      "status": "not_present_in_candidate"
+    },
+    {
+      "name": "trg_app_device_event_ack_hash_conflict",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE INSERT",
+      "marker": "ACK_RESULT_HASH_CONFLICT",
+      "condition": "existing same device_id/event_id but admin_user_id or generation or result_hash differs",
+      "status": "not_present_in_candidate"
+    }
+  ],
+  "business_dependencies": {
+    "get_groups_v2": {
+      "tables": [
+        {
+          "name": "app_entitlements",
+          "role": "device entitlement proof and expiry state",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "card_id",
+            "device_id",
+            "status",
+            "expires_at",
+            "purge_at",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_cards",
+          "role": "entitlement/card validity join",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_free_grants",
+          "role": "free-grant admin scope",
+          "columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        },
+        {
+          "name": "app_groups",
+          "role": "visible groups; SELECT * used in result-building",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "name",
+            "mode",
+            "enabled",
+            "sort",
+            "created_at"
+          ],
+          "note": "SELECT * means full deployed row shape must be separately inspected"
+        },
+        {
+          "name": "app_group_members",
+          "role": "assigned group device membership",
+          "columns": [
+            "group_id",
+            "device_id"
+          ]
+        },
+        {
+          "name": "admin_app_perms",
+          "role": "free group enabled gate",
+          "columns": [
+            "admin_user_id",
+            "free_group_enabled"
+          ]
+        },
+        {
+          "name": "app_card_group_mappings",
+          "role": "optional CARD-group mapping path; table absence marks card_groups_error",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status"
+          ],
+          "optional": true
+        },
+        {
+          "name": "app_group_sources",
+          "role": "group source association",
+          "columns": [
+            "group_id",
+            "source_id"
+          ]
+        },
+        {
+          "name": "subscription_sources",
+          "role": "source visibility and source name",
+          "columns": [
+            "id",
+            "name",
+            "enabled"
+          ]
+        },
+        {
+          "name": "node_records",
+          "role": "group node snapshot",
+          "columns": [
+            "id",
+            "source_id",
+            "name",
+            "protocol",
+            "server",
+            "port",
+            "uri",
+            "tier",
+            "enabled"
+          ]
+        },
+        {
+          "name": "source_approvals",
+          "role": "node source approval filter",
+          "columns": [
+            "source_id",
+            "status"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "tombstone/event lookup"
+        },
+        {
+          "name": "app_device_admin_sync_state",
+          "role": "device applied-generation join"
+        },
+        {
+          "name": "app_device_catalog_event_acks",
+          "role": "ACK exclusion join"
+        }
+      ],
+      "external_dependencies": [
+        "verifyEntToken cryptographic verifier and its configured secret/key source"
+      ],
+      "known_gate_gap": "A readiness must precede readAppCatalogGenerations; GET V2 currently calls it during snapshot flow and it batch-inserts missing state rows"
+    },
+    "device_ack": {
+      "tables": [
+        {
+          "name": "app_entitlements",
+          "role": "device-to-admin authorization lookup",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "device_id",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_free_grants",
+          "role": "additional authorized admin scopes",
+          "columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "current generation lookup; initialized before lookup"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "event scope/type/generation/deadline verification",
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "event_kind",
+            "delete_after"
+          ]
+        },
+        {
+          "name": "app_device_admin_sync_state",
+          "role": "applied generation proof",
+          "columns": [
+            "device_id",
+            "admin_user_id",
+            "applied_generation",
+            "snapshot_hash",
+            "last_applied_at",
+            "last_seen_at"
+          ]
+        },
+        {
+          "name": "app_device_catalog_event_acks",
+          "role": "ACK insert",
+          "columns": [
+            "device_id",
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "acked_at",
+            "result_hash"
+          ]
+        }
+      ],
+      "external_dependencies": [
+        "verifyEntToken cryptographic verifier and its configured secret/key source"
+      ],
+      "known_gate_gap": "B readiness absent and readAppCatalogGenerations writes state rows before ACK batch"
+    },
+    "owner_transfer": {
+      "tables": [
+        {
+          "name": "app_cards",
+          "role": "card owner/status CAS",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_users",
+          "role": "target active check and actor role/status check",
+          "columns": [
+            "id",
+            "status",
+            "role"
+          ]
+        },
+        {
+          "name": "user_sessions",
+          "role": "super-admin session validation",
+          "columns": [
+            "id",
+            "user_id",
+            "acting_as_user_id",
+            "revoked_at",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_entitlements",
+          "role": "card entitlements snapshot and owner update",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "device_id",
+            "starts_at",
+            "expires_at",
+            "purge_at",
+            "status"
+          ]
+        },
+        {
+          "name": "app_groups",
+          "role": "mapping ownership/mode join; full old/new group snapshots not currently read",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "mode"
+          ]
+        },
+        {
+          "name": "app_card_group_mappings",
+          "role": "active mappings snapshot and revoke",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status",
+            "removed_at",
+            "updated_at"
+          ]
+        },
+        {
+          "name": "app_card_group_mapping_history",
+          "role": "append mapping history",
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "card_id",
+            "group_id",
+            "action",
+            "actor_user_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "old-owner state init; target-owner state not currently refreshed"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "old-owner mapping-related group refresh; new-owner full catalog refresh absent"
+        },
+        {
+          "name": "app_card_owner_transfer_requests",
+          "role": "idempotency receipt",
+          "columns": [
+            "actor_user_id",
+            "idempotency_key",
+            "card_id",
+            "target_admin_id",
+            "payload_sha256",
+            "response_json",
+            "created_at"
+          ]
+        },
+        {
+          "name": "admin_audit_events",
+          "role": "audit append",
+          "columns": [
+            "actor_user_id",
+            "effective_user_id",
+            "action",
+            "target_type",
+            "target_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "result",
+            "reason",
+            "detail"
+          ]
+        }
+      ],
+      "external_dependencies": [],
+      "known_gate_gap": "adapter checks table names only; does not validate columns/indexes/FKs/triggers; no old/new complete app_groups snapshots; SQL plan uses 10+8E+5M anonymous bind expansion"
+    }
+  },
+  "readiness": {
+    "query_only": true,
+    "introspection": [
+      "sqlite_master",
+      "PRAGMA table_info",
+      "PRAGMA index_list",
+      "PRAGMA index_info",
+      "PRAGMA foreign_key_list"
+    ],
+    "no_write_before_gate": true,
+    "no_permanent_true_cache": true,
+    "failures": {
+      "schema_mismatch": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_NOT_READY"
+      },
+      "inspection_error": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_CHECK_UNAVAILABLE"
+      }
+    },
+    "trigger_validation": "compare name, tbl_name, timing/event, UPDATE OF columns and reviewed canonical SQL token digest; digest intentionally unset until reviewed SQL exists",
+    "no_auto_ddl": true
+  },
+  "verification_gaps": [
+    "Candidate 003 migration absent; planned H2/H3 triggers are design-only.",
+    "Business table columns are extracted from SQL usage, not proven against live D1 or a complete canonical CREATE TABLE source for every existing table.",
+    "app_groups SELECT * means deployed row contract remains to be captured.",
+    "No SQLite, Miniflare, workerd or D1 runtime validation was performed.",
+    "APP result_hash cross-process stability is unproven."
+  ]
+}
