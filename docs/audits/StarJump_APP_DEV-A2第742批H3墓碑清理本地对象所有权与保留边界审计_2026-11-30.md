@@ -91,3 +91,15 @@ P1 parser DTO的H1候选映射如下：
 2. 设计chain引用扫描与同Room事务内cleanup/outbox持久化边界。
 3. H1 safe integer与parser Long边界形成固定负向样例。
 4. 继续不改业务代码、不触碰Worker/D1/生产。
+
+## 8. 第742批补充：UI/选择状态与外键边界
+
+进一步检查 `GroupFragment.kt`、`ConfigurationFragment.kt`、`GroupSettingsActivity.kt`、`ProfileManager.kt`、`DataStore.kt` 后确认：
+
+- 远端/保留组在GroupFragment中禁用编辑、选项、订阅更新、滑动删除与拖动排序；GroupSettingsActivity拒绝编辑reserved group。
+- ConfigurationFragment对reserved group禁用节点拖动/删除等操作；ProfileManager.deleteProfile/deleteProfile2对reserved group直接return。
+- `proxy_entities.groupId` 没有指向 `proxy_groups.id` 的外键；删除ProxyGroup不会自动删除其ProxyEntity。通用GroupManager.deleteGroup之所以额外调用deleteByGroup，正是会无差别删除整组节点。
+- `DataStore.selectedProxy` 与 `selectedProxyManuallyChosen` 保存在独立配置存储，不是数据库外键。若墓碑清理删除当前选中ProxyEntity，必须在同一安全流程中清除/重选当前选择，避免悬空ID或错误启动。
+- `ChainBean.proxies`的BLOB引用与DataStore选择状态都不受Room外键自动保护；必须由APP逻辑显式处理。
+
+因此H3 cleanup不能直接复用ProfileManager/GroupManager普通删除路径；需要独立、精确、可事务化的内部DAO/Service，并在删除前检查remote map、chain引用与当前选中节点。
