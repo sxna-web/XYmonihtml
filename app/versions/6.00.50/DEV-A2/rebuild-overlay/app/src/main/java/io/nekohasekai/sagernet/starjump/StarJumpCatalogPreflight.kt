@@ -34,6 +34,62 @@ internal class StarJumpPreparedAdminReceipt(
  */
 internal object StarJumpCatalogPreflight {
 
+    /**
+     * Worker49 builds catalog keys from active entitlement admins, expired entitlement
+     * admins and FREE-grant admins. Its admin_user_ids field is the active-admin list.
+     * Require those independent response views to close over exactly the returned catalogs.
+     */
+    private fun validateMetadataScope(snapshot: StarJumpCatalogV2) {
+        val catalogIds = snapshot.catalogs.map { it.adminUserId }
+        val catalogSet = catalogIds.toSet()
+        require(catalogIds.size == catalogSet.size) {
+            "STARJUMP_PREFLIGHT_DUPLICATE_CATALOG_ADMIN"
+        }
+
+        val metadata = snapshot.metadata
+        val active = metadata.activeAdminUserIds
+        val expired = metadata.expiredAdminUserIds
+        val free = metadata.freeAdminUserIds
+        fun validateList(label: String, ids: List<String>) {
+            require(ids.size == ids.toSet().size &&
+                ids.all { Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }) {
+                "STARJUMP_PREFLIGHT_METADATA_IDS_INVALID_" + label
+            }
+        }
+        validateList("ADMIN", metadata.adminUserIds)
+        validateList("ACTIVE", active)
+        validateList("EXPIRED", expired)
+        validateList("FREE", free)
+
+        require(metadata.adminUserIds.toSet() == active.toSet()) {
+            "STARJUMP_PREFLIGHT_ACTIVE_ADMIN_METADATA_MISMATCH"
+        }
+        require((active + expired + free).toSet() == catalogSet) {
+            "STARJUMP_PREFLIGHT_CATALOG_METADATA_SCOPE_MISMATCH"
+        }
+        require(if (active.isEmpty()) metadata.adminUserId == null
+            else metadata.adminUserId != null && metadata.adminUserId in active) {
+            "STARJUMP_PREFLIGHT_PRIMARY_ADMIN_METADATA_MISMATCH"
+        }
+
+        val activeEntitlements = metadata.entitlements
+        val expiredEntitlements = metadata.expiredEntitlements
+        require(activeEntitlements.all { it.adminUserId in active }) {
+            "STARJUMP_PREFLIGHT_ACTIVE_ENTITLEMENT_SCOPE_MISMATCH"
+        }
+        require(expiredEntitlements.all { it.adminUserId in expired }) {
+            "STARJUMP_PREFLIGHT_EXPIRED_ENTITLEMENT_SCOPE_MISMATCH"
+        }
+        val entitlementIds = activeEntitlements.map { it.id } + expiredEntitlements.map { it.id }
+        require(entitlementIds.size == entitlementIds.toSet().size) {
+            "STARJUMP_PREFLIGHT_DUPLICATE_ENTITLEMENT_ID"
+        }
+        require(activeEntitlements.map { it.adminUserId }.toSet() == active.toSet() &&
+            expiredEntitlements.map { it.adminUserId }.toSet() == expired.toSet()) {
+            "STARJUMP_PREFLIGHT_ENTITLEMENT_ADMIN_METADATA_MISMATCH"
+        }
+    }
+
     fun prepare(
         snapshot: StarJumpCatalogV2,
         deviceId: String,
@@ -41,6 +97,7 @@ internal object StarJumpCatalogPreflight {
     ): StarJumpPreparedSnapshot {
         require(snapshot.applicable) { "STARJUMP_PREFLIGHT_INCOMPLETE_SNAPSHOT" }
         require(snapshot.catalogs.isNotEmpty()) { "STARJUMP_PREFLIGHT_EMPTY_ADMIN_SCOPE" }
+        validateMetadataScope(snapshot)
 
         val adminIds = snapshot.catalogs.map { it.adminUserId }.toSet()
         val plan = StarJumpSnapshotApplyPlanner.build(
