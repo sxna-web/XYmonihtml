@@ -2773,6 +2773,17 @@ test("H1 candidate canonicalizer rejects unsafe generations, duplicate IDs, scop
   const free = structuredClone(H1_REFERENCE_INPUT);
   free.groups[0].mode = "free";
   assert.throws(() => canonicalizeAppCatalogH1(free), /free flag does not match mode/);
+  const multipleFree = structuredClone(H1_REFERENCE_INPUT);
+  const secondFree = structuredClone(multipleFree.groups[0]);
+  secondFree.id = "group_free_2";
+  secondFree.mode = "free";
+  secondFree.free = true;
+  secondFree.nodes[0].id = "node_free_2";
+  multipleFree.groups[0].mode = "free";
+  multipleFree.groups[0].free = true;
+  multipleFree.groups.push(secondFree);
+  assert.throws(() => canonicalizeAppCatalogH1(multipleFree), /more than one FREE group/);
+
 });
 
 test("H1 candidate canonicalizer rejects unsupported URI, invalid port and unpaired surrogate", () => {
