@@ -127,3 +127,11 @@
 - Run #174 / 46534288281：JVM unit tests与Release Kotlin compile已通过；Room instrumentation仍运行中，尚未标记通过。
 - 已验证旧profile import删除proxy_entities/proxy_groups会级联删除remote maps，但独立sync_state/pending/outbox可能残留；BackupFragment尚未修改，恢复策略待确认。
 - 第781批报告：docs/audits/StarJump_APP_DEV-A2第781批RoomInstrumentation基础与备份级联风险实测_2026-12-01.md。
+
+
+## 第781批 instrumentation验证补记（2026-12-01）
+
+- Run #174 / 46534288281：JVM tests、Room schema/KSP、Release Kotlin compile通过；Room instrumentation因GitHub runner不支持默认`-accel off`软件仿真而未执行，emulator启动超时。不能视为Room测试通过。
+- 已修正候选workflow：`ANDROID_I_WANT_MY_TCG: yes`，提交`9e8f01888a09d7576f2f55966b84dc0e6dda6409`。
+- Run #175 / 46536867437：当前QUEUED，等待TCG模拟器验证。
+- Run #174 Artifact 15435160569仅为测试报告，不是DEV-A2源码包或APK。源码/PATCH打包步骤因instrumentation失败跳过。
