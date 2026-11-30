@@ -103,7 +103,7 @@ data class StarJumpCatalogV2(
                 val eventId = t.id("event_id")
                 require(eventIds.add(eventId)) { "Duplicate tombstone event" }
                 val admin = t.id("admin_user_id")
-                val catalogGeneration = generationByAdmin[admin] ?: error("Tombstone outside catalog scope")
+                val catalogGeneration = generationByAdmin[admin] ?: throw IllegalArgumentException("Tombstone outside catalog scope")
                 val generation = t.long("generation").also { require(it in 1..catalogGeneration) }
                 val kind = t.string("resource_type")
                 require(kind == "group" || kind == "node") { "Invalid tombstone type" }
