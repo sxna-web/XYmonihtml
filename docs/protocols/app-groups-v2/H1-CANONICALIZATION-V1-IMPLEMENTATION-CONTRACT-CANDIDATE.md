@@ -272,7 +272,7 @@ H1只有在以下全部完成后才可标记FROZEN：
 - 两个向量canonical bytes完全相同；SHA-256均为`832bc9d048c84b04dc95d424c188729bb52d2fbb778d9b9d72cf35b302946290`。
 - APP Run #115 `46460487997` / Job `141995148989` SUCCESS；JUnit共54项（Catalog24、H1Canonicalizer7、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped；Release Kotlin compile-only、patch apply/round-trip、ZIP/SHA与源码Artifact上传成功。
 - Worker Run #52 `46460436546` / Job `141994866238` SUCCESS；H1 canonicalizer Node tests 10/10；Worker adapter与handler集成、SQLite本地兼容测试全部成功。
-- Worker最新白空格边界补测Run #54 `46462422797` SUCCESS；APP相同补测Run #118 `46462413766`在本补充写入时仍in_progress，最终结论待补。
+- Worker最新白空格边界补测Run #54 `46462422797` / Job `142001956314` SUCCESS：H1 canonicalizer 11/11通过；APP相同补测Run #118 `46462413766` / Job `142002106761` SUCCESS：JUnit 55/55通过（Catalog24、H1Canonicalizer8、RemoteParser10、SnapshotPlanner13），0 failures/errors/skipped。Room schema生成、Release Kotlin compile-only、DEV-A2 patch apply/round-trip、ZIP完整性/SHA和Artifact上传均成功。
 - H1-06/H1-07可以作为已验证排列不变性向量；H1-01..05仍pending，不能据此冻结整个H1。
 
 ### 12.3 白空格跨运行时一致性修复
