@@ -91,3 +91,14 @@
 - Room原子apply尚未实现。H1 profile仍CANDIDATE / NOT FROZEN；不得写Room业务数据/H2 ACK。
 - 旧profile backup import会reset proxy tables并级联删除remote maps；恢复策略A/B待确认。禁止按name/URI重新认领。
 - 下一步先实现统一device identity provider与完整只读ownership snapshot，保持不写Room业务数据。
+
+
+## 第778批｜统一device identity与完整ownership snapshot（2026-12-01）
+
+- APP候选HEAD：b9841d5e0c62cd2f2752d6e096db50671481fb03；Run #171 / 46529808716归档时IN_PROGRESS。
+- 新增noBackupFilesDir AtomicFile + FileChannel.lock device identity provider；ActivationActivity已接线，旧SharedPreferences仅作迁移候选/兼容镜像。
+- DAO在单个@Transaction读取remote group/node maps及本地group marker、proxy groupId；Store严格校验marker与父子关系；PreparedSnapshot携带完整ownership rows。
+- 新增13项测试源码，当前预期106项JUnit；尚待Run #171实际JUnit XML结果。
+- PublicDatabase identity方案已撤回，避免settings backup导出/重置KeyValuePair导致deviceId跨设备复制或丢失。
+- Room schema仍v11，无Entity/migration变化；没有Room业务写入/H2 ACK/H3 cleanup。
+- 真实多进程文件锁/AtomicFile恢复仍需instrumentation验证；H1未冻结前不进入Room apply。
