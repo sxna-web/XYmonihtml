@@ -38,17 +38,28 @@ class RoomV10MigrationTests(unittest.TestCase):
         self.assertEqual("ciphertext", db.execute("SELECT tokenCiphertext FROM starjump_entitlements WHERE entitlementKey='legacy-ent'").fetchone()[0])
 
         db.execute("""INSERT INTO starjump_remote_group_map
-            (adminUserId,remoteGroupId,localGroupId,mode,name,cardIdsJson,entitlementIdsJson,generation,updatedAt)
-            VALUES('admin-A','group-A',1,'public','remote','[]','[]',4,10)""")
+            (deviceId,adminUserId,remoteGroupId,localGroupId,mode,name,cardIdsJson,entitlementIdsJson,generation,updatedAt)
+            VALUES('device-A','admin-A','group-A',1,'public','remote','[]','[]',4,10)""")
         db.execute("""INSERT INTO starjump_remote_node_map
-            (adminUserId,remoteGroupId,remoteNodeId,localProxyId,sourceName,updatedAt)
-            VALUES('admin-A','group-A','node-A',10,'source',10)""")
+            (deviceId,adminUserId,remoteGroupId,remoteNodeId,localProxyId,sourceName,updatedAt)
+            VALUES('device-A','admin-A','group-A','node-A',10,'source',10)""")
         self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
+
+        # The same server tombstone event is delivered independently to each device.
+        for device in ("device-A", "device-B"):
+            db.execute("""INSERT INTO starjump_pending_tombstones
+                (deviceId,eventId,adminUserId,generation,resourceType,remoteGroupId,createdAt,deleteAfter,status,updatedAt)
+                VALUES(?, 'event-shared', 'admin-A', 5, 'group', 'group-A', 10, 20, 'pending', 10)""", (device,))
+            db.execute("""INSERT INTO starjump_ack_outbox
+                (deviceId,eventId,adminUserId,generation,resultHash,canonicalizationVersion,cleanupOutcomeJson,attempts,status,createdAt,updatedAt)
+                VALUES(?, 'event-shared', 'admin-A', 5, 'a'*64, 1, '{}', 0, 'pending', 10, 10)""", (device,))
+        self.assertEqual(2, db.execute("SELECT count(*) FROM starjump_pending_tombstones WHERE eventId='event-shared'").fetchone()[0])
+        self.assertEqual(2, db.execute("SELECT count(*) FROM starjump_ack_outbox WHERE eventId='event-shared'").fetchone()[0])
 
         with self.assertRaises(sqlite3.IntegrityError):
             db.execute("""INSERT INTO starjump_remote_group_map
-                (adminUserId,remoteGroupId,localGroupId,mode,name,cardIdsJson,entitlementIdsJson,generation,updatedAt)
-                VALUES('admin-B','group-B',1,'public','collision','[]','[]',1,10)""")
+                (deviceId,adminUserId,remoteGroupId,localGroupId,mode,name,cardIdsJson,entitlementIdsJson,generation,updatedAt)
+                VALUES('device-B','admin-B','group-B',1,'public','collision','[]','[]',1,10)""")
 
         db.execute("DELETE FROM proxy_groups WHERE id=1")
         self.assertEqual(0, db.execute("SELECT count(*) FROM starjump_remote_group_map").fetchone()[0])
