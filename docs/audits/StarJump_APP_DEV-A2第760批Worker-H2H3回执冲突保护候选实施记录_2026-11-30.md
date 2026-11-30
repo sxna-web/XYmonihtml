@@ -41,14 +41,13 @@
 - 同提交 Schema workflow run `46417205282` 已完成 **SUCCESS**，H2/H3 candidate DDL 与隔离 SQLite 验证全部通过。
 - body credential transport 测试提交 `bd6042347061c4251ffae79de84b6690078a460f` 的 Worker Auth49 run `46419146926` 与 Schema run `46419147133` 均 **SUCCESS**；覆盖 groups snapshot body、ACK body、links POST body 与 URL/body 混用拒绝。
 - 重试上下文修复提交 `6ed5bfd6528206b4a3d8acc294821ac6a89652cc` 的 Worker Auth49 run `46419243897` 与 Schema run `46419244006` 均 **SUCCESS**。
-- 同一提交的 Schema workflow run `46416719014` 已启动；最近一次读取时仍在执行 Protocol66 测试，尚未取得最终结论。
+- Schema workflow run `46416719014` 后续已完成 **SUCCESS**；其后续修复提交 `3b09e76...` 的两条 workflow 也均通过。
 - 上述是隔离 CI / SQLite / mock 验证，不代表真实 D1、生产 Worker 或 APP APK 验证。
 - 本批未执行真实 D1、Cloudflare workerd/Miniflare 生产环境、生产 Worker 或 APP APK 验证。
 
 ## 未完成与下一步
 
-1. 取得并核验 workflow 实际 run/job/log；若失败按首个真实失败点修复。
-2. 补充 Worker handler 集成测试：H2 同代异 hash 409、H3 同 event 异 hash 409、完全相同重放 200、batch rollback 不留下部分 ACK。
-3. 完成 Worker body-token transport 的 POST snapshot / ACK body / POST links 双端兼容实现与旧 query 负向测试；当前本批尚未接入该路由。
-4. APP DEV-A2 overlay 尚未修改；Room H2 receipt、canonical bytes outbox、事务提交后 ACK 与进程重启重放尚未实现。
-5. P2/H1/H2/H3 仍 BLOCKED / NOT FROZEN；H3 cleanup 仍 BLOCKED。
+1. Worker H2/H3 冲突映射与 body credential transport 的隔离 CI 已通过；下一步需在受控 D1 兼容测试环境验证 SQLite trigger 错误信息在 D1 batch 中的实际包装形式（不得触碰生产 D1）。
+2. APP DEV-A2 已开始 Room v11 H2/H3 持久化基础；但快照 apply transaction、last-known-good、事务提交后 H2 发送、H3 cleanup、WorkManager 持久重放及 ACK sender 仍未实现。
+3. APP 客户端尚未切换到 Worker body credential transport v1；旧 query 路由仍保留兼容，双端迁移需在 APP 候选分支实现并联测。
+4. P2/H1/H2/H3 canonicalization 双端固定算法/向量仍 BLOCKED / NOT FROZEN；不得猜测算法。H3 cleanup 仍 BLOCKED。
