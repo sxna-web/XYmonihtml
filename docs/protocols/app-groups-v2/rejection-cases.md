@@ -28,3 +28,12 @@
 8. FREE-only ACK scope 由服务端 FREE grant 推导；不得强制要求 CARD token。
 9. 请求 body 超限：413；不得记录 body/token。
 10. 旧 query 兼容入口不得接受 body token fallback；新 body 路由不得接受 query fallback。
+
+
+## H3 精确映射缺失与旧 already_absent 候选退役（第752批）
+
+1. 首次处理 tombstone 时，若精确 remote mapping 缺失，不得仅凭“映射不存在”推断资源已被远端清理；标记 `blocked_by_mapping_conflict`，保留本地对象与所有映射，不生成H3 result_hash、不ACK。
+2. 不得通过名称、URI、服务器地址、相似配置或组内位置寻找替代映射。
+3. 若同一 event 已存在terminal outcome/outbox，必须原样重放已持久化的canonical bytes/hash；不得重新计算 `already_absent`。
+4. 原 H3-02 与 H3-05 的 `already_absent` hash fixture 已退役，不再进入H3哈希向量；这类情形只作为阻塞/拒绝行为测试。
+5. 同一 event identity 若已持久化终态凭证，而重试请求试图提交不同 outcome/hash，服务端必须报告冲突，不得静默按成功处理。
