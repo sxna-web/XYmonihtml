@@ -215,3 +215,15 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - push触发的新Actions run尚未核验，不能标记测试通过或已有DEV-A2 ZIP/PATCH。
 - **下一批唯一首要任务：**查找并核验push触发的新run/job/log/artifact；若JUnit通过，再完成Room/Roomigrant/exported schema与release compile；通过后才做patch round-trip和ZIP完整性核验。
 - 永久边界：6.00.50 DEV基线；不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；Room instrumentation、真机与APP↔Worker端到端仍待验。
+
+
+## 第738批续接｜DEV-A2打包副产物修复
+
+- 报告：`docs/audits/StarJump_APP_DEV-A2第738批Kotlin测试通过与LibCore打包副产物隔离修复_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-738-app-dev-a2-libcore-package-cleanup.md`。
+- 报告commit `1e30afaeefe77b6c8d0d2457013aaab2a7c4e989`；会话commit `850b2e2d308d46b396bd272929e588b700968882`。
+- Run `46372183248`中12项JUnit、KSP/Roomigrant处理及release Kotlin compile通过；唯一失败为构建生成的`libcore/libcore.aar`污染PATCH round-trip目录比较。
+- 已提交workflow清理修复：`ec8e40d20ef023f99dfd3b5bf08b19c9b2079b6b`。新Run `46373258128`，Job `141694774499`，最后核验in_progress。
+- **下一批唯一首要任务：**核验Run `46373258128`最终结果；成功后验证ZIP integrity、PATCH apply/round-trip、SHA-256和Artifact；失败则按首个失败点继续修复。
+- 不得把P1候选当作完整DEV-A2或APK。H1/H2/H3、token双端迁移、snapshot/LKG、tombstone/ACK、FREE/CARD/expiry、手动节点保护均待实现。
+- 永久边界：不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不改Worker/生产、不部署、不merge/cherry-pick；Room instrumentation、真机、真实APP↔Worker端到端仍未验。
