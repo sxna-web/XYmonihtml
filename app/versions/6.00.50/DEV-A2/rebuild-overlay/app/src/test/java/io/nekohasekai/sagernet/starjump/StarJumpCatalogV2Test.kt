@@ -181,13 +181,13 @@ class StarJumpCatalogV2Test {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidCardId() {
-        val raw = response().replace("\\"card_ids\\": []", "\\"card_ids\\": [\\"bad id\\"]")
+        val raw = response().replace("\"card_ids\": []", "\"card_ids\": [\"bad id\"]")
         StarJumpCatalogV2.parseResponse(raw)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidEntitlementId() {
-        val raw = response().replace("\\"entitlement_ids\\": []", "\\"entitlement_ids\\": [\\"bad/id\\"]")
+        val raw = response().replace("\"entitlement_ids\": []", "\"entitlement_ids\": [\"bad/id\"]")
         StarJumpCatalogV2.parseResponse(raw)
     }
 
