@@ -152,7 +152,16 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 return {results:rows};
               }
               if (sql.includes("FROM app_free_grants WHERE device_id = ?")) return {results:appFreeGrants};
-              if (sql.includes("FROM app_admin_catalog_state") && sql.includes("current_generation")) return {results:catalogGenerations.filter(row=>args.includes(row.admin_user_id))};
+              if (sql.includes("FROM app_admin_catalog_state") && sql.includes("current_generation")) {
+                const rows = catalogGenerations.filter(row=>args.includes(row.admin_user_id));
+                // readAppCatalogGenerations first INSERTs missing state rows at generation zero.
+                for (const adminId of args) {
+                  if (!rows.some(row=>row.admin_user_id===adminId)) {
+                    rows.push({admin_user_id:adminId,current_generation:0});
+                  }
+                }
+                return {results:rows};
+              }
               if (sql.includes("FROM app_admin_catalog_events e") && sql.includes("app_device_catalog_event_acks")) return {results:catalogTombstones.filter(row=>args.includes(row.admin_user_id))};
               if (sql.includes("FROM app_groups") && sql.includes("mode = 'free'")) return {results:appGroups.filter(g=>g.mode==="free" && args.includes(g.admin_user_id) && !freeGroupDisabledAdminIds.includes(g.admin_user_id))};
               if (sql.includes("SELECT DISTINCT g.id AS group_id, g.admin_user_id")) return {results:catalogGroupsForSource};
