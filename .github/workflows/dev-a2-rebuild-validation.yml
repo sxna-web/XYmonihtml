@@ -85,6 +85,8 @@ jobs:
           cp -a "$BASELINE/.git" "$PROJECT/.git"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
+          cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt" \
+             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/database/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt" \
@@ -210,6 +212,7 @@ jobs:
           rm -f "$PROJECT/libcore/libcore.aar"
           git -C "$PROJECT" add \
             app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2.kt \
+            app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt \
             app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt \
             app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt \
