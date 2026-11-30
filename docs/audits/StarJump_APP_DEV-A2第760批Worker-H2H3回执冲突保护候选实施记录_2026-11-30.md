@@ -13,6 +13,7 @@
 提交：
 - `5d713d97c4b802a16f4d44f90910f272efa49076`：新增候选 DDL H2/H3 immutable identity guards、SQLite 专项测试、CI 步骤，并在 Worker ACK handler 将候选冲突映射为 HTTP 409。
 - `88a54541a8f533b30f42f76d0708afffd19641dd`：修正 SQLite fixture 的管理员目录代次初始化顺序，先从 generation 0 插入 event 1/2，再写设备进度。
+- `de4116248319c9c3276391f297eb0df80f633879`：新增 Worker handler 集成测试，验证 H3 immutable ACK evidence 冲突映射为稳定 HTTP 409。
 
 涉及文件：
 - `tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql`
@@ -32,6 +33,8 @@
 - 已 read-back 确认两个 trigger 存在、测试 fixture generation 初始化修正、workflow 包含新测试命令、Worker 包含 H2/H3 409 映射。
 - GitHub Actions run `46413888029`（commit `88a54541a8f533b30f42f76d0708afffd19641dd`，workflow `StarJump Dynamic Groups Lifecycle Schema V2`）已完成，结论 **SUCCESS**；job `sqlite-only-schema` 全部步骤成功，包括 H2/H3 SQLite 专项测试、Worker syntax 与 handler integration tests。
 - GitHub Actions run `46413784714`（commit `5d713d97c4b802a16f4d44f90910f272efa49076`，workflow `Worker Auth49 Tests`）已完成，结论 **SUCCESS**；Worker syntax、adapter mock、handler integration 与 SQLite ACK compatibility 步骤全部成功。
+- GitHub Actions run `46416718928`（commit `de4116248319c9c3276391f297eb0df80f633879`，workflow `Worker Auth49 Tests`）已完成，结论 **SUCCESS**；新增 H3 冲突 HTTP 409 集成测试通过。
+- 同一提交的 Schema workflow run `46416719014` 已启动；最近一次读取时仍在执行 Protocol66 测试，尚未取得最终结论。
 - 上述是隔离 CI / SQLite / mock 验证，不代表真实 D1、生产 Worker 或 APP APK 验证。
 - 本批未执行真实 D1、Cloudflare workerd/Miniflare 生产环境、生产 Worker 或 APP APK 验证。
 
