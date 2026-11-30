@@ -82,3 +82,21 @@
 回滚方式：丢弃 APP 候选分支本批 overlay/workflow commits，从已校验 DEV-A1 Artifact 重新构建；不修改 main、原始 6.00.50 或 DEV-A1 历史工件。
 
 下一步唯一首要任务：核验 Run #94 的完整 job/step/log/XML。若四种协议正向解析通过，再检查 Release compile 与 patch/source ZIP round-trip；若失败，按 XML 中第一个真实异常修复，不跳过失败测试、不把 scheme-only 断言替代实际解析。
+
+
+## 8. Run #94复核与第二轮解析器修复（补充）
+
+- Run #94：46443900498，HEAD 242796268e1c2db24ead96afd26109e720c1447a，最终FAIL；45项测试中2项失败，报告Artifact 15390633777。
+- XML确认：VLESS/VMess仍进入 V2RayFmt.tryResolveVmess4Kitsunebi()；内部 NGUtil.tryDecodeBase64() 在JVM失败分支调用 Logs.i，最终触发 libcore.Libcore 的 gojni UnsatisfiedLinkError。外层日志保护不足以覆盖该深层路径。
+- 已追加候选修复提交：
+  - b96a7f2b739df3efa1b5836872d9f53f8dd1cccb：新增 patch_v2ray_core_uri_parser.py；VLESS跳过VMess专用legacy parser；VMess JSON通过纯Kotlin Base64 decoder解析；移除该解析路径的TextUtils依赖。
+  - 4acf2bd5b247c3d25cb5f4734028ed51a59c7672：workflow调用该patch script，并确保V2RayFmt.kt进入候选patch。
+  - 498498878e11778a14ddf796de15aa53167e40f0：VMess测试向量改为URL-safe Base64，包含 '-' / '_' 编码转换和Unicode名称断言。
+- 对Run #83提取的基线文件执行本地文本补丁模拟：每个预期替换点均唯一匹配；纯Python解码复核了新的VMess JSON向量。未执行本地Gradle/Android测试。
+- Run #96 46445565117 因并发策略取消；不作为验证证据。
+- 最新Run #97：46445982056，HEAD 498498878e11778a14ddf796de15aa53167e40f0，截至补记时pending/queued；尚无最终job/test/artifact。
+- 下一步：只以Run #97最终JUnit XML和完整steps/log为准。四协议真实解析、Release compile、patch round-trip、ZIP integrity和SHA全部通过前，不交付候选源码包。
+
+## 9. 追加状态边界
+
+本补充仍不表示四协议测试通过。H1/H2/H3未冻结，不写Room、不生成hash、不ACK、不清理。没有APK、真机、真实D1、Worker API或生产部署验证。
