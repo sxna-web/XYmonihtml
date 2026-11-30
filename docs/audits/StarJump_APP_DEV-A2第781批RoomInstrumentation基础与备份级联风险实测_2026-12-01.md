@@ -61,3 +61,14 @@
 - 下一步：等待Run #174完成并读取完整logs/JUnit/connected reports；若失败，按首个真实失败点修复。通过后复核候选Artifact ZIP/PATCH包含androidTest与依赖修改。
 - 后续再补noBackupFilesDir AtomicFile持久化/损坏fail-closed和真正跨进程device identity测试；旧profile backup策略A/B需用户确认。
 - H1职责边界建议仍待确认；H1 profile继续CANDIDATE / NOT FROZEN；不写Room业务数据/H2 ACK，H3继续BLOCKED。
+
+
+## 4. Run #174最终结果与环境修正（2026-12-01补记）
+
+- Run #174 / 46534288281最终结论：FAIL；失败步骤仅为Room Android instrumentation模拟器启动。
+- 日志根因已定位：runner启动emulator时使用`-accel off`，Android Emulator明确报错：`Software CPU emulation (-accel off) is not supported. A hardware CPU accelerator is required (or set ANDROID_I_WANT_MY_TCG=yes to force TCG software emulation).`
+- ADB持续报`emulator-5554 not found`，最终`Timeout waiting for emulator to boot`。因此3项Room instrumentation测试没有真正运行，不是测试断言失败。
+- Kotlin unit tests与`compileOssReleaseKotlin`在同一Run中均SUCCESS；候选ZIP/PATCH步骤因instrumentation失败而跳过。
+- 已在候选分支workflow instrumentation步骤添加环境变量`ANDROID_I_WANT_MY_TCG: yes`，提交：`9e8f01888a09d7576f2f55966b84dc0e6dda6409`。
+- 新验证Run #175 / 46536867437已由该提交触发，当前QUEUED；等待确认TCG能否在runner上启动。若TCG超时，将评估更适合的模拟器运行环境，不会将未运行测试标记通过。
+- Run #174报告Artifact ID：15435160569（仅测试报告/诊断材料，不是源码包或APK）。
