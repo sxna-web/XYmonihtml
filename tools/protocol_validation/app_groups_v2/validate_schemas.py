@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,69 @@ def expect_rejected(validator, label: str, instance: dict) -> None:
         raise AssertionError(f"negative mutation unexpectedly accepted: {label}")
 
 
+def expect_semantic_rejected(label: str, instance: dict) -> None:
+    try:
+        validate_h1_semantics(instance, Path("<negative-mutation>"))
+    except (AssertionError, ValueError, UnicodeError):
+        return
+    raise AssertionError(f"negative semantic mutation unexpectedly accepted: {label}")
+
+
+def validate_utf8_strings(value, label: str) -> None:
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8", "strict")
+        except UnicodeEncodeError as exc:
+            raise AssertionError(f"{label}: unpaired Unicode surrogate") from exc
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            validate_utf8_strings(item, f"{label}[{index}]")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            validate_utf8_strings(key, f"{label}.<key>")
+            validate_utf8_strings(item, f"{label}.{key}")
+
+
+def validate_h1_semantics(instance: dict, path: Path) -> None:
+    if instance.get("hash_kind") != "H1":
+        return
+    data = instance["input"]
+    id_pattern = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+    admin_id = data["admin_user_id"]
+    if not id_pattern.fullmatch(admin_id):
+        raise AssertionError(f"{path}: invalid root admin_user_id")
+    generation = data["generation"]
+    if type(generation) is not int or not 0 <= generation <= 9_007_199_254_740_991:
+        raise AssertionError(f"{path}: generation must be a JSON integer in JS safe range")
+    validate_utf8_strings(data, str(path))
+
+    seen_groups = set()
+    for group in data["groups"]:
+        if group["admin_user_id"] != admin_id:
+            raise AssertionError(f"{path}: group admin_user_id differs from catalog scope")
+        if not id_pattern.fullmatch(group["id"]) or group["id"] in seen_groups:
+            raise AssertionError(f"{path}: invalid/duplicate group ID")
+        seen_groups.add(group["id"])
+        if group["locked"] is not True or group["free"] is not (group["mode"] == "free"):
+            raise AssertionError(f"{path}: invalid locked/free semantics")
+        seen_nodes = set()
+        for node in group["nodes"]:
+            if not id_pattern.fullmatch(node["id"]) or node["id"] in seen_nodes:
+                raise AssertionError(f"{path}: invalid/duplicate node ID")
+            seen_nodes.add(node["id"])
+            port = node["port"]
+            if port is not None and (type(port) is not int or not 1 <= port <= 65535):
+                raise AssertionError(f"{path}: node port must be null or a JSON integer in 1..65535")
+            uri = node["uri"]
+            if not isinstance(uri, str) or not uri or any(ch.isspace() for ch in uri):
+                raise AssertionError(f"{path}: node URI must be nonblank and contain no whitespace")
+            scheme = uri.split("://", 1)[0].lower() if "://" in uri else ""
+            if scheme not in {"vless", "vmess", "trojan", "ss"}:
+                raise AssertionError(f"{path}: unsupported Worker49 node URI scheme")
+            if node["protocol"] is not None and node["protocol"].lower() != scheme:
+                raise AssertionError(f"{path}: node protocol differs from URI scheme")
+
+
 def main() -> int:
     hash_schema = load(HASH_SCHEMA_PATH)
     h2_schema = load(H2_SCHEMA_PATH)
@@ -56,6 +120,7 @@ def main() -> int:
 
     for path in hash_files:
         validate_fixture(hash_validator, path)
+        validate_h1_semantics(load(path), path)
     for path in h2_files:
         validate_fixture(h2_validator, path)
 
@@ -64,6 +129,22 @@ def main() -> int:
     bad = copy.deepcopy(h1)
     bad["input"]["unexpected"] = True
     expect_rejected(hash_validator, "H1 input unknown property", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["admin_user_id"] = "admin_other"
+    expect_semantic_rejected("H1 group admin scope mismatch", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["generation"] = 7.0
+    expect_semantic_rejected("H1 decimal generation lexical form", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["uri"] = "custom://opaque"
+    expect_semantic_rejected("H1 unsupported Worker node URI scheme", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"].append(copy.deepcopy(bad["input"]["groups"][0]["nodes"][0]))
+    expect_semantic_rejected("H1 duplicate node identity", bad)
 
     h1_free = load(BASE / "hash-vectors/pending/H1-05.json")
     bad = copy.deepcopy(h1_free)
@@ -111,7 +192,8 @@ def main() -> int:
 
     print("Draft 2020-12 meta-schema: PASS (2 schemas)")
     print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 15)")
-    print("Negative mutation checks: PASS (11/11)")
+    print("Negative schema mutation checks: PASS (11/11)")
+    print("Negative H1 semantic checks: PASS (4/4)")
     print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
     return 0
 
