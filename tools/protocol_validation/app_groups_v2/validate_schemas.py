@@ -49,9 +49,9 @@ def main() -> int:
 
     hash_files = sorted((BASE / "hash-vectors/pending").glob("*.json"))
     h2_files = sorted((BASE / "receipt-vectors/pending").glob("*.json"))
-    if len(hash_files) != 7 or len(h2_files) != 7:
+    if len(hash_files) != 8 or len(h2_files) != 7:
         raise AssertionError(
-            f"expected 7 H1/H3 + 7 H2 fixtures; found {len(hash_files)} + {len(h2_files)}"
+            f"expected 8 H1/H3 + 7 H2 fixtures; found {len(hash_files)} + {len(h2_files)}"
         )
 
     for path in hash_files:
@@ -65,10 +65,35 @@ def main() -> int:
     bad["input"]["unexpected"] = True
     expect_rejected(hash_validator, "H1 input unknown property", bad)
 
+    h1_free = load(BASE / "hash-vectors/pending/H1-05.json")
+    bad = copy.deepcopy(h1_free)
+    bad["input"]["groups"][0]["free"] = False
+    expect_rejected(hash_validator, "H1 FREE mode/free flag mismatch", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["locked"] = False
+    expect_rejected(hash_validator, "H1 unlocked group", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["admin_user_id"] = "!"
+    expect_rejected(hash_validator, "H1 invalid admin ID", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["port"] = 0
+    expect_rejected(hash_validator, "H1 invalid node port zero", bad)
+
+    bad = copy.deepcopy(h1)
+    bad["input"]["groups"][0]["nodes"][0]["uri"] = None
+    expect_rejected(hash_validator, "H1 null node URI", bad)
+
     h3 = load(BASE / "hash-vectors/pending/H3-01.json")
     bad = copy.deepcopy(h3)
     bad["input"]["node_id"] = "node_should_not_exist_for_group_tombstone"
     expect_rejected(hash_validator, "H3 group tombstone node_id mismatch", bad)
+
+    bad = copy.deepcopy(h3)
+    bad["input"]["device_id"] = "short"
+    expect_rejected(hash_validator, "H3 invalid device ID length", bad)
 
     h2 = load(BASE / "receipt-vectors/pending/H2-01.json")
     bad = copy.deepcopy(h2)
@@ -85,8 +110,8 @@ def main() -> int:
     expect_rejected(h2_validator, "H2 vector ID prefix mismatch", bad)
 
     print("Draft 2020-12 meta-schema: PASS (2 schemas)")
-    print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 14)")
-    print("Negative mutation checks: PASS (5/5)")
+    print(f"Fixture validation: PASS ({len(hash_files)} H1/H3 + {len(h2_files)} H2 = 15)")
+    print("Negative mutation checks: PASS (11/11)")
     print("Status note: fixtures remain pending_cross_implementation; no APP/Worker interoperability is implied.")
     return 0
 
