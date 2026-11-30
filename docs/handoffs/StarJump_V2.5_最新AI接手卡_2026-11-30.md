@@ -649,3 +649,18 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 关键新阻塞：Worker readAppCatalogGenerations无JS safe-integer校验，APP-GROUP-SYNC-002.sql current_generation/event generation无2^53−1上限；trigger current_generation+1可能越界。stableJson只用于subscription stage，不是H1 canonicalizer；APP/Worker均无H1业务实现。
 - **下一步唯一首要任务：第770批Worker generation safe-integer fail-closed。** 在Worker候选分支增加读取/分配安全边界，候选SQL trigger/constraints同步上限，并测试MAX_SAFE_INTEGER、越界、overflow、batch rollback，确保资源变更/event/generation原子回滚。真实D1 default-deny，不连接D1、不执行生产SQL、不部署。
 - H1/H2/H3继续NOT FROZEN；generation安全边界通过后再做双端canonicalizer/JCS设计与golden bytes。未逐字节验证前不hash、不H2 receipt/ACK、不H3 cleanup。
+
+
+## 第770批完成｜Worker目录代次JS安全整数门禁（2026-11-30）
+
+- 报告：`docs/audits/StarJump_Worker49第770批目录代次JS安全整数边界与原子回滚验证_2026-11-30.md`。
+- 会话：`docs/handoffs/sessions/2026-11-30-770-worker-catalog-generation-safe-integer.md`。
+- 报告commit：`bf93c2172e15c3c41919cb532b75bb55a00bb069`；会话commit：`8c0ead861f73dc2792fa5f1ac91543efb10fc3da`；总进度commit：`f42065a0e0c8dbb986600b8742fdd15a44ffefc7`。
+- Worker候选HEAD：`04558007945cb4976a4b77afbb478250e8e838f5`。
+- Worker Auth49 Run #34 `46451916193` / Job `141964428805` SUCCESS：15 adapter、173 Worker handler、5 SQLite ACK测试全通过。
+- Dynamic Groups Lifecycle V2 Run #321 `46451916303` / Job `141964428355` SUCCESS：migration runner 25、schema 8、H2/H3 guards 5、bulk event SQLite 10、Worker handler 173及相关CARD/Node测试全通过。
+- Worker读取catalog/tombstone generation均要求非负JS safe integer；unsafe返回稳定503 `APP_CATALOG_GENERATION_UNSAFE`。候选DDL为state/event/applied/ACK generation加MAX_SAFE_INTEGER上限；event trigger在上限处拒绝继续分配。SQLite测试证明跨上限bulk失败时event、state和同事务资源变更回滚。
+- 关键Blob：Worker.js `519fa256b610b00c589d1aa0333ded635f3af236`；APP-GROUP-SYNC-002.sql `85f2d9afc26c058830ad0de5c9a815c8a78d3736`；bulk tests `7be35c79f23bb7a46406b1b2d1a114be162ed51b`；handler tests `be864ef3e26bdbb52af8a89612ff6bddbde8acf7`。
+- 注意：修改002候选CREATE TABLE IF NOT EXISTS文件不会给已创建旧表自动补CHECK；若未来已有环境应用旧定义，必须单独设计后续迁移。本批未连接真实D1或应用迁移。
+- **下一步唯一首要任务：第771批H1 canonicalization v1实施契约与双端测试入口设计。** 明确domain/version是否进入canonical root envelope、字段白名单、ASCII稳定集合排序、RFC8785 JCS对象键/数字/字符串规则、UTF-8与未配对surrogate拒绝、缺失/null/空串归一，以及APP DTO/Worker响应映射。不得用stableJson/JSON.stringify直接生成golden SHA；必须双端独立输出canonical bytes并逐字节比较。
+- H1/H2/H3仍NOT FROZEN；H1未双端逐字节验证前不写Room、不生成H2 receipt/ACK、不做H3 cleanup。真实D1 default-deny，不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载或上传文件。
