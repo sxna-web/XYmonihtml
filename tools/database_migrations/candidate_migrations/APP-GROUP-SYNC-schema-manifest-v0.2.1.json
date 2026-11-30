@@ -1,0 +1,3053 @@
+{
+  "manifest_id": "STARJUMP-APP-GROUP-SYNC-SCHEMA",
+  "manifest_version": "0.2.1-draft",
+  "created_at": "2026-11-30",
+  "status": "candidate_static_contract_with_evidence_provenance_not_runtime_verified",
+  "source_branch": "feature/starjump-worker-dynamic-groups-ab",
+  "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+  "source_migration": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql",
+    "blob_sha": "6fd62f714d28aa867a55d98aa3f44a57b13db23e"
+  },
+  "safety": {
+    "candidate_only": true,
+    "approved_for_d1": false,
+    "execute_sql": false,
+    "auto_migrate": false,
+    "readiness_must_be_read_only": true,
+    "unknown_schema_fails_closed": true,
+    "manifest_is_not_runtime_proof": true
+  },
+  "capabilities": {
+    "A_catalog_v2": {
+      "requires": [
+        "app_admin_catalog_state",
+        "app_admin_catalog_events",
+        "app_device_admin_sync_state",
+        "app_device_catalog_event_acks",
+        "all_002_indexes",
+        "all_002_triggers",
+        "get_groups_business_dependencies"
+      ],
+      "purpose": [
+        "GET /api/app/groups?schema_version=2",
+        "catalog event producers"
+      ]
+    },
+    "B_device_ack_h2_h3": {
+      "requires": [
+        "A_catalog_v2",
+        "trg_app_device_sync_snapshot_hash_conflict",
+        "trg_app_device_event_ack_hash_conflict"
+      ],
+      "purpose": [
+        "POST /api/app/groups/ack"
+      ],
+      "current_status": "blocked_003_missing"
+    },
+    "C_card_owner_transfer": {
+      "requires": [
+        "A_catalog_v2",
+        "owner_transfer_business_dependencies",
+        "old_and_new_admin_full_group_snapshot_cas",
+        "fixed_16_bind_json_snapshots",
+        "same_batch_bidirectional_catalog_events"
+      ],
+      "purpose": [
+        "APP card owner transfer"
+      ],
+      "current_status": "blocked_incomplete"
+    }
+  },
+  "tables": [
+    {
+      "name": "app_admin_catalog_state",
+      "migration": "002",
+      "columns": [
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "current_generation",
+          "INTEGER",
+          true,
+          "0"
+        ],
+        [
+          "updated_at",
+          "INTEGER",
+          true,
+          null
+        ]
+      ],
+      "primary_key": [
+        "admin_user_id"
+      ],
+      "checks": [
+        "current_generation >= 0"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "app_admin_catalog_events",
+      "migration": "002",
+      "columns": [
+        [
+          "event_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "generation",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "event_kind",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "resource_type",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "group_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "node_id",
+          "TEXT",
+          false,
+          null
+        ],
+        [
+          "payload_json",
+          "TEXT",
+          false,
+          null
+        ],
+        [
+          "content_hash",
+          "TEXT",
+          true,
+          "''"
+        ],
+        [
+          "created_at",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "delete_after",
+          "INTEGER",
+          false,
+          null
+        ]
+      ],
+      "primary_key": [
+        "event_id"
+      ],
+      "unique_constraints": [
+        [
+          "admin_user_id",
+          "generation"
+        ],
+        [
+          "event_id",
+          "admin_user_id",
+          "generation"
+        ]
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "admin_user_id"
+          ],
+          "references": {
+            "table": "app_admin_catalog_state",
+            "columns": [
+              "admin_user_id"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "generation > 0",
+        "event_kind IN ('upsert','tombstone')",
+        "resource_type IN ('group','node')",
+        "group requires node_id IS NULL; node requires node_id IS NOT NULL",
+        "upsert requires delete_after IS NULL",
+        "tombstone requires delete_after = created_at + 86400"
+      ]
+    },
+    {
+      "name": "app_device_admin_sync_state",
+      "migration": "002",
+      "columns": [
+        [
+          "device_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "applied_generation",
+          "INTEGER",
+          true,
+          "0"
+        ],
+        [
+          "snapshot_hash",
+          "TEXT",
+          true,
+          "''"
+        ],
+        [
+          "last_applied_at",
+          "INTEGER",
+          false,
+          null
+        ],
+        [
+          "last_seen_at",
+          "INTEGER",
+          true,
+          null
+        ]
+      ],
+      "primary_key": [
+        "device_id",
+        "admin_user_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "admin_user_id"
+          ],
+          "references": {
+            "table": "app_admin_catalog_state",
+            "columns": [
+              "admin_user_id"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "applied_generation >= 0"
+      ]
+    },
+    {
+      "name": "app_device_catalog_event_acks",
+      "migration": "002",
+      "columns": [
+        [
+          "device_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "event_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "admin_user_id",
+          "TEXT",
+          true,
+          null
+        ],
+        [
+          "generation",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "acked_at",
+          "INTEGER",
+          true,
+          null
+        ],
+        [
+          "result_hash",
+          "TEXT",
+          true,
+          "''"
+        ]
+      ],
+      "primary_key": [
+        "device_id",
+        "event_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "generation"
+          ],
+          "references": {
+            "table": "app_admin_catalog_events",
+            "columns": [
+              "event_id",
+              "admin_user_id",
+              "generation"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        "generation > 0"
+      ]
+    }
+  ],
+  "indexes": [
+    {
+      "name": "ix_app_catalog_events_admin_generation",
+      "table": "app_admin_catalog_events",
+      "columns": [
+        "admin_user_id",
+        "generation"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_catalog_events_admin_tombstone",
+      "table": "app_admin_catalog_events",
+      "columns": [
+        "admin_user_id",
+        "event_kind",
+        "delete_after",
+        "generation"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_device_sync_admin_seen",
+      "table": "app_device_admin_sync_state",
+      "columns": [
+        "admin_user_id",
+        "last_seen_at"
+      ],
+      "unique": false
+    },
+    {
+      "name": "ix_app_device_event_acks_event",
+      "table": "app_device_catalog_event_acks",
+      "columns": [
+        "event_id",
+        "admin_user_id",
+        "generation"
+      ],
+      "unique": false
+    }
+  ],
+  "triggers": [
+    {
+      "name": "trg_app_catalog_event_generation_guard",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "catalog state row exists for NEW.admin_user_id",
+        "NEW.generation = current_generation + 1"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_event_advance_generation",
+      "table": "app_admin_catalog_events",
+      "timing": "AFTER INSERT",
+      "assertions": [
+        "advance matching app_admin_catalog_state.current_generation to NEW.generation",
+        "set updated_at = NEW.created_at"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_events_no_update",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE UPDATE",
+      "assertions": [
+        "abort all updates; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_events_no_delete",
+      "table": "app_admin_catalog_events",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort all deletes; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_ack_validate",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "event matches event_id/admin_user_id/generation",
+        "event_kind is tombstone",
+        "acked_at >= delete_after",
+        "device sync state applied_generation >= ACK generation"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_acks_no_update",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE UPDATE",
+      "assertions": [
+        "abort all updates; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_event_acks_no_delete",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort all deletes; append-only"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_generation_guard_insert",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE INSERT",
+      "assertions": [
+        "admin catalog state exists",
+        "NEW.applied_generation <= current_generation"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_generation_guard_update",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE OF applied_generation, admin_user_id",
+      "assertions": [
+        "admin catalog state exists for NEW.admin_user_id",
+        "NEW.applied_generation <= current_generation"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_state_generation_guard",
+      "table": "app_admin_catalog_state",
+      "timing": "BEFORE UPDATE OF current_generation",
+      "assertions": [
+        "NEW.current_generation = OLD.current_generation + 1"
+      ]
+    },
+    {
+      "name": "trg_app_catalog_state_no_delete",
+      "table": "app_admin_catalog_state",
+      "timing": "BEFORE DELETE",
+      "assertions": [
+        "abort state deletion"
+      ]
+    },
+    {
+      "name": "trg_app_device_sync_no_generation_rollback",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE OF applied_generation",
+      "assertions": [
+        "NEW.applied_generation >= OLD.applied_generation"
+      ]
+    }
+  ],
+  "planned_003_triggers": [
+    {
+      "name": "trg_app_device_sync_snapshot_hash_conflict",
+      "table": "app_device_admin_sync_state",
+      "timing": "BEFORE UPDATE",
+      "marker": "APP_SNAPSHOT_HASH_CONFLICT",
+      "condition": "same device/admin and same applied_generation but different snapshot_hash",
+      "status": "not_present_in_candidate"
+    },
+    {
+      "name": "trg_app_device_event_ack_hash_conflict",
+      "table": "app_device_catalog_event_acks",
+      "timing": "BEFORE INSERT",
+      "marker": "ACK_RESULT_HASH_CONFLICT",
+      "condition": "existing same device_id/event_id but admin_user_id or generation or result_hash differs",
+      "status": "not_present_in_candidate"
+    }
+  ],
+  "business_dependencies": {
+    "get_groups_v2": {
+      "tables": [
+        {
+          "name": "app_entitlements",
+          "role": "device entitlement proof and expiry state",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "card_id",
+            "device_id",
+            "status",
+            "expires_at",
+            "purge_at",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_cards",
+          "role": "entitlement/card validity join",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_free_grants",
+          "role": "free-grant admin scope",
+          "columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        },
+        {
+          "name": "app_groups",
+          "role": "visible groups; SELECT * used in result-building",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "name",
+            "mode",
+            "enabled",
+            "sort",
+            "created_at"
+          ],
+          "note": "SELECT * means full deployed row shape must be separately inspected"
+        },
+        {
+          "name": "app_group_members",
+          "role": "assigned group device membership",
+          "columns": [
+            "group_id",
+            "device_id"
+          ]
+        },
+        {
+          "name": "admin_app_perms",
+          "role": "free group enabled gate",
+          "columns": [
+            "admin_user_id",
+            "free_group_enabled"
+          ]
+        },
+        {
+          "name": "app_card_group_mappings",
+          "role": "optional CARD-group mapping path; table absence marks card_groups_error",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status"
+          ],
+          "optional": true
+        },
+        {
+          "name": "app_group_sources",
+          "role": "group source association",
+          "columns": [
+            "group_id",
+            "source_id"
+          ]
+        },
+        {
+          "name": "subscription_sources",
+          "role": "source visibility and source name",
+          "columns": [
+            "id",
+            "name",
+            "enabled"
+          ]
+        },
+        {
+          "name": "node_records",
+          "role": "group node snapshot",
+          "columns": [
+            "id",
+            "source_id",
+            "name",
+            "protocol",
+            "server",
+            "port",
+            "uri",
+            "tier",
+            "enabled"
+          ]
+        },
+        {
+          "name": "source_approvals",
+          "role": "node source approval filter",
+          "columns": [
+            "source_id",
+            "status"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "tombstone/event lookup"
+        },
+        {
+          "name": "app_device_admin_sync_state",
+          "role": "device applied-generation join"
+        },
+        {
+          "name": "app_device_catalog_event_acks",
+          "role": "ACK exclusion join"
+        }
+      ],
+      "external_dependencies": [
+        "verifyEntToken cryptographic verifier and its configured secret/key source"
+      ],
+      "known_gate_gap": "A readiness must precede readAppCatalogGenerations; GET V2 currently calls it during snapshot flow and it batch-inserts missing state rows"
+    },
+    "device_ack": {
+      "tables": [
+        {
+          "name": "app_entitlements",
+          "role": "device-to-admin authorization lookup",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "device_id",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_free_grants",
+          "role": "additional authorized admin scopes",
+          "columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "current generation lookup; initialized before lookup"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "event scope/type/generation/deadline verification",
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "event_kind",
+            "delete_after"
+          ]
+        },
+        {
+          "name": "app_device_admin_sync_state",
+          "role": "applied generation proof",
+          "columns": [
+            "device_id",
+            "admin_user_id",
+            "applied_generation",
+            "snapshot_hash",
+            "last_applied_at",
+            "last_seen_at"
+          ]
+        },
+        {
+          "name": "app_device_catalog_event_acks",
+          "role": "ACK insert",
+          "columns": [
+            "device_id",
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "acked_at",
+            "result_hash"
+          ]
+        }
+      ],
+      "external_dependencies": [
+        "verifyEntToken cryptographic verifier and its configured secret/key source"
+      ],
+      "known_gate_gap": "B readiness absent and readAppCatalogGenerations writes state rows before ACK batch"
+    },
+    "owner_transfer": {
+      "tables": [
+        {
+          "name": "app_cards",
+          "role": "card owner/status CAS",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_users",
+          "role": "target active check and actor role/status check",
+          "columns": [
+            "id",
+            "status",
+            "role"
+          ]
+        },
+        {
+          "name": "user_sessions",
+          "role": "super-admin session validation",
+          "columns": [
+            "id",
+            "user_id",
+            "acting_as_user_id",
+            "revoked_at",
+            "expires_at"
+          ]
+        },
+        {
+          "name": "app_entitlements",
+          "role": "card entitlements snapshot and owner update",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "device_id",
+            "starts_at",
+            "expires_at",
+            "purge_at",
+            "status"
+          ]
+        },
+        {
+          "name": "app_groups",
+          "role": "mapping ownership/mode join; full old/new group snapshots not currently read",
+          "columns": [
+            "id",
+            "admin_user_id",
+            "mode"
+          ]
+        },
+        {
+          "name": "app_card_group_mappings",
+          "role": "active mappings snapshot and revoke",
+          "columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status",
+            "removed_at",
+            "updated_at"
+          ]
+        },
+        {
+          "name": "app_card_group_mapping_history",
+          "role": "append mapping history",
+          "columns": [
+            "event_id",
+            "admin_user_id",
+            "card_id",
+            "group_id",
+            "action",
+            "actor_user_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "created_at"
+          ]
+        },
+        {
+          "name": "app_admin_catalog_state",
+          "role": "old-owner state init; target-owner state not currently refreshed"
+        },
+        {
+          "name": "app_admin_catalog_events",
+          "role": "old-owner mapping-related group refresh; new-owner full catalog refresh absent"
+        },
+        {
+          "name": "app_card_owner_transfer_requests",
+          "role": "idempotency receipt",
+          "columns": [
+            "actor_user_id",
+            "idempotency_key",
+            "card_id",
+            "target_admin_id",
+            "payload_sha256",
+            "response_json",
+            "created_at"
+          ]
+        },
+        {
+          "name": "admin_audit_events",
+          "role": "audit append",
+          "columns": [
+            "actor_user_id",
+            "effective_user_id",
+            "action",
+            "target_type",
+            "target_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "result",
+            "reason",
+            "detail"
+          ]
+        }
+      ],
+      "external_dependencies": [],
+      "known_gate_gap": "adapter checks table names only; does not validate columns/indexes/FKs/triggers; no old/new complete app_groups snapshots; SQL plan uses 10+8E+5M anonymous bind expansion"
+    }
+  },
+  "readiness": {
+    "query_only": true,
+    "introspection": [
+      "sqlite_master",
+      "PRAGMA table_info",
+      "PRAGMA index_list",
+      "PRAGMA index_info",
+      "PRAGMA foreign_key_list"
+    ],
+    "no_write_before_gate": true,
+    "no_permanent_true_cache": true,
+    "failures": {
+      "schema_mismatch": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_NOT_READY"
+      },
+      "inspection_error": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_CHECK_UNAVAILABLE"
+      }
+    },
+    "trigger_validation": "compare name, tbl_name, timing/event, UPDATE OF columns and reviewed canonical SQL token digest; digest intentionally unset until reviewed SQL exists",
+    "no_auto_ddl": true
+  },
+  "verification_gaps": [
+    "Candidate 003 migration absent; planned H2/H3 triggers are design-only.",
+    "Business table columns are extracted from SQL usage, not proven against live D1 or a complete canonical CREATE TABLE source for every existing table.",
+    "app_groups SELECT * means deployed row contract remains to be captured.",
+    "No SQLite, Miniflare, workerd or D1 runtime validation was performed.",
+    "APP result_hash cross-process stability is unproven.",
+    "Evidence metadata records provenance but does not validate current database.",
+    "Historical Staging snapshot does not establish current Staging or production schema.",
+    "node_sync_logs current presence of three candidate-required columns remains unknown and blocks readiness claims.",
+    "Direct .prepare() literal extraction is not full SQL AST analysis.",
+    "No fresh target D1 introspection, SQLite, Miniflare or workerd validation was performed."
+  ],
+  "source_manifest": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.1.json",
+    "blob_sha": "ddcc850a93360148718866d3ed99dbc50790bfac"
+  },
+  "evidence_model": {
+    "version": "0.2",
+    "rules": {
+      "USER_SUPPLIED_HISTORICAL_SCHEMA_SNAPSHOT": "Evidence only for the stated historical snapshot time and environment.",
+      "LEGACY_WORKER_STATIC_FIELD_HINT": "Non-authoritative legacy code-derived hint; never complete schema or migration-success proof.",
+      "CANDIDATE_MIGRATION_DDL": "Evidence of intended candidate schema only; never proof of application.",
+      "CANDIDATE_WORKER_SQL_SOURCE": "Evidence of candidate code usage only; not proof of deployed code.",
+      "RUNTIME_SCHEMA_INTROSPECTION": "Only fresh read-only introspection against an explicitly named target environment may establish current schema presence.",
+      "UNKNOWN_NO_SCHEMA_EVIDENCE": "No sufficient evidence; readiness must fail closed."
+    },
+    "precedence": [
+      "USER_CURRENT_EXPLICIT_TARGET_EVIDENCE",
+      "FRESH_TARGET_RUNTIME_SCHEMA_INTROSPECTION",
+      "CANDIDATE_MIGRATION_DDL_FOR_EXPECTED_SHAPE",
+      "USER_SUPPLIED_HISTORICAL_SCHEMA_SNAPSHOT",
+      "LEGACY_WORKER_STATIC_FIELD_HINT",
+      "UNKNOWN"
+    ],
+    "conflict_policy": "Preserve conflicting sources with environment/time; never silently merge; unresolved conflicts fail closed.",
+    "freshness_policy": {
+      "historical_snapshot_is_never_current": true,
+      "runtime_evidence_requires_target_and_observed_at": true,
+      "stale_or_unscoped_runtime_evidence": "UNKNOWN"
+    },
+    "no_inference_rules": [
+      "Table existence does not prove columns, types, defaults, PK/unique/FK, indexes or trigger semantics.",
+      "Candidate CREATE TABLE does not prove migration applied.",
+      "Legacy ALTER attempt does not prove success.",
+      "Historical snapshot does not prove current Staging or production.",
+      "SELECT * requires complete current row shape.",
+      "Mock/SQLite CI does not prove D1 schema or Cloudflare runtime."
+    ]
+  },
+  "evidence_sources": [
+    {
+      "id": "SRC-HIST-STAGING-2026-11-28",
+      "class": "USER_SUPPLIED_HISTORICAL_SCHEMA_SNAPSHOT",
+      "path": "docs/backend/StarJump_V2.5_starjump-staging_D1结构基准快照_2026-11-28.md",
+      "blob_sha": "49f6aebccdf65c6222b3de14c4e69eb22e169b4f",
+      "ref": "main",
+      "environment": "starjump-staging",
+      "observed_at": "2026-11-28",
+      "scope": "sqlite_master CREATE TABLE snapshot",
+      "authority": "historical-only",
+      "limitations": [
+        "Not live/current schema introspection",
+        "Not production evidence"
+      ]
+    },
+    {
+      "id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+      "class": "LEGACY_WORKER_STATIC_FIELD_HINT",
+      "path": "docs/release/V2.5.0_RC1_Worker数据库表字段静态清单_2026-11-28.json",
+      "blob_sha": "68454271c38c66e1360e4cd97ce222c85824b89f",
+      "ref": "main",
+      "observed_at": "2026-11-28",
+      "scope": "legacy Worker DDL and referenced-field hints",
+      "authority": "non-authoritative-corroborative-only",
+      "limitations": [
+        "Older Worker source",
+        "Not complete schema",
+        "Legacy ALTER targets do not prove successful migration"
+      ]
+    },
+    {
+      "id": "SRC-WORKER-49",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js",
+      "blob_sha": "5d766c2d9c4901aa894839a6645096f1bd6de9b8",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-AUTH-ADAPTER-49",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-auth-adapter.mjs",
+      "blob_sha": "58a1a8e6fc85f96b8aa35847946127d08b5c2320",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-CARD-GROUP-ADAPTER-66",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-d1-adapter.mjs",
+      "blob_sha": "847b442bcd4ee9596de5e65f3f6449dd47120127",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-CARD-GROUP-PLAN-66",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-group-admin-sql-plan.mjs",
+      "blob_sha": "6f1a046ffc6fe9995407c3f3a56248e5581dcfd2",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-CARD-OWNER-ADAPTER-66",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-d1-adapter.mjs",
+      "blob_sha": "66c28fbb07abf9f9c6867f09e1dfd1719860b870",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-CARD-OWNER-PLAN-66",
+      "class": "CANDIDATE_WORKER_SQL_SOURCE",
+      "path": "backend/worker/V2.5-DEV-B1-APP-PROTOCOL-66/card-owner-transfer-sql-plan.mjs",
+      "blob_sha": "c44bba356e4f4f41aed4ab167f590b583c33a511",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate implementation evidence only",
+      "limitations": [
+        "Not proof of deployed code",
+        "SQL literal extraction is not full AST",
+        "Dynamic/unqualified SQL coverage may be incomplete"
+      ]
+    },
+    {
+      "id": "SRC-MIG-APP-GROUP-SYNC-001",
+      "class": "CANDIDATE_MIGRATION_DDL",
+      "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-001.sql",
+      "blob_sha": "5d3e810e6710d5a29999b04919782c3cc329286c",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate DDL definition only",
+      "limitations": [
+        "Not evidence migration applied to D1",
+        "No runtime introspection performed"
+      ]
+    },
+    {
+      "id": "SRC-MIG-APP-GROUP-SYNC-002",
+      "class": "CANDIDATE_MIGRATION_DDL",
+      "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql",
+      "blob_sha": "6fd62f714d28aa867a55d98aa3f44a57b13db23e",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate DDL definition only",
+      "limitations": [
+        "Not evidence migration applied to D1",
+        "No runtime introspection performed"
+      ]
+    },
+    {
+      "id": "SRC-MIG-APP-CARD-GROUP-MAPPING-001",
+      "class": "CANDIDATE_MIGRATION_DDL",
+      "path": "tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql",
+      "blob_sha": "1a1ce1a24e72021730cf5faf47f5dabe879aac3b",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate DDL definition only",
+      "limitations": [
+        "Not evidence migration applied to D1",
+        "No runtime introspection performed"
+      ]
+    },
+    {
+      "id": "SRC-MIG-APP-CARD-OWNER-TRANSFER-001",
+      "class": "CANDIDATE_MIGRATION_DDL",
+      "path": "tools/database_migrations/candidate_migrations/APP-CARD-OWNER-TRANSFER-001.sql",
+      "blob_sha": "1f137060299de621948aa1995bd5fe9560933c61",
+      "ref": "feature/starjump-worker-dynamic-groups-ab",
+      "source_commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+      "authority": "candidate DDL definition only",
+      "limitations": [
+        "Not evidence migration applied to D1",
+        "No runtime introspection performed"
+      ]
+    },
+    {
+      "id": "SRC-MANIFEST-V0.1",
+      "class": "PREVIOUS_CANDIDATE_MANIFEST",
+      "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.1.json",
+      "blob_sha": "ddcc850a93360148718866d3ed99dbc50790bfac",
+      "ref": "main",
+      "authority": "superseded draft input",
+      "limitations": [
+        "No provenance registry",
+        "Not runtime schema proof"
+      ]
+    }
+  ],
+  "candidate_source_inventory": {
+    "branch": "feature/starjump-worker-dynamic-groups-ab",
+    "commit": "69e6d87861c065d03075be92b98b7bd32f7e8679",
+    "worker_sql_literal_scan": {
+      "direct_prepare_string_literals": 434,
+      "files": [
+        "SRC-WORKER-49",
+        "SRC-AUTH-ADAPTER-49",
+        "SRC-CARD-GROUP-ADAPTER-66",
+        "SRC-CARD-GROUP-PLAN-66",
+        "SRC-CARD-OWNER-ADAPTER-66",
+        "SRC-CARD-OWNER-PLAN-66"
+      ],
+      "method": "Static extraction of direct .prepare() string literals plus table/column/SELECT-star mapping.",
+      "complete_ast": false,
+      "dynamic_sql_coverage": "partial",
+      "app_groups_select_star_occurrences": 12,
+      "per_file_literal_counts": {
+        "SRC-WORKER-49": 404,
+        "SRC-AUTH-ADAPTER-49": 2,
+        "SRC-CARD-GROUP-ADAPTER-66": 1,
+        "SRC-CARD-GROUP-PLAN-66": 7,
+        "SRC-CARD-OWNER-ADAPTER-66": 7,
+        "SRC-CARD-OWNER-PLAN-66": 13
+      }
+    },
+    "candidate_migrations": [
+      {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-001",
+        "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-001.sql",
+        "blob_sha": "5d3e810e6710d5a29999b04919782c3cc329286c",
+        "tables": [
+          "app_group_sync_state",
+          "app_group_sync_items"
+        ],
+        "indexes": [
+          "ux_app_group_sync_items_tombstone",
+          "ix_app_group_sync_items_pending",
+          "ix_app_group_sync_items_group",
+          "ix_app_group_sync_state_admin"
+        ],
+        "triggers": []
+      },
+      {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-002",
+        "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-002.sql",
+        "blob_sha": "6fd62f714d28aa867a55d98aa3f44a57b13db23e",
+        "tables": [
+          "app_admin_catalog_state",
+          "app_admin_catalog_events",
+          "app_device_admin_sync_state",
+          "app_device_catalog_event_acks"
+        ],
+        "indexes": [
+          "ix_app_catalog_events_admin_generation",
+          "ix_app_catalog_events_admin_tombstone",
+          "ix_app_device_sync_admin_seen",
+          "ix_app_device_event_acks_event"
+        ],
+        "triggers": [
+          "trg_app_catalog_event_generation_guard",
+          "trg_app_catalog_event_advance_generation",
+          "trg_app_catalog_events_no_update",
+          "trg_app_catalog_events_no_delete",
+          "trg_app_device_event_ack_validate",
+          "trg_app_device_event_acks_no_update",
+          "trg_app_device_event_acks_no_delete",
+          "trg_app_device_sync_generation_guard_insert",
+          "trg_app_device_sync_generation_guard_update",
+          "trg_app_catalog_state_generation_guard",
+          "trg_app_catalog_state_no_delete",
+          "trg_app_device_sync_no_generation_rollback"
+        ]
+      },
+      {
+        "source_id": "SRC-MIG-APP-CARD-GROUP-MAPPING-001",
+        "path": "tools/database_migrations/candidate_migrations/APP-CARD-GROUP-MAPPING-001.sql",
+        "blob_sha": "1a1ce1a24e72021730cf5faf47f5dabe879aac3b",
+        "tables": [
+          "app_card_group_mappings",
+          "app_card_group_mapping_history",
+          "app_card_group_admin_requests"
+        ],
+        "indexes": [
+          "ix_card_group_mappings_admin_card_status",
+          "ix_card_group_mappings_group_status",
+          "ix_card_group_history_admin_card_created",
+          "ix_card_group_history_admin_group_created",
+          "ix_card_group_admin_requests_created"
+        ],
+        "triggers": [
+          "app_card_group_history_owner_insert",
+          "app_card_group_history_no_update",
+          "app_card_group_history_no_delete",
+          "app_card_group_mapping_owner_insert",
+          "app_card_group_mapping_owner_update",
+          "app_card_group_mapping_card_delete_guard",
+          "app_card_group_mapping_group_delete_guard",
+          "app_cards_owner_transfer_guard",
+          "app_groups_owner_transfer_guard",
+          "app_groups_card_mode_guard"
+        ]
+      },
+      {
+        "source_id": "SRC-MIG-APP-CARD-OWNER-TRANSFER-001",
+        "path": "tools/database_migrations/candidate_migrations/APP-CARD-OWNER-TRANSFER-001.sql",
+        "blob_sha": "1f137060299de621948aa1995bd5fe9560933c61",
+        "tables": [
+          "app_card_owner_transfer_requests"
+        ],
+        "indexes": [
+          "ix_card_owner_transfer_requests_card_created"
+        ],
+        "triggers": []
+      }
+    ],
+    "direct_current_worker_referenced_candidate_only_tables": [
+      "app_admin_catalog_state",
+      "app_admin_catalog_events",
+      "app_device_admin_sync_state",
+      "app_device_catalog_event_acks",
+      "app_card_group_mappings",
+      "app_card_group_mapping_history",
+      "app_card_group_admin_requests",
+      "app_card_owner_transfer_requests"
+    ],
+    "sync001_tables_not_found_in_current_worker_direct_sql": [
+      "app_group_sync_state",
+      "app_group_sync_items"
+    ]
+  },
+  "table_evidence": [
+    {
+      "table_name": "admin_app_perms",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "free group enabled gate",
+          "optional": false,
+          "declared_required_columns": [
+            "admin_user_id",
+            "free_group_enabled"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "admin_user_id",
+        "free_group_enabled"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "admin_user_id",
+          "links_enabled",
+          "max_links",
+          "free_group_enabled",
+          "updated_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "admin_user_id",
+          "links_enabled",
+          "max_links",
+          "free_group_enabled",
+          "updated_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "admin_user_id",
+          "free_group_enabled"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "admin_audit_events",
+      "capability_roles": [
+        {
+          "capability": "owner_transfer",
+          "role": "audit append",
+          "optional": false,
+          "declared_required_columns": [
+            "actor_user_id",
+            "effective_user_id",
+            "action",
+            "target_type",
+            "target_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "result",
+            "reason",
+            "detail"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "actor_user_id",
+        "effective_user_id",
+        "action",
+        "target_type",
+        "target_id",
+        "request_id",
+        "before_json",
+        "after_json",
+        "result",
+        "reason",
+        "detail"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "actor_user_id",
+          "effective_user_id",
+          "action",
+          "target_type",
+          "target_id",
+          "request_id",
+          "before_json",
+          "after_json",
+          "result",
+          "reason",
+          "detail",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "actor_user_id",
+          "effective_user_id",
+          "action",
+          "target_type",
+          "target_id",
+          "request_id",
+          "before_json",
+          "after_json",
+          "result",
+          "reason",
+          "detail"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "actor_user_id",
+          "effective_user_id",
+          "action",
+          "target_type",
+          "target_id",
+          "request_id",
+          "before_json",
+          "after_json",
+          "result",
+          "reason",
+          "detail"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_admin_catalog_events",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "tombstone/event lookup",
+          "optional": false,
+          "declared_required_columns": []
+        },
+        {
+          "capability": "device_ack",
+          "role": "event scope/type/generation/deadline verification",
+          "optional": false,
+          "declared_required_columns": [
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "event_kind",
+            "delete_after"
+          ]
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "old-owner mapping-related group refresh; new-owner full catalog refresh absent",
+          "optional": false,
+          "declared_required_columns": []
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "event_id",
+        "admin_user_id",
+        "generation",
+        "event_kind",
+        "delete_after"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-002",
+        "columns": [
+          "event_id",
+          "admin_user_id",
+          "generation",
+          "event_kind",
+          "resource_type",
+          "group_id",
+          "node_id",
+          "payload_json",
+          "content_hash",
+          "created_at",
+          "delete_after"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "event_id",
+          "admin_user_id",
+          "generation",
+          "event_kind",
+          "delete_after"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_admin_catalog_state",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "generation read; currently initialized via INSERT in readAppCatalogGenerations",
+          "optional": false,
+          "declared_required_columns": []
+        },
+        {
+          "capability": "device_ack",
+          "role": "current generation lookup; initialized before lookup",
+          "optional": false,
+          "declared_required_columns": []
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "old-owner state init; target-owner state not currently refreshed",
+          "optional": false,
+          "declared_required_columns": []
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-002",
+        "columns": [
+          "admin_user_id",
+          "current_generation",
+          "updated_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      }
+    },
+    {
+      "table_name": "app_card_group_admin_requests",
+      "capability_roles": [],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-CARD-GROUP-MAPPING-001",
+        "columns": [
+          "admin_user_id",
+          "idempotency_key",
+          "payload_sha256",
+          "response_json",
+          "created_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      }
+    },
+    {
+      "table_name": "app_card_group_mapping_history",
+      "capability_roles": [
+        {
+          "capability": "owner_transfer",
+          "role": "append mapping history",
+          "optional": false,
+          "declared_required_columns": [
+            "event_id",
+            "admin_user_id",
+            "card_id",
+            "group_id",
+            "action",
+            "actor_user_id",
+            "request_id",
+            "before_json",
+            "after_json",
+            "created_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "event_id",
+        "admin_user_id",
+        "card_id",
+        "group_id",
+        "action",
+        "actor_user_id",
+        "request_id",
+        "before_json",
+        "after_json",
+        "created_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-CARD-GROUP-MAPPING-001",
+        "columns": [
+          "event_id",
+          "admin_user_id",
+          "card_id",
+          "group_id",
+          "action",
+          "actor_user_id",
+          "request_id",
+          "before_json",
+          "after_json",
+          "created_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "event_id",
+          "admin_user_id",
+          "card_id",
+          "group_id",
+          "action",
+          "actor_user_id",
+          "request_id",
+          "before_json",
+          "after_json",
+          "created_at"
+        ],
+        "source_ids": [
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_card_group_mappings",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "optional CARD-group mapping path; table absence marks card_groups_error",
+          "optional": true,
+          "declared_required_columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status"
+          ]
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "active mappings snapshot and revoke",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "group_id",
+            "status",
+            "removed_at",
+            "updated_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "id",
+        "card_id",
+        "admin_user_id",
+        "group_id",
+        "status",
+        "removed_at",
+        "updated_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-CARD-GROUP-MAPPING-001",
+        "columns": [
+          "id",
+          "card_id",
+          "admin_user_id",
+          "group_id",
+          "status",
+          "created_at",
+          "updated_at",
+          "removed_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "card_id",
+          "admin_user_id",
+          "group_id",
+          "status",
+          "removed_at",
+          "updated_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_card_owner_transfer_requests",
+      "capability_roles": [
+        {
+          "capability": "owner_transfer",
+          "role": "idempotency receipt",
+          "optional": false,
+          "declared_required_columns": [
+            "actor_user_id",
+            "idempotency_key",
+            "card_id",
+            "target_admin_id",
+            "payload_sha256",
+            "response_json",
+            "created_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "actor_user_id",
+        "idempotency_key",
+        "card_id",
+        "target_admin_id",
+        "payload_sha256",
+        "response_json",
+        "created_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-CARD-OWNER-TRANSFER-001",
+        "columns": [
+          "actor_user_id",
+          "idempotency_key",
+          "card_id",
+          "target_admin_id",
+          "payload_sha256",
+          "response_json",
+          "created_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "actor_user_id",
+          "idempotency_key",
+          "card_id",
+          "target_admin_id",
+          "payload_sha256",
+          "response_json",
+          "created_at"
+        ],
+        "source_ids": [
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_cards",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "entitlement/card validity join",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "card owner/status CAS",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "status",
+            "manual_disabled",
+            "expires_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "admin_user_id",
+        "status",
+        "manual_disabled",
+        "expires_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "code",
+          "admin_user_id",
+          "days",
+          "status",
+          "inactive_reason",
+          "inactive_at",
+          "restored_at",
+          "manual_disabled",
+          "expires_at",
+          "activated_at",
+          "used_at",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "id",
+          "code",
+          "admin_user_id",
+          "days",
+          "status",
+          "inactive_reason",
+          "inactive_at",
+          "restored_at",
+          "manual_disabled",
+          "expires_at",
+          "activated_at",
+          "used_at",
+          "created_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "admin_user_id",
+          "status",
+          "manual_disabled",
+          "expires_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_device_admin_sync_state",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "device applied-generation join",
+          "optional": false,
+          "declared_required_columns": []
+        },
+        {
+          "capability": "device_ack",
+          "role": "applied generation proof",
+          "optional": false,
+          "declared_required_columns": [
+            "device_id",
+            "admin_user_id",
+            "applied_generation",
+            "snapshot_hash",
+            "last_applied_at",
+            "last_seen_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "device_id",
+        "admin_user_id",
+        "applied_generation",
+        "snapshot_hash",
+        "last_applied_at",
+        "last_seen_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-002",
+        "columns": [
+          "device_id",
+          "admin_user_id",
+          "applied_generation",
+          "snapshot_hash",
+          "last_applied_at",
+          "last_seen_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "device_id",
+          "admin_user_id",
+          "applied_generation",
+          "snapshot_hash",
+          "last_applied_at",
+          "last_seen_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_device_catalog_event_acks",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "ACK exclusion join",
+          "optional": false,
+          "declared_required_columns": []
+        },
+        {
+          "capability": "device_ack",
+          "role": "ACK insert",
+          "optional": false,
+          "declared_required_columns": [
+            "device_id",
+            "event_id",
+            "admin_user_id",
+            "generation",
+            "acked_at",
+            "result_hash"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": true,
+      "candidate_worker_required_columns": [
+        "device_id",
+        "event_id",
+        "admin_user_id",
+        "generation",
+        "acked_at",
+        "result_hash"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-002",
+        "columns": [
+          "device_id",
+          "event_id",
+          "admin_user_id",
+          "generation",
+          "acked_at",
+          "result_hash"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "device_id",
+          "event_id",
+          "admin_user_id",
+          "generation",
+          "acked_at",
+          "result_hash"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      }
+    },
+    {
+      "table_name": "app_entitlements",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "device entitlement proof and expiry state",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "card_id",
+            "device_id",
+            "status",
+            "expires_at",
+            "purge_at",
+            "created_at"
+          ]
+        },
+        {
+          "capability": "device_ack",
+          "role": "device-to-admin authorization lookup",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "device_id",
+            "created_at"
+          ]
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "card entitlements snapshot and owner update",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "card_id",
+            "admin_user_id",
+            "device_id",
+            "starts_at",
+            "expires_at",
+            "purge_at",
+            "status"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "admin_user_id",
+        "card_id",
+        "device_id",
+        "status",
+        "expires_at",
+        "purge_at",
+        "created_at",
+        "starts_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "admin_user_id",
+          "device_id",
+          "card_id",
+          "starts_at",
+          "expires_at",
+          "purge_at",
+          "status",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "id",
+          "admin_user_id",
+          "device_id",
+          "card_id",
+          "starts_at",
+          "expires_at",
+          "purge_at",
+          "status",
+          "created_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "admin_user_id",
+          "card_id",
+          "device_id",
+          "status",
+          "expires_at",
+          "purge_at",
+          "created_at",
+          "starts_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_free_grants",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "free-grant admin scope",
+          "optional": false,
+          "declared_required_columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        },
+        {
+          "capability": "device_ack",
+          "role": "additional authorized admin scopes",
+          "optional": false,
+          "declared_required_columns": [
+            "device_id",
+            "admin_user_id"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "device_id",
+        "admin_user_id"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "device_id",
+          "admin_user_id",
+          "granted_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "device_id",
+          "admin_user_id",
+          "granted_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "device_id",
+          "admin_user_id"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_group_members",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "assigned group device membership",
+          "optional": false,
+          "declared_required_columns": [
+            "group_id",
+            "device_id"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "group_id",
+        "device_id"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "group_id",
+          "device_id"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "group_id",
+          "device_id"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "group_id",
+          "device_id"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_group_sources",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "group source association",
+          "optional": false,
+          "declared_required_columns": [
+            "group_id",
+            "source_id"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "group_id",
+        "source_id"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "group_id",
+          "source_id"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "group_id",
+          "source_id"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "group_id",
+          "source_id"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_group_sync_items",
+      "capability_roles": [],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-001",
+        "columns": [
+          "device_id",
+          "admin_user_id",
+          "resource_key",
+          "resource_type",
+          "group_id",
+          "node_id",
+          "content_hash",
+          "generation",
+          "state",
+          "tombstone_id",
+          "created_at",
+          "delete_after",
+          "acknowledged_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      }
+    },
+    {
+      "table_name": "app_group_sync_state",
+      "capability_roles": [],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "candidate_migration": {
+        "source_id": "SRC-MIG-APP-GROUP-SYNC-001",
+        "columns": [
+          "device_id",
+          "admin_user_id",
+          "generation",
+          "acked_generation",
+          "snapshot_hash",
+          "last_synced_at",
+          "last_ack_at"
+        ],
+        "complete_candidate_create_table_definition": true,
+        "applied_to_any_d1": false
+      }
+    },
+    {
+      "table_name": "app_groups",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "visible groups; SELECT * used in result-building",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "name",
+            "mode",
+            "enabled",
+            "sort",
+            "created_at"
+          ]
+        },
+        {
+          "capability": "owner_transfer",
+          "role": "mapping ownership/mode join; full old/new group snapshots not currently read",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "admin_user_id",
+            "mode"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "admin_user_id",
+        "name",
+        "mode",
+        "enabled",
+        "sort",
+        "created_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "admin_user_id",
+          "name",
+          "mode",
+          "sort",
+          "enabled",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "A_SOURCE_DDL",
+        "columns": [
+          "id",
+          "admin_user_id",
+          "name",
+          "mode",
+          "sort",
+          "enabled",
+          "created_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "admin_user_id",
+          "name",
+          "mode",
+          "enabled",
+          "sort",
+          "created_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-GROUP-PLAN-66",
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "app_users",
+      "capability_roles": [
+        {
+          "capability": "owner_transfer",
+          "role": "target active check and actor role/status check",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "status",
+            "role"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "status",
+        "role"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "username",
+          "display_name",
+          "password_hash",
+          "role",
+          "status",
+          "failed_login_count",
+          "locked_until",
+          "created_at",
+          "updated_at",
+          "last_login_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "id",
+          "username",
+          "password_hash",
+          "role",
+          "status",
+          "display_name",
+          "created_at",
+          "updated_at",
+          "failed_login_count",
+          "locked_until",
+          "last_login_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "status",
+          "role"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-OWNER-ADAPTER-66",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "node_records",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "group node snapshot",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "source_id",
+            "name",
+            "protocol",
+            "server",
+            "port",
+            "uri",
+            "tier",
+            "enabled"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "source_id",
+        "name",
+        "protocol",
+        "server",
+        "port",
+        "uri",
+        "tier",
+        "enabled"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "source_id",
+          "source_name",
+          "name",
+          "protocol",
+          "server",
+          "port",
+          "uri",
+          "fingerprint",
+          "tier",
+          "enabled",
+          "last_seen",
+          "created_at",
+          "updated_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "id",
+          "source_id",
+          "source_name",
+          "fingerprint",
+          "name",
+          "protocol",
+          "server",
+          "port",
+          "tier",
+          "enabled",
+          "uri",
+          "last_seen",
+          "created_at",
+          "updated_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "source_id",
+          "name",
+          "protocol",
+          "server",
+          "port",
+          "uri",
+          "tier",
+          "enabled"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "node_sync_logs",
+      "capability_roles": [],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": null,
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "BLOCK_CAPABILITIES_REQUIRING_NODE_SYNC_LOGS_UNTIL_CURRENT_COLUMN_PRESENCE_IS_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "source_id",
+          "source_name",
+          "status",
+          "total_nodes",
+          "added_nodes",
+          "updated_nodes",
+          "error_message",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_AND_LEGACY_ALTER_ONLY",
+        "columns": [
+          "trigger_kind",
+          "duration_ms",
+          "missing_nodes"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "trigger_kind",
+          "duration_ms",
+          "missing_nodes"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "references": [
+          {
+            "line": 1586,
+            "role": "INSERT_COLUMNS",
+            "columns": [
+              "trigger_kind",
+              "duration_ms",
+              "missing_nodes"
+            ]
+          },
+          {
+            "line": 7188,
+            "role": "SELECT_COLUMNS_SYNC_LOGS_ROUTE",
+            "columns": [
+              "trigger_kind",
+              "duration_ms",
+              "missing_nodes"
+            ]
+          },
+          {
+            "line": 7492,
+            "role": "SELECT_COLUMNS_ADMIN_SYNC_LOGS_WITH_SOURCE_FILTER",
+            "columns": [
+              "trigger_kind",
+              "duration_ms",
+              "missing_nodes"
+            ]
+          },
+          {
+            "line": 7497,
+            "role": "SELECT_COLUMNS_ADMIN_SYNC_LOGS_WITHOUT_SOURCE_FILTER",
+            "columns": [
+              "trigger_kind",
+              "duration_ms",
+              "missing_nodes"
+            ]
+          }
+        ],
+        "completeness": "direct_worker_sql_usage_static_scan",
+        "source_attribution": "Worker.js node_sync_logs INSERT and SELECT statements only; excludes sync_tasks.trigger_kind, local missing_nodes variables and table-name inventory entries."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [
+          "trigger_kind",
+          "duration_ms",
+          "missing_nodes"
+        ],
+        "historical_columns": [
+          "id",
+          "source_id",
+          "source_name",
+          "status",
+          "total_nodes",
+          "added_nodes",
+          "updated_nodes",
+          "error_message",
+          "created_at"
+        ],
+        "legacy_alter_hint_columns": [
+          "trigger_kind",
+          "duration_ms",
+          "missing_nodes"
+        ],
+        "interpretation": "Historical snapshot lacks all three candidate-required columns; legacy inventory lists them only as ALTER targets and does not prove successful migration."
+      }
+    },
+    {
+      "table_name": "source_approvals",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "node source approval filter",
+          "optional": false,
+          "declared_required_columns": [
+            "source_id",
+            "status"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "source_id",
+        "status"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "source_id",
+          "status",
+          "requested_by",
+          "reviewed_by",
+          "reviewed_at",
+          "reason",
+          "created_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "source_id",
+          "status",
+          "requested_by",
+          "reviewed_by",
+          "reason",
+          "created_at",
+          "reviewed_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "source_id",
+          "status"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "subscription_sources",
+      "capability_roles": [
+        {
+          "capability": "get_groups_v2",
+          "role": "source visibility and source name",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "name",
+            "enabled"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "name",
+        "enabled"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "name",
+          "url",
+          "tier",
+          "enabled",
+          "priority",
+          "remark",
+          "created_at",
+          "updated_at"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "id",
+          "name",
+          "url",
+          "priority",
+          "enabled",
+          "tier",
+          "remark",
+          "created_at",
+          "updated_at"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    },
+    {
+      "table_name": "user_sessions",
+      "capability_roles": [
+        {
+          "capability": "owner_transfer",
+          "role": "super-admin session validation",
+          "optional": false,
+          "declared_required_columns": [
+            "id",
+            "user_id",
+            "acting_as_user_id",
+            "revoked_at",
+            "expires_at"
+          ]
+        }
+      ],
+      "candidate_worker_directly_referenced": false,
+      "candidate_worker_required_columns": [
+        "id",
+        "user_id",
+        "acting_as_user_id",
+        "revoked_at",
+        "expires_at"
+      ],
+      "current_runtime_schema_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness_policy": "FAIL_CLOSED_UNTIL_CURRENT_TARGET_SCHEMA_IS_READ_ONLY_VERIFIED",
+      "historical_snapshot": {
+        "source_id": "SRC-HIST-STAGING-2026-11-28",
+        "environment": "starjump-staging",
+        "snapshot_date": "2026-11-28",
+        "columns": [
+          "id",
+          "user_id",
+          "token_hash",
+          "acting_as_user_id",
+          "scope_id",
+          "created_at",
+          "expires_at",
+          "revoked_at",
+          "last_seen_at",
+          "user_agent"
+        ],
+        "complete_create_table_definition_in_snapshot": true,
+        "current_runtime_proof": false
+      },
+      "legacy_worker_inventory_hint": {
+        "source_id": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+        "evidence": "B_WORKER_SQL_FIELD_REFERENCES",
+        "columns": [
+          "id",
+          "user_id",
+          "acting_as_user_id",
+          "scope_id",
+          "token_hash",
+          "expires_at",
+          "revoked_at",
+          "last_seen_at",
+          "user_agent"
+        ],
+        "complete_schema": false
+      },
+      "candidate_sql_contract": {
+        "required_columns": [
+          "id",
+          "user_id",
+          "acting_as_user_id",
+          "revoked_at",
+          "expires_at"
+        ],
+        "source_ids": [
+          "SRC-WORKER-49",
+          "SRC-CARD-OWNER-PLAN-66"
+        ],
+        "completeness": "partial_static_usage_contract_not_full_schema",
+        "source_attribution": "Exact source files containing SQL table clauses (FROM/JOIN/UPDATE/INTO/DELETE FROM) for this table; not per-column AST attribution."
+      },
+      "historical_diff": {
+        "candidate_required_columns_missing_from_historical_snapshot": [],
+        "interpretation": "no_missing_required_column_in_this_historical_snapshot"
+      }
+    }
+  ],
+  "capability_evidence": {
+    "A_catalog_v2": {
+      "status": "CANDIDATE_SCHEMA_DEFINED_RUNTIME_UNKNOWN",
+      "required_evidence": [
+        "Fresh target table/column/index/FK/trigger introspection",
+        "Business dependency table columns",
+        "Complete current app_groups row shape"
+      ],
+      "known_blockers": [
+        "Readiness gate absent before readAppCatalogGenerations state initialization",
+        "node_sync_logs historical three-column discrepancy; current schema unknown"
+      ]
+    },
+    "B_device_ack_h2_h3": {
+      "status": "BLOCKED_003_MISSING",
+      "required_evidence": [
+        "A_catalog_v2 ready",
+        "003 H2/H3 guards present and behavior verified"
+      ],
+      "known_blockers": [
+        "003 migration absent",
+        "H2 same-generation snapshot hash conflict guard absent",
+        "H3 result hash conflict guard absent",
+        "APP result_hash cross-process stability unproven"
+      ]
+    },
+    "C_card_owner_transfer": {
+      "status": "BLOCKED_INCOMPLETE",
+      "required_evidence": [
+        "A_catalog_v2 ready",
+        "Complete owner-transfer business table schema",
+        "Old/new admin full group snapshot CAS",
+        "Fixed 16 JSON snapshot binds",
+        "Same-batch bidirectional catalog events"
+      ],
+      "known_blockers": [
+        "Adapter checks table names only",
+        "Plan remains 10+8E+5M anonymous bind expansion",
+        "Old/new complete groups snapshots and bidirectional refresh absent"
+      ]
+    }
+  },
+  "readiness_evidence_contract": {
+    "read_only_only": true,
+    "required_before_any_state_init_or_business_batch": true,
+    "no_auto_ddl": true,
+    "no_auto_migration": true,
+    "target_identity_required": [
+      "database_label",
+      "environment",
+      "nonsecret_target_id_or_fingerprint",
+      "observed_at",
+      "schema_snapshot_sha256"
+    ],
+    "introspection_required": [
+      "sqlite_master",
+      "PRAGMA table_info",
+      "PRAGMA index_list",
+      "PRAGMA index_info",
+      "PRAGMA foreign_key_list"
+    ],
+    "verify_objects": [
+      "tables",
+      "columns_and_types",
+      "not_null_and_defaults",
+      "primary_keys",
+      "unique_constraints",
+      "foreign_keys",
+      "indexes_and_order",
+      "trigger_name_table_timing_event_update_of_and_reviewed_sql_digest"
+    ],
+    "failure_mapping": {
+      "schema_mismatch": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_NOT_READY"
+      },
+      "inspection_error": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_CHECK_UNAVAILABLE"
+      },
+      "unknown_or_stale_evidence": {
+        "http": 503,
+        "code": "APP_CATALOG_SCHEMA_NOT_READY"
+      }
+    },
+    "table_presence_only_is_insufficient": true,
+    "historical_and_candidate_sources_cannot_satisfy_runtime_gate": true
+  },
+  "known_schema_conflicts": [
+    {
+      "table": "node_sync_logs",
+      "columns": [
+        "trigger_kind",
+        "duration_ms",
+        "missing_nodes"
+      ],
+      "historical_snapshot_source": "SRC-HIST-STAGING-2026-11-28",
+      "legacy_hint_source": "SRC-LEGACY-WORKER-INVENTORY-2026-11-28",
+      "candidate_usage_source": "SRC-WORKER-49",
+      "historical_status": "MISSING_FROM_2026_11_28_SNAPSHOT",
+      "legacy_status": "ALTER_TARGET_HINT_ONLY",
+      "candidate_status": "REQUIRED_BY_CANDIDATE",
+      "current_runtime_status": "UNKNOWN_NOT_INTROSPECTED",
+      "readiness": "BLOCKED_FAIL_CLOSED",
+      "resolution_requirement": "Fresh read-only schema evidence from explicitly named target database; do not infer or add DDL."
+    }
+  ],
+  "supersedes": {
+    "path": "tools/database_migrations/candidate_migrations/APP-GROUP-SYNC-schema-manifest-v0.2.json",
+    "blob_sha": "8f486a7785341925ca2721dfaf5a155ab1edd2d8",
+    "reason": "Independent negative review corrected over-broad per-table source attribution and node_sync_logs line references; v0.2 preserved unchanged."
+  },
+  "review_corrections": [
+    {
+      "id": "REV-725-01",
+      "finding": "v0.2 assigned all six Worker/adapter source IDs to nearly every candidate SQL table, overstating per-table provenance.",
+      "severity": "MEDIUM",
+      "correction": "v0.2.1 narrows source_ids to source files containing SQL table clauses; it explicitly states this is table-level attribution, not per-column AST proof."
+    },
+    {
+      "id": "REV-725-02",
+      "finding": "v0.2 node_sync_logs references were selected by matching any trigger_kind/duration_ms/missing_nodes token, which incorrectly included sync_tasks.trigger_kind, a local missing_nodes variable and a table inventory entry.",
+      "severity": "HIGH",
+      "correction": "v0.2.1 records only the node_sync_logs INSERT and three SELECT-column locations at Worker.js lines 1586, 7188, 7492 and 7497."
+    }
+  ],
+  "negative_review": {
+    "reviewed_at": "2026-11-30",
+    "result": "CORRECTED_IN_V0_2_1_DRAFT",
+    "migration_table_closure": {
+      "migration_table_count": 10,
+      "unique_migration_tables": [
+        "app_admin_catalog_events",
+        "app_admin_catalog_state",
+        "app_card_group_admin_requests",
+        "app_card_group_mapping_history",
+        "app_card_group_mappings",
+        "app_card_owner_transfer_requests",
+        "app_device_admin_sync_state",
+        "app_device_catalog_event_acks",
+        "app_group_sync_items",
+        "app_group_sync_state"
+      ],
+      "migration_tables_missing_from_table_evidence": [],
+      "source_ids_missing_from_registry": []
+    },
+    "source_registry_closed": true,
+    "node_sync_logs_references_exact": true,
+    "select_star_policy": "app_groups SELECT * remains current-runtime-unknown; historical 7-column row shape is not runtime evidence.",
+    "dynamic_sql_policy": "Static SQL literal extraction remains partial; unresolved dynamic SQL/unqualified column references remain UNKNOWN and fail closed."
+  }
+}
