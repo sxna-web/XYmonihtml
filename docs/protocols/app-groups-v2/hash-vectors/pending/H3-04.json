@@ -1,0 +1,19 @@
+{
+  "vector_id": "H3-04",
+  "hash_kind": "H3",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "event_id": "event_004",
+    "generation": 11,
+    "resource_type": "node",
+    "group_id": "group_a",
+    "node_id": "node_a",
+    "outcome": "deleted"
+  },
+  "notes": [
+    "进程重启/WorkManager 重排后读取持久化 outcome/hash，禁止重新计算覆盖。"
+  ]
+}
