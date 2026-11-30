@@ -673,3 +673,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 当前Worker候选HEAD：516f979e79bf7f9043dd2dba2f40d9959b5cd4af。Run #36/#37仅测试断言文本不匹配SQLite trigger实际错误，修正后Run #38通过。
 - **下一步唯一首要任务仍为第771批H1 canonical JSON/JCS实施契约与双端独立测试入口设计。** 不得直接使用stableJson/JSON.stringify伪造golden hash；必须明确domain/version、字段白名单、数组排序、JCS数字/字符串/Unicode/null/缺失语义，再建立APP/Worker逐字节golden测试。H1未冻结前不写Room、不H2 ACK、不H3 cleanup。
 - 真实D1 default-deny；上述均为候选Worker与Node内置SQLite/D1 API形状适配器CI，不代表Cloudflare D1/workerd或生产验证。
+
+
+### 第770批追加SQLite D1-shape验收
+
+- Worker候选HEAD最新为`516f979e79bf7f9043dd2dba2f40d9959b5cd4af`。
+- Run #38 `46452717230` / Job `141967271155` SUCCESS：15 adapter、173 handler integration、5 SQLite-backed ACK compatibility tests全通过。
+- SQLite D1-shape测试直接使用候选DDL验证MAX_SAFE_INTEGER最后一代、下一代拒绝，以及D1 batch中资源变更/overflow event原子回滚。测试文件Blob `59183b5442439374854dd0835b822146a2e9aa1e`。
+- 第770批报告、会话和总进度已补记Run #38；主验收仍为Run #34/#321。
