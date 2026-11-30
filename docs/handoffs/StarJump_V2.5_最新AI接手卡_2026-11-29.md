@@ -1697,3 +1697,6 @@
 - 本批只读审查/设计；未改业务源码/DDL/API/test/workflow；未执行SQL/测试/Miniflare；未连接真实D1；未改Secrets/bindings；未cherry-pick/merge/部署。
 - 开发进度更新commit：`103822e2e300267fefd45f8106487cf17e047795`。
 - **第718批：**JSON CAS逐占位符/绑定数量审计；migration 003 trigger草案和SQLite fixture设计；四竞态补丁剩余边界；main最小移植清单。Batch77 default-deny不变。
+
+- 第717批报告最终修订 commit：`8bc3d7ed3fc8ded67e08d2f3e91c5bafaef9308f`；最终报告blob：`a0cf980b89f37088ee2c8e5a5992c8780f5efc8a`。
+- 第717批开发进度本轮最后更新 commit：`151c0ea3d96931ad19e13eb9b366c9b3346c63a9`。
