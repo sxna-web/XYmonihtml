@@ -88,6 +88,7 @@ jobs:
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParser.kt" \
+             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlanner.kt" \
              "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt" \
@@ -98,6 +99,7 @@ jobs:
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogV2Test.kt" \
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpRemoteNodeParserTest.kt" \
+             "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
           cp "$OVERLAY/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpSnapshotApplyPlannerTest.kt" \
              "$PROJECT/app/src/test/java/io/nekohasekai/sagernet/starjump/"
           mkdir -p "$PROJECT/dev-a2-tests"
