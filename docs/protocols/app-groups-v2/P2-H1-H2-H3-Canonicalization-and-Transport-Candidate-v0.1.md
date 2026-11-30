@@ -557,3 +557,15 @@ H3扫描必须用raw projection绕过TypeConverter，严格验证完整ChainBean
 ### 16.3 Room v10实证字段
 
 pending/outbox实体与DAO的精确字段、缺失字段和非CAS更新方法见第747批报告。schema11仍是候选，不执行migration。
+
+
+## 17. 第748批补充｜跨进程SelectionCoordinator与Room v11候选字段
+
+第748批报告：docs/audits/StarJump_APP_DEV-A2第748批跨进程SelectionCoordinator推荐方案与Room11最小迁移草案_2026-11-30.md。
+
+- 推荐跨进程FileLock + 每进程Mutex；所有selection写入口通过Coordinator，双键在PublicDatabase事务中原子写入；H3持锁覆盖选择快照、同一Room事务中的Chain scan/preflight/delete/outbox commit。
+- 不采用进程内Mutex作为唯一门禁；Manifest已确认: bg多进程。
+- H3 scan/preflight/delete/outbox不得跨Room事务拆分。
+- Room v11候选pending字段：pendingReasonsJson、attemptCount、lastAttemptAt、nextAttemptAt、lastErrorClass、rowVersion；outbox字段：canonicalBytes(nullable for legacy rows)、nextAttemptAt、ackConfirmedAt、lastErrorClass、rowVersion。outbox已有attempts/lastAttemptAt，不重复添加。
+- 历史outbox缺canonicalBytes时标记blocked_legacy_payload，不得从JSON猜测重建。
+- 本节仅设计；未实现FileLock/Coordinator或Room migration，H3仍BLOCKED / NOT FROZEN。
