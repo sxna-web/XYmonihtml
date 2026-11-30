@@ -1,0 +1,19 @@
+{
+  "vector_id": "H3-01",
+  "hash_kind": "H3",
+  "status": "pending_cross_implementation",
+  "canonicalization_version": null,
+  "input": {
+    "device_id": "device_12345678",
+    "admin_user_id": "admin_26",
+    "event_id": "event_001",
+    "generation": 8,
+    "resource_type": "group",
+    "group_id": "group_a",
+    "node_id": null,
+    "outcome": "deleted"
+  },
+  "notes": [
+    "精确 group tombstone 清理完成；只清远端映射归属资源，保留手动/共享资源。"
+  ]
+}
