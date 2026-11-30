@@ -721,3 +721,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - **不可越级：**APP API/Planner尚未调用H1 canonicalizer，Worker.js尚未调用H1模块；无完整Groups snapshot -> Planner -> Room原子应用 -> H2 receipt/outbox -> ACK链。H1-01..05仍pending；H1整体NOT FROZEN；H2不启动；H3 cleanup BLOCKED。
 - **下一步唯一首要任务：第773批**，补齐H1-01..05双端golden bytes及MAX_SAFE合法上界、port null/边界、FREE、NFD/NFC、percent-encoded URI、unknown fields测试；逐字节一致后再比较SHA。完成所有向量和调用链审计前不冻结H1、不写Room、不创建H2 receipt、不ACK、不cleanup。
 - 永久安全边界：真实D1 default-deny；不执行生产SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不merge/cherry-pick。用户无需下载/上传文件。
+
+
+### 第772批最终归档索引补充
+
+- 报告最终补充commit：`63d09923205699e4f9c80b1afd6da294218d985f`；H1实施契约最终补充commit：`46d48442842c13d9aa6318c18bf2157840edc8b8`。
+- 主分支Schema/fixture Run #47 `46463465755`、Run #48 `46463642396`均SUCCESS。
+- 下一批仍为第773批：H1-01..05双端golden bytes及剩余边界测试；所有H1向量和业务调用链审计完成前不冻结H1、不写Room、不生成H2 receipt/ACK、不做H3 cleanup。
