@@ -42,3 +42,12 @@
 - schema10确认proxy_entities.chainBean为BLOB、type=8；ChainBean/AbstractBean完整格式与KryoConverter吞错缺陷详见第747批报告。
 - 第747批报告：docs/audits/StarJump_APP_DEV-A2第747批多进程选择竞态Chain严格解码与Room10字段实证审计_2026-11-30.md。
 - H3继续BLOCKED / NOT FROZEN；未修改业务代码或Room migration。
+
+
+## 第750批H1/H2/H3冻结证据状态
+
+- P1 StarJumpApi没有Groups V2/ACK调用；StarJumpCatalogV2仅是严格parser，没有canonicalizer/JCS/SHA生成。
+- Room v10 hash字段只是预留，尚无H1/H2/H3业务调用链。
+- Worker GET V2不生成snapshot_hash；ACK只校验64位hex，不重新计算摘要；H2同代异hash可覆盖，H3异hash可能静默忽略。
+- H1/H2/H3固定向量13项全部pending，无golden bytes/SHA，无双端verified证据。
+- 第750批报告：docs/audits/StarJump_APP_DEV-A2第750批H1H2H3双端冻结证据与P1实现缺口审计_2026-11-30.md。P2继续BLOCKED / NOT FROZEN。
