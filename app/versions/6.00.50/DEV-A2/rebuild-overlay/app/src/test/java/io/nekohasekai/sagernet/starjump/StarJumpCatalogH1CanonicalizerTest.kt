@@ -159,6 +159,14 @@ class StarJumpCatalogH1CanonicalizerTest {
                 catalog(groups = listOf(group(nodes = listOf(node(), node()))))
             )
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            StarJumpCatalogH1Canonicalizer.canonicalize(
+                catalog(groups = listOf(
+                    group(id = "group_free_1", mode = "free", free = true),
+                    group(id = "group_free_2", mode = "free", free = true)
+                ))
+            )
+        }
     }
 
     @Test
