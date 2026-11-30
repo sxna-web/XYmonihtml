@@ -39,7 +39,7 @@ internal object StarJumpCatalogPreflight {
      * admins and FREE-grant admins. Its admin_user_ids field is the active-admin list.
      * Require those independent response views to close over exactly the returned catalogs.
      */
-    private fun validateMetadataScope(snapshot: StarJumpCatalogV2) {
+    private fun validateMetadataScope(snapshot: StarJumpCatalogV2, credentialAdminIds: Set<String>) {
         val catalogIds = snapshot.catalogs.map { it.adminUserId }
         val catalogSet = catalogIds.toSet()
         require(catalogIds.size == catalogSet.size) {
@@ -50,6 +50,13 @@ internal object StarJumpCatalogPreflight {
         val active = metadata.activeAdminUserIds
         val expired = metadata.expiredAdminUserIds
         val free = metadata.freeAdminUserIds
+        require(credentialAdminIds.all { Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }) {
+            "STARJUMP_PREFLIGHT_CREDENTIAL_ADMIN_IDS_INVALID"
+        }
+        require((active + expired).all { it in credentialAdminIds }) {
+            "STARJUMP_PREFLIGHT_ENTITLEMENT_ADMIN_NOT_BACKED_BY_LOCAL_CREDENTIAL"
+        }
+
         fun validateList(label: String, ids: List<String>) {
             require(ids.size == ids.toSet().size &&
                 ids.all { Regex("^[A-Za-z0-9_-]{1,80}$").matches(it) }) {
@@ -93,11 +100,12 @@ internal object StarJumpCatalogPreflight {
     fun prepare(
         snapshot: StarJumpCatalogV2,
         deviceId: String,
-        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership
+        existing: StarJumpSnapshotApplyPlanner.ExistingRemoteOwnership,
+        credentialAdminIds: Set<String>
     ): StarJumpPreparedSnapshot {
         require(snapshot.applicable) { "STARJUMP_PREFLIGHT_INCOMPLETE_SNAPSHOT" }
         require(snapshot.catalogs.isNotEmpty()) { "STARJUMP_PREFLIGHT_EMPTY_ADMIN_SCOPE" }
-        validateMetadataScope(snapshot)
+        validateMetadataScope(snapshot, credentialAdminIds)
 
         val adminIds = snapshot.catalogs.map { it.adminUserId }.toSet()
         val plan = StarJumpSnapshotApplyPlanner.build(
