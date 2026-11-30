@@ -313,3 +313,14 @@ Worker候选ACK handler将H2_RECEIPT_HASH_CONFLICT、H3_ACK_RESULT_HASH_CONFLICT
 - APP API/parser/Planner/H1/Room源码与Worker49 Worker.js均已读取；body transport存在，但H1业务调用链、Room原子快照、ACK业务调用者仍缺失。
 - 本批没有运行新测试，没有修改APP/Worker业务源码、Room migration、DDL、workflow，没有连接真实D1、读取Secrets、部署或merge。
 - 本报告状态仍为DESIGN_ONLY；H1 profile仍CANDIDATE / NOT FROZEN；H3 cleanup仍BLOCKED。
+
+
+## 7. 第775批实施前置核对补充（2026-12-01）
+
+- Worker验证语义进一步核实：Worker校验的是设备当前仍保留的全部entitlement rows，不仅是active状态；因此APP strict token read必须把所有本地保留的token（包括expired/revoked proof rows）完整发送，不能只筛选active。
+- strict读取必须全有或全无：DAO异常、任一解密失败、非法admin ID/token、重复token、token长度超过200、token总数超过100时返回失败和空列表；不得把失败降级为tokens=[]。
+- Worker metadata scope闭包规则已明确：metadata.admin_user_ids等于active_admin_user_ids；active与expired管理员必须由本地保留credential admin IDs支持；active/expired/free管理员集合并集必须精确等于catalog admin集合。FREE-only设备可在无CARD token且读取无错误时用tokens=[]，但free admin仍必须由Worker响应的free grant metadata闭包。
+- APP候选新增StarJumpCatalogSyncCoordinator/StarJumpCatalogPreflight，提供API fetch → strict credentials → metadata scope → Planner → Plan-bound per-admin H1 → PreparedSnapshot的纯预检入口；没有Room写入、ACK或cleanup。
+- 第775批CI Run #152（46522995181）执行86项测试，其中9项失败，根因不是新增业务逻辑断言，而是workflow调整时遗漏原有JDK21 Socket反射延迟化、V2Ray fallback logging保护及VMess/VLESS纯Kotlin parser补丁；根因堆栈为UtilsKt.<clinit>中的NoSuchMethodException: java.net.Socket.getFileDescriptor$()。本轮测试结果不得标记为PASS。
+- 已在候选workflow恢复三个既有兼容脚本执行，并增加Coordinator JUnit报告与source ZIP内容断言；修复提交13bdf6b2122263b60575dc401a786a81a1d0795b，Run #153正在验证。
+- Worker H3 mock/DDL一致性修复已通过Worker Auth49 Run #76（46520776119 / Job 142208629180）与Lifecycle Schema Run #328（46520776000 / Job 142208629426）；SQLite DDL H2/H3 conflict guard测试5/5，handler replay/mixed batch测试已按H3_ACK_RESULT_HASH_CONFLICT 409及batch rollback预期更新。
