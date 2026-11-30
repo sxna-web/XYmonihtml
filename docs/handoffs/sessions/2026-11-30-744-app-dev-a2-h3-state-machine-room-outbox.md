@@ -16,7 +16,7 @@
 - 更新P2候选协议第13节，加入状态机、node/group preflight、DAO职责、Room事务、DataStore竞态、持久化字段、WorkManager恢复和24项对抗测试矩阵。
 - 更新协议README入口。
 - 新建第744批审计报告。
-- 尚未更新总进度和最新AI接手卡（待本会话归档步骤完成）。
+- 已追加总进度与最新AI接手卡；后续执行read-back核验。
 
 ## 关键决定保持不变
 - group tombstone整组fail-closed，不做部分删除。
