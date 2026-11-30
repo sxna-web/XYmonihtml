@@ -107,3 +107,14 @@ Batch77真实D1 default-deny；不连接D1、不执行SQL/PRAGMA/DDL/DML；不�
 1. 将CARD admin/history与sync route的字段、索引、唯一约束、FK、trigger要求整理成Matrix v0.1.3草案，保留v0.1.2原件。
 2. 对照candidate migrations逐项检查覆盖情况，标明仅候选DDL、缺失和runtime UNKNOWN。
 3. 继续只读；不实现readiness、不连接D1、不执行迁移。DEV-A2未上传时，客户端行为继续标UNKNOWN。
+
+
+## 第734批续接｜APP DEV-A2 源码恢复与重建（2026-11-30）
+
+- 第734批报告：`docs/audits/StarJump_APP_DEV-A2源码恢复路径与隔离重建入口核查_第734批_2026-11-30.md`
+- 第734批会话：`docs/handoffs/sessions/2026-11-30-734-app-dev-a2-source-recovery-bootstrap.md`
+- 原始 6.00.50 历史 Actions 工件已找回：run `46250684161` / artifact `15305393954`；SHA-256 `40f91b3731832441859f333fda075dac769318c0dba2a2ec7b3adc9be2121347`；ZIP integrity PASS。仅是原始基线提取工件。
+- DEV-A1 patch 可读：main 路径 `app/versions/6.00.50/DEV-A1/StarJump-6.00.50-DynamicGroups-AB-DEV-A1.patch`，blob `da8af5212b0f55e1756fa25179eece5bc474f65c`。
+- 隔离恢复分支：`recovery/starjump-dev-a2-rebuild-bootstrap`；workflow commit `a339c51b233cac218155538bc864e935dde8ab03`。尚无可核验 Actions run/artifact；不能称恢复成功。
+- 下一优先：取得 DEV-A1 recovery artifact，核验 apply 和六项 unittest；然后以 DEV-A1 为基线重新实施 DEV-A2，使用新版本 SHA，不复用历史 DEV-A2 SHA。
+- 仍保持：不修改 main APP 业务源码、不覆盖原始/DEV-A1；不连接真实 D1、不执行 SQL、不读取 Secrets、不部署、不 merge/cherry-pick。
