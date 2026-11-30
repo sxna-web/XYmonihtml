@@ -45,8 +45,8 @@ internal object StarJumpSnapshotApplyPlanner {
     private fun protocolMatches(protocol: String, uri: String): Boolean {
         val scheme = uri.substringBefore("://").lowercase()
         return when (protocol.lowercase()) {
-            "socks", "socks4", "socks4a", "socks5" ->
-                scheme in setOf("socks", "socks4", "socks4a", "socks5")
+            "socks" -> scheme in setOf("socks", "socks4", "socks4a", "socks5")
+            "socks4", "socks4a", "socks5" -> scheme == protocol.lowercase()
             "http", "https" -> scheme == protocol.lowercase()
             "vmess", "vless", "trojan", "trojan-go", "ss", "hysteria", "tuic", "anytls", "sn" ->
                 scheme == protocol.lowercase()
