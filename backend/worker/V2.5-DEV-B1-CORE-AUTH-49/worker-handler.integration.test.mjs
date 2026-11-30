@@ -189,7 +189,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
                 const key=`${args[0]}|${args[1]}`;
                 if(!eventAckRows.has(key)) eventAckRows.set(key,{device_id:args[0],event_id:args[1],admin_user_id:args[2],generation:args[3],result_hash:args[4]});
               }
-              if (sql.includes("INSERT INTO app_device_admin_sync_state")) { const key=`${args[0]}|${args[1]}`; const previous=deviceAdminSyncState.get(key); if(!previous || Number(args[2])>=Number(previous.applied_generation)) deviceAdminSyncState.set(key,{device_id:args[0],admin_user_id:args[1],applied_generation:Number(args[2]),snapshot_hash:args[3]}); }
+              if (sql.includes("INSERT INTO app_device_admin_sync_state")) { const key=`${args[0]}|${args[1]}`; const previous=deviceAdminSyncState.get(key); if(previous && Number(args[2])===Number(previous.applied_generation) && String(args[3])!==String(previous.snapshot_hash)) throw new Error("H2_RECEIPT_HASH_CONFLICT"); if(!previous || Number(args[2])>=Number(previous.applied_generation)) deviceAdminSyncState.set(key,{device_id:args[0],admin_user_id:args[1],applied_generation:Number(args[2]),snapshot_hash:args[3]}); }
               if (failAuditWrite && sql.includes("INSERT INTO admin_audit_events")) throw new Error("audit store unavailable");
               if (sql.includes("INSERT OR IGNORE INTO app_free_grants")) { const [deviceId,adminId]=args; const existed=appFreeGrants.some(row=>row.device_id===deviceId&&row.admin_user_id===adminId); if(!existed) appFreeGrants.push({device_id:deviceId,admin_user_id:adminId,created_at:"2099-01-01 00:00:00"}); return {meta:{changes:existed?0:1}}; }
               if (sql.includes("INSERT INTO rate_limits(bucket, count, updated_at)")) {
@@ -727,7 +727,7 @@ test("ACK uniqueness is device/event scoped and stores independent hashes per de
   assert.equal(db.eventAckRows.get("device87654321|evt-two-devices").result_hash,"b".repeat(64));
 });
 
-test("H2 current behavior overwrites snapshot_hash when the same generation is ACKed again",async()=>{
+test("H2 same-generation different snapshot hash is rejected with HTTP 409 and immutable receipt retained",async()=>{
   const db=mockDb({
     appFreeGrants:[{device_id:"device12345678",admin_user_id:"u1"}],
     catalogGenerations:[{admin_user_id:"u1",current_generation:4}],
@@ -735,12 +735,18 @@ test("H2 current behavior overwrites snapshot_hash when the same generation is A
   const path="/api/app/groups/ack?device_id=device12345678";
   const first=await call(db,{path,method:"POST",body:{schema_version:2,
     applied_generations:[{admin_user_id:"u1",generation:4,snapshot_hash:"a".repeat(64)}]}});
-  const replay=await call(db,{path,method:"POST",body:{schema_version:2,
+  const exactReplay=await call(db,{path,method:"POST",body:{schema_version:2,
+    applied_generations:[{admin_user_id:"u1",generation:4,snapshot_hash:"a".repeat(64)}]}});
+  const conflict=await call(db,{path,method:"POST",body:{schema_version:2,
     applied_generations:[{admin_user_id:"u1",generation:4,snapshot_hash:"b".repeat(64)}]}});
-  assert.equal(first.res.status,200);assert.equal(replay.res.status,200);
+  assert.equal(first.res.status,200);
+  assert.equal(exactReplay.res.status,200,"exact evidence replay must remain idempotent");
+  assert.equal(conflict.res.status,409);
+  assert.equal(conflict.json.code,"H2_RECEIPT_HASH_CONFLICT");
   assert.equal(db.deviceAdminSyncState.size,1);
   assert.equal(db.deviceAdminSyncState.get("device12345678|u1").applied_generation,4);
-  assert.equal(db.deviceAdminSyncState.get("device12345678|u1").snapshot_hash,"b".repeat(64));
+  assert.equal(db.deviceAdminSyncState.get("device12345678|u1").snapshot_hash,"a".repeat(64),
+    "conflicting evidence must never overwrite the original H2 receipt");
 });
 
 test("ACK rejects duplicate event_id entries in one request before submitting a batch",async()=>{
