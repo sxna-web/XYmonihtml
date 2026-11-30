@@ -22,7 +22,7 @@
 3. Room DAO新增指定device完整group/node map投影与@Transaction只读组合；没有新增Entity/column/index/migration，Room仍v11。
 4. 新增StarJumpRemoteOwnershipStore：DAO异常、外部device、无效身份、重复local ID、orphan node map均fail closed；合法空projection可通过；不按name/URI认领。
 5. Coordinator.prepare改为自己加载同device显式ownership；先验证deviceId，再strict credentials，再ownership，再Groups V2 fetch/preflight。
-6. 新增8项ownership store测试源码。
+6. 新增7项ownership store测试源码；Run #157实际执行7/7 PASS。
 
 ## 提交
 - DAO：4465fb11ae1111f3e0cabfc69327292c0e3c7ada
@@ -31,9 +31,9 @@
 - Ownership tests / 当前APP HEAD：8708871cb6cd62d7da1f7b5a761d8e13a46c1fd1
 
 ## CI状态
-- 最新Run #157：46525538238，当前归档时IN_PROGRESS，执行到Room schema generation；Kotlin tests/Release compile尚未完成。
-- Run #154/#155/#156被并发组cancel-in-progress取消；不可当作PASS或FAIL。
-- 下一步必须取得Run #157最终状态和新增JUnit XML，再决定是否继续。
+- 最新Run #157：46525538238，最终SUCCESS，Job 142225476001；新增7项ownership测试全部通过，93项JUnit总计0 failures/errors/skipped；Room/KSP schema、Release Kotlin compile、source/patch round-trip和Artifact upload均成功。
+- Run #154/#155/#156被并发组cancel-in-progress取消；不可当作PASS或FAIL。Run #157 candidate Artifact 15429302450已下载核验，外层SHA 54b3d52a0bcb3ce53cdf322c83b30bb7ed572e83333bb6fd55255b260deb0af8，内层源码SHA 74582567d38135d80031eb1fa6546f1167fd29334e9137443389b9da9889c170，PATCH SHA fa3c9f35b8977de13c9c09cd96d008400b69b9c2686745e10fb470ed3bd64cb5；Artifact仍非APK。
+- 下一步可进入Room原子应用独立设计，但不得直接写Room业务数据。
 
 ## 未完成
 - Room原子应用/H2 receipt同事务、commit后ACK；
