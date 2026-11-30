@@ -757,8 +757,8 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 
 - 报告：docs/audits/StarJump_APP_DEV-A2第774批APP同步协调器与Room事务接线实施设计_2026-12-01.md。
 - 会话：docs/handoffs/sessions/2026-12-01-774-app-sync-coordinator-room-transaction-design.md。
-- 报告commit：9fcd27822eda14f079be18c00fd04b90848f3768。
-- 会话commit：c1cd00fb31d2f731abdbdbf8f4c1f4784bfb8953。
+- 报告原始commit：9fcd27822eda14f079be18c00fd04b90848f3768；第二轮复核补充commit：65c392fd32aeaec362ac3233230cf6d3e3554bd2。
+- 会话原始commit：c1cd00fb31d2f731abdbdbf8f4c1f4784bfb8953；第二轮复核补充commit：dd276d55086b1d2e7788a496bd0054efc2ee3328。
 - 总进度commit：0bc19c6e9598800cf0d2ed537ab31fc1dcc90fdf。
 - 设计结论：先建立唯一Coordinator，严格读取entitlements→Groups V2 fetch/parse/completeness→显式ownership→Planner→Plan-bound per-admin H1→PreparedSnapshot；所有预检在Room事务外。未来Room单事务写local group/node、ownership maps、server tombstones与H2 receipt；commit后ACK。
 - 新风险：EntitlementStore.readAll()会把DAO错误转成空tokens、单token解密错误静默丢弃；同步前必须strict读取并fail closed。
@@ -783,3 +783,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 不把CI/SQLite/Node测试或源码Artifact描述为真实D1、生产Worker、真机、APK或端到端验收。
 - 不恢复五个固定槽位/静态订阅URL；不覆盖手动节点、其他来源或其他管理员数据。
 - 用户无需下载或重新上传已存在GitHub的源码Artifact。
+
+
+### 第774批第二轮核验补记（2026-12-01）
+
+- 报告已追加复核commit：65c392fd32aeaec362ac3233230cf6d3e3554bd2；会话最新补记commit：dd276d55086b1d2e7788a496bd0054efc2ee3328。
+- APP/Worker候选均已有POST body transport；Worker transport_version=1并拒绝query/body混用，旧query兼容仍保留。
+- EntitlementStore.readAll只返回本地active并静默丢解密失败项；Worker Groups V2要求覆盖设备所有entitlement rows，故第775批必须新增strict credential snapshot读取门禁，任何读取/解密不完整均整体失败。
+- H2 ACK replay可评估直接从admin_sync_state重复提交当前generation/H1；是否增加独立H2 outbox尚未冻结，不得直接新增Room v12表。H3 event outbox不得冒充H2 outbox。
+- APP ACK响应device_id/count核验仍缺；Worker候选409冲突guard与历史handler mock断言需对齐。
+- APP Run 46469036930 / Job 142025764769、Worker Run 46469026607 / Job 142025525108重新核验均SUCCESS；没有新增测试执行。
