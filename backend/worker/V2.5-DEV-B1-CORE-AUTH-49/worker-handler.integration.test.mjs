@@ -1509,13 +1509,18 @@ test("APP body transport requires numeric version 1 and rejects string versions"
   assert.equal(db.reads.length,0);
 });
 
-test("APP body transport rejects empty token sets",async()=>{
-  const db=mockDb();
+test("APP groups snapshot body supports FREE-only device without card tokens",async()=>{
+  const db=mockDb({
+    appFreeGrants:[{admin_user_id:"u1"}],
+    appGroups:[{id:"free-g1",admin_user_id:"u1",name:"Free",mode:"free",enabled:1}],
+    catalogGenerations:[{admin_user_id:"u1",current_generation:7}],
+  });
   const {res,json}=await call(db,{path:"/api/app/groups/snapshot",method:"POST",
     body:{transport_version:1,schema_version:2,device_id:"device12345678",tokens:[]}});
-  assert.equal(res.status,400);
-  assert.equal(json.code,"INVALID_ENTITLEMENT_TOKENS");
-  assert.equal(db.reads.length,0);
+  assert.equal(res.status,200,JSON.stringify(json));
+  assert.equal(json.data.snapshot_complete,true);
+  assert.equal(json.data.catalogs[0].admin_user_id,"u1");
+  assert.equal(json.data.catalogs[0].groups[0].id,"free-g1");
 });
 
 test("APP body transport rejects whitespace in device ID and tokens without normalization",async()=>{
