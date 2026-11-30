@@ -26,6 +26,10 @@ jobs:
         run: node --experimental-default-type=module --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js
       - name: Check adapter syntax
         run: node --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-auth-adapter.mjs
+      - name: Check and run H1 canonicalizer tests
+        run: |
+          node --check backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.mjs
+          node --test backend/worker/V2.5-DEV-B1-CORE-AUTH-49/app-groups-h1-canonicalizer.test.mjs
       - name: Run adapter mock tests
         run: node --test backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-auth-adapter.test.mjs
       - name: Run Worker handler integration tests
