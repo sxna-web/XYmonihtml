@@ -40,6 +40,17 @@
 - 缺源码路径、commit或测试证据时不得verified。
 - mock、文档样例、SQLite-only或手工hash不能替代真实APP↔Worker互操作。
 
+## 第773批｜H1-01..05双端Golden验证（2026-12-01）
+
+- H1-01..05均已完成APP与Worker独立canonicalizer的canonical bytes逐字节比较，再比较SHA-256；全部状态更新为`verified`，每项记录双端commit/source/test证据。
+- H1-01：457 bytes；SHA-256 `9b84b179f52e3f9f9935a64a3a798406787d5f8ba855cd82a3863c939736216f`。
+- H1-02：616 bytes；SHA-256 `048ac3abaac20ac72dc4445ec3262c3b27fe633c3b0b5ed1b693af0ef85b49ba`。
+- H1-03：488 bytes；SHA-256 `560bb5d3116e9e461d3b257a000fd3e9a6957b3e5cacdd959b50723d5fe39eef`。
+- H1-04：457 bytes；SHA-256 `e2128df7b42daf1b43daf00cd916de17f0d48cc8ceea46e623a3b3ba334c869a`。
+- H1-05：464 bytes；SHA-256 `8d3d429a4ce1157a2f343a9a8d37a6d242bc20baa2869af9c4f45729d820130f`。
+- APP Run #136 `46469036930`、Worker Run #75 `46469026607`、官方Schema/fixture Run #57 `46470051344`均SUCCESS。
+- H1-01..07全部verified不等于H1整体冻结；业务调用链、Room事务、H2 receipt/outbox、ACK、H3 cleanup及生产环境验证仍未完成。
+
 ## 安全边界
 
 不存放真实授权token、卡密、订阅URL、私钥或生产用户数据。fixture仅使用合成输入。
