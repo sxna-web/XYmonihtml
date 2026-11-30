@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://starjump.invalid/schemas/app-groups-v2/hash-vector.schema.json",
   "title": "StarJump APP Groups V2 H1/H3 cross-end hash vector",
   "type": "object",
   "additionalProperties": false,
@@ -9,14 +10,12 @@
       "pattern": "^(H1|H3)-[A-Z0-9][A-Z0-9._-]*$"
     },
     "hash_kind": {
-      "type": "string",
       "enum": [
         "H1",
         "H3"
       ]
     },
     "status": {
-      "type": "string",
       "enum": [
         "pending_cross_implementation",
         "verified"
@@ -30,8 +29,14 @@
       "minLength": 1
     },
     "input": {
-      "type": "object",
-      "description": "Exact semantic input fixture; preserve JSON types and omit no fields unless the eventual canonicalization contract says so."
+      "oneOf": [
+        {
+          "$ref": "#/$defs/h1Input"
+        },
+        {
+          "$ref": "#/$defs/h3Input"
+        }
+      ]
     },
     "expected_canonical_bytes_hex": {
       "type": "string",
@@ -44,45 +49,7 @@
     "evidence": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "implementation": {
-            "type": "string",
-            "enum": [
-              "APP",
-              "Worker"
-            ]
-          },
-          "commit_sha": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{40}$"
-          },
-          "source_path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "test_path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "test_name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "verified_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "implementation",
-          "commit_sha",
-          "source_path",
-          "test_path",
-          "test_name",
-          "verified_at"
-        ]
+        "$ref": "#/$defs/evidence"
       }
     },
     "notes": {
@@ -98,6 +65,36 @@
     "status",
     "canonicalization_version",
     "input"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "hash_kind": {
+          "const": "H1"
+        },
+        "vector_id": {
+          "pattern": "^H1-"
+        }
+      },
+      "required": [
+        "hash_kind",
+        "vector_id"
+      ]
+    },
+    {
+      "properties": {
+        "hash_kind": {
+          "const": "H3"
+        },
+        "vector_id": {
+          "pattern": "^H3-"
+        }
+      },
+      "required": [
+        "hash_kind",
+        "vector_id"
+      ]
+    }
   ],
   "allOf": [
     {
@@ -123,7 +120,6 @@
             "allOf": [
               {
                 "contains": {
-                  "type": "object",
                   "properties": {
                     "implementation": {
                       "const": "APP"
@@ -137,7 +133,6 @@
               },
               {
                 "contains": {
-                  "type": "object",
                   "properties": {
                     "implementation": {
                       "const": "Worker"
@@ -182,5 +177,286 @@
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,80}$"
+    },
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "port": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_name": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "name": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "server": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "uri": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "tier": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "required": [
+        "id",
+        "source_name",
+        "name",
+        "protocol",
+        "server",
+        "port",
+        "uri",
+        "tier"
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "admin_user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "public",
+            "card",
+            "assigned"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "free": {
+          "type": "boolean"
+        },
+        "card_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "entitlement_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "admin_user_id",
+        "name",
+        "mode",
+        "locked",
+        "free",
+        "card_ids",
+        "entitlement_ids",
+        "nodes"
+      ]
+    },
+    "h1Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "admin_user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        }
+      },
+      "required": [
+        "admin_user_id",
+        "generation",
+        "groups"
+      ]
+    },
+    "h3Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "admin_user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "resource_type": {
+          "enum": [
+            "group",
+            "node"
+          ]
+        },
+        "group_id": {
+          "$ref": "#/$defs/id"
+        },
+        "node_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "outcome": {
+          "enum": [
+            "deleted",
+            "superseded_by_newer_generation"
+          ]
+        }
+      },
+      "required": [
+        "device_id",
+        "admin_user_id",
+        "event_id",
+        "generation",
+        "resource_type",
+        "group_id",
+        "node_id",
+        "outcome"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resource_type": {
+                "const": "group"
+              }
+            },
+            "required": [
+              "resource_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "resource_type": {
+                "const": "node"
+              }
+            },
+            "required": [
+              "resource_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implementation": {
+          "enum": [
+            "APP",
+            "Worker"
+          ]
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "source_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "implementation",
+        "commit_sha",
+        "source_path",
+        "test_path",
+        "test_name",
+        "verified_at"
+      ]
+    }
+  }
 }
