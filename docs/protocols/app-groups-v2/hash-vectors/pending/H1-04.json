@@ -24,8 +24,8 @@
             "protocol": "vless",
             "server": "example.test",
             "port": 443,
-            "uri": "vless://node-a@example.test:443",
-            "tier": null
+            "uri": "vless://node-a@example.test:443#%E4%B8%9C%E4%BA%AC%E8%8A%82%E7%82%B9",
+            "tier": "free"
           }
         ]
       }
