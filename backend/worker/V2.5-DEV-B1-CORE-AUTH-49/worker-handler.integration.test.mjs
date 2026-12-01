@@ -7,7 +7,7 @@ const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"209
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
-function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaTables=[],
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
   const sessionRow={
@@ -39,6 +39,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               return null;
             },
             async all() {
+              if (sql.includes("FROM sqlite_master")) return {results:schemaTables.map(name=>({name}))};
               if (sql.includes("FROM admin_vip_activations")) {
                 if (activationFailure) throw new Error("activation store unavailable");
                 return {results:activations};
@@ -114,6 +115,23 @@ test("legacy ADMIN_TOKEN is rejected by schema-status and migrate endpoints",asy
     assert.equal(res.status,403,path);
     assert.equal(db.writes.length,0,path);
   }
+});
+
+test("schema-status never claims complete readiness from table-name presence alone",async()=>{
+  const required=[
+    "download_links","convert_links","admin_vip_cards","admin_vip_activations","app_cards","node_lifecycle",
+    "app_entitlements","rate_limits","app_links","admin_app_perms","app_groups","app_group_sources",
+    "app_group_members","app_free_grants","admin_share_codes","releases","announcements","app_card_events",
+  ];
+  const db=mockDb({role:"super_admin",schemaTables:required});
+  const {res,json}=await call(db,{path:"/api/super/schema-status",method:"GET",role:"super_admin"});
+  assert.equal(res.status,200);
+  assert.equal(json.data.table_presence_ready,true);
+  assert.equal(json.data.ready,false);
+  assert.equal(json.data.schema_complete,false);
+  assert.deepEqual(json.data.checked,["table_names"]);
+  assert.ok(json.data.not_checked.includes("columns"));
+  assert.equal(json.data.missing.length,0);
 });
 
 test("super-admin impersonation session is rejected by schema-status",async()=>{
