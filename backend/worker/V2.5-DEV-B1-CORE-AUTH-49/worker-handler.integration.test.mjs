@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./Worker.js";
 
-const now = "2026-11-27T12:00:00.000Z";
-const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2026-11-28T00:00:00Z"}];
-const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
-const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
+// Fixtures are relative to the real clock: the worker compares activation windows
+// against `new Date().toISOString()`, so hardcoded dates turn into time-bomb tests.
+const DAY = 86_400_000;
+const isoAt = (days) => new Date(Date.now() + days * DAY).toISOString();
+const sqliteAt = (days) => isoAt(days).slice(0, 19).replace("T", " ");
+const activeTrial = [{kind:"trial",starts_at:isoAt(-5),ends_at:isoAt(3)}];
+const expiredTrial = [{kind:"trial",starts_at:isoAt(-10),ends_at:isoAt(-5)}];
+const expiredFormal = [{kind:"formal",starts_at:isoAt(-40),ends_at:isoAt(-10)}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
@@ -82,11 +86,11 @@ test("Worker handler allows expired formal deletion only through owner and cutof
   assert.equal(res.status,200);assert.equal(json.ok,true);
   const del=businessWrites(db).find(x=>x.sql.startsWith("DELETE FROM app_groups"));
   assert.ok(del);assert.match(del.sql,/admin_user_id = \?/);assert.match(del.sql,/datetime\(created_at\) <= datetime\(\?\)/);
-  assert.deepEqual(del.args,["g1","u1","2026-11-01T00:00:00.000Z"]);
+  assert.deepEqual(del.args,["g1","u1",expiredFormal[0].ends_at]);
 });
 
 test("Worker handler rejects formal-expiry delete of post-cutoff resource",async()=>{
-  const db=mockDb({activations:expiredFormal,resource:{id:"g1",admin_user_id:"u1",created_at:"2026-11-10 00:00:00"}});
+  const db=mockDb({activations:expiredFormal,resource:{id:"g1",admin_user_id:"u1",created_at:sqliteAt(-2)}});
   const {res,json}=await call(db,{path:"/api/user/app-groups/g1",method:"DELETE"});
   assert.equal(res.status,403);assert.equal(json.code,"RESOURCE_AFTER_VIP_EXPIRY");assert.equal(businessWrites(db).length,0);
 });
