@@ -214,6 +214,31 @@ interface StarJumpDynamicCatalogDao {
     @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId AND adminUserId = :adminId AND status != 'acked' ORDER BY deleteAfter, eventId")
     fun pendingTombstones(deviceId: String, adminId: String): List<StarJumpPendingTombstoneEntity>
 
+    /** Counts and device-scoped cleanup used by the backup-restore self-heal. */
+    @Query("SELECT COUNT(*) FROM starjump_remote_group_map WHERE deviceId = :deviceId")
+    fun groupMapCount(deviceId: String): Int
+
+    @Query("SELECT COUNT(*) FROM starjump_remote_node_map WHERE deviceId = :deviceId")
+    fun nodeMapCount(deviceId: String): Int
+
+    @Query("SELECT COUNT(*) FROM starjump_admin_sync_state WHERE deviceId = :deviceId")
+    fun syncStateCount(deviceId: String): Int
+
+    @Query("SELECT COUNT(*) FROM starjump_pending_tombstones WHERE deviceId = :deviceId")
+    fun tombstoneCount(deviceId: String): Int
+
+    @Query("SELECT COUNT(*) FROM starjump_ack_outbox WHERE deviceId = :deviceId")
+    fun ackOutboxCount(deviceId: String): Int
+
+    @Query("DELETE FROM starjump_admin_sync_state WHERE deviceId = :deviceId")
+    fun deleteSyncStates(deviceId: String): Int
+
+    @Query("DELETE FROM starjump_pending_tombstones WHERE deviceId = :deviceId")
+    fun deleteTombstones(deviceId: String): Int
+
+    @Query("DELETE FROM starjump_ack_outbox WHERE deviceId = :deviceId")
+    fun deleteAckOutbox(deviceId: String): Int
+
     /** Every tombstone this device knows; booking cancels on resurrection and reopens on relapse. */
     @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId ORDER BY eventId")
     fun tombstonesForDevice(deviceId: String): List<StarJumpPendingTombstoneEntity>

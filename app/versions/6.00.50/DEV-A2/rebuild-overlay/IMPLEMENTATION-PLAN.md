@@ -80,7 +80,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新（`44c43fe`）、分组命名与节点排序/状态纯规则、H2 版本升级策略；FREE 领取、节点列表 UI、空占位组 UI 未实施 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新（`44c43fe`）、分组命名、节点排序/状态纯规则、H2 版本升级、备份自愈、FREE 领取；节点列表 UI、空占位组 UI 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
@@ -223,3 +223,15 @@ ACK 发送器等冻结。规则全文见 `docs/app/versions/6.00.50/APP_动态�
 本批代码：`StarJumpGroupNaming` + applier 接线、`StarJumpNodeRanking`（纯排序/状态）、`StarJumpH2ReceiptWriter`
 的 `preFreezeVersionUpgrade` + Room 覆盖路径；19 项新增单测（命名 5、节点 7、H2 2、applier 免费组等）。
 未落地：节点列表 UI（需 overlay `ConfigurationFragment`）、备份自愈、FREE 领取。
+
+### 第 767 批（`ai/room-apply`）：备份自愈 + FREE 领取（2026-12-01）
+
+用户拍板（22:40）：备份恢复 **B 自愈**、FREE 领取入口 **A 激活弹窗**。
+
+- `StarJumpSyncMetadataRecovery` + `StarJumpRoomCatalogSync.recoverRestoredProfile`：仅当「本设备远端映射为 0 且
+  存在同步元数据」时，在 commit 前清理本设备的 sync state / tombstone / outbox；不触碰代理、分组、规则、手动节点。
+  DAO 增加按设备计数与删除语句；事务内二次判定。
+- `StarJumpApi.freeGrant`：POST `/api/app/free-grant`（body `{code, device_id}`），按 Worker 候选契约解析
+  `admin_user_id/admin_name/already_granted`，错误码透传（`ADMIN_SHARE_CODE_NOT_FOUND`、`FREE_GROUP_DISABLED` 等）。
+- `ActivationActivity`：管理员弹窗新增「领取免费分组」，成功后 `ensurePeriodic` + `requestImmediate`。
+- 验证：本机桩编译 + JUnit **78 项**；CI 见会话记录。未做真机与真实 Worker 联调。

@@ -117,6 +117,59 @@ object StarJumpApi {
         }
     }
 
+    data class FreeGrantResult(
+        val ok: Boolean,
+        val adminUserId: String?,
+        val adminName: String?,
+        val alreadyGranted: Boolean,
+        val code: String?,
+        val error: String?
+    )
+
+    /**
+     * Claim this device's FREE grant for the administrator behind a share code.
+     *
+     * Contract (Worker candidate): POST `/api/app/free-grant` with `{code, device_id}`; the
+     * device id is the proof, no token is issued. Idempotent per device+admin; the Worker
+     * refuses when the administrator has closed FREE (`FREE_GROUP_DISABLED`).
+     */
+    fun freeGrant(base: String, code: String, deviceId: String): FreeGrantResult {
+        val normalized = code.trim().uppercase()
+        if (!Regex("^[A-Z0-9]{4,12}$").matches(normalized)) {
+            return FreeGrantResult(false, null, null, false, "FREE_GRANT_CODE_INVALID", "管理员编号格式不正确")
+        }
+        if (!Regex("^[A-Za-z0-9_-]{8,80}$").matches(deviceId)) {
+            return FreeGrantResult(false, null, null, false, "INVALID_DEVICE_ID", "设备标识无效")
+        }
+        return try {
+            val body = JSONObject().put("code", normalized).put("device_id", deviceId).toString()
+            val (status, text) = open("$base/api/app/free-grant", "POST", body)
+            val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+            if (status == 200 && json.optBoolean("ok")) {
+                val data = json.optJSONObject("data")
+                FreeGrantResult(
+                    ok = true,
+                    adminUserId = data?.optString("admin_user_id")?.takeIf { it.isNotBlank() && it != "null" },
+                    adminName = data?.optString("admin_name")?.takeIf { it.isNotBlank() && it != "null" },
+                    alreadyGranted = data?.optBoolean("already_granted") ?: false,
+                    code = null,
+                    error = null
+                )
+            } else {
+                FreeGrantResult(
+                    ok = false, adminUserId = null, adminName = null, alreadyGranted = false,
+                    code = json.optString("code").takeIf { it.isNotBlank() },
+                    error = json.optString("error", "领取免费分组失败")
+                )
+            }
+        } catch (e: Exception) {
+            FreeGrantResult(
+                false, null, null, false, null,
+                "网络错误：" + (e.message ?: "未知")
+            )
+        }
+    }
+
     /** Worker49 schema v2 snapshot via body credential transport v1. */
     fun groups(base: String, deviceId: String, tokens: List<String>): CatalogResult {
         return try {

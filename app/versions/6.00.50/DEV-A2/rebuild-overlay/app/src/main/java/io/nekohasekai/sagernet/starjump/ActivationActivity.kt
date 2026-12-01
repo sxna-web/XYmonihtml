@@ -135,8 +135,37 @@ class ActivationActivity : AppCompatActivity() {
                     }
                 }.start()
             }
+            .setNeutralButton("领取免费分组") { _, _ ->
+                val code = input.text.toString().trim().uppercase()
+                if (code.length < 4) {
+                    toast(getString(R.string.sj_admin_code_invalid))
+                    return@setNeutralButton
+                }
+                claimFreeGrant(code)
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * Claim the FREE grant for the administrator behind [code]. Idempotent on the Worker; on
+     * success the dynamic catalog is refreshed immediately (guide 3.5.2).
+     */
+    private fun claimFreeGrant(code: String) {
+        Thread {
+            val r = StarJumpApi.freeGrant(base(), code, deviceId())
+            runOnUiThread {
+                when {
+                    r.ok && r.alreadyGranted -> toast("已领取过该管理员的免费分组，无需重复领取")
+                    r.ok -> toast("免费分组领取成功" + (r.adminName?.let { "：$it" } ?: ""))
+                    else -> toast(r.error ?: "领取失败")
+                }
+                if (r.ok) {
+                    StarJumpCatalogSyncScheduler.ensurePeriodic(this)
+                    StarJumpCatalogSyncScheduler.requestImmediate(this)
+                }
+            }
+        }.start()
     }
 
     private fun checkUpdate() {
