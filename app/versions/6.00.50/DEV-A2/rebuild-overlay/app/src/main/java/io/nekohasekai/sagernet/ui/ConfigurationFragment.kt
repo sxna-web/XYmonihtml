@@ -1606,9 +1606,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 lastSelected = DataStore.selectedProxy
                                 DataStore.selectedProxy = proxyEntity.id
                                 DataStore.selectedProxyManuallyChosen = true
-                                // Live badge: show 连接中 immediately, then let the periodic
-                                // traffic update rebind the row once the service reports connected.
-                                StarJumpNodeLiveStatus.markConnecting(proxyEntity.id)
                                 onMainDispatcher {
                                     selectedView.visibility = View.VISIBLE
                                 }
@@ -1617,16 +1614,20 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                             if (update) {
                                 ProfileManager.postUpdate(lastSelected)
-                                if (DataStore.serviceState.canStop && reloadAccess.tryLock()) {
+                            }
+                            // Picking a node is also the confirmation to connect (owner decision,
+                            // 2026-12-02): never show a fake "connecting" badge for a mere tap. Start
+                            // the service when stopped, reload it when already running; the real
+                            // state then comes from the service and the connected node is tested.
+                            if (DataStore.serviceState.canStop) {
+                                if (reloadAccess.tryLock()) {
                                     SagerNet.reloadService()
                                     reloadAccess.unlock()
                                 }
+                            } else if (!DataStore.serviceState.started) {
+                                SagerNet.startService()
                             } else if (SagerNet.isTv) {
-                                if (DataStore.serviceState.started) {
-                                    SagerNet.stopService()
-                                } else {
-                                    SagerNet.startService()
-                                }
+                                SagerNet.stopService()
                             }
                         }
 
@@ -1705,7 +1706,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val livePhase = StarJumpNodeLiveStatus.phaseOf(proxyEntity.id)
                 val serviceState = DataStore.serviceState
                 val connectedHere = serviceState.connected && DataStore.currentProfile == proxyEntity.id
-                val connectingHere = serviceState.started && !serviceState.connected &&
+                val connectingHere = serviceState == BaseService.State.Connecting &&
                     DataStore.currentProfile == proxyEntity.id
                 val badge = StarJumpNodeRanking.status(
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
@@ -1728,7 +1729,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                         StarJumpNodeStatus.NONE -> R.color.material_grey_500
                     }
                     starJumpBadge.visibility = View.VISIBLE
-                    starJumpBadge.text = "\u25CF " + badge.label
+                    val latency = if (badge == StarJumpNodeStatus.CONNECTED &&
+                        proxyEntity.ping > 0
+                    ) " \u00B7 ${proxyEntity.ping}ms" else ""
+                    starJumpBadge.text = "\u25CF " + badge.label + latency
                     starJumpBadge.setTextColor(requireContext().getColour(badgeColor))
                 }
 

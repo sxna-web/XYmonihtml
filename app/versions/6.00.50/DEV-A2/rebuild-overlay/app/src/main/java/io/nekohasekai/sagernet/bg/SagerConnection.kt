@@ -12,13 +12,21 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.aidl.TrafficData
+import android.os.SystemClock
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import java.net.InetSocketAddress
+import java.net.Socket
 
 class SagerConnection(
     private var connectionId: Int,
@@ -198,13 +206,59 @@ internal object StarJumpConnectionState {
         if (profileId <= 0L) return
         when (state) {
             BaseService.State.Connecting -> StarJumpNodeLiveStatus.markConnecting(profileId)
-            BaseService.State.Connected -> StarJumpNodeLiveStatus.markConnected(profileId)
+            BaseService.State.Connected -> {
+                StarJumpNodeLiveStatus.markConnected(profileId)
+                autoTestConnected(profileId)
+            }
             BaseService.State.Stopped ->
                 if (msg != null) StarJumpNodeLiveStatus.markFailed(profileId)
                 else StarJumpNodeLiveStatus.clearConnectionPhase(profileId)
             else -> return
         }
         refreshNodeBadges()
+    }
+
+    /**
+     * After the service reports Connected, measure the node that is actually serving traffic and
+     * publish the latency on its badge. A connection without a test looks "done" while the user
+     * still has no idea whether the node works (owner decision, 2026-12-02).
+     */
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun autoTestConnected(profileId: Long) {
+        StarJumpNodeLiveStatus.markTesting(profileId)
+        GlobalScope.launch(Dispatchers.IO) {
+            runCatching { measureTcpLatency(profileId) }
+            StarJumpNodeLiveStatus.markTested(profileId)
+            refreshNodeBadges()
+        }
+    }
+
+    private suspend fun measureTcpLatency(profileId: Long): Int? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val profile = SagerDatabase.proxyDao.getById(profileId) ?: return@withContext null
+        val bean = runCatching { profile.requireBean() }.getOrNull() ?: return@withContext null
+        var address = bean.serverAddress
+        if (!address.isIpAddress()) {
+            address = runCatching {
+                SagerNet.underlyingNetwork?.getAllByName(address)?.firstOrNull()?.hostAddress
+            }.getOrNull() ?: return@withContext null
+        }
+        val start = SystemClock.elapsedRealtime()
+        val ok = runCatching {
+            val socket = SagerNet.underlyingNetwork?.socketFactory?.createSocket() ?: Socket()
+            socket.use { s ->
+                s.soTimeout = 3000
+                s.connect(InetSocketAddress(address, bean.serverPort), 3000)
+            }
+            true
+        }.getOrDefault(false)
+        val elapsed = (SystemClock.elapsedRealtime() - start).toInt()
+        if (!ok) return@withContext null
+        runCatching {
+            profile.ping = elapsed
+            profile.status = 1
+            ProfileManager.updateProfile(profile)
+        }
+        elapsed
     }
 
     @OptIn(DelicateCoroutinesApi::class)
