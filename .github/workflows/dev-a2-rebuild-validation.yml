@@ -1,5 +1,5 @@
 # DEV-A2 validation workflow
-# DeviceIdentity isolated-storage seam correction validated by Kotlin/Release compilation on this candidate.
+# DeviceIdentity isolated storage instrumentation coverage added; validate isolated persistence, migration, and fail-closed behavior.
 name: DEV-A2 Rebuild Candidate Validation
 
 on:
