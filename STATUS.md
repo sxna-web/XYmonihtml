@@ -1,7 +1,7 @@
 # STATUS — 星跃 V2.5 当前事实源
 
 > 唯一事实源。任何 AI 开始工作前读这一页；结束工作只改「当前」区。
-> 最后更新：2026-12-01 18:25（守门 AI / dsh-phone）
+> 最后更新：2026-12-01 19:10（守门 AI / dsh-phone）
 
 ## 当前阶段
 
@@ -27,7 +27,9 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 
 ## 当前阻塞
 
-1. **签名 APK 已生成，待负责人下载**：`8b85b1b` 的 Artifact `starjump-6.00.50-arm64-v8a-signed`（未在本仓库保存二进制）。下载后需补记 SHA-256。
+1. **签名 APK 已有可用版本**：`8b85b1b` 的运行中 `build` 与 `sign` 均成功，Artifact 名 `starjump-6.00.50-arm64-v8a-signed`。之后的两次重跑 `sign` 失败且日志未能取回（状态分支并发推送冲突），**尚未定位**。
+2. **`ai/room-apply` 的 JVM 门禁**：`5f05bb7` 上 1 个自测失败（`retainedExistingRowsAreNotDeletedOrRewritten`，断言写错），已在 `92e8f1f` 修正，待验证。
+3. **`ci-status` 分支并发写冲突**：多个作业同时推同一分支，导致状态/日志丢失；下一步改为每类状态一个分支。
 2. 真实 D1 迁移未授权 —— 仅可做隔离 SQLite dry-run。
 3. Staging / 生产部署未授权。
 
