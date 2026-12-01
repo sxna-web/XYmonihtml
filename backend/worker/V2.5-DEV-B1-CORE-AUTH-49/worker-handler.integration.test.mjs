@@ -8,6 +8,7 @@ const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"20
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+  vipActivationFailure=false, vipCard={id:"card1",days:30,status:"unused"},
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
   const sessionRow={
@@ -24,6 +25,11 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             async first() {
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
+              if (sql.includes("FROM admin_vip_cards WHERE code = ?")) return vipCard;
+              if (sql.includes("FROM admin_vip_activations") && sql.includes("MAX(ends_at)")) {
+                if (vipActivationFailure) throw new Error("VIP activation store unavailable");
+                return {until:null,formal_count:0,trial_count:0};
+              }
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
               if (sql.includes("FROM app_groups WHERE id = ? AND admin_user_id = ?")) return resource;
               if (sql.includes("FROM subscription_sources s JOIN source_ownership")) return {id:"src1"};
@@ -107,6 +113,14 @@ test("activation query failure fails closed in actual Worker handler",async()=>{
   const db=mockDb({activationFailure:true});
   const {res,json}=await call(db);
   assert.equal(res.status,403);assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");assert.equal(businessWrites(db).length,0);
+});
+
+test("VIP activation fails closed when VIP status lookup is unavailable",async()=>{
+  const db=mockDb({vipActivationFailure:true});
+  const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
+  assert.equal(res.status,503);
+  assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");
+  assert.equal(db.writes.some(x=>/UPDATE admin_vip_cards|INSERT INTO admin_vip_activations/i.test(x.sql)),false);
 });
 
 test("Worker handler rejects cross-owner group update before business write",async()=>{

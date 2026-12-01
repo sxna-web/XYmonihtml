@@ -3400,6 +3400,10 @@ async function userVipRoute(req, env, url, ctx) {
     if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS) return fail("卡密天数异常", 400);
 
     const cur = await vipStatus(db, ctx.effectiveId);
+    // VIP 状态存储不可用时必须 fail closed：不消费卡密、不创建激活记录。
+    if (cur.unavailable) {
+      return fail("VIP 状态暂不可用，请稍后重试；卡密未被消费", 503, { code: "VIP_STATUS_UNAVAILABLE" });
+    }
     // 未到期 → 从原到期时间叠加；已到期/无 → 从当前时间起算
     const sql = cur.active
       ? `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
