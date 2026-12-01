@@ -891,3 +891,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 下一批第一优先：先修候选workflow复制、git add、归档和Release Manifest门禁，再实施隔离存储参数、debug-only :bg Messenger Service及真实Instrumentation跨进程测试。
 - 本批仅只读审查；未修改候选代码/workflow、未运行新测试、未生成APK。Room第784批3/3测试证据仍有效。
 - 生产边界不变：不连接真实D1、不执行SQL、不读取Secrets、不部署、不合并；H1不冻结，Room业务apply/H2 ACK/H3 cleanup未实现，备份恢复策略A/B待用户决定。
+
+
+### 第786批后续进展：workflow修正已提交，Run180进行中
+
+- 候选workflow commit `32d0e5cac13c27eff8dd6175b9fa2b3916eb47d3`，read-back blob `575699c4841d7f6c8948d2a08b28e709e4a079e0`。
+- src/debug现可按需复制、暂存、归档；Release merged Manifest增加测试Service排除断言。
+- Run180 / 46562259916，Job 142352421345，head SHA匹配；最近状态IN_PROGRESS（Android SDK setup），未取得最终结果。
+- 不要在Run180完成前提交同一concurrency group的新候选commit，以免自动取消本次验证。完成后继续加入debug-only探针和真实跨进程Instrumentation。
