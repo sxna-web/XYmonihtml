@@ -199,3 +199,14 @@
 - 已支持可选复制/暂存/归档 `app/src/debug`，并新增Release merged Manifest不得包含DeviceIdentityProbeService的检查。
 - Workflow read-back已验证；Run180 / 46562259916（Job 142352421345）当前IN_PROGRESS，尚未完成，不能标记门禁通过。
 - 本次没有加入探针源文件，没有新的instrumentation结果或APK。
+
+
+## 第788批｜Run #182模拟器恢复与候选Artifact复核（2026-12-01）
+
+- 候选HEAD：1cc96476ba89858bd6cce699b3ae1a905287c65c；Run #182 / 46566085478 SUCCESS。
+- API30 google_atd x86_64 Room instrumentation 3/3通过；JVM JUnit 106/106通过；合计109项，0 failures/errors/skipped。
+- 报告Artifact 15447669577；候选Artifact 15449071279。Source ZIP SHA-256 abe34bcb2532507eb8c3686279da44f05b38303199c35f945e1535e2f0d07873；PATCH SHA-256 09a82dd7c707762e2584081933486fe06233b0f90fa5845a3b2fcfb1283f86c9。
+- Artifact仅含源码ZIP/PATCH，不是APK；本轮未构建APK。Release Manifest guard通过，但尚未将debug探针放入源码，因此含探针构建时的Release隔离仍待实测。
+- DeviceIdentity真实跨进程并发、UID/PID、:bg进程重启、设备文件损坏fail-closed仍待Instrumentation；现有6项JVM测试只是纯逻辑测试。
+- 第788批报告与会话见docs/audits/StarJump_APP_DEV-A2第788批Run182模拟器恢复与候选Artifact复核_2026-12-01.md及docs/handoffs/sessions/2026-12-01-788-run182-emulator-recovery-and-artifact-review.md。
+- 第789批继续实施隔离存储参数与debug-only主进程/:bg Messenger探针及真实Instrumentation。Room业务apply/H2 ACK/H3 cleanup未实现；H1仍CANDIDATE / NOT FROZEN；备份恢复A/B待确认。
