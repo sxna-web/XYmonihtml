@@ -146,3 +146,15 @@
 - 候选workflow修正提交：`d6ad2899716f22d7fb53a99200d83cbfaad8d783`；API 30、TCG轻量启动参数、120秒等待、package/activity服务就绪探测。
 - Run #176 / 46541003828由该提交触发，归档时IN_PROGRESS；尚无最终结论。
 - 本批未修改APP业务逻辑/Room schema/migration/Worker；未连接真实D1、未部署、未merge、未生成APK。
+
+
+## 第783批｜Run178模拟器设备兼容性诊断与ATD重试（2026-12-01）
+
+- Run178：46549262781，候选HEAD 31f443d30d034163e869ebb965f86a28ef245ec7，FAIL。
+- JVM JUnit 106/106通过，Room schema/KSP和Release Kotlin compile通过。
+- Room instrumentation未执行：Gradle报告Unknown API Level / No compatible devices connected；Connected XML的1条失败是设备选择器失败，不是Room断言。
+- 诊断Artifact ID 15440119877，SHA-256 `f502c48dd448d14503886c73f5848f9b7c1a1ba8bf1017083e3822afa34ed2fa`。
+- 候选workflow已改为google_atd、600秒启动超时、2048M RAM、512M heap；commit `eb51976f63d4076a97d39419f9dda1aa7f38572a`。
+- Run179：46557431684，归档时IN_PROGRESS。等待真实Room用例结果。
+- 本批未生成源码ZIP/PATCH或APK；不涉及真实D1/Worker/部署。
+- 报告与会话见 `docs/audits/StarJump_APP_DEV-A2第783批Run178模拟器设备兼容性故障与ATD重试_2026-12-01.md` 与 `docs/handoffs/sessions/2026-12-01-783-run178-emulator-device-compatibility.md`。
