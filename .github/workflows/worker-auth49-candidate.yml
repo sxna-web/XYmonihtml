@@ -29,3 +29,5 @@ jobs:
         run: node --test backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-auth-adapter.test.mjs
       - name: Run Worker handler integration tests
         run: node --experimental-default-type=module --test backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs
+      - name: Validate VIP renewal SQL and transaction behavior with isolated SQLite
+        run: python3 backend/worker/V2.5-DEV-B1-CORE-AUTH-49/vip-renewal-sqlite.test.py
