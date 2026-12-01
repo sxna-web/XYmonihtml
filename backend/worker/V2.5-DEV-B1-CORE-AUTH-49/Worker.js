@@ -5410,8 +5410,8 @@ export default {
       }
       if (url.pathname === "/api/super/schema-status" || url.pathname === "/api/super/migrate") {
         // schema-status 仅允许真实超级管理员会话；legacy ADMIN_TOKEN 不得进入 schema 管理接口。
-        if (!ctx || !ctx.isSuper || ctx.legacy) {
-          return withCors(fail("需要超级管理员会话，不接受 ADMIN_TOKEN", 403));
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+          return withCors(fail("需要超级管理员本人会话，不接受 ADMIN_TOKEN 或协助会话", 403));
         }
         // 旧在线迁移入口已停用，禁止在 Worker request path 执行 DDL。
         if (url.pathname === "/api/super/migrate" && req.method === "POST") {

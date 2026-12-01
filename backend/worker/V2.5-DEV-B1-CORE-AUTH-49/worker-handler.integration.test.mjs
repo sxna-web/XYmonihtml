@@ -107,6 +107,14 @@ test("legacy ADMIN_TOKEN is rejected by schema-status and migrate endpoints",asy
   }
 });
 
+test("super-admin impersonation session is rejected by schema-status",async()=>{
+  const db=mockDb({role:"super_admin",actingAs:"u1",scope:"read"});
+  const {res,json}=await call(db,{path:"/api/super/schema-status",method:"GET",role:"super_admin"});
+  assert.equal(res.status,403);
+  assert.equal(json.ok,false);
+  assert.equal(db.writes.some(x=>/CREATE|ALTER|DROP|INSERT|DELETE/i.test(x.sql)),false);
+});
+
 test("direct super-admin POST migrate is disabled without executing DDL",async()=>{
   const db=mockDb({role:"super_admin"});
   const {res,json}=await call(db,{path:"/api/super/migrate",method:"POST",role:"super_admin",body:{confirm:"yes"}});
