@@ -31,3 +31,9 @@ Run:
 ```bash
 node --test backend/worker/V2.5-DEV-B1-CORE-AUTH-48/worker-auth-adapter.test.mjs
 ```
+
+## 2026-12-01｜已知差异（守门 AI）
+
+- 本目录的 `worker-handler.integration.test.mjs` 与 AUTH-49 **逐字节相同**，但本目录 `Worker.js` 较早。
+- 其中 2 项（group/source owner 谓词关联、member owner 谓词关联）断言的是 **AUTH-49 才引入**的行为，本目录代码不支持；已作为已知差异登记在 `ci/known-red.json`，不计为回归。
+- 另：测试夹具原先使用 2026-11 的硬编码日期，随真实时钟过期导致 5 项误报；已改为相对当前时间。

@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../V2.5-DEV-B1-CORE-AUTH-49/Worker.js";
 
-const now = "2026-11-27T12:00:00.000Z";
-const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2026-11-28T00:00:00Z"}];
-const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
-const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
+// Fixtures are relative to the real clock: the worker compares activation windows
+// against `new Date().toISOString()`, so hardcoded dates turn into time-bomb tests.
+const DAY = 86_400_000;
+const isoAt = (days) => new Date(Date.now() + days * DAY).toISOString();
+const sqliteAt = (days) => isoAt(days).slice(0, 19).replace("T", " ");
+const activeTrial = [{kind:"trial",starts_at:isoAt(-5),ends_at:isoAt(3)}];
+const expiredTrial = [{kind:"trial",starts_at:isoAt(-10),ends_at:isoAt(-5)}];
+const expiredFormal = [{kind:"formal",starts_at:isoAt(-40),ends_at:isoAt(-10)}];
 
 function mockDb({role="user",actingAs=null,scope="manage",activations=[],activationFailure=false,
   link={id:"l1",created_at:"2026-10-20 00:00:00"},card={id:"c1",status:"normal",activated_at:null,used_at:null}}={}) {
@@ -62,7 +66,7 @@ async function call(db,{path,method,body}){
 
 test("L1 cannot create APP links",async()=>{const db=mockDb();const{res,json}=await call(db,{path:"/api/user/app-links",method:"POST",body:{title:"Portal",url:"https://example.com"}});assert.equal(res.status,403);assert.equal(json.code,"VIP_REQUIRED");assert.equal(businessWrites(db).length,0)});
 test("active trial can create APP link",async()=>{const db=mockDb({activations:activeTrial});const{res,json}=await call(db,{path:"/api/user/app-links",method:"POST",body:{title:"Portal",url:"https://example.com"}});assert.equal(res.status,201);assert.equal(json.ok,true);assert.equal(businessWrites(db).filter(x=>x.sql.startsWith("INSERT INTO app_links")).length,1)});
-test("formal-expiry history delete for APP link uses owner and cutoff SQL",async()=>{const db=mockDb({activations:expiredFormal});const{res,json}=await call(db,{path:"/api/user/app-links/l1",method:"DELETE"});assert.equal(res.status,200);assert.equal(json.ok,true);const del=businessWrites(db).find(x=>x.sql.startsWith("DELETE FROM app_links"));assert.ok(del);assert.match(del.sql,/admin_user_id = \?/);assert.match(del.sql,/datetime\(created_at\) <= datetime\(\?\)/);assert.deepEqual(del.args,["l1","u1","2026-11-01T00:00:00.000Z"])});
+test("formal-expiry history delete for APP link uses owner and cutoff SQL",async()=>{const db=mockDb({activations:expiredFormal});const{res,json}=await call(db,{path:"/api/user/app-links/l1",method:"DELETE"});assert.equal(res.status,200);assert.equal(json.ok,true);const del=businessWrites(db).find(x=>x.sql.startsWith("DELETE FROM app_links"));assert.ok(del);assert.match(del.sql,/admin_user_id = \?/);assert.match(del.sql,/datetime\(created_at\) <= datetime\(\?\)/);assert.deepEqual(del.args,["l1","u1",expiredFormal[0].ends_at])});
 test("cross-owner APP link delete is rejected before business write",async()=>{const db=mockDb({activations:activeTrial,link:null});const{res,json}=await call(db,{path:"/api/user/app-links/l1",method:"DELETE"});assert.equal(res.status,403);assert.equal(json.code,"RESOURCE_NOT_OWNED");assert.equal(businessWrites(db).length,0)});
 test("L1 cannot generate APP cards",async()=>{const db=mockDb();const{res,json}=await call(db,{path:"/api/user/app-cards",method:"POST",body:{count:1,days:30}});assert.equal(res.status,403);assert.equal(json.code,"VIP_REQUIRED");assert.equal(businessWrites(db).length,0)});
 test("active trial can generate APP cards through D1 batch",async()=>{const db=mockDb({activations:activeTrial});const{res,json}=await call(db,{path:"/api/user/app-cards",method:"POST",body:{count:1,days:30}});assert.equal(res.status,201);assert.equal(json.ok,true);assert.equal(businessWrites(db).filter(x=>x.sql.startsWith("INSERT INTO app_cards")).length,1)});
