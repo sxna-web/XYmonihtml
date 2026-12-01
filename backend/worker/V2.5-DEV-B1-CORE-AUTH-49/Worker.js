@@ -3424,8 +3424,8 @@ async function userVipRoute(req, env, url, ctx) {
       db.prepare(sql).bind(...binds),
       auditStmt(db, ctx, {
         action: "vip.activate", targetType: "user", targetId: ctx.effectiveId,
-        before: { until: cur.until, active: cur.active }, after: { days, card_id: card.id },
-        detail: cur.active ? "未到期续费：叠加" : "已到期/未激活：从当前起算",
+        after: { days, card_id: card.id },
+        detail: "到期时间在卡密消费批次内按最新有效权益原子计算",
       }),
     ]);
     return json({ ok: true, data: { ...(await vipStatus(db, ctx.effectiveId)), days } });
