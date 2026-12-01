@@ -128,6 +128,15 @@ test("activation query failure fails closed in actual Worker handler",async()=>{
   assert.equal(res.status,403);assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");assert.equal(businessWrites(db).length,0);
 });
 
+test("VIP renewal fails closed when VIP status lookup is unavailable",async()=>{
+  const db=mockDb({activationFailure:true});
+  const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
+  assert.equal(res.status,503);
+  assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");
+  assert.equal(db.batches.length,0);
+  assert.equal(db.writes.some(x=>/UPDATE admin_vip_cards|INSERT INTO admin_vip_activations|INSERT INTO admin_audit_events/i.test(x.sql)),false);
+});
+
 test("VIP renewal calculates the latest unexpired end time inside the card-consumption batch",async()=>{
   const db=mockDb({activations:[{kind:"formal",starts_at:"2099-01-01T00:00:00Z",ends_at:"2099-02-01T00:00:00Z"}]});
   const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
