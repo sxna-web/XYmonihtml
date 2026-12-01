@@ -120,6 +120,40 @@ test("super VIP card reveal fails closed when audit batch fails",async()=>{
   assert.equal(json.data,undefined);
 });
 
+test("super VIP card reveal rejects a non-super-admin session",async()=>{
+  const db=mockDb({role:"user"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"user",
+    body:{reason:"support case 789"},
+  });
+  assert.equal(res.status,403);
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card reveal rejects an impersonation session",async()=>{
+  const db=mockDb({role:"super_admin",actingAs:"u1",scope:"read"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 790"},
+  });
+  assert.equal(res.status,403);
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card creation still returns newly generated codes once",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards",method:"POST",role:"super_admin",
+    body:{count:1,days:30,note:"initial issue"},
+  });
+  assert.equal(res.status,201);
+  assert.equal(json.data.codes.length,1);
+  assert.equal(db.batches.length,1);
+  const audit=db.batches[0].find(x=>/INSERT INTO admin_audit_events/i.test(x.sql));
+  assert.ok(audit);
+  assert.equal(audit.args.includes(json.data.codes[0]),false);
+});
+
 test("Worker handler rejects L1 group creation before business write",async()=>{
   const db=mockDb();
   const {res,json}=await call(db);
