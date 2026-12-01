@@ -172,3 +172,11 @@
 - DeviceIdentity设备级跨进程/重启/损坏测试待做；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore策略A/B待用户决定；H1未冻结。
 - 报告：`docs/audits/StarJump_APP_DEV-A2第784批RoomAndroid仪器测试全通过与候选包核验_2026-12-01.md`。
 - 会话：`docs/handoffs/sessions/2026-12-01-784-room-instrumentation-pass.md`。
+
+
+## 第785批｜DeviceIdentity多进程测试入口审查（2026-12-01）
+
+- DeviceIdentity采用noBackupFilesDir、AtomicFile、fd.sync、OS文件锁及进程内同步；当前6项JVM测试不足以证明设备级持久化/跨进程行为。
+- WorkManager默认进程为:bg，Manifest已有多个:bg组件；但当前直接调用getOrCreate的位置仅ActivationActivity（主进程），尚无已验证的:bg调用点。
+- 下一步先评估src/debug-only探针的Manifest merger及目标APK UID/进程边界，再做真实主/bg并发和重启测试；Release Manifest不得加入测试组件。
+- 详见`docs/audits/StarJump_APP_DEV-A2第785批DeviceIdentity多进程测试入口静态审查_2026-12-01.md`。
