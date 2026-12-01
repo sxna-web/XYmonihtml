@@ -77,7 +77,7 @@
 | 文件 | Blob SHA | 证据范围 |
 |---|---|---|
 | 候选 Worker `Worker.js` | `519fa256b610b00c589d1aa0333ded635f3af236` | feature 分支，不是 main |
-| 候选 Worker Handler tests | `8eeb8d...` | 173 个 handler tests；以实际 branch 文件为准 |
+| 候选 Worker Handler tests | `8eeb8fd575ca12dbac60504d66c460769ee79cf7` | 173 个 handler tests；以实际 branch 文件为准 |
 | 候选 SQLite ACK compatibility tests | `59183b5442439374854dd0835b822146a2e9aa1e` | 6 个 test() |
 | CARD group adapter | `847b442bcd4ee9596de5e65f3f6449dd47120127` | 候选分支 |
 | Owner Transfer adapter | `66c28fbb07abf9f9c6867f09e1dfd1719860b870` | 候选分支 |
