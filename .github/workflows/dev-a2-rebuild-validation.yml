@@ -225,7 +225,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          disable-animations: true
+          disable-animations: false
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
           script: |
             set -euo pipefail
@@ -243,7 +243,7 @@ jobs:
               sleep 5
             done
             test "$ready" -eq 1
-            adb shell cmd package list packages | head -n 5
+            echo "Android package and activity services are ready."
             ./gradlew --no-daemon app:connectedOssDebugAndroidTest
 
       - name: Upload Kotlin and Room test reports for diagnosis
