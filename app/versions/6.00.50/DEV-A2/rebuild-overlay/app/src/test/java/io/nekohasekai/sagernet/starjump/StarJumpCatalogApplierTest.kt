@@ -162,15 +162,23 @@ class StarJumpCatalogApplierTest {
     }
 
     @Test
-    fun retainedExistingRowsAreNotDeletedOrRewritten() {
-        val maps = FakeMaps().apply { groupRows += existingRow("g1", "keep", 1L) }
+    fun rowsAbsentFromTheSnapshotAreKeptUntouched() {
+        // A mapping that the snapshot does not mention must survive the apply unchanged:
+        // H3 cleanup owns deletion, this stage only ever upserts.
+        val maps = FakeMaps().apply { groupRows += existingRow("g-gone", "keep", 1L) }
         val outcome = StarJumpCatalogApplier(maps, FakeGroups(), NoNodes) { 1000L }
-            .apply(plan(planned("keep")).copy(retainedExistingGroups = setOf(
-                StarJumpSnapshotApplyPlanner.GroupKey("a1", "g1")
+            .apply(plan(planned("mine")).copy(retainedExistingGroups = setOf(
+                StarJumpSnapshotApplyPlanner.GroupKey("a1", "g-gone")
             )))
 
+        assertEquals(1, outcome.createdGroups)
+        assertEquals(0, outcome.updatedGroups)
         assertEquals(1, outcome.retainedGroups)
-        assertEquals(0, outcome.writes)
-        assertEquals(1, maps.groupRows.size)
+        assertEquals(1, maps.insertedGroups)
+        assertEquals(0, maps.updatedGroups)
+        val kept = maps.groupRows.single { it.remoteGroupId == "g-gone" }
+        assertEquals("keep", kept.name)
+        assertEquals(1L, kept.generation)
+        assertEquals(2, maps.groupRows.size)
     }
 }
