@@ -9,7 +9,6 @@ on:
     paths:
       - 'app/versions/6.00.50/StarJump-6.00.50-source.zip'
       - '.github/workflows/starjump-app-650-build.yml'
-      - 'ci/sign.gradle'
 
 permissions:
   contents: read
@@ -128,7 +127,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.project_dir }}
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -I "$GITHUB_WORKSPACE/ci/sign.gradle" app:assembleOssRelease
+          ./gradlew --no-daemon app:assembleOssRelease
 
       - name: Verify APK metadata
         shell: bash
@@ -145,24 +144,31 @@ jobs:
           grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
           grep -Fq "application-label:'星跃'" <<< "$BADGING"
 
-      - name: Verify signature, alignment and export artifact
+      - name: Sign the APK with apksigner
         if: steps.signing.outputs.enabled == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          APK="$APK_PATH"
           BT="$ANDROID_HOME/build-tools/35.0.1"
+          mkdir -p "$RUNNER_TEMP/out"
+          OUT="$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk"
 
-          "$BT/zipalign" -c -P 16 -v 4 "$APK" > /dev/null
-          echo "zipalign: OK"
+          "$BT/apksigner" sign \
+            --ks "$SIGNING_STORE_FILE" \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass "env:SIGNING_STORE_PASSWORD" \
+            --key-pass "env:SIGNING_KEY_PASSWORD" \
+            --out "$OUT" \
+            "$APK_PATH"
 
-          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          "$BT/apksigner" verify --verbose --print-certs "$OUT" | tee "$RUNNER_TEMP/apksigner.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt" \
             || { echo "APK is not v2-signed" >&2; exit 1; }
-          echo "apksigner: v2 signature verified"
+          "$BT/zipalign" -c -P 16 -v 4 "$OUT" > /dev/null
+          echo "signature + alignment OK"
 
-          SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
-          SIZE="$(stat -c%s "$APK")"
+          SHA="$(sha256sum "$OUT" | cut -d' ' -f1)"
+          SIZE="$(stat -c%s "$OUT")"
           echo "APK_SHA256=$SHA" >> "$GITHUB_ENV"
           {
             echo "## StarJump APP 6.00.50 (signed)"
@@ -170,25 +176,9 @@ jobs:
             echo "- ABI: arm64-v8a"
             echo "- Size: $SIZE bytes"
             echo "- SHA-256: \`$SHA\`"
-            echo "- Signature: v1 + v2 verified, zipalign OK"
+            echo "- Signature: apksigner v1/v2 verified, zipalign OK"
           } >> "$GITHUB_STEP_SUMMARY"
-
-          mkdir -p "$RUNNER_TEMP/out"
-          cp "$APK" "$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk"
           (cd "$RUNNER_TEMP/out" && sha256sum starjump-6.00.50-arm64-v8a.apk > SHA256SUMS)
-
-      - name: Record signing hold (no installable artifact)
-        if: steps.signing.outputs.enabled != 'true'
-        shell: bash
-        run: |
-          {
-            echo "## StarJump APP 6.00.50"
-            echo "- Build: compile-only"
-            echo "- Package/version metadata: checked"
-            echo "- Signing: SKIPPED (repository secret \`SIGNING_BUNDLE\` not configured)"
-            echo "- APK artifact: NOT EXPORTED (unsigned APK must not be distributed)"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning::SIGNING_BUNDLE is not configured. Build is compile-only and no APK is exported."
 
       - name: Upload signed APK
         if: steps.signing.outputs.enabled == 'true'
