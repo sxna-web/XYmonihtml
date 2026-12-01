@@ -3441,10 +3441,32 @@ async function superVipRoute(req, env, url, ctx) {
     const binds = status ? [status] : [];
     const total = await db.prepare(`SELECT COUNT(*) AS total FROM admin_vip_cards${where}`).bind(...binds).first();
     const rows = await db.prepare(
-      `SELECT id, code, days, status, note, created_at, used_by, used_at FROM admin_vip_cards${where}
+      `SELECT id, substr(code,1,4) || '********' || substr(code,-4) AS code_masked,
+              days, status, note, created_at, used_by, used_at
+         FROM admin_vip_cards${where}
         ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ).bind(...binds, paging.limit, paging.offset).all();
     return json({ ok: true, data: rows.results || [], total: Number(total?.total || 0), limit: paging.limit, offset: paging.offset });
+  }
+
+  // 卡密明文只能按需 reveal；审计批次失败时绝不返回明文。
+  if (seg.length === 4 && req.method === "POST" && seg[3] !== "export") {
+    const cardId = seg[3];
+    if (!validId(cardId)) return fail("卡密 ID 无效", 400);
+    const body = await readJson(req);
+    const reason = s(body.reason, 300);
+    if (!reason) return fail("查看卡密明文必须填写原因", 400);
+    const card = await db.prepare("SELECT id, code FROM admin_vip_cards WHERE id = ?").bind(cardId).first();
+    if (!card) return fail("卡密不存在", 404);
+    try {
+      await userBatch(db, ctx, [auditStmt(db, ctx, {
+        action: "vip.card.reveal", targetType: "vip_card", targetId: cardId,
+        after: { revealed: true }, reason, detail: "超管按需查看单张 VIP 卡密明文",
+      })]);
+    } catch {
+      return fail("审计记录暂不可用，未返回卡密明文", 503, { code: "AUDIT_UNAVAILABLE" });
+    }
+    return json({ ok: true, data: { id: card.id, code: card.code } });
   }
 
   if (seg.length === 3 && req.method === "POST") {
