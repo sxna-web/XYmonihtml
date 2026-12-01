@@ -397,14 +397,15 @@ async function routeAuth(req, env, url, ctx) {
 
     const id = newId();
     const hash = await hashPassword(password);
+    // 用户创建、试用权益与审计必须在同一 D1 batch；任何一步失败则整体回滚。
     await db.batch([
       db.prepare("INSERT INTO app_users(id, username, display_name, password_hash, role, status) VALUES(?,?,?,?,?,?)")
         .bind(id, username, s(body.display_name, 60), hash, "user", "active"),
+      grantTrialStmt(db, id),
       auditStmt(db, { actorId: id, effectiveId: id, requestId: ctx.requestId }, {
-        action: "auth.register", targetType: "user", targetId: id, after: { username },
+        action: "auth.register", targetType: "user", targetId: id, after: { username, trial_days: VIP_TRIAL_DAYS },
       }),
     ]);
-    await grantTrial(db, id).catch(() => {});
     return json({ ok: true, data: { id, username, role: "user", trial_days: VIP_TRIAL_DAYS } }, 201);
   }
 
@@ -2108,12 +2109,17 @@ async function superRoute(req, env, url, ctx) {
       }
       const id = newId();
       const hash = await hashPassword(password);
-      await userBatch(db, ctx, [
+      const createStatements = [
         db.prepare("INSERT INTO app_users(id, username, display_name, password_hash, role, status) VALUES(?,?,?,?,?, 'active')")
           .bind(id, username, s(body.display_name, 60), hash, role),
-        auditStmt(db, ctx, { action: "super.user.create", targetType: "user", targetId: id, after: { username, role } }),
-      ]);
-      if (role === "user") await grantTrial(db, id).catch(() => {});
+      ];
+      if (role === "user") createStatements.push(grantTrialStmt(db, id));
+      createStatements.push(auditStmt(db, ctx, {
+        action: "super.user.create", targetType: "user", targetId: id,
+        after: { username, role, trial_days: role === "user" ? VIP_TRIAL_DAYS : 0 },
+      }));
+      // 用户、试用权益与审计同批提交；试用写入失败不得留下无权益却被承诺 7 天的账号。
+      await userBatch(db, ctx, createStatements);
       return json({ ok: true, data: { id, username, role, trial_days: role === "user" ? VIP_TRIAL_DAYS : 0 } }, 201);
     }
   }
@@ -3374,14 +3380,13 @@ async function vipStatus(db, userId) {
   }
 }
 
-async function grantTrial(db, userId) {
-  const existing = await db.prepare("SELECT 1 AS x FROM admin_vip_activations WHERE user_id = ? LIMIT 1").bind(userId).first();
-  if (existing) return false;
-  await db.prepare(
+function grantTrialStmt(db, userId) {
+  // INSERT..SELECT 避免 SELECT/INSERT 之间的竞态；调用方必须把它与用户 INSERT 放进同一 D1 batch。
+  return db.prepare(
     `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-     VALUES(?,?,NULL,?, 'trial', CURRENT_TIMESTAMP, datetime('now', ?))`,
-  ).bind(newId(), userId, VIP_TRIAL_DAYS, `+${VIP_TRIAL_DAYS} days`).run();
-  return true;
+     SELECT ?, ?, NULL, ?, 'trial', CURRENT_TIMESTAMP, datetime('now', ?)
+      WHERE NOT EXISTS (SELECT 1 FROM admin_vip_activations WHERE user_id = ?)`,
+  ).bind(newId(), userId, VIP_TRIAL_DAYS, `+${VIP_TRIAL_DAYS} days`, userId);
 }
 
 async function userVipRoute(req, env, url, ctx) {
@@ -3400,16 +3405,25 @@ async function userVipRoute(req, env, url, ctx) {
     if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS) return fail("卡密天数异常", 400);
 
     const cur = await vipStatus(db, ctx.effectiveId);
-    // 未到期 → 从原到期时间叠加；已到期/无 → 从当前时间起算
-    const sql = cur.active
-      ? `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-         VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP, datetime(?, ?))`
-      : `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-         VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP, datetime('now', ?))`;
+    // F02 fail-closed：VIP 状态存储不可用时不得消费卡密或创建 activation。
+    if (cur.unavailable) {
+      return fail("VIP 状态暂不可用，请稍后重试；卡密未被消费", 503, { code: "VIP_STATUS_UNAVAILABLE" });
+    }
+    // 到期时间必须在消费卡密的同一 D1 batch 内按最新权益计算，避免并发续期读取同一旧快照而丢失天数。
+    const sql = `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
+      VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP,
+        datetime(
+          COALESCE(
+            (SELECT ends_at FROM admin_vip_activations
+              WHERE user_id = ? AND datetime(ends_at) > datetime('now')
+              ORDER BY datetime(ends_at) DESC LIMIT 1),
+            CURRENT_TIMESTAMP
+          ),
+          '+' || ? || ' days'
+        )
+      )`;
     const id = newId();
-    const binds = cur.active
-      ? [id, ctx.effectiveId, card.id, days, cur.until, `+${days} days`]
-      : [id, ctx.effectiveId, card.id, days, `+${days} days`];
+    const binds = [id, ctx.effectiveId, card.id, days, ctx.effectiveId, days];
 
     await userBatch(db, ctx, [
       assertStmt(db, "EXISTS (SELECT 1 FROM admin_vip_cards WHERE id = ? AND status = 'unused')", [card.id]),
@@ -3419,8 +3433,8 @@ async function userVipRoute(req, env, url, ctx) {
       db.prepare(sql).bind(...binds),
       auditStmt(db, ctx, {
         action: "vip.activate", targetType: "user", targetId: ctx.effectiveId,
-        before: { until: cur.until, active: cur.active }, after: { days, card_id: card.id },
-        detail: cur.active ? "未到期续费：叠加" : "已到期/未激活：从当前起算",
+        after: { days, card_id: card.id },
+        detail: "到期时间在卡密消费批次内按最新有效权益原子计算",
       }),
     ]);
     return json({ ok: true, data: { ...(await vipStatus(db, ctx.effectiveId)), days } });
@@ -3441,10 +3455,52 @@ async function superVipRoute(req, env, url, ctx) {
     const binds = status ? [status] : [];
     const total = await db.prepare(`SELECT COUNT(*) AS total FROM admin_vip_cards${where}`).bind(...binds).first();
     const rows = await db.prepare(
-      `SELECT id, code, days, status, note, created_at, used_by, used_at FROM admin_vip_cards${where}
+      `SELECT id, substr(code,1,4) || '********' || substr(code,-4) AS code_masked,
+              days, status, note, created_at, used_by, used_at
+         FROM admin_vip_cards${where}
         ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ).bind(...binds, paging.limit, paging.offset).all();
     return json({ ok: true, data: rows.results || [], total: Number(total?.total || 0), limit: paging.limit, offset: paging.offset });
+  }
+
+  // 卡密明文只能按需 reveal；审计批次失败时绝不返回明文。
+  if (seg.length === 5 && seg[4] === "reveal" && req.method === "POST") {
+    const cardId = seg[3];
+    if (!validId(cardId)) return fail("卡密 ID 无效", 400);
+    const body = await readJson(req);
+    const reason = s(body.reason, 300);
+    if (!reason) return fail("查看卡密明文必须填写原因", 400);
+    const minuteBucket = new Date().toISOString().slice(0,16).replace(/[-T:]/g, "");
+    const bucket = `vip-reveal:${minuteBucket}:${ctx.actorId}`;
+    const cutoffMinute = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0,16).replace(/[-T:]/g, "");
+    let revealRate;
+    try {
+      // Clean only this feature's expired buckets; other rate-limit namespaces are untouched.
+      await db.prepare(
+        "DELETE FROM rate_limits WHERE bucket LIKE 'vip-reveal:%' AND substr(bucket,12,12) < ?",
+      ).bind(cutoffMinute).run();
+      revealRate = await db.prepare(
+        `INSERT INTO rate_limits(bucket, count) VALUES(?, 1)
+         ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP
+         RETURNING count`,
+      ).bind(bucket).first();
+    } catch {
+      return fail("查看卡密限流暂不可用，未返回明文", 503, { code: "RATE_LIMIT_UNAVAILABLE" });
+    }
+    if (Number(revealRate?.count || 0) > 5) {
+      return fail("查看卡密过于频繁，请稍后再试", 429, { code: "RATE_LIMITED" });
+    }
+    const card = await db.prepare("SELECT id, code FROM admin_vip_cards WHERE id = ?").bind(cardId).first();
+    if (!card) return fail("卡密不存在", 404);
+    try {
+      await userBatch(db, ctx, [auditStmt(db, ctx, {
+        action: "vip.card.reveal", targetType: "vip_card", targetId: cardId,
+        after: { revealed: true }, reason, detail: "超管按需查看单张 VIP 卡密明文",
+      })]);
+    } catch {
+      return fail("审计记录暂不可用，未返回卡密明文", 503, { code: "AUDIT_UNAVAILABLE" });
+    }
+    return json({ ok: true, data: { id: card.id, code: card.code } });
   }
 
   if (seg.length === 3 && req.method === "POST") {
@@ -4097,65 +4153,19 @@ async function migrateRoute(req, env, url, ctx) {
     return json({
       ok: true,
       data: {
-        ready: REQUIRED_TABLES.every(t => have.includes(t)),
+        // This endpoint only checks table names. It must never claim full schema readiness.
+        ready: false,
+        schema_complete: false,
+        listed_tables_present: REQUIRED_TABLES.every(t => have.includes(t)),
+        checked: ["listed_required_table_names_only"],
+        not_checked: ["Worker-referenced tables outside REQUIRED_TABLES", "columns", "column_types", "primary_keys", "foreign_keys", "indexes", "triggers", "constraints", "migration_version"],
         have, missing: REQUIRED_TABLES.filter(t => !have.includes(t)),
+        readiness_note: "仅完成表名存在性检查；不能作为完整数据库结构或上线验收依据",
       },
     });
   }
 
-  if (url.pathname === "/api/super/migrate" && req.method === "POST") {
-    const body = await readJson(req, { allowEmpty: true });
-    if (body.confirm !== "yes") return fail("需要确认参数 confirm=yes", 400);
-    const done = [];
-    const skipped = [];
-    const errors = [];
-    for (const [name, sql] of MIGRATE_STATEMENTS) {
-      try {
-        await db.prepare(sql).run();
-        done.push(name);
-      } catch (e) {
-        const msg = String(e?.message || "");
-        if (/already exists|duplicate column/i.test(msg)) skipped.push(name);
-        else errors.push({ name, error: msg.slice(0, 160) });
-      }
-    }
-    // 旧版 convert_links 可能缺列：逐个尝试补齐（已存在会报 duplicate column，忽略）
-    let addedOwner = false;
-    for (const [col, ddl] of [
-      ["owner_user_id", "ALTER TABLE convert_links ADD COLUMN owner_user_id TEXT"],
-      ["owner_key", "ALTER TABLE convert_links ADD COLUMN owner_key TEXT"],
-    ]) {
-      try {
-        await db.prepare(ddl).run();
-        addedOwner = true;
-      } catch (e) {
-        if (!/duplicate column|already exists/i.test(String(e?.message || ""))) {
-          errors.push({ name: `convert_links.${col}`, error: String(e?.message || "").slice(0, 160) });
-        }
-      }
-    }
-    try { await db.prepare("CREATE INDEX IF NOT EXISTS ix_convert_links_owner ON convert_links(owner_key, group_name)").run(); } catch {}
-    for (const ddl of [
-      "ALTER TABLE node_sync_logs ADD COLUMN trigger_kind TEXT NOT NULL DEFAULT 'manual'",
-      "ALTER TABLE node_sync_logs ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0",
-      "ALTER TABLE node_sync_logs ADD COLUMN missing_nodes INTEGER NOT NULL DEFAULT 0",
-    ]) { try { await db.prepare(ddl).run(); } catch {} }
-    try { await db.prepare("ALTER TABLE admin_app_perms ADD COLUMN free_group_enabled INTEGER NOT NULL DEFAULT 0").run(); } catch {}
-    const rows = await db.prepare(
-      `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${REQUIRED_TABLES.map(() => "?").join(",")})`,
-    ).bind(...REQUIRED_TABLES).all();
-    const have = (rows.results || []).map(r => r.name);
-    const missing = REQUIRED_TABLES.filter(t => !have.includes(t));
-    await auditStmt(db, ctx, {
-      action: "schema.migrate", targetType: "schema", targetId: "v1",
-      after: { done: done.length, skipped: skipped.length, missing: missing.length, addedOwner },
-      detail: missing.length ? `仍缺：${missing.join(",")}` : "全部就绪",
-    }).run().catch(() => {});
-    return json({
-      ok: missing.length === 0 && errors.length === 0,
-      data: { ready: missing.length === 0, done, skipped, errors, missing, owner_column_added: addedOwner },
-    }, missing.length === 0 && errors.length === 0 ? 200 : 500);
-  }
+  // POST /api/super/migrate intentionally has no implementation: request-time DDL is disabled.
 
   return fail("接口不存在", 404);
 }
@@ -5547,8 +5557,13 @@ export default {
         return withCors(await superAlertsRoute(req, env, url, ctxWithReq));
       }
       if (url.pathname === "/api/super/schema-status" || url.pathname === "/api/super/migrate") {
-        // 允许 ADMIN_TOKEN（legacy）作为兜底：登录异常时也能把表建好
-        if (!ctx || !ctx.isSuper) return withCors(fail("需要超级管理员或 ADMIN_TOKEN", 403));
+        // schema-status 仅允许真实超级管理员本人会话；legacy ADMIN_TOKEN 与协助会话均不得进入。
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId) {
+          return withCors(fail("需要超级管理员本人会话，不接受 ADMIN_TOKEN 或协助会话", 403));
+        }
+        if (url.pathname === "/api/super/migrate" && req.method === "POST") {
+          return withCors(fail("在线迁移接口已停用，请使用经过审批的受控迁移流程", 503));
+        }
         return withCors(await migrateRoute(req, env, url, ctxWithReq));
       }
 
