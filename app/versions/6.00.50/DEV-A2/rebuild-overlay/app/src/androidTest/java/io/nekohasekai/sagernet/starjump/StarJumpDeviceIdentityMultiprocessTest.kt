@@ -95,10 +95,12 @@ class StarJumpDeviceIdentityMultiprocessTest {
             assertTrue(File(directory, "starjump-device-id").isFile)
             assertEquals(main.identity, File(directory, "starjump-device-id").readText(Charsets.UTF_8))
 
-            // Kill the actual :bg PID, wait until the kernel process entry disappears,
-            // then bind again and require a new PID. Unbind/rebind alone is insufficient.
-            killAndAwaitExit(bg.pid)
+            // Remove the binding first so Android does not immediately recreate the
+            // bound service while we are proving that the old OS process has exited.
+            // Then kill the actual :bg PID and require a fresh PID after rebinding.
             unbind(bgProbe)
+            bgProbe = null
+            killAndAwaitExit(bg.pid)
             bgProbe = bind(StarJumpDeviceIdentityBgProbeService::class.java)
             pending[3] = CountDownLatch(1)
             bgProbe.messenger.send(request(
@@ -115,10 +117,11 @@ class StarJumpDeviceIdentityMultiprocessTest {
             assertEquals(main.uid, restartedBg.uid)
             assertTrue(restartedBg.processName.orEmpty().endsWith(":bg"))
         } finally {
+            unbind(bgProbe)
+            bgProbe = null
             if (currentBgPid > 0) {
                 try { killAndAwaitExit(currentBgPid) } catch (_: Exception) { }
             }
-            unbind(bgProbe)
             unbind(mainProbe)
             directory.deleteRecursively()
             context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
@@ -171,14 +174,31 @@ class StarJumpDeviceIdentityMultiprocessTest {
         return result
     }
 
+    private fun processState(pid: Int): String? {
+        val stat = File("/proc/$pid/stat")
+        if (!stat.isFile) return null
+        val line = stat.readText(Charsets.UTF_8)
+        val closingCommand = line.lastIndexOf(')')
+        if (closingCommand < 0 || closingCommand + 2 >= line.length) return null
+        return line.substring(closingCommand + 2).firstOrNull()?.toString()
+    }
+
     private fun killAndAwaitExit(pid: Int) {
-        val descriptor = instrumentation.uiAutomation.executeShellCommand("kill -9 $pid")
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
-        val deadline = SystemClock.elapsedRealtime() + 15_000L
-        while (SystemClock.elapsedRealtime() < deadline && File("/proc/$pid").exists()) {
-            SystemClock.sleep(100L)
+        val initialState = processState(pid)
+        if (initialState != null && initialState != "Z" && initialState != "X") {
+            val descriptor = instrumentation.uiAutomation.executeShellCommand("kill -9 $pid")
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
         }
-        assertTrue("Old :bg PID $pid is still present; restart is not proven", !File("/proc/$pid").exists())
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        var state = processState(pid)
+        while (SystemClock.elapsedRealtime() < deadline && state != null && state != "Z" && state != "X") {
+            SystemClock.sleep(100L)
+            state = processState(pid)
+        }
+        assertTrue(
+            "Old :bg PID $pid is still running (state=${state ?: "absent"})",
+            state == null || state == "Z" || state == "X"
+        )
     }
 
     private fun unbind(probe: BoundProbe?) {
