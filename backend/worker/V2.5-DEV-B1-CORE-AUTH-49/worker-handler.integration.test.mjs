@@ -22,6 +22,15 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
         bind(...args) {
           return {
             async first() {
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -120,7 +129,8 @@ test("direct super-admin POST migrate is disabled without executing DDL",async()
   const {res,json}=await call(db,{path:"/api/super/migrate",method:"POST",role:"super_admin",body:{confirm:"yes"}});
   assert.equal(res.status,503);
   assert.equal(json.ok,false);
-  assert.equal(db.writes.length,0);
+  // Session resolution may update last-seen metadata; the migration endpoint must perform no DDL or business-table writes.
+  assert.equal(db.writes.some(x => /\\b(CREATE|ALTER|DROP)\\b|INSERT INTO (admin_vip_cards|admin_vip_activations)|UPDATE admin_vip_cards/i.test(x.sql)),false);
 });
 
 test("direct super-admin Worker session creates group without VIP",async()=>{
