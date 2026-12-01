@@ -1,0 +1,106 @@
+# 星跃后端 Cloudflare 真实部署记录（staging）
+
+> 类型：真实环境部署记录（非候选、非模拟）
+> 时间：2026-12-02 00:37–00:50（Asia/Shanghai）
+> 操作：AI-B（在负责人明确指示与提供的凭据下执行）
+> 授权：负责人「我要上线 Cloudflare 做真实的后台，要完全能用」，并提供 Cloudflare 登录邮箱与 Global API Key
+> 目标环境：**staging**（未动生产库 `starjump-db`、未动其他 Worker）
+
+---
+
+## 1. 部署对象
+
+| 项 | 值 |
+|---|---|
+| Cloudflare 账户 | `Synahcooo@gmail.com's Account` / `11972b12fd5b4ebafd69da333b766514` |
+| Worker | `starjump-api-staging`（**原地更新**，保留既有 secrets） |
+| 访问地址 | `https://starjump-api-staging.synahcooo.workers.dev`（APP 默认 base 即此地址） |
+| D1 | `starjump-staging` / `18f422d4-7a4e-4a39-bca7-eada3a493454` |
+| Worker 代码 | 分支 `feature/starjump-worker-dynamic-groups-ab` @ `7c98184`（`backend/worker/V2.5-DEV-B1-CORE-AUTH-49/Worker.js` + 依赖模块） |
+| 打包 | wrangler 3.114.17，bundle 457.43 KiB（gzip 91.06 KiB） |
+| compatibility_date | `2026-11-22`（沿用原配置） |
+| 最终版本 ID | `72c049e3-048e-4d4d-8f96-9d96c1937357` |
+
+## 2. 部署前状态
+
+- 老 Worker（2026-11-24 部署）只有旧接口：`/api/app/groups`（旧）、`/api/app/nodes`、`/api/app/free` 等；
+  **无** `groups/snapshot`、`groups/ack`、`free-grant`、`schema_version`。
+- D1 `starjump-staging` 只有基表（app_users/app_cards/app_groups/admin_share_codes/...），
+  没有 catalog v2 / ACK / CARD mapping 表。
+
+## 3. 备份（迁移前，必须成功）
+
+- 文件：`/root/backup/starjump-staging-20261202-003723.sql`（146,418 bytes）
+- SHA-256：`46191d490c0211a7e2f0b0685fa95bd4c83af28294e2485bdb3749915c452283`
+- 命令：`wrangler d1 export starjump-staging --remote --output ...`
+
+## 4. 迁移（逐条、远程执行）
+
+| 顺序 | 文件 | 结果 |
+|---|---|---|
+| 1 | `APP-GROUP-SYNC-002.sql` | success（4 张 catalog/ACK 表 + 索引 + 触发器） |
+| 2 | `APP-CARD-GROUP-MAPPING-001.sql` | success（mapping/history/request 表 + 触发器） |
+| 3 | `APP-CARD-OWNER-TRANSFER-001.sql` | success（transfer request 表） |
+
+核验：新增 8 张表、27 个触发器、`PRAGMA foreign_key_check` 0 条违规。
+
+**未执行** `APP-GROUP-SYNC-001.sql`：它是被 002 取代的旧生命周期表，候选 Worker 不引用。
+
+## 5. 基表兼容修正（唯一一处既有表变更）
+
+候选 Worker 读取 `app_free_grants.created_at`，而线上基表只有 `granted_at`，导致免费领取 500
+（`D1_ERROR: no such column: created_at`）。处理：
+
+```sql
+ALTER TABLE app_free_grants ADD COLUMN created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP;
+UPDATE app_free_grants SET created_at = granted_at WHERE created_at IS NULL OR created_at = '';
+```
+
+- 纯增量 + 回填，不删除/不改写业务字段；SQL 归档于 `APP-BASE-COMPAT-created_at.sql`。
+- 之后免费领取恢复 200。
+
+## 6. 冒烟结果（部署后，真实 staging）
+
+| 检查 | 结果 |
+|---|---|
+| `POST /api/app/groups/snapshot`（schema2, transport1, 空 token, FREE 设备） | **200**，`snapshot_complete=true`，返回免费分组 + 1 个节点 |
+| `POST /api/app/free-grant`（首次） | **200**，`granted=true`，`already_granted=false` |
+| `POST /api/app/free-grant`（重复） | **200**，`already_granted=true`（幂等） |
+| `POST /api/app/groups/ack`（空） | **400** `EMPTY_ACK_REQUEST`（路由已上线） |
+| `POST /api/app/nodes`（旧接口） | **410** `LEGACY_SUBSCRIPTION_DISABLED` |
+| Cloudflare UA 过滤 | Python 默认 UA 被 1010 拦；okhttp/Dalvik/Chrome UA 正常（APP 用 okhttp/Dalvik，不受影响） |
+
+## 7. 为测试创建的 staging 数据（可回滚）
+
+| 表 | 数据 | 说明 |
+|---|---|---|
+| `admin_app_perms` | admin `6f202b3f...`（ttyy）`free_group_enabled=1` | 允许免费分组 |
+| `app_groups` | `grp_free_smoke_1` / mode=free / name=星跃免费 | 免费分组 |
+| `subscription_sources` | `src_smoke_1` | 测试来源 |
+| `node_records` | `node_smoke_1`（socks 127.0.0.1:1080，占位不可用） | 仅为验证节点下发 |
+| `app_group_sources` | `grp_free_smoke_1` → `src_smoke_1` | 关联 |
+| `app_free_grants` | device `device_smoke_0001` → ttyy | 通过 free-grant API 产生 |
+
+> 这些是**测试数据**，不是产品数据；正式使用前应换成真实管理员/卡密/节点，或清理。
+
+## 8. 回滚
+
+1. Worker：`wrangler deployments list --name starjump-api-staging`，然后
+   `wrangler rollback --name starjump-api-staging`（回到上一版本）；或重新部署旧 Worker.js。
+2. D1：用第 3 节备份恢复；可选执行
+   `DROP TABLE` 反向删除 8 张新表 / `DROP TRIGGER` 触发器（迁移文件逐个对应）。
+3. 兼容列 `app_free_grants.created_at` 可保留（旧代码不读它，无副作用）。
+
+## 9. 未完成 / 下一步
+
+- [ ] **APP 端签名包**：现有签名 APK 是原始 6.00.50，不含 DEV-A2 overlay；需要在 `.github/workflows/`
+      增加「DEV-A2 overlay 构建 + apksigner 签名」job（该目录由守门 AI 持有）。
+- [ ] 真机端到端：激活/免费领取 → 同步 → 分组命名 → 徽标 → 24h 清理。
+- [ ] 生产切换（`starjump-db` 与生产 Worker）尚未执行；需负责人另确认。
+- [ ] 测试数据清理与正式数据准备。
+- [ ] 安全：本次使用了 Global API Key；部署完成后负责人应在 Cloudflare **更改/轮换**该密钥。
+
+## 10. 证据分级
+
+- 本次为 **VERIFIED_STAGING**（真实 Cloudflare 账户、真实 D1、真实 Worker 运行、真实 API 冒烟）。
+- 不包含：真机 APP 验证、生产部署、生产数据迁移。
