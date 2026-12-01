@@ -232,19 +232,34 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           cd "$RUNNER_TEMP/project"
-          # Wait for Android framework services after emulator boot.
+          # AVD boot can briefly leave ADB in "offline" even after the runner
+          # reports boot completion. Require a stable API-level and boot marker
+          # before Gradle/ddmlib probes the device; reconnect offline transports.
           ready=0
-          for attempt in $(seq 1 36); do
-            if adb shell cmd package list packages >/dev/null 2>&1 &&
-               adb shell am get-current-user >/dev/null 2>&1; then
-              ready=1
-              break
+          for attempt in $(seq 1 60); do
+            state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$state" = "device" ]; then
+              sdk="$(timeout 10 adb -s emulator-5554 shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+              boot="$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$sdk" = "30" ] && [ "$boot" = "1" ] &&
+                 timeout 15 adb -s emulator-5554 shell cmd package list packages >/dev/null 2>&1 &&
+                 timeout 15 adb -s emulator-5554 shell am get-current-user >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+            elif [ "$state" = "offline" ]; then
+              adb reconnect offline >/dev/null 2>&1 || true
             fi
-            echo "Android framework services are not ready (attempt $attempt/36)."
+            echo "Android emulator not yet stable (attempt $attempt/60; state=${state:-unknown})."
             sleep 5
           done
-          test "$ready" -eq 1
-          echo "Android package and activity services are ready."
+          if [ "$ready" -ne 1 ]; then
+            adb devices -l || true
+            echo "Android emulator did not become a stable API 30 device." >&2
+            exit 1
+          fi
+          adb devices -l
+          echo "Android API 30 emulator and framework services are ready."
           ./gradlew --no-daemon app:connectedOssDebugAndroidTest
           SH
           chmod +x "$RUNNER_TEMP/run-room-instrumentation.sh"
@@ -253,7 +268,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
-          ANDROID_EMULATOR_WAIT_TIME: 120
+          ANDROID_EMULATOR_WAIT_TIME: 300
         with:
           # API 30 is sufficient for these Room tests and has a substantially
           # lighter framework boot than API 35 under software TCG emulation.
@@ -263,7 +278,7 @@ jobs:
           target: google_atd
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
           ram-size: 2048M
           heap-size: 512M
           disable-animations: false
