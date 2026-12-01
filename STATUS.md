@@ -1,7 +1,7 @@
 # STATUS — 星跃 V2.5 当前事实源
 
 > 唯一事实源。任何 AI 开始工作前读这一页；结束工作只改「当前」区。
-> 最后更新：2026-12-01 17:05（守门 AI / dsh-phone）
+> 最后更新：2026-12-01 16:55（守门 AI / 本会话；仅候选分支）
 
 ## 当前阶段
 
@@ -11,16 +11,17 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 
 | 分支 | HEAD | 状态 |
 |---|---|---|
-| `main` | 本次提交 | 已加入全量测试门禁（ratchet）、`ci/sign.gradle` |
+| `main` | `acc946c` | 最新远端基线；AUTH-48 快照去留待 AI-C 确认，本分支未合并 |
 | `feature/starjump-app-dev-a2-rebuild` | `dfa2926` | AI-B 在办：Room apply / H2 ACK / H3 cleanup 未实现 |
 | `feature/starjump-worker-dynamic-groups-ab` | `7c98184` | AI-C 在办：per-node 事件收尾中 |
 | `ci/signing-2026-12-01` | 待推 | 签名版构建工作流（等 `SIGNING_BUNDLE` secret） |
+| `ai-review/2026-12-01-coordination-sync` | `0d77c88` | 已同步 main `acc946c`；候选分支清空 2 条过期 ratchet 后 Run `46611129286` SUCCESS（18 文件/0 失败）；等待 AI-C 确认 AUTH-48 快照去留 |
 
 ## 门禁状态
 
 - 门禁脚本：`ci/test_gate.py`；ratchet 清单：`ci/known-red.json`；工作流：`.github/workflows/all-tests.yml`。
-- 当前：18 个测试文件 / 301 项，**2 项已知红**（仅 CORE-AUTH-48，因其测试文件是 AUTH-49 的副本，2 项断言 49 才有的行为）。原先的 14 项是测试夹具写死 2026-11 日期、被真实时钟判为过期的“时间炸弹”，已改为相对时间。
-- 目标：AI-C 确认 AUTH-48 快照去留后，把 `known-red.json` 清空到 `{}`。
+- 当前：main Run `46610362900`（HEAD `58d5f24`）在 18 个 `*.test.mjs` 文件中报告 0 failing files/0 failures，但因 AUTH-48 ratchet 留有 2 条记录而门禁失败。本分支在同步 main `acc946c` 后清空这 2 条记录，Run `46611129286` SUCCESS：18 文件/0 失败。清理仅在本分支，尚未合入 main；AUTH-48 是 AUTH-49 测试副本，是否删除/保留该历史快照由 AI-C 确认后再决定。
+- 候选分支已新增根目录 `CODEOWNERS`，默认 owner 为 `@sxna-web`。这只声明代码所有者；rulesets 列表为空，分支保护 API 返回 403（权限不足），故尚不能声称已强制要求审批。签名构建 workflow 已进入 main；`SIGNING_BUNDLE` 状态未能读取，最近 STATUS 记录为未配置，缺少该 secret 时 workflow 仅 compile-only、不导出 APK。
 
 ## 当前阻塞
 
@@ -30,11 +31,12 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 
 ## 下一步（按顺序）
 
-1. 负责人（或守门 AI 代操作）：Settings → Secrets → 新增 `SIGNING_BUNDLE`。
-2. 守门 AI：推签名工作流 → 触发构建 → 校验 `apksigner` v2 + SHA-256 → 导出 Artifact。
+1. 负责人配置 `SIGNING_BUNDLE`（私钥不入仓库；当前连接无法代读/验证 Secret）。
+2. 守门 AI：在 main 最新签名 workflow 上触发构建 → 校验 `apksigner` v2 + SHA-256 → 导出 Artifact；缺 Secret 时不得分发 unsigned APK。
 3. 负责人：真机安装验收。
-4. AI-B：Room 原子 apply → H2 ACK → H3 cleanup。
-5. AI-C：generation events 收尾 → 离线迁移脚本（隔离环境）。
+4. 守门 AI：取得有权限的分支保护配置读取/设置结果；确认 CODEOWNERS 审批规则是否实际生效。
+5. AI-B：Room 原子 apply → H2 ACK → H3 cleanup。
+6. AI-C：generation events 收尾 → 离线迁移脚本（隔离环境）。
 
 ## 证据分级（不得混用）
 
