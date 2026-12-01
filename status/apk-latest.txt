@@ -1,0 +1,5 @@
+apk_sha256=168bfc7a298fda2e2c24736e0f47aca5326b8f616d929be9df5ae07592ae0606
+apk_bytes=17092975
+artifact=starjump-6.00.50-arm64-v8a-signed
+sha=eb1c319a113bdfae5140a2f2acb38592756576c2
+time=2026-12-01T12:01:04Z
