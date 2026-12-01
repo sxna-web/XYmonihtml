@@ -32,6 +32,7 @@ db.executemany(
     "INSERT INTO admin_vip_cards(id,status) VALUES(?, 'unused')",
     [("c1",), ("c2",), ("c3",)],
 )
+db.commit()
 
 def activate(card_id: str, activation_id: str, *, fail_audit: bool = False) -> None:
     try:
