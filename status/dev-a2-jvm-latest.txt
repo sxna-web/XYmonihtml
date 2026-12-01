@@ -1,4 +1,4 @@
-jvm_tests=cancelled
-sha=9f995f6920d7c4a1e418fc55e1897b0743c7aec2
+jvm_tests=success
+sha=897c71a58b0e3a9c4c8665745c39ac746e8d0fff
 ref=ai/room-apply
-time=2026-12-01T12:24:00Z
+time=2026-12-01T12:28:06Z
