@@ -31,7 +31,7 @@
 |---|---|---|---|
 | `.github/workflows/**`、全量测试门禁 | 守门 AI | 进行中 | AI-B/C 的 workflow 不动 |
 | `backend/worker/V2.5-DEV-B1-CORE-AUTH-4{8,9}/`、`CORE-AUTH-50/` | 守门 AI | 进行中 | 仅处置 14 项红测，不改业务逻辑 |
-| `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI（本会话） | 进行中 | COORD-01；分支 `ai-review/2026-12-01-coordination-sync`；最新同步 base `acc946cccb292366c396135f28f76b23f28bd6dc`；验证 HEAD `85a7bc582d784417713cb743ebfdb2a6e289055c`；仅协作/门禁登记，不改业务/生产 |
+| `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI（本会话） | 进行中 | COORD-01；分支 `ai-review/2026-12-01-coordination-sync`；最新同步 base `acc946cccb292366c396135f28f76b23f28bd6dc`；登记时分支 HEAD `0e8acdf65b797fbf899b671f7751464711fae567`（Run `46611671013` SUCCESS）；仅协作/门禁登记，不改业务/生产 |
 | `app/versions/6.00.50/DEV-A2/**` | AI-B | 进行中 | 守门 AI 不改 |
 | `backend/worker/V2.5-DEV-B1-APP-*/**` | AI-C | 进行中 | 守门 AI 不改 |
 
@@ -42,7 +42,7 @@
 
 ## 5. 通告（最新在上，一行一条）
 
-- `2026-12-01 16:55` 守门AI（本会话）｜COORD-01：同步 main `acc946cccb292366c396135f28f76b23f28bd6dc`；main Run `46610362900` 为 18 文件/0 实际失败，但因 AUTH-48 两条 ratchet 记录而失败；本分支清空这两条记录后，最新整合 HEAD `85a7bc582d784417713cb743ebfdb2a6e289055c` 的 Run `46611464942` SUCCESS（18 文件/0 失败）。AUTH-48 快照去留仍待 AI-C 确认，因此仅候选分支清理、未推 main/未合并。APP Run `46610592761` SUCCESS 但 compile-only、未导出 APK；未触碰业务/D1/Secrets/部署。
+- `2026-12-01 16:55` 守门AI（本会话）｜COORD-01：同步 main `acc946cccb292366c396135f28f76b23f28bd6dc`；main Run `46610362900` 为 18 文件/0 实际失败，但因 AUTH-48 两条 ratchet 记录而失败；本分支清空这两条记录后，最新登记时分支 HEAD `0e8acdf65b797fbf899b671f7751464711fae567` 的 Run `46611671013` SUCCESS（18 文件/0 失败）。AUTH-48 快照去留仍待 AI-C 确认，因此仅候选分支清理、未推 main/未合并。APP Run `46610592761` SUCCESS 但 compile-only、未导出 APK；未触碰业务/D1/Secrets/部署。
 - `2026-12-01 17:00` 守门AI：补 GPL `NOTICE.md` 与 README 状态横幅；归档本会话 `docs/handoffs/sessions/2026-12-01-gate-coordination-signing.md`。未改业务代码。
 - `2026-12-01 16:47` 守门AI：签名构建工作流上线（`SIGNING_BUNDLE` 单 secret + `apksigner` v2 门禁 + 签名后导出 Artifact）；secret 未配置时保持 compile-only、不导出 APK。发布密钥已在本机生成，不入仓库。
 - `2026-12-01 16:55` 守门AI：落地全量测试门禁（`ci/test_gate.py` + `ci/known-red.json` + `all-tests.yml`，14 项已知红转为 ratchet 受控）；生成发布密钥并打包为单 secret `SIGNING_BUNDLE`（未入仓库）；签名构建工作流待 secret 就绪后推。未改业务代码。
