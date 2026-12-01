@@ -179,6 +179,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     env:
       SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
     steps:
@@ -234,3 +236,20 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 14
+
+      # Artifacts require a GitHub login to download; a prerelease asset is a
+      # plain public URL, so the owner can install the build from the phone.
+      - name: Publish a prerelease with the signed APK
+        if: env.SIGNING_BUNDLE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="dev-a2-run${{ github.run_number }}"
+          gh release create "$TAG" \
+            --title "DEV-A2 run ${{ github.run_number }} (6.00.50-dev.${{ github.run_number }})" \
+            --notes "DEV-A2 candidate build. versionName=6.00.50-dev.${{ github.run_number }}, commit $GITHUB_SHA. Signed with the release key; v2 verified." \
+            --prerelease \
+            "$RUNNER_TEMP"/out/*.apk "$RUNNER_TEMP"/out/SHA256SUMS
+          gh release view "$TAG" --json url,assets
