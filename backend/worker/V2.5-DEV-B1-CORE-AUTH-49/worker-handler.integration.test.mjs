@@ -163,6 +163,21 @@ test("registration does not leave a user or promise trial when trial write fails
   assert.equal(db.batches.length,1);
 });
 
+test("super-admin user creation does not persist user or audit when trial grant batch fails",async()=>{
+  const db=mockDb({role:"super_admin",batchFailureOnTrial:true});
+  const {res}=await call(db,{
+    path:"/api/super/users",method:"POST",role:"super_admin",
+    body:{username:"newuser",password:"long-enough-password",role:"user",display_name:"New User"},
+  });
+  assert.notEqual(res.status,201);
+  assert.equal(db.batches.length,1);
+  const attempted=db.batches[0];
+  assert.ok(attempted.some(x=>/INSERT INTO app_users/i.test(x.sql)));
+  assert.ok(attempted.some(x=>/INSERT INTO admin_vip_activations/i.test(x.sql)));
+  assert.ok(attempted.some(x=>/INSERT INTO admin_audit_events/i.test(x.sql)));
+  assert.equal(db.writes.some(x=>/INSERT INTO (app_users|admin_vip_activations|admin_audit_events)/i.test(x.sql)),false);
+});
+
 test("VIP activation fails closed when VIP status lookup is unavailable",async()=>{
   const db=mockDb({vipActivationFailure:true});
   const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
