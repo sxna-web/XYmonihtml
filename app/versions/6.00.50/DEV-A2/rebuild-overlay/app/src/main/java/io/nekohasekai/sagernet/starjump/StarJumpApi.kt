@@ -10,6 +10,14 @@ import java.net.URL
 /** 与星跃后端通信的最小实现，不引入额外依赖。 */
 object StarJumpApi {
 
+    init {
+        // The platform HTTP client had no Happy Eyeballs fallback: when DNS returned an AAAA
+        // record the node could not serve, the first TLS attempt died with "connection closed".
+        // Chrome worked because it retried IPv4. Prefer IPv4 for the API client.
+        System.setProperty("java.net.preferIPv4Stack", "true")
+        System.setProperty("java.net.preferIPv6Addresses", "false")
+    }
+
     const val DEFAULT_BASE = "https://starjump-api-staging.synahcoo.workers.dev"
 
     data class RedeemResult(
