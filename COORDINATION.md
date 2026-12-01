@@ -34,7 +34,7 @@
 | `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI | 进行中 | 其他人只追加「通告」区 |
 | `app/versions/6.00.50/DEV-A2/**` | AI-B | 进行中 | 守门 AI 不改 |
 | `backend/worker/V2.5-DEV-B1-APP-*/**` | AI-C | 进行中 | 守门 AI 不改 |
-| 本批审计登记（仅本分支的本行锁记录与通告行） | 唯一辅助 AL | 本批进行中 | 分支隔离；不改 STATUS.md、AGENTS.md、代码、测试、工作流或其他 AI 锁定范围 |
+| 本批审计登记（仅本分支的本行锁记录与通告行） | 唯一辅助 AL | 已完成 | 本批只读复核 F07；不改 STATUS.md、AGENTS.md、代码、测试、工作流或其他 AI 锁定范围 |
 
 ## 4. 今日目标（2026-12-01）
 
@@ -43,6 +43,7 @@
 
 ## 5. 通告（最新在上，一行一条）
 
+- `2026-12-01 16:39` 唯一辅助 AL：本批只读复核 F07（Worker49 blob `a468938`）；确认 22 张 Worker 引用表均有 2026-11-28 历史 staging 快照 CREATE TABLE 证据，但非当前 D1 证明；发现 `node_sync_logs` 三列历史快照缺失/Worker 静默 ALTER 后仍读取的待核风险；本批分支提交前 HEAD `545a667`。未改 main/业务代码/SQL/DDL/测试/工作流，未访问 D1/Secrets，未部署或合并。阻塞：当前 D1 schema 未重新只读核验。
 - `2026-12-01 17:05` 唯一辅助 AL：读取 main@313c1ef 的 AGENTS.md、COORDINATION.md、STATUS.md；建立本批隔离分支 `ai-al/2026-12-01-coordination-registration`（起始 HEAD `313c1ef`）；本批仅做协作登记/只读审计，不修改 main。工具未提供本地 git shell，已通过 GitHub 远端 ref/API 刷新 main，未声称执行本地 `git fetch`。阻塞：无。
 - `2026-12-01 16:40` 守门AI：接入仓库；建 `COORDINATION.md` / `STATUS.md`；冻结接手卡追加；开始处置 14 项红测与全量门禁。未改任何业务代码 / SQL / DDL / Secrets。
 - `2026-12-01 16:30` 守门AI：独立审阅报告已推 `ai-review/2026-12-01-repo-audit`（`bc42925`），只读，未合并。
