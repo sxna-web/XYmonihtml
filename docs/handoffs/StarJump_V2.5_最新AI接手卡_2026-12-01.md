@@ -949,3 +949,24 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 ## 继续保留的边界
 
 H1仍CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore策略A/B待用户决定。不连接真实D1，不执行SQL/PRAGMA/DDL/DML，不读取Secrets，不修改或部署Worker/API，不合并候选分支，不声称真机/生产E2E。
+
+
+---
+
+# 第790批最新状态覆盖｜Run #186通过，下一步双进程探针
+
+- DEV-A2候选分支：`feature/starjump-app-dev-a2-rebuild`；Run #186 / 46573648779 / Job 142393741859：SUCCESS；run head `b9c98fa051e1d66ff32360444d22710917ddfd2d`。
+- 新增 `StarJumpDeviceIdentityStorageTest.kt` 三项隔离Instrumentation，验证同进程持久化、legacy Preferences迁移、无效持久化值fail-closed；使用独立随机目录/Preferences，生产默认存储保持不变。
+- Kotlin单测、Release Kotlin编译、API30模拟器Android instrumentation、候选Source ZIP/PATCH构建及校验通过；Room instrumentation首次成功，备用重试跳过。
+- 报告Artifact 15452438524（外层SHA-256 `8647e97f8b1dac2b6f7c2908981577846f9f3380b7653126a0119c23672eaaa9`）；候选Artifact 15452373790（外层SHA-256 `3ba4d2ec2a60cddd868303c08c207e3d22ed0f0518cd11f56308aa1f26126833`）。产物不是APK；摘要为外层Artifact ZIP摘要。
+- 第790批报告：`docs/audits/StarJump_APP_DEV-A2第790批DeviceIdentity隔离Instrumentation与Run186验证_2026-12-01.md`；会话：`docs/handoffs/sessions/2026-12-01-790-device-identity-isolated-instrumentation-run186.md`。
+
+## 第791批优先事项
+1. Debug-only主进程/:bg Messenger探针，IPC回传identity、PID、UID、进程名。
+2. 唯一隔离目录/Preferences，同步屏障并发调用，断言相同UID、不同PID、同一identity及单份持久化。
+3. kill后台PID并确认旧PID退出，再启动新PID并读回同一identity；unbind/rebind不算重启。
+4. Release merged Manifest断言两项探针Service类名均不存在，且必须在探针源码存在时实际构建验证。
+5. workflow拆分静态/迁移检查、JVM、单模拟器Instrumentation并行Jobs；共享准备Artifact，候选打包依赖全部必需测试，最终汇总门禁保证失败传播；避免多模拟器争用及重复完整构建。
+
+## 边界
+H1仍CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore A/B待用户决定。不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets、不修改或部署Worker/API、不合并候选分支、不声称真机/生产E2E。
