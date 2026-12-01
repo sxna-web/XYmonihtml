@@ -15,12 +15,12 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 | `feature/starjump-app-dev-a2-rebuild` | `dfa2926` | AI-B 在办：Room apply / H2 ACK / H3 cleanup 未实现 |
 | `feature/starjump-worker-dynamic-groups-ab` | `7c98184` | AI-C 在办：per-node 事件收尾中 |
 | `ci/signing-2026-12-01` | 待推 | 签名版构建工作流（等 `SIGNING_BUNDLE` secret） |
-| `ai-review/2026-12-01-coordination-sync` | `032094e` | 本批最近一次已验证代码 HEAD；已同步 main `98278b7`，整合后 CI 待复核 |
+| `ai-review/2026-12-01-coordination-sync` | `dc6430b` | 已同步 main `98278b7`；整合 HEAD 全量门禁 Run `46610592857` SUCCESS（18 文件/0 失败）；APP 构建 Run `46610592761` 仍运行 |
 
 ## 门禁状态
 
 - 门禁脚本：`ci/test_gate.py`；ratchet 清单：`ci/known-red.json`；工作流：`.github/workflows/all-tests.yml`。
-- 当前：GitHub Actions Run `46610101690`，HEAD `032094eb0cc80f7ec445d165d60a6498908c5135`，18 个 `*.test.mjs` 文件、0 个 failing files、0 failures；`ci/known-red.json` 已清除 3 条过期记录（仅保留说明字段），门禁 `GATE PASSED`。最新 main 同步后需以新整合 SHA 的重跑结果为准。
+- 当前：GitHub Actions Run `46610101690`，HEAD `032094eb0cc80f7ec445d165d60a6498908c5135`，18 个 `*.test.mjs` 文件、0 个 failing files、0 failures；`ci/known-red.json` 已清除 3 条过期记录（仅保留说明字段），门禁 `GATE PASSED`。main `98278b7` 同步后的整合 HEAD `dc6430bb95be59dcf7030b0cb451fd0b2f929074` 已重跑成功（Run `46610592857`）。
 - 候选分支已新增根目录 `CODEOWNERS`，默认 owner 为 `@sxna-web`。这只声明代码所有者；rulesets 列表为空，分支保护 API 返回 403（权限不足），故尚不能声称已强制要求审批。签名构建 workflow 已由 main 最新提交 `98278b7` 加入；`SIGNING_BUNDLE` 状态未能读取，最近 STATUS 记录为未配置，缺少该 secret 时 workflow 仅 compile-only、不导出 APK。
 
 ## 当前阻塞
