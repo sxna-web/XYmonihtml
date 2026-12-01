@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.starjump
 
 import com.google.gson.Gson
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.StarJumpAdminSyncStateEntity
 import io.nekohasekai.sagernet.database.StarJumpDynamicCatalogDao
 import io.nekohasekai.sagernet.database.StarJumpRemoteGroupMapEntity
 import io.nekohasekai.sagernet.database.StarJumpRemoteNodeMapEntity
@@ -187,6 +188,18 @@ internal class StarJumpRoomCatalogApply(
         }
     }
 
+    private val receipts = object : StarJumpH2ReceiptStore {
+        override fun current(deviceId: String, adminUserId: String) = dao.syncState(deviceId, adminUserId)
+
+        override fun persist(row: StarJumpAdminSyncStateEntity): StarJumpH2Write {
+            val current = dao.syncState(row.deviceId, row.adminUserId)
+            // Re-validates monotonic generation and same-generation hash equality inside the
+            // caller's transaction, and throws before writing anything on a conflict.
+            dao.persistAppliedGenerationReceipt(row)
+            return if (current == null) StarJumpH2Write.INSERTED else StarJumpH2Write.UPDATED
+        }
+    }
+
     fun apply(
         plan: StarJumpSnapshotApplyPlanner.Plan,
         localGroups: StarJumpLocalGroupStore,
@@ -197,5 +210,24 @@ internal class StarJumpRoomCatalogApply(
         var outcome: StarJumpCatalogApplier.Outcome? = null
         db.runInTransaction(Runnable { outcome = applier.apply(plan) })
         return outcome ?: error("CATALOG_APPLY_NO_OUTCOME")
+    }
+
+    /**
+     * Apply the snapshot and commit its H2 applied-generation receipts in one transaction.
+     * The receipts are the durable half of the H2 ACK; no network call happens here.
+     */
+    fun commit(
+        prepared: StarJumpPreparedSnapshot,
+        localGroups: StarJumpLocalGroupStore,
+        localNodes: StarJumpLocalNodeStore,
+        clock: () -> Long = { System.currentTimeMillis() }
+    ): StarJumpCatalogCommit.Result {
+        val commit = StarJumpCatalogCommit(
+            StarJumpCatalogApplier(maps, localGroups, localNodes, clock),
+            StarJumpH2ReceiptWriter(receipts, clock)
+        )
+        var result: StarJumpCatalogCommit.Result? = null
+        db.runInTransaction(Runnable { result = commit.commit(prepared) })
+        return result ?: error("CATALOG_COMMIT_NO_OUTCOME")
     }
 }
