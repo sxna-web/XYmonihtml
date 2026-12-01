@@ -41,7 +41,8 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   nothing consumes the outbox yet.
 - No Room instrumentation or device evidence for the new sync/cleanup/refresh paths; the
   cross-process broadcast is only compile-checked, not delivered on a real device.
-- No empty-placeholder-group UI behaviour; that belongs to the remaining DEV-A2 stages.
+- Empty-placeholder group visibility is implemented (`StarJumpGroupVisibility`): hidden once a
+  remote group exists, kept when it still holds user-imported nodes.
 - The overlaid UI files (`ConfigurationFragment`, `AutoNodeStartup`, `layout_profile.xml`) shadow
   their DEV-A1 originals; DEV-A1 changes to those files must be merged into the overlay.
 - The node-list UI is now overlaid (`ConfigurationFragment`, `layout_profile.xml`, `AutoNodeStartup`):

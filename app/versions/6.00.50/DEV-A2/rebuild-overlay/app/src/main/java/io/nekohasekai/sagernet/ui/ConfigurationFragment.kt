@@ -41,6 +41,7 @@ import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.starjump.StarJumpGroupVisibility
 import io.nekohasekai.sagernet.starjump.StarJumpNodePinning
 import io.nekohasekai.sagernet.starjump.StarJumpNodeRanking
 import io.nekohasekai.sagernet.starjump.StarJumpNodeStatus
@@ -976,12 +977,19 @@ class ConfigurationFragment @JvmOverloads constructor(
                     allGroups = ArrayList(SagerDatabase.groupDao.allGroups())
                 }
 
-                // Keep the local empty-state bucket and valid remote empty groups visible.
-                // Other empty historical/local groups remain stored but are not forced into tabs.
-                val newGroupList = ArrayList(allGroups.filter { group ->
-                    group.ungrouped || group.isStarJumpManagedGroup() ||
-                        SagerDatabase.proxyDao.countByGroup(group.id) > 0L
-                })
+                // Confirmed rule (guide 3.5.3): the local empty placeholder disappears once a
+                // remote group exists, unless it still holds user-imported nodes; a valid remote
+                // group is preferred when the previous selection is no longer visible.
+                val candidates = allGroups.map { group ->
+                    StarJumpGroupVisibility.Candidate(
+                        id = group.id,
+                        ungrouped = group.ungrouped,
+                        remote = group.isStarJumpManagedGroup(),
+                        proxyCount = SagerDatabase.proxyDao.countByGroup(group.id).toInt()
+                    )
+                }
+                val visibleIds = StarJumpGroupVisibility.visible(candidates).mapTo(HashSet()) { it.id }
+                val newGroupList = ArrayList(allGroups.filter { it.id in visibleIds })
                 if (newGroupList.isEmpty()) {
                     val fallback = allGroups.firstOrNull { it.ungrouped } ?: allGroups.first()
                     newGroupList.add(fallback)
@@ -990,8 +998,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 var selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()
                 selectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }
                 if (selectedGroupIndex < 0) {
-                    val emptyGroupIndex = newGroupList.indexOfFirst { it.ungrouped }
-                    selectedGroupIndex = if (emptyGroupIndex >= 0) emptyGroupIndex else 0
+                    val preferred = StarJumpGroupVisibility.preferred(candidates, selectedGroup)
+                    selectedGroupIndex = preferred
+                        ?.let { candidate -> newGroupList.indexOfFirst { it.id == candidate.id } }
+                        ?.takeIf { it >= 0 }
+                        ?: 0
                     selectedGroup = newGroupList[selectedGroupIndex].id
                 }
                 val set = true
