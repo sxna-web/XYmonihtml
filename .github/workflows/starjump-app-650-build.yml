@@ -175,3 +175,51 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 14
+
+  digest:
+    name: Record APK digest
+    needs: [build, sign]
+    if: always() && needs.sign.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Observability only: a failure here must never invalidate a signed APK.
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: starjump-6.00.50-arm64-v8a-signed
+          path: ${{ runner.temp }}/apk
+      - name: Publish digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/apk"
+          ls -l
+          APK="$(find . -name '*.apk' -print -quit)"
+          test -n "$APK"
+          SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SIZE="$(stat -c%s "$APK")"
+          cd "$GITHUB_WORKSPACE"
+          git fetch --depth=1 origin ci-status-build || true
+          if git rev-parse --verify origin/ci-status-build >/dev/null 2>&1; then
+            git checkout -B ci-status-build origin/ci-status-build
+          else
+            git checkout --orphan ci-status-build
+            git rm -r --cached . >/dev/null 2>&1 || true
+          fi
+          mkdir -p status
+          {
+            echo "apk_sha256=$SHA"
+            echo "apk_bytes=$SIZE"
+            echo "artifact=starjump-6.00.50-arm64-v8a-signed"
+            echo "sha=$GITHUB_SHA"
+            echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > status/apk-latest.txt
+          cat status/apk-latest.txt
+          git add status/apk-latest.txt
+          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
+            commit -m "apk digest for $GITHUB_SHA" || echo "no changes"
+          git push origin HEAD:ci-status-build
