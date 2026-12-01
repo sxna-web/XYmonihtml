@@ -156,6 +156,9 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('app/versions/6.00.50/StarJump-6.00.50-source.zip') }}
 
       - name: Initialize Gradle assets
+        # Optional: the app can refresh its routing databases at runtime, so a
+        # transient GitHub hiccup here must not block the APK itself.
+        continue-on-error: true
         env:
           BUILD_PLUGIN: none
           GITHUB_TOKEN: ${{ github.token }}
