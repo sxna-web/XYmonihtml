@@ -3456,6 +3456,20 @@ async function superVipRoute(req, env, url, ctx) {
     const body = await readJson(req);
     const reason = s(body.reason, 300);
     if (!reason) return fail("查看卡密明文必须填写原因", 400);
+    const bucket = `vip-reveal:${ctx.actorId}:${new Date().toISOString().slice(0,16).replace(/[-T:]/g, "")}`;
+    let revealRate;
+    try {
+      revealRate = await db.prepare(
+        `INSERT INTO rate_limits(bucket, count) VALUES(?, 1)
+         ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP
+         RETURNING count`,
+      ).bind(bucket).first();
+    } catch {
+      return fail("查看卡密限流暂不可用，未返回明文", 503, { code: "RATE_LIMIT_UNAVAILABLE" });
+    }
+    if (Number(revealRate?.count || 0) > 5) {
+      return fail("查看卡密过于频繁，请稍后再试", 429, { code: "RATE_LIMITED" });
+    }
     const card = await db.prepare("SELECT id, code FROM admin_vip_cards WHERE id = ?").bind(cardId).first();
     if (!card) return fail("卡密不存在", 404);
     try {
