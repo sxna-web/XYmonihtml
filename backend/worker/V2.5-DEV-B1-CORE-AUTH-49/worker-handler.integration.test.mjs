@@ -9,7 +9,7 @@ const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
   vipCard={id:"card1",code:"ABCD1234EFGH5678",days:30,status:"unused"},
-  vipRevealCount=1, vipRevealRateLimitFailure=false,
+  vipRevealCount=1, vipRevealRateLimitFailure=false, vipRevealCleanupFailure=false,
   batchFailureOnAudit=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
@@ -73,6 +73,9 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               return {results:[]};
             },
             async run() {
+              if (sql.includes("DELETE FROM rate_limits") && vipRevealCleanupFailure) {
+                throw new Error("reveal bucket cleanup unavailable");
+              }
               writes.push({sql,args});
               return {meta:{changes:1}};
             },
@@ -105,6 +108,31 @@ test("super VIP card list returns masked code, never plaintext",async()=>{
   assert.ok(listSql.includes("substr(code,1,4)"));
   assert.ok(listSql.includes("AS code_masked"));
   assert.equal(listSql.includes("SELECT id, code"),false);
+});
+
+test("super VIP card reveal cleanup deletes only expired vip-reveal buckets",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 793"},
+  });
+  assert.equal(res.status,200);
+  const cleanup=db.writes.find(x=>x.sql.includes("DELETE FROM rate_limits"));
+  assert.ok(cleanup);
+  assert.ok(cleanup.sql.includes("bucket LIKE 'vip-reveal:%'"));
+  assert.ok(cleanup.sql.includes("substr(bucket,12,12) < ?"));
+  assert.equal(cleanup.args.length,1);
+});
+
+test("super VIP card reveal fails closed when expired-bucket cleanup fails",async()=>{
+  const db=mockDb({role:"super_admin",vipRevealCleanupFailure:true});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 794"},
+  });
+  assert.equal(res.status,503);
+  assert.equal(json.code,"RATE_LIMIT_UNAVAILABLE");
+  assert.equal(db.batches.length,0);
 });
 
 test("super VIP card reveal is rate limited before reading or returning plaintext",async()=>{

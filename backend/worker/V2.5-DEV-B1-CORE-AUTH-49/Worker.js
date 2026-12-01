@@ -3456,9 +3456,15 @@ async function superVipRoute(req, env, url, ctx) {
     const body = await readJson(req);
     const reason = s(body.reason, 300);
     if (!reason) return fail("查看卡密明文必须填写原因", 400);
-    const bucket = `vip-reveal:${ctx.actorId}:${new Date().toISOString().slice(0,16).replace(/[-T:]/g, "")}`;
+    const minuteBucket = new Date().toISOString().slice(0,16).replace(/[-T:]/g, "");
+    const bucket = `vip-reveal:${minuteBucket}:${ctx.actorId}`;
+    const cutoffMinute = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0,16).replace(/[-T:]/g, "");
     let revealRate;
     try {
+      // Clean only this feature's expired buckets; other rate-limit namespaces are untouched.
+      await db.prepare(
+        "DELETE FROM rate_limits WHERE bucket LIKE 'vip-reveal:%' AND substr(bucket,12,12) < ?",
+      ).bind(cutoffMinute).run();
       revealRate = await db.prepare(
         `INSERT INTO rate_limits(bucket, count) VALUES(?, 1)
          ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP
