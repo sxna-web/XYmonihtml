@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import worker from "./Worker.js";
 
 const now = "2026-11-27T12:00:00.000Z";
-const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2026-11-28T00:00:00Z"}];
+const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2099-11-28T00:00:00Z"}];
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
-function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false, schemaTables=[],
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
   const sessionRow={
@@ -22,6 +22,15 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
         bind(...args) {
           return {
             async first() {
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -30,6 +39,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               return null;
             },
             async all() {
+              if (sql.includes("FROM sqlite_master")) return {results:schemaTables.map(name=>({name}))};
               if (sql.includes("FROM admin_vip_activations")) {
                 if (activationFailure) throw new Error("activation store unavailable");
                 return {results:activations};
@@ -89,6 +99,60 @@ test("Worker handler rejects formal-expiry delete of post-cutoff resource",async
   const db=mockDb({activations:expiredFormal,resource:{id:"g1",admin_user_id:"u1",created_at:"2026-11-10 00:00:00"}});
   const {res,json}=await call(db,{path:"/api/user/app-groups/g1",method:"DELETE"});
   assert.equal(res.status,403);assert.equal(json.code,"RESOURCE_AFTER_VIP_EXPIRY");assert.equal(businessWrites(db).length,0);
+});
+
+test("legacy ADMIN_TOKEN is rejected by schema-status and migrate endpoints",async()=>{
+  for (const [path,method,body] of [
+    ["/api/super/schema-status","GET",undefined],
+    ["/api/super/migrate","POST",JSON.stringify({confirm:"yes"})],
+  ]) {
+    const db=mockDb();
+    const req=new Request("https://worker.test"+path,{
+      method,headers:{"Authorization":"Bearer "+("x".repeat(40)),"Content-Type":"application/json"},
+      ...(body===undefined?{}:{body}),
+    });
+    const res=await worker.fetch(req,{DB:db,ADMIN_TOKEN:"x".repeat(40),SESSION_PEPPER:"test-pepper"});
+    assert.equal(res.status,403,path);
+    assert.equal(db.writes.length,0,path);
+  }
+});
+
+test("schema-status never claims complete readiness from table-name presence alone",async()=>{
+  const required=[
+    "download_links","convert_links","admin_vip_cards","admin_vip_activations","app_cards","node_lifecycle",
+    "app_entitlements","rate_limits","app_links","admin_app_perms","app_groups","app_group_sources",
+    "app_group_members","app_free_grants","admin_share_codes","releases","announcements","app_card_events",
+  ];
+  const db=mockDb({role:"super_admin",schemaTables:required});
+  const {res,json}=await call(db,{path:"/api/super/schema-status",method:"GET",role:"super_admin"});
+  assert.equal(res.status,200);
+  assert.equal(json.data.listed_tables_present,true);
+  assert.equal(json.data.ready,false);
+  assert.equal(json.data.schema_complete,false);
+  assert.deepEqual(json.data.checked,["listed_required_table_names_only"]);
+  assert.ok(json.data.not_checked.includes("columns"));
+  assert.equal(json.data.missing.length,0);
+});
+
+test("super-admin impersonation session is rejected by schema-status",async()=>{
+  const db=mockDb({role:"super_admin",actingAs:"u1",scope:"read"});
+  const {res,json}=await call(db,{path:"/api/super/schema-status",method:"GET",role:"super_admin"});
+  assert.equal(res.status,403);
+  assert.equal(json.ok,false);
+  assert.equal(db.writes.some(x=>/CREATE|ALTER|DROP|INSERT|DELETE/i.test(x.sql)),false);
+});
+
+test("direct super-admin POST migrate is disabled without executing DDL",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/migrate",method:"POST",role:"super_admin",body:{confirm:"yes"}});
+  assert.equal(res.status,503);
+  assert.equal(json.ok,false);
+  // Session resolution may update last-seen metadata; the migration endpoint must perform no DDL or business-table writes.
+  const ddlPattern = /\b(CREATE|ALTER|DROP)\b/i;
+  assert.ok(ddlPattern.test("CREATE TABLE sample(id TEXT)"));
+  assert.ok(ddlPattern.test("ALTER TABLE sample ADD COLUMN note TEXT"));
+  assert.ok(ddlPattern.test("DROP TABLE sample"));
+  assert.equal(db.writes.some(x => ddlPattern.test(x.sql) || /INSERT INTO (admin_vip_cards|admin_vip_activations)|UPDATE admin_vip_cards/i.test(x.sql)),false);
 });
 
 test("direct super-admin Worker session creates group without VIP",async()=>{

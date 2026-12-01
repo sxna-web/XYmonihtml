@@ -970,3 +970,17 @@ H1仍CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backu
 
 ## 边界
 H1仍CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore A/B待用户决定。不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读取Secrets、不修改或部署Worker/API、不合并候选分支、不声称真机/生产E2E。
+
+
+---
+
+# 2026-12-01 最新状态补充｜Issue #4 F01 止血 PR #7 与 DEV-A2 Run #193 失败
+
+- 最新主 AI 会话记录：`docs/handoffs/sessions/2026-12-01-main-ai-issue4-f01-worker-migrate-block.md`，commit `d3e38bb72b098997cd783f25c4c4a8012fb40f5e`。
+- 辅助审计 PR #6（Draft）已由主 AI读取并复核 F01–F15；报告中的候选分支 CI不代表 main或真实Cloudflare D1验收。
+- F01 已确认，主 AI 建立 Draft PR #7：`main-ai/worker-migrate-fail-closed-20261201`，head `7aa5f5c7eaa9ed777891e69d2db708cbbedcdd7a`。旧 `POST /api/super/migrate` 禁用并返回503；legacy ADMIN_TOKEN被拒绝；旧在线DDL代码与statement catalog已移除。schema-status仍是仅检查表名的只读过渡接口，F06尚未解决。
+- PR #7新增两组回归测试源码，但目前无自动CI check runs，测试尚未执行；保持Draft，不合并、不部署。
+- AL已被指定只读反向审查PR #7并复核F02–F05。Worker.js与worker-handler.integration.test.mjs写入负责人为主 AI；AL不得修改。
+- DEV-A2 Run #193 / 46596544487 FAILURE：第一次Room instrumentation执行7项，6通过、1失败；DeviceIdentity双进程探针用例报 `Timed out waiting for probe response 2`。第二次重试ADB offline，安装阶段异常，0 tests。不能将失败简单归因于模拟器；没有新Source/PATCH Artifact。
+- 下一步：PR #7隔离CI验证；检查Run #193 probe IPC/响应序号/进程重启逻辑；Worker后续按F02、F03、F04、F06分批修复。F07 staging schema只读采集需用户单独授权。
+- 安全边界：未连接真实或staging D1，未执行SQL/PRAGMA/DDL/DML，未读/改Secrets，未部署，未合并；APP DEV-A2/Room/DeviceIdentity/相关Actions未由本批修改。
