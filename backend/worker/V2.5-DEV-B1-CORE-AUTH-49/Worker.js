@@ -3400,16 +3400,25 @@ async function userVipRoute(req, env, url, ctx) {
     if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS) return fail("卡密天数异常", 400);
 
     const cur = await vipStatus(db, ctx.effectiveId);
-    // 未到期 → 从原到期时间叠加；已到期/无 → 从当前时间起算
-    const sql = cur.active
-      ? `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-         VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP, datetime(?, ?))`
-      : `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-         VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP, datetime('now', ?))`;
+    // F02 fail-closed：VIP 状态存储不可用时不得消费卡密或创建 activation。
+    if (cur.unavailable) {
+      return fail("VIP 状态暂不可用，请稍后重试；卡密未被消费", 503, { code: "VIP_STATUS_UNAVAILABLE" });
+    }
+    // 到期时间必须在消费卡密的同一 D1 batch 内按最新权益计算，避免并发续期读取同一旧快照而丢失天数。
+    const sql = `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
+      VALUES(?,?,?,?, 'formal', CURRENT_TIMESTAMP,
+        datetime(
+          COALESCE(
+            (SELECT ends_at FROM admin_vip_activations
+              WHERE user_id = ? AND datetime(ends_at) > datetime('now')
+              ORDER BY datetime(ends_at) DESC LIMIT 1),
+            CURRENT_TIMESTAMP
+          ),
+          '+' || ? || ' days'
+        )
+      )`;
     const id = newId();
-    const binds = cur.active
-      ? [id, ctx.effectiveId, card.id, days, cur.until, `+${days} days`]
-      : [id, ctx.effectiveId, card.id, days, `+${days} days`];
+    const binds = [id, ctx.effectiveId, card.id, days, ctx.effectiveId, days];
 
     await userBatch(db, ctx, [
       assertStmt(db, "EXISTS (SELECT 1 FROM admin_vip_cards WHERE id = ? AND status = 'unused')", [card.id]),
@@ -3419,8 +3428,8 @@ async function userVipRoute(req, env, url, ctx) {
       db.prepare(sql).bind(...binds),
       auditStmt(db, ctx, {
         action: "vip.activate", targetType: "user", targetId: ctx.effectiveId,
-        before: { until: cur.until, active: cur.active }, after: { days, card_id: card.id },
-        detail: cur.active ? "未到期续费：叠加" : "已到期/未激活：从当前起算",
+        after: { days, card_id: card.id },
+        detail: "到期时间在卡密消费批次内按最新有效权益原子计算",
       }),
     ]);
     return json({ ok: true, data: { ...(await vipStatus(db, ctx.effectiveId)), days } });
