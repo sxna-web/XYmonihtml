@@ -881,3 +881,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - APP与Worker最新push workflow run/job尚未取得，CI保持NOT VERIFIED；不要把空的commit-workflow查询结果当成失败或成功。
 - H1仍CANDIDATE / NOT FROZEN；Room snapshot、H2 receipt/ACK、H3 cleanup均未启动。
 - 下一步唯一任务：取得APP/Worker实际CI结果；通过后审查并实现只读remote ownership loader，继续不写Room、不ACK、不cleanup。
+
+
+## 第786批最新状态：DeviceIdentity测试探针构建链路审查
+
+- 第786批报告：`docs/audits/StarJump_APP_DEV-A2第786批DeviceIdentity测试探针构建链路审查与实施门槛_2026-12-01.md`，commit `a4123bc90d9c2581730206119720e8b9e9de54d1`。
+- 第786批会话：`docs/handoffs/sessions/2026-12-01-786-device-identity-probe-build-chain-review.md`，commit `867780513b6ac5cdda92bc6a00cd2a8a3431d19c`。
+- 发现候选workflow复制/暂存白名单遗漏 `app/src/debug`，故debug-only探针目前不会进入实际CI项目/source/PATCH；workflow也缺少Release merged Manifest排除探针断言。
+- 下一批第一优先：先修候选workflow复制、git add、归档和Release Manifest门禁，再实施隔离存储参数、debug-only :bg Messenger Service及真实Instrumentation跨进程测试。
+- 本批仅只读审查；未修改候选代码/workflow、未运行新测试、未生成APK。Room第784批3/3测试证据仍有效。
+- 生产边界不变：不连接真实D1、不执行SQL、不读取Secrets、不部署、不合并；H1不冻结，Room业务apply/H2 ACK/H3 cleanup未实现，备份恢复策略A/B待用户决定。
