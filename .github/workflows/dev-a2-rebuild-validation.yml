@@ -84,10 +84,14 @@ jobs:
           git -C "$BASELINE" commit -qm "Verified DEV-A1 baseline"
           cp -a "$BASELINE/.git" "$PROJECT/.git"
           mkdir -p "$PROJECT/app/src/main" "$PROJECT/app/src/test" "$PROJECT/app/src/androidTest"
-          # Copy complete main, unit-test and instrumentation-test trees.
+          # Copy complete production, test, instrumentation and optional build-variant source trees.
           cp -a "$OVERLAY/app/src/main/." "$PROJECT/app/src/main/"
           cp -a "$OVERLAY/app/src/test/." "$PROJECT/app/src/test/"
           cp -a "$OVERLAY/app/src/androidTest/." "$PROJECT/app/src/androidTest/"
+          if [ -d "$OVERLAY/app/src/debug" ]; then
+            mkdir -p "$PROJECT/app/src/debug"
+            cp -a "$OVERLAY/app/src/debug/." "$PROJECT/app/src/debug/"
+          fi
           # Preserve the established JDK21 reflection and V2Ray parser compatibility fixes.
           python3 "$OVERLAY/dev-a2-tests/apply_jvm_socket_reflection_fix.py" \
             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt"
@@ -208,7 +212,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin
+          ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin app:processOssReleaseMainManifest
+          RELEASE_MANIFEST="$(find app/build/intermediates -type f -path '*ossRelease*' -name AndroidManifest.xml -print -quit)"
+          test -n "$RELEASE_MANIFEST"
+          if grep -q 'StarJumpDeviceIdentityProbeService' "$RELEASE_MANIFEST"; then
+            echo "Debug-only DeviceIdentity probe leaked into the OSS release manifest." >&2
+            exit 1
+          fi
+          echo "Release merged manifest excludes the debug-only DeviceIdentity probe."
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogPreflightTest.xml
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncCoordinatorTest.xml
           echo "Verified StarJumpCatalogPreflightTest and StarJumpCatalogSyncCoordinatorTest JUnit reports are present."
@@ -299,6 +310,9 @@ jobs:
             app/src/test/resources/starjump-h1 \
             app/src/androidTest/java/io/nekohasekai/sagernet/starjump \
             app/build.gradle.kts
+          if [ -d "$PROJECT/app/src/debug" ]; then
+            git -C "$PROJECT" add app/src/debug
+          fi
           SCHEMA="$PROJECT/app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json"
           if [ -f "$SCHEMA" ]; then git -C "$PROJECT" add "$SCHEMA"; fi
           git -C "$PROJECT" diff --cached --binary > "$OUT/StarJump-6.00.50-DynamicGroups-AB-DEV-A1-to-DEV-A2.patch"
@@ -320,6 +334,10 @@ jobs:
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementStore.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogPreflightTest.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/androidTest/java/io/nekohasekai/sagernet/starjump/StarJumpRoomAtomicTransactionTest.kt'
+            if [ -d "$PROJECT/app/src/debug" ]; then
+              unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/debug/AndroidManifest.xml'
+              unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/debug/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentityProbeService.kt'
+            fi
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinatorTest.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt'
