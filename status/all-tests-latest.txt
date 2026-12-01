@@ -1,0 +1,7 @@
+RESOLVED     backend/worker/V2.5-DEV-B1-CORE-AUTH-48/worker-handler.integration.test.mjs (0 < 2) - remove the entry
+GATE FAILED
+running node --test over 18 files ...
+
+files: 18   failing files: 0   failures: 0
+
+exit=1
