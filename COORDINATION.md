@@ -34,7 +34,7 @@
 | `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI | 进行中 | 其他人只追加「通告」区 |
 | `app/versions/6.00.50/DEV-A2/**` | AI-B | 进行中 | 守门 AI 不改 |
 | `backend/worker/V2.5-DEV-B1-APP-*/**` | AI-C | 进行中 | 守门 AI 不改 |
-| 本批审计登记（仅本分支的本行锁记录与通告行） | 唯一辅助 AL | 已完成 | 本批只读复核 F07、PR #10 F04、PR #11 F05；不改 STATUS.md、AGENTS.md、代码、测试、工作流或其他 AI 锁定范围 |
+| 本批审计登记（仅本分支的本行锁记录与通告行） | 唯一辅助 AL | 已完成 | 本批只读复核 F07、PR #10 F04、PR #11 F05、main 全量门禁状态；不改 STATUS.md、AGENTS.md、代码、测试、工作流或其他 AI 锁定范围 |
 
 ## 4. 今日目标（2026-12-01）
 
@@ -43,6 +43,7 @@
 
 ## 5. 通告（最新在上，一行一条）
 
+- `2026-12-01 17:xx` 唯一辅助 AL：复核 main 已前进至 `e216d893bd9a3eb10a1f92473d5eb9e19d81993c`；STATUS 已更新。发现 All tests gate 在 main run `46609369924` 与 ai-review 分支 run `46609480167` 均失败，失败步骤为 ratchet test runner；工具未提供 step log，未推断根因。已向 Issue #8 评论 `7305738557` 报告并要求守门 AI读取日志、禁止盲目扩大 known-red。仅本 AL 分支追加通告，未改 main/代码/测试/工作流/Secrets/D1，未部署合并。阻塞：main 全量测试门禁为红。
 - `2026-12-01 17:xx` 唯一辅助 AL：续审 PR #10 F04 / PR #11 F05 最新 head；复核 PR #10 精确 head Actions 46607900626、46607900783 success，PR #11 精确 head Actions 46608248091 success；确认 SQLite 双连接不是 Cloudflare D1 验收，PR #11 独立分支仍带旧 F04，必须同一集成 SHA 全量复测。报告 Issue #8 评论 7305716001。本批只读，未访问 D1/Secrets、未运行 SQL、未改业务代码/PR、未合并部署。阻塞：同 SHA 整合 CI 与真实 D1 验证未完成。
 - `2026-12-01 16:39` 唯一辅助 AL：本批只读复核 F07（Worker49 blob `a468938`）；确认 22 张 Worker 引用表均有 2026-11-28 历史 staging 快照 CREATE TABLE 证据，但非当前 D1 证明；发现 `node_sync_logs` 三列历史快照缺失/Worker 静默 ALTER 后仍读取的待核风险；本批分支提交前 HEAD `545a667`。未改 main/业务代码/SQL/DDL/测试/工作流，未访问 D1/Secrets，未部署或合并。阻塞：当前 D1 schema 未重新只读核验。
 - `2026-12-01 17:05` 唯一辅助 AL：读取 main@313c1ef 的 AGENTS.md、COORDINATION.md、STATUS.md；建立本批隔离分支 `ai-al/2026-12-01-coordination-registration`（起始 HEAD `313c1ef`）；本批仅做协作登记/只读审计，不修改 main。工具未提供本地 git shell，已通过 GitHub 远端 ref/API 刷新 main，未声称执行本地 `git fetch`。阻塞：无。
