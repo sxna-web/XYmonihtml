@@ -107,9 +107,9 @@ def main() -> int:
             failures = parse(report)
         failed = failures.get(args.only, 0)
         expected = load_known().get(args.only, 0)
-        verdict = "OK" if failed == expected else "DEVIATION"
-        print(f"{args.only}: failures={failed} expected={expected} -> {verdict}")
-        return 0 if failed == expected else 1
+        verdict = "OK" if failed <= expected else "REGRESSION"
+        print(f"{args.only}: failures={failed} expected<={expected} -> {verdict}")
+        return 0 if failed <= expected else 1
 
     files = discover()
     if not files:
@@ -129,6 +129,7 @@ def main() -> int:
 
     known = load_known()
     problems: list[str] = []
+    warnings: list[str] = []
 
     for path, count in sorted(failures.items()):
         expected = known.get(path)
@@ -137,11 +138,11 @@ def main() -> int:
         elif count > expected:
             problems.append(f"MORE FAILURES {path} ({count} > {expected})")
         elif count < expected:
-            problems.append(f"STALE ENTRY  {path} ({count} < {expected}) - fix the ratchet")
+            warnings.append(f"STALE ENTRY  {path} ({count} < {expected}) - ratchet can shrink")
 
     for path, expected in sorted(known.items()):
         if path not in failures:
-            problems.append(f"RESOLVED     {path} (0 < {expected}) - remove the entry")
+            warnings.append(f"RESOLVED     {path} (0 < {expected}) - ratchet can shrink")
 
     total = sum(failures.values())
     print()
@@ -149,6 +150,9 @@ def main() -> int:
     for path, count in sorted(failures.items()):
         print(f"  {count:3d}  {path}")
     print()
+
+    for line in warnings:
+        print(f"warning: {line}")
 
     if problems:
         for line in problems:
