@@ -1,0 +1,18 @@
+name: VIP Renewal SQLite Compatibility
+
+on:
+  push:
+    branches:
+      - main-ai/vip-renewal-atomic-20261201
+
+permissions:
+  contents: read
+
+jobs:
+  renewal-sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exact Worker renewal SQL in isolated SQLite transactions
+        run: python3 backend/worker/V2.5-DEV-B1-CORE-AUTH-49/vip-renewal-sqlite.test.py
