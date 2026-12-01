@@ -167,6 +167,7 @@ jobs:
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
           "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk" > /dev/null
           (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          set +e
           {
             echo "apk_sha256=$SHA"
             echo "apk_bytes=$SIZE"
@@ -186,7 +187,12 @@ jobs:
           git add status/apk-latest.txt
           git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
             commit -m "apk status for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status
+          git push origin HEAD:ci-status || {
+            git fetch -q origin ci-status
+            git rebase origin/ci-status || true
+            git push origin HEAD:ci-status
+          } || echo "status push skipped (collision)"
+          set -e
 
       - name: Upload signed APK
         if: env.SIGNING_BUNDLE != ''
