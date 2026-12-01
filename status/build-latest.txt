@@ -1,7 +1,5 @@
 build=success
 sign=failure
-sha=f1c9436fba4689240873cad9296beea86555a08c
-time=2026-12-01T10:37:05Z
-apk_sha256=
-apk_bytes=
+sha=7fbfb55c4e08fd3e631a689b4cba7a23e1c28737
+time=2026-12-01T10:44:37Z
 artifact=starjump-6.00.50-arm64-v8a-signed
