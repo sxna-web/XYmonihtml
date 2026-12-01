@@ -36,7 +36,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
             sql,args,
             async first() {
               if (sql.includes("SELECT MAX(ends_at) AS until")) {
-                if (activationFailure) throw new Error("activation store unavailable");
+                if (activationFailure || vipActivationFailure) throw new Error("activation store unavailable");
                 const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
                 return {
                   until,
