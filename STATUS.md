@@ -15,7 +15,7 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 | `feature/starjump-app-dev-a2-rebuild` | `dfa2926` | AI-B 在办：Room apply / H2 ACK / H3 cleanup 未实现 |
 | `feature/starjump-worker-dynamic-groups-ab` | `7c98184` | AI-C 在办：per-node 事件收尾中 |
 | `ci/signing-2026-12-01` | 待推 | 签名版构建工作流（等 `SIGNING_BUNDLE` secret） |
-| `ai-review/2026-12-01-coordination-sync` | `0e8acdf` | 已同步 main `acc946c`；当前 HEAD Run `46611671013` SUCCESS（18 文件/0 失败）；等待 AI-C 确认 AUTH-48 快照去留 |
+| `ai-review/2026-12-01-coordination-sync` | `a105f09` | 已同步 main `acc946c`；本批最后验证 Run `46611823078` SUCCESS（18 文件/0 失败）；等待 AI-C 确认 AUTH-48 快照去留 |
 
 ## 门禁状态
 
