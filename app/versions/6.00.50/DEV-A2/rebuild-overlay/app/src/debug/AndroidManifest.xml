@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="io.nekohasekai.sagernet.starjump.StarJumpDeviceIdentityProbeService"
+            android:exported="false" />
+        <service
+            android:name="io.nekohasekai.sagernet.starjump.StarJumpDeviceIdentityBgProbeService"
+            android:exported="false"
+            android:process=":bg" />
+    </application>
+</manifest>

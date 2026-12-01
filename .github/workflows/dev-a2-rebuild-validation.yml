@@ -217,11 +217,13 @@ jobs:
           ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin app:processOssReleaseMainManifest
           RELEASE_MANIFEST="$(find app/build/intermediates -type f -path '*ossRelease*' -name AndroidManifest.xml -print -quit)"
           test -n "$RELEASE_MANIFEST"
-          if grep -q 'StarJumpDeviceIdentityProbeService' "$RELEASE_MANIFEST"; then
-            echo "Debug-only DeviceIdentity probe leaked into the OSS release manifest." >&2
-            exit 1
-          fi
-          echo "Release merged manifest excludes the debug-only DeviceIdentity probe."
+          for probe in StarJumpDeviceIdentityProbeService StarJumpDeviceIdentityBgProbeService; do
+            if grep -q "$probe" "$RELEASE_MANIFEST"; then
+              echo "Debug-only DeviceIdentity probe $probe leaked into the OSS release manifest." >&2
+              exit 1
+            fi
+          done
+          echo "Release merged manifest excludes both debug-only DeviceIdentity probe services."
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogPreflightTest.xml
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncCoordinatorTest.xml
           echo "Verified StarJumpCatalogPreflightTest and StarJumpCatalogSyncCoordinatorTest JUnit reports are present."
@@ -409,6 +411,7 @@ jobs:
             if [ -d "$PROJECT/app/src/debug" ]; then
               unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/debug/AndroidManifest.xml'
               unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/debug/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentityProbeService.kt'
+              unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/androidTest/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentityMultiprocessTest.kt'
             fi
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinatorTest.kt'
             unzip -Z1 StarJump-6.00.50-DynamicGroups-AB-DEV-A2-source.zip | grep -Fxq 'app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt'
