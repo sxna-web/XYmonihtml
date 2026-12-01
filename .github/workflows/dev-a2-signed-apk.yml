@@ -263,3 +263,5 @@ jobs:
             --prerelease \
             "$RUNNER_TEMP"/out/*.apk "$RUNNER_TEMP"/out/SHA256SUMS
           gh release view "$TAG" --json url,assets
+
+# retrigger: 2026-12-02
