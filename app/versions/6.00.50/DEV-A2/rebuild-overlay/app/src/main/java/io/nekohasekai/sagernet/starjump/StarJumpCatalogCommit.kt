@@ -146,19 +146,22 @@ internal class StarJumpH2ReceiptWriter(
  * One atomic snapshot commit.
  *
  * Order: classify the H2 receipts (may refuse the snapshot), write mappings and local rows,
- * then persist the receipts. The Room adapter runs the whole [commit] in a single transaction,
- * so a receipt refusal leaves last-known-good untouched because nothing was written yet, and a
- * late failure rolls the mapping writes back. Nothing here sends an ACK; the sender reads the
- * committed receipts later.
+ * persist the receipts, then book the 24h tombstone evidence. The Room adapter runs the whole
+ * [commit] in a single transaction, so a receipt refusal leaves last-known-good untouched
+ * because nothing was written yet, and a late failure rolls the mapping writes back. Nothing
+ * here sends an ACK; the sender reads the committed receipts later.
  */
 internal class StarJumpCatalogCommit(
     private val applier: StarJumpCatalogApplier,
-    private val receipts: StarJumpH2ReceiptWriter
+    private val receipts: StarJumpH2ReceiptWriter,
+    private val tombstones: StarJumpTombstoneBookkeeper,
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
 
     data class Result(
         val apply: StarJumpCatalogApplier.Outcome,
-        val h2Writes: List<StarJumpH2ReceiptWriter.Write>
+        val h2Writes: List<StarJumpH2ReceiptWriter.Write>,
+        val tombstones: StarJumpTombstoneBookkeeper.Report
     )
 
     fun commit(prepared: StarJumpPreparedSnapshot): Result {
@@ -167,6 +170,7 @@ internal class StarJumpCatalogCommit(
         val targeting = receipts.classify(prepared)
         val applied = applier.apply(plan)
         val writes = receipts.persist(prepared, targeting)
-        return Result(applied, writes)
+        val booking = tombstones.book(prepared, clock())
+        return Result(applied, writes, booking)
     }
 }

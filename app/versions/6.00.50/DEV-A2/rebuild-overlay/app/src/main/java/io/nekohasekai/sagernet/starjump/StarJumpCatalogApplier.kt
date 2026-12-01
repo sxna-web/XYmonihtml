@@ -166,7 +166,7 @@ internal interface StarJumpLocalNodeStore {
     fun update(localProxyId: Long, node: StarJumpSnapshotApplyPlanner.PlannedNode)
 }
 
-/** Room adapter: one transaction for the whole snapshot apply. */
+/** Room adapter: one transaction per stage — apply, apply+H2+tombstone commit, or H3 cleanup. */
 internal class StarJumpRoomCatalogApply(
     private val db: SagerDatabase,
     private val dao: StarJumpDynamicCatalogDao = db.starJumpDynamicCatalogDao()
@@ -200,6 +200,8 @@ internal class StarJumpRoomCatalogApply(
         }
     }
 
+    private val tombstones = StarJumpRoomTombstoneStore(db, dao)
+
     fun apply(
         plan: StarJumpSnapshotApplyPlanner.Plan,
         localGroups: StarJumpLocalGroupStore,
@@ -213,8 +215,9 @@ internal class StarJumpRoomCatalogApply(
     }
 
     /**
-     * Apply the snapshot and commit its H2 applied-generation receipts in one transaction.
-     * The receipts are the durable half of the H2 ACK; no network call happens here.
+     * Apply the snapshot, commit its H2 applied-generation receipts and book the 24h tombstone
+     * evidence in one transaction. The receipts are the durable half of the H2 ACK; no network
+     * call happens here and nothing is deleted.
      */
     fun commit(
         prepared: StarJumpPreparedSnapshot,
@@ -224,10 +227,28 @@ internal class StarJumpRoomCatalogApply(
     ): StarJumpCatalogCommit.Result {
         val commit = StarJumpCatalogCommit(
             StarJumpCatalogApplier(maps, localGroups, localNodes, clock),
-            StarJumpH2ReceiptWriter(receipts, clock)
+            StarJumpH2ReceiptWriter(receipts, clock),
+            StarJumpTombstoneBookkeeper(tombstones),
+            clock
         )
         var result: StarJumpCatalogCommit.Result? = null
         db.runInTransaction(Runnable { result = commit.commit(prepared) })
         return result ?: error("CATALOG_COMMIT_NO_OUTCOME")
+    }
+
+    /**
+     * Run the 24h tombstone cleanup for one device in its own transaction.
+     *
+     * The caller is expected to invoke this after a successful sync and/or from the delayed
+     * work that owns the schedule; this stage only guarantees the deadline and scope rules.
+     */
+    fun cleanupTombstones(
+        deviceId: String,
+        clock: () -> Long = { System.currentTimeMillis() }
+    ): StarJumpTombstoneCleanup.Report {
+        val cleanup = StarJumpTombstoneCleanup(tombstones, clock)
+        var report: StarJumpTombstoneCleanup.Report? = null
+        db.runInTransaction(Runnable { report = cleanup.run(deviceId) })
+        return report ?: error("H3_CLEANUP_NO_OUTCOME")
     }
 }

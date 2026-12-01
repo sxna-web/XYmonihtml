@@ -214,6 +214,36 @@ interface StarJumpDynamicCatalogDao {
     @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId AND adminUserId = :adminId AND status != 'acked' ORDER BY deleteAfter, eventId")
     fun pendingTombstones(deviceId: String, adminId: String): List<StarJumpPendingTombstoneEntity>
 
+    /** Every tombstone this device knows; booking cancels on resurrection and reopens on relapse. */
+    @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId ORDER BY eventId")
+    fun tombstonesForDevice(deviceId: String): List<StarJumpPendingTombstoneEntity>
+
+    /** Tombstones whose 24h deadline has passed; the deadline is never recomputed locally. */
+    @Query("SELECT * FROM starjump_pending_tombstones WHERE deviceId = :deviceId AND status = 'pending' AND deleteAfter <= :now ORDER BY deleteAfter, eventId")
+    fun dueTombstones(deviceId: String, now: Long): List<StarJumpPendingTombstoneEntity>
+
+    /** Booking is idempotent: an existing event keeps its original deadline and evidence. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertPendingTombstonesIgnore(rows: List<StarJumpPendingTombstoneEntity>)
+
+    /**
+     * Reopens an event that was superseded/cleaned and then disappeared again. Rows that
+     * already carry immutable H3 evidence (`resultHash`) are never rewritten: the update
+     * matches zero rows and the caller fails closed.
+     */
+    @Query("UPDATE starjump_pending_tombstones SET status = 'pending', cleanupOutcomeJson = NULL, generation = :generation, createdAt = :createdAt, deleteAfter = :deleteAfter, updatedAt = :updatedAt WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId AND resultHash IS NULL")
+    fun reopenTombstone(deviceId: String, adminId: String, eventId: String, generation: Long, createdAt: Long, deleteAfter: Long, updatedAt: Long): Int
+
+    /** Status/outcome only; the H3 result hash columns are never cleared by a lifecycle step. */
+    @Query("UPDATE starjump_pending_tombstones SET status = :status, cleanupOutcomeJson = :outcomeJson, updatedAt = :updatedAt WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId")
+    fun markTombstoneStatus(deviceId: String, adminId: String, eventId: String, status: String, outcomeJson: String?, updatedAt: Long): Int
+
+    @Query("SELECT * FROM starjump_remote_group_map WHERE deviceId = :deviceId AND adminUserId = :adminId AND remoteGroupId = :groupId LIMIT 1")
+    fun groupMap(deviceId: String, adminId: String, groupId: String): StarJumpRemoteGroupMapEntity?
+
+    @Query("SELECT * FROM starjump_remote_node_map WHERE deviceId = :deviceId AND adminUserId = :adminId AND remoteGroupId = :groupId AND remoteNodeId = :nodeId LIMIT 1")
+    fun nodeMap(deviceId: String, adminId: String, groupId: String, nodeId: String): StarJumpRemoteNodeMapEntity?
+
     @Query("SELECT * FROM starjump_ack_outbox WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId LIMIT 1")
     fun ackOutboxItem(deviceId: String, adminId: String, eventId: String): StarJumpAckOutboxEntity?
 

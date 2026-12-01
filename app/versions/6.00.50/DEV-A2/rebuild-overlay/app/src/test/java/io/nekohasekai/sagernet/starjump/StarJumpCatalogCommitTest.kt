@@ -155,7 +155,9 @@ class StarJumpCatalogCommitTest {
     private fun commit(maps: FakeMaps, store: FakeH2Store, at: Long = 5_000L) =
         StarJumpCatalogCommit(
             StarJumpCatalogApplier(maps, LocalGroups, NoNodes) { at },
-            StarJumpH2ReceiptWriter(store) { at }
+            StarJumpH2ReceiptWriter(store) { at },
+            StarJumpTombstoneBookkeeper(FakeTombstoneStore()),
+            { at }
         )
 
     private fun receiptRow(
