@@ -48,6 +48,9 @@ class StarJumpCatalogSyncWorker(
             }
         }
 
+        // Tell the main process what to redraw. Best-effort; the commit is already durable.
+        StarJumpCatalogSyncNotify.publish(applicationContext, outcome)
+
         return when (outcome.disposition) {
             StarJumpSyncDisposition.COMMITTED -> Result.success()
             StarJumpSyncDisposition.RETRY ->

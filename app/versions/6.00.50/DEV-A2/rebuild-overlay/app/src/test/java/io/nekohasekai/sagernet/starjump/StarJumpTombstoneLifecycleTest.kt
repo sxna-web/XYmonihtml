@@ -486,8 +486,10 @@ class StarJumpTombstoneLifecycleTest {
         store.proxies[999L] = 42L // user-owned proxy that must survive
         store.rows += pendingRow("ev1", deleteAfter = 1_000L)
 
-        StarJumpTombstoneCleanup(store) { 1_000L }.run(deviceId)
+        val report = StarJumpTombstoneCleanup(store) { 1_000L }.run(deviceId)
 
+        assertEquals(StarJumpCleanupOutcome.UNMAPPED, report.cleaned.single().outcome)
+        assertEquals(42L, report.cleaned.single().localGroupId)
         assertEquals(listOf(501L), store.deletedProxies)
         assertTrue(store.deletedGroups.isEmpty())
         assertEquals(false, store.localGroupFlags(42L)!!.starJumpRemote)

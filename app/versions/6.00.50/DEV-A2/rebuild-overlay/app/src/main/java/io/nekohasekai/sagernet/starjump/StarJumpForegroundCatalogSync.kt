@@ -27,6 +27,7 @@ internal object StarJumpForegroundCatalogSync {
         val application = activity.application ?: return
         val context = activity.applicationContext
         StarJumpCatalogSyncScheduler.ensurePeriodic(context)
+        StarJumpCatalogSyncNotify.installReceiver(context)
         if (!installed.compareAndSet(false, true)) return
         runCatching {
             application.registerActivityLifecycleCallbacks(

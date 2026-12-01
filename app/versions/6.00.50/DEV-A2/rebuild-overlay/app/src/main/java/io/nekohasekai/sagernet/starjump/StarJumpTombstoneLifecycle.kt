@@ -19,6 +19,9 @@ internal object StarJumpTombstoneStatus {
 /** Stable, human-readable results written into `cleanupOutcomeJson`. */
 internal enum class StarJumpCleanupOutcome(val code: String) {
     DELETED("deleted"),
+
+    /** The remote mapping was dropped but the local group was kept because it holds user proxies. */
+    UNMAPPED("unmapped"),
     ALREADY_ABSENT("already_absent"),
     RETAINED_NEWER("retained_newer"),
     RETAINED_FOREIGN("retained_foreign")
@@ -402,7 +405,9 @@ internal class StarJumpTombstoneCleanup(
         val eventId: String,
         val adminUserId: String,
         val resourceType: String,
-        val outcome: StarJumpCleanupOutcome
+        val outcome: StarJumpCleanupOutcome,
+        /** Local group the cleanup touched, so the main process can refresh exactly that UI. */
+        val localGroupId: Long? = null
     )
 
     data class Report(val deviceId: String, val cleaned: List<Cleaned>) {
@@ -415,40 +420,45 @@ internal class StarJumpTombstoneCleanup(
         for (tombstone in due) {
             require(tombstone.deviceId == deviceId) { "H3_TOMBSTONE_DEVICE_MISMATCH" }
             require(tombstone.deleteAfter <= now) { "H3_TOMBSTONE_NOT_DUE" }
-            val outcome = clean(tombstone)
+            val cleanedGroup = cleanAndReport(tombstone)
             store.markStatus(
                 deviceId,
                 tombstone.adminUserId,
                 tombstone.eventId,
                 StarJumpTombstoneStatus.CLEANED,
-                StarJumpTombstoneEvidence.cleanup(tombstone, outcome),
+                StarJumpTombstoneEvidence.cleanup(tombstone, cleanedGroup.first),
                 now
             )
-            cleaned += Cleaned(tombstone.eventId, tombstone.adminUserId, tombstone.resourceType, outcome)
+            cleaned += Cleaned(
+                tombstone.eventId, tombstone.adminUserId, tombstone.resourceType,
+                cleanedGroup.first, cleanedGroup.second
+            )
         }
         return Report(deviceId, cleaned)
     }
 
-    private fun clean(tombstone: StarJumpPendingTombstoneEntity): StarJumpCleanupOutcome =
+    private fun cleanAndReport(tombstone: StarJumpPendingTombstoneEntity): Pair<StarJumpCleanupOutcome, Long?> =
         when (tombstone.resourceType) {
             "group" -> cleanGroup(tombstone)
             "node" -> cleanNode(tombstone)
             else -> error("H3_TOMBSTONE_RESOURCE_INVALID")
         }
 
-    private fun cleanGroup(tombstone: StarJumpPendingTombstoneEntity): StarJumpCleanupOutcome {
+    private fun cleanGroup(
+        tombstone: StarJumpPendingTombstoneEntity
+    ): Pair<StarJumpCleanupOutcome, Long?> {
         val map = store.groupMap(
             tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId
-        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT
+        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT to null
         if (map.generation > tombstone.generation) {
             // The mapping survived a newer complete snapshot; treat it as live again.
-            return StarJumpCleanupOutcome.RETAINED_NEWER
+            return StarJumpCleanupOutcome.RETAINED_NEWER to map.localGroupId
         }
         val flags = store.localGroupFlags(map.localGroupId)
-            ?: return StarJumpCleanupOutcome.RETAINED_FOREIGN
+            ?: return StarJumpCleanupOutcome.RETAINED_FOREIGN to map.localGroupId
         if (!flags.starJumpRemote || flags.starJumpBuiltIn) {
             // Not created by the remote catalog; never delete a local group on remote evidence.
-            return StarJumpCleanupOutcome.RETAINED_FOREIGN
+            return StarJumpCleanupOutcome.RETAINED_FOREIGN to map.localGroupId
         }
 
         // Delete only proxies this mapping owns; deleting a proxy cascades its node map row.
@@ -457,31 +467,33 @@ internal class StarJumpTombstoneCleanup(
         }
         if (store.countProxiesInGroup(map.localGroupId) == 0 && store.deleteLocalGroup(map.localGroupId) > 0) {
             // The local group row took its mapping rows with it.
-            return StarJumpCleanupOutcome.DELETED
+            return StarJumpCleanupOutcome.DELETED to map.localGroupId
         }
         // A user proxy lives in this group: keep the group as an ordinary local group.
         store.clearRemoteGroupFlag(map.localGroupId)
         store.deleteGroupMap(tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId)
-        return StarJumpCleanupOutcome.DELETED
+        return StarJumpCleanupOutcome.UNMAPPED to map.localGroupId
     }
 
-    private fun cleanNode(tombstone: StarJumpPendingTombstoneEntity): StarJumpCleanupOutcome {
+    private fun cleanNode(
+        tombstone: StarJumpPendingTombstoneEntity
+    ): Pair<StarJumpCleanupOutcome, Long?> {
         val remoteNodeId = tombstone.remoteNodeId
             ?: error("H3_NODE_TOMBSTONE_MISSING_NODE_ID")
         val map = store.nodeMap(
             tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId, remoteNodeId
-        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT
+        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT to null
         val parent = store.groupMap(
             tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId
-        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT
+        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT to null
         val flags = store.localGroupFlags(parent.localGroupId)
-            ?: return StarJumpCleanupOutcome.RETAINED_FOREIGN
+            ?: return StarJumpCleanupOutcome.RETAINED_FOREIGN to parent.localGroupId
         if (!flags.starJumpRemote || flags.starJumpBuiltIn) {
-            return StarJumpCleanupOutcome.RETAINED_FOREIGN
+            return StarJumpCleanupOutcome.RETAINED_FOREIGN to parent.localGroupId
         }
         // A proxy the user moved out of the mapped group is user data now; never delete it.
         if (store.proxyGroupId(map.localProxyId) != parent.localGroupId) {
-            return StarJumpCleanupOutcome.RETAINED_FOREIGN
+            return StarJumpCleanupOutcome.RETAINED_FOREIGN to parent.localGroupId
         }
         // Deleting the proxy cascades the node map row; fall back to the map row itself if the
         // local proxy is already gone.
@@ -490,6 +502,6 @@ internal class StarJumpTombstoneCleanup(
                 tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId, remoteNodeId
             )
         }
-        return StarJumpCleanupOutcome.DELETED
+        return StarJumpCleanupOutcome.DELETED to parent.localGroupId
     }
 }
