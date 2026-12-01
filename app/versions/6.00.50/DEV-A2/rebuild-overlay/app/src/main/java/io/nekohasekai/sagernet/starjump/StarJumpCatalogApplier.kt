@@ -1,0 +1,201 @@
+package io.nekohasekai.sagernet.starjump
+
+import com.google.gson.Gson
+import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.StarJumpDynamicCatalogDao
+import io.nekohasekai.sagernet.database.StarJumpRemoteGroupMapEntity
+import io.nekohasekai.sagernet.database.StarJumpRemoteNodeMapEntity
+
+/**
+ * Persists one prepared catalog snapshot into the local map tables.
+ *
+ * Scope of this stage — deliberately narrow:
+ *  - local groups/proxies are created through the [StarJumpLocalGroupStore] /
+ *    [StarJumpLocalNodeStore] seams, so this class never touches ProxyGroup/ProxyEntity constructors;
+ *  - it writes only `starjump_remote_group_map` / `starjump_remote_node_map`;
+ *  - it never deletes. Remote mappings that are absent from a snapshot are retained
+ *    (see [StarJumpSnapshotApplyPlanner.Plan.retainedExistingGroups]); H3 cleanup is a separate stage;
+ *  - it does not write the H2 receipt (`starjump_admin_sync_state`), so ACK ordering stays explicit.
+ *
+ * All writes happen inside one Room transaction started by [StarJumpRoomCatalogApply].
+ */
+internal class StarJumpCatalogApplier(
+    private val maps: StarJumpCatalogMapStore,
+    private val localGroups: StarJumpLocalGroupStore,
+    private val localNodes: StarJumpLocalNodeStore,
+    private val clock: () -> Long = { System.currentTimeMillis() }
+) {
+
+    data class Outcome(
+        val deviceId: String,
+        val createdGroups: Int,
+        val updatedGroups: Int,
+        val unchangedGroups: Int,
+        val createdNodes: Int,
+        val updatedNodes: Int,
+        val unchangedNodes: Int,
+        val retainedGroups: Int,
+        val retainedNodes: Int
+    ) {
+        val writes: Int get() = createdGroups + updatedGroups + createdNodes + updatedNodes
+    }
+
+    fun apply(plan: StarJumpSnapshotApplyPlanner.Plan): Outcome {
+        require(plan.deviceId.isNotBlank()) { "CATALOG_APPLY_DEVICE_ID_REQUIRED" }
+        val gson = Gson()
+        val at = clock()
+        var createdGroups = 0
+        var updatedGroups = 0
+        var unchangedGroups = 0
+        var createdNodes = 0
+        var updatedNodes = 0
+        var unchangedNodes = 0
+
+        for (adminId in plan.adminUserIds.sorted()) {
+            val existingGroups = maps.groups(plan.deviceId, adminId)
+                .associateBy { it.remoteGroupId }
+            val generation = plan.generations[adminId] ?: 0L
+
+            for (planned in plan.groups.filter { it.remote.adminUserId == adminId }) {
+                val remote = planned.remote
+                val current = existingGroups[remote.id]
+                val localGroupId = if (current == null) {
+                    localGroups.create(plan.deviceId, adminId, remote.id, remote.name, remote.mode)
+                } else {
+                    localGroups.decideLocalGroupId(current.localGroupId, remote.name)
+                }
+
+                val row = StarJumpRemoteGroupMapEntity(
+                    deviceId = plan.deviceId,
+                    adminUserId = adminId,
+                    remoteGroupId = remote.id,
+                    localGroupId = localGroupId,
+                    mode = remote.mode,
+                    name = remote.name,
+                    cardIdsJson = gson.toJson(remote.cardIds),
+                    entitlementIdsJson = gson.toJson(remote.entitlementIds),
+                    generation = generation,
+                    updatedAt = at
+                )
+
+                if (current == null) {
+                    maps.insertGroup(row)
+                    createdGroups++
+                } else if (current.name != row.name ||
+                    current.mode != row.mode ||
+                    current.generation != row.generation ||
+                    current.cardIdsJson != row.cardIdsJson ||
+                    current.entitlementIdsJson != row.entitlementIdsJson
+                ) {
+                    maps.updateGroup(row)
+                    updatedGroups++
+                    localGroups.renameIfNeeded(current.localGroupId, current.name, row.name)
+                } else {
+                    unchangedGroups++
+                }
+
+                val existingNodes = maps.nodes(plan.deviceId, adminId, remote.id)
+                    .associateBy { it.remoteNodeId }
+                val upserts = mutableListOf<StarJumpRemoteNodeMapEntity>()
+
+                for (node in planned.nodes) {
+                    val remoteNode = node.remote
+                    val currentNode = existingNodes[remoteNode.id]
+                    if (currentNode == null) {
+                        val localProxyId = localNodes.create(localGroupId, node)
+                        upserts += StarJumpRemoteNodeMapEntity(
+                            deviceId = plan.deviceId,
+                            adminUserId = adminId,
+                            remoteGroupId = remote.id,
+                            remoteNodeId = remoteNode.id,
+                            localProxyId = localProxyId,
+                            sourceName = remoteNode.sourceName,
+                            updatedAt = at
+                        )
+                        createdNodes++
+                    } else if (currentNode.sourceName != remoteNode.sourceName) {
+                        localNodes.update(currentNode.localProxyId, node)
+                        upserts += currentNode.copy(sourceName = remoteNode.sourceName, updatedAt = at)
+                        updatedNodes++
+                    } else {
+                        unchangedNodes++
+                    }
+                }
+
+                if (upserts.isNotEmpty()) maps.upsertNodes(upserts)
+            }
+        }
+
+        return Outcome(
+            deviceId = plan.deviceId,
+            createdGroups = createdGroups,
+            updatedGroups = updatedGroups,
+            unchangedGroups = unchangedGroups,
+            createdNodes = createdNodes,
+            updatedNodes = updatedNodes,
+            unchangedNodes = unchangedNodes,
+            retainedGroups = plan.retainedExistingGroups.size,
+            retainedNodes = plan.retainedExistingNodes.size
+        )
+    }
+}
+
+/** Narrow view over the two map tables, so the applier is testable without Room. */
+internal interface StarJumpCatalogMapStore {
+    fun groups(deviceId: String, adminUserId: String): List<StarJumpRemoteGroupMapEntity>
+    fun nodes(deviceId: String, adminUserId: String, remoteGroupId: String): List<StarJumpRemoteNodeMapEntity>
+    fun insertGroup(row: StarJumpRemoteGroupMapEntity)
+    fun updateGroup(row: StarJumpRemoteGroupMapEntity)
+    fun upsertNodes(rows: List<StarJumpRemoteNodeMapEntity>)
+}
+
+/** Creates/renames the local ProxyGroup that backs a remote group. Returns the local row id. */
+internal interface StarJumpLocalGroupStore {
+    fun create(deviceId: String, adminUserId: String, remoteGroupId: String, name: String, mode: String): Long
+
+    /** Called for an already mapped group; returns the existing local id and may rename it. */
+    fun decideLocalGroupId(localGroupId: Long, remoteName: String): Long = localGroupId
+
+    fun renameIfNeeded(localGroupId: Long, from: String, to: String) = Unit
+}
+
+/** Creates/updates the local ProxyEntity that backs a remote node. Returns the local row id. */
+internal interface StarJumpLocalNodeStore {
+    fun create(localGroupId: Long, node: StarJumpSnapshotApplyPlanner.PlannedNode): Long
+    fun update(localProxyId: Long, node: StarJumpSnapshotApplyPlanner.PlannedNode)
+}
+
+/** Room adapter: one transaction for the whole snapshot apply. */
+internal class StarJumpRoomCatalogApply(
+    private val db: SagerDatabase,
+    private val dao: StarJumpDynamicCatalogDao = db.starJumpDynamicCatalogDao()
+) {
+    private val maps = object : StarJumpCatalogMapStore {
+        override fun groups(deviceId: String, adminUserId: String) = dao.groupsForAdmin(deviceId, adminUserId)
+        override fun nodes(deviceId: String, adminUserId: String, remoteGroupId: String) =
+            dao.nodesForGroup(deviceId, adminUserId, remoteGroupId)
+        override fun insertGroup(row: StarJumpRemoteGroupMapEntity) = dao.insertGroupMap(row)
+        override fun updateGroup(row: StarJumpRemoteGroupMapEntity) = dao.updateGroupMap(row)
+        override fun upsertNodes(rows: List<StarJumpRemoteNodeMapEntity>) {
+            if (rows.isEmpty()) return
+            val first = rows.first()
+            val existingIds = dao.nodesForGroup(first.deviceId, first.adminUserId, first.remoteGroupId)
+                .mapTo(mutableSetOf()) { it.remoteNodeId }
+            val (inserts, updates) = rows.partition { it.remoteNodeId !in existingIds }
+            if (inserts.isNotEmpty()) dao.insertNodeMaps(inserts)
+            if (updates.isNotEmpty()) dao.updateNodeMaps(updates)
+        }
+    }
+
+    fun apply(
+        plan: StarJumpSnapshotApplyPlanner.Plan,
+        localGroups: StarJumpLocalGroupStore,
+        localNodes: StarJumpLocalNodeStore,
+        clock: () -> Long = { System.currentTimeMillis() }
+    ): StarJumpCatalogApplier.Outcome {
+        val applier = StarJumpCatalogApplier(maps, localGroups, localNodes, clock)
+        var outcome: StarJumpCatalogApplier.Outcome? = null
+        db.runInTransaction(Runnable { outcome = applier.apply(plan) })
+        return outcome ?: error("CATALOG_APPLY_NO_OUTCOME")
+    }
+}

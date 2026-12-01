@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/starjump-app-dev-a2-rebuild
+      - 'ai/**'
     paths:
       - 'app/versions/6.00.50/DEV-A2/rebuild-overlay/**'
       - '.github/workflows/dev-a2-rebuild-validation.yml'
