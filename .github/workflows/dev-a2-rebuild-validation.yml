@@ -258,8 +258,28 @@ jobs:
             echo "Android emulator did not become a stable API 30 device." >&2
             exit 1
           fi
+          # Reset the host ADB server after the long ATD boot. This forces a
+          # fresh transport handshake before Gradle/ddmlib queries device props.
+          adb kill-server
+          adb start-server
+          ready=0
+          for attempt in $(seq 1 30); do
+            state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$state" = "device" ] &&
+               timeout 15 adb -s emulator-5554 shell getprop ro.build.version.sdk 2>/dev/null | grep -qx "30"; then
+              ready=1
+              break
+            fi
+            echo "Waiting for ADB transport after server restart ($attempt/30; state=${state:-unknown})."
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            adb devices -l || true
+            echo "ADB transport did not recover after server restart." >&2
+            exit 1
+          fi
           adb devices -l
-          echo "Android API 30 emulator and framework services are ready."
+          echo "Android API 30 emulator and refreshed ADB transport are ready."
           ./gradlew --no-daemon app:connectedOssDebugAndroidTest
           SH
           chmod +x "$RUNNER_TEMP/run-room-instrumentation.sh"
@@ -279,8 +299,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          ram-size: 2048M
-          heap-size: 512M
+          ram-size: 4096M
+          heap-size: 1024M
           disable-animations: false
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -cores 2
           # The action runs each script line in a separate shell; delegate to
