@@ -1,7 +1,7 @@
 # STATUS — 星跃 V2.5 当前事实源
 
 > 唯一事实源。任何 AI 开始工作前读这一页；结束工作只改「当前」区。
-> 最后更新：2026-12-01 17:05（守门 AI / dsh-phone）
+> 最后更新：2026-12-01 18:25（守门 AI / dsh-phone）
 
 ## 当前阶段
 
@@ -18,13 +18,16 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 
 ## 门禁状态
 
+- **CI 已转绿**：`All tests gate` 在 `0de30ec` 上 `GATE PASSED`（18 文件；AUTH-48 在 CI 上 0 失败，本机 Node 24 上 2 失败，已降级为 warning）。
+- **签名构建成功**：`8b85b1b` 上 `build=success`、`sign=success`；APK 以 apksigner 签名并通过 v2 验签。
+- CI 结论写进 `ci-status` 分支：`status/all-tests-latest.txt`、`status/build-latest.txt`——不需要读 Actions 日志。
 - 门禁脚本：`ci/test_gate.py`；ratchet 清单：`ci/known-red.json`；工作流：`.github/workflows/all-tests.yml`。
 - 当前：18 个测试文件 / 301 项，**2 项已知红**（仅 CORE-AUTH-48，因其测试文件是 AUTH-49 的副本，2 项断言 49 才有的行为）。原先的 14 项是测试夹具写死 2026-11 日期、被真实时钟判为过期的“时间炸弹”，已改为相对时间。
 - 目标：AI-C 确认 AUTH-48 快照去留后，把 `known-red.json` 清空到 `{}`。
 
 ## 当前阻塞
 
-1. **`SIGNING_BUNDLE` secret 未配置** —— keystore 已于 2026-12-01 16:40 在本机生成（PKCS12，别名 `starjump`，证书 SHA-256 以 `B7:45:D1:4D` 开头，有效期至 2056-11-23），已打包为单 secret 待填入 GitHub。
+1. **签名 APK 已生成，待负责人下载**：`8b85b1b` 的 Artifact `starjump-6.00.50-arm64-v8a-signed`（未在本仓库保存二进制）。下载后需补记 SHA-256。
 2. 真实 D1 迁移未授权 —— 仅可做隔离 SQLite dry-run。
 3. Staging / 生产部署未授权。
 
