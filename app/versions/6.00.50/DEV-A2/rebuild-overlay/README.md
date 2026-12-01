@@ -12,7 +12,14 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   ACK outbox rows, and a nullable BLOB column for exact canonical ACK bytes.
 - DAO-level immutable H2 receipt checks and one-time H3 canonical ACK byte persistence;
   conflicting same-generation hashes or changed replay evidence fail closed.
-- JUnit parser tests and an offline SQLite migration test.
+- H2 applied-generation receipts written by the same Room transaction that applies a
+  snapshot (`StarJumpCatalogCommit`); a rollback or same-generation hash conflict refuses
+  the snapshot before any mapping row is written.
+- H3 24h tombstone lifecycle: server tombstones keep their deadline, mappings dropped by a
+  complete snapshot get a `server_time + 24h` local tombstone, a returning resource
+  supersedes the evidence, and cleanup deletes only rows the mapping table still owns.
+- JUnit parser tests, an offline SQLite migration test, and JVM tests for the applier,
+  the H2 commit and the tombstone lifecycle.
 
 ## Explicitly not implemented yet
 
@@ -21,7 +28,13 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - No H1/H2/H3 canonicalization algorithm or fixed SHA vectors. The bilateral
   canonicalization contract remains unfrozen; placeholder hash versions are
   intentionally not emitted.
-- No tombstone cleanup worker or ACK sender. H3 canonical bytes can now be stored and compared exactly, but the bilateral canonicalization algorithm is not frozen and no sender consumes the outbox yet.
+- No ACK sender and no H3 result hash: cleanup writes a deterministic outcome, but the
+  bilateral H1/H2/H3 canonicalization is still unfrozen, so `resultHash` stays NULL and
+  nothing consumes the outbox yet.
+- No WorkManager scheduling for the cleanup pass; `StarJumpRoomCatalogApply.cleanupTombstones`
+  must be invoked by the owner of that schedule.
+- The sync coordinator still stops after `prepare`; nothing wires the commit into a
+  startup/periodic trigger yet.
 - No new token transport. Worker49 currently reads bearer tokens from repeated
   URL query parameters; APP and Worker must migrate together. This overlay does
   not silently ship a one-sided transport change.

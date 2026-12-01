@@ -78,8 +78,8 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P0 | 恢复 DEV-A1 Artifact、SHA、ZIP、原有 6 项测试 | 已完成 |
 | P1 | V2 parser、Room v11 additive schema、迁移 SQLite test、DAO scope 与非级联写策略 | 候选编码完成；Python/SQLite、KSP/Room schema、Kotlin test 与 Release Kotlin compile PASS；源码/补丁 round-trip PASS |
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
-| P3 | 原子快照/LKG/代次单调/提交后 H2 | 未实施 |
-| P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 未实施 |
+| P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
+| P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
 | P5 | FREE/CARD/expiry/手动节点保护与触发点 | 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成 |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
@@ -158,3 +158,22 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 内层 patch：77,810 bytes，SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`。
 - 外层 ZIP 完整性、内层 SHA256SUMS、source ZIP 完整性均在隔离环境再次验证通过。
 - 本 Artifact 仍是源码 ZIP + patch + checksum，不是 APK；没有完成真机安装、Room instrumentation、动态分组实际应用/重启恢复或生产环境验证。
+
+### 第 763 批（`ai/room-apply`）：H2 回执与 H3 24 小时清理（2026-12-01）
+
+- 分支：`ai/room-apply`；父提交 `39e11aa`（写入链路 JVM 门禁 success）。
+- `d4b76fe`：H2。新增 `StarJumpCatalogCommit` / `StarJumpH2ReceiptWriter` / `StarJumpH2ReceiptStore`，
+  把 preflight 已算好的 H1 回执（generation、snapshot hash、canonicalization version）写入
+  `starjump_admin_sync_state`；`classify → apply → persist` 全在一个 Room 事务内，代次回退与同代异
+  hash 在写任何行之前 fail closed，完全相同的重放不重写。`StarJumpRoomCatalogApply.commit(...)` 暴露该事务。
+- `168a9e1`：H3。新增 `StarJumpTombstoneBookkeeper` / `StarJumpTombstoneCleanup` /
+  `StarJumpRoomTombstoneStore`：服务端墓碑保留服务端 `delete_after`；完整快照里消失的本设备映射登记
+  本地合成墓碑，期限 `max(server_time, now) + 24h`；资源回归即 supersede（不删除、保留证据），再次消失
+  则重新打开（带 H3 resultHash 的行拒绝重开并 fail closed）；到期清理只删除映射表仍然拥有的映射代理，
+  独占分组最后删，分组内出现用户自建代理时保留分组并取消远端标记。outcome JSON 稳定（schema/outcome/
+  resource/ids），`resultHash` 保持 NULL。
+- 未实施：H1/H2/H3 双端 canonicalization 冻结与固定向量；H3 `resultHash`/ACK 发送；WorkManager 触发与
+  重启重放；LKG 提升与同步触发点接线（`StarJumpCatalogSyncCoordinator` 仍只到 prepare）。
+- 验证：本机离线 Kotlin 2.0.21 编译 + JUnit4（seam 桩）40 项通过（22 tombstone lifecycle + 11 H2 + 6
+  applier）；CI `DEV-A2 JVM Gate` 在 `d4b76fe` 上 `jvm_tests=success`（真实 KSP/Room 编译 + 单测）。
+  这不是 Room instrumentation、真机、Worker runtime 或生产验证。
