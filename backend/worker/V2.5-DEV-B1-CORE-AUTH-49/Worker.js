@@ -3987,10 +3987,10 @@ async function runEntitlementMaintenance(db) {
   return { expired: Number(expired.meta?.changes || 0), purged: Number(purgeable.meta?.changes || 0) };
 }
 
-/* ────────────────────────────── 一键建表（幂等）────────────────────────────── */
+/* ────────────────────────────── Schema 状态（只读过渡接口）────────────────────────────── */
 /**
- * 让不懂 SQL 的人也能把新表建好：超管在后台点一次按钮即可。
- * 全部是 CREATE TABLE/INDEX IF NOT EXISTS 与一次 ADD COLUMN 尝试，可重复执行。
+ * 只读检查历史必需表名；不执行任何 DDL。
+ * 注意：该检查不覆盖列、索引、外键和触发器，不能作为完整 schema readiness 证明。
  */
 
 const REQUIRED_TABLES = ["download_links", 
