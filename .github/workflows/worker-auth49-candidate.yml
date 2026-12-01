@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - main-ai/worker-migrate-fail-closed-20261201
-      - main-ai/vip-activation-fail-closed-20261201\n      - main-ai/vip-renewal-atomic-20261201
+      - main-ai/vip-activation-fail-closed-20261201
+      - main-ai/vip-renewal-atomic-20261201
 
 permissions:
   contents: read
