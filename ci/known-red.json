@@ -1,7 +1,4 @@
 {
   "_comment": "Ratchet list: files and the number of failures that are currently tolerated. A gate run fails if an unlisted file fails, or if a listed file's failure count goes down without updating this file (fix it and remove the entry), or goes up. See docs/audits/StarJump_V2.5_仓库独立审阅报告_2026-12-01.md P0-1.",
-  "_owner": "gate AI (dsh-phone) until 2026-12-02",
-  "backend/worker/V2.5-DEV-B1-CORE-AUTH-48/worker-handler.integration.test.mjs": 5,
-  "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/worker-handler.integration.test.mjs": 5,
-  "backend/worker/V2.5-DEV-B1-CORE-AUTH-50/app-links-cards-handler.test.mjs": 4
+  "_owner": "gate AI (dsh-phone) until 2026-12-02"
 }
