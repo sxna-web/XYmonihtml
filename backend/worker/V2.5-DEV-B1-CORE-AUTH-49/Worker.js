@@ -4104,6 +4104,8 @@ async function migrateRoute(req, env, url, ctx) {
   }
 
   if (url.pathname === "/api/super/migrate" && req.method === "POST") {
+    // Defense in depth: even if a future route is added, never execute request-time DDL here.
+    return fail("在线迁移接口已停用，请使用经过审批的受控迁移流程", 503);
     const body = await readJson(req, { allowEmpty: true });
     if (body.confirm !== "yes") return fail("需要确认参数 confirm=yes", 400);
     const done = [];
@@ -5547,8 +5549,14 @@ export default {
         return withCors(await superAlertsRoute(req, env, url, ctxWithReq));
       }
       if (url.pathname === "/api/super/schema-status" || url.pathname === "/api/super/migrate") {
-        // 允许 ADMIN_TOKEN（legacy）作为兜底：登录异常时也能把表建好
-        if (!ctx || !ctx.isSuper) return withCors(fail("需要超级管理员或 ADMIN_TOKEN", 403));
+        // schema-status 仅允许真实超级管理员会话；legacy ADMIN_TOKEN 不得进入 schema 管理接口。
+        if (!ctx || !ctx.isSuper || ctx.legacy) {
+          return withCors(fail("需要超级管理员会话，不接受 ADMIN_TOKEN", 403));
+        }
+        // 旧在线迁移入口已停用，禁止在 Worker request path 执行 DDL。
+        if (url.pathname === "/api/super/migrate" && req.method === "POST") {
+          return withCors(fail("在线迁移接口已停用，请使用经过审批的受控迁移流程", 503));
+        }
         return withCors(await migrateRoute(req, env, url, ctxWithReq));
       }
 
