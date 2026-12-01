@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.starjump
 
+import io.nekohasekai.sagernet.ktx.Logs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -53,6 +54,9 @@ object StarJumpApi {
                 return openOnce(urlStr, method, body)
             } catch (e: Exception) {
                 lastError = e
+                // Surfaced in the in-app 日志 page (debug level) so a failure can be
+                // diagnosed on the device without guessing.
+                runCatching { Logs.w("starjump api failed ($method $urlStr): $e", e) }
                 if (attempt < 2) Thread.sleep(200L * (attempt + 1))
             }
         }
