@@ -32,7 +32,11 @@
 
 ## 4. CI 结果
 
-- 本批代码提交结论见 `ci-status-jvm`（提交后补记）。
+- `ci-status-jvm` / `status/dev-a2-jvm-latest.txt`：**`b8ce265a259b9d136ad4b16d91055581eeecfc64` →
+  `jvm_tests=success`**（`2026-12-01T15:58:56Z`）。overlay（含 `SagerConnection`）在真实 Room/KSP +
+  `testOssDebugUnitTest` + release Kotlin 编译/资源处理下通过。
+- 本机桩编译 + JUnit4：**OK (96 tests)**。
+- 仍不是真机行为验证或 Room instrumentation。
 
 ## 5. 回滚
 
