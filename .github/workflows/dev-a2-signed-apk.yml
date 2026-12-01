@@ -241,6 +241,9 @@ jobs:
       # plain public URL, so the owner can install the build from the phone.
       - name: Publish a prerelease with the signed APK
         if: env.SIGNING_BUNDLE != ''
+        # A release is a convenience mirror of the artifact; if the repository's
+        # default workflow token is read-only this step must not fail the build.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
