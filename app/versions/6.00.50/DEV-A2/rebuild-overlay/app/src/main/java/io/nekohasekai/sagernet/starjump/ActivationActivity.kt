@@ -34,7 +34,9 @@ class ActivationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.activateBtn).setOnClickListener { doActivate() }
         findViewById<Button>(R.id.bindBtn).setOnClickListener { askAdminCode() }
 
-        findViewById<TextView>(R.id.buildVersion).text = "版本 " + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME
+        // Null-safe: the page must not crash if an older layout is still in place.
+        findViewById<TextView>(R.id.buildVersion)?.text =
+            "版本 " + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME
         refreshState()
         checkUpdate()
     }
@@ -156,11 +158,15 @@ class ActivationActivity : AppCompatActivity() {
         Thread {
             val r = StarJumpApi.freeGrant(base(), code, deviceId())
             runOnUiThread {
-                when {
-                    r.ok && r.alreadyGranted -> toast("已领取过该管理员的免费分组，无需重复领取")
-                    r.ok -> toast("免费分组领取成功" + (r.adminName?.let { "：$it" } ?: ""))
-                    else -> toast(r.error ?: "领取失败")
+                val message = when {
+                    r.ok && r.alreadyGranted -> "已领取过该管理员的免费分组，无需重复领取"
+                    r.ok -> "免费分组领取成功" + (r.adminName?.let { "：$it" } ?: "")
+                    else -> r.error ?: "领取失败"
                 }
+                // Show the result on the page as well: a toast can be missed and is
+                // not readable by accessibility tools.
+                statusText.text = message
+                toast(message)
                 if (r.ok) {
                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
                     StarJumpCatalogSyncScheduler.requestImmediate(this)

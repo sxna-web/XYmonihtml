@@ -7,7 +7,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="?android:attr/colorBackground">
+    android:background="#FFFFFFFF">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,7 +22,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="激活 / 领取节点"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="#FF111111"
             android:textSize="26sp"
             android:textStyle="bold" />
 
@@ -32,15 +32,18 @@
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="3dp"
             android:text="有卡密就输入卡密激活；没有卡密可以绑定管理员后领取免费分组。"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="#FF6B6B6B"
             android:textSize="14sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
+            app:cardBackgroundColor="#FFFFFFFF"
             app:cardCornerRadius="16dp"
-            app:cardElevation="2dp">
+            app:cardElevation="2dp"
+            app:strokeColor="#FFEDEDED"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -52,7 +55,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="卡密"
-                    android:textColor="?android:attr/textColorSecondary"
+                    android:textColor="#FF6B6B6B"
                     android:textSize="12sp" />
 
                 <EditText
@@ -60,14 +63,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:backgroundTint="?attr/colorAccent"
+                    android:backgroundTint="#FFE85A8A"
                     android:hint="输入 16 位卡密"
                     android:inputType="textCapCharacters"
                     android:maxLength="24"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textColorHint="?android:attr/textColorHint"
+                    android:textColor="#FF111111"
+                    android:textColorHint="#FF9E9E9E"
                     android:textSize="18sp" />
 
                 <Button
@@ -75,10 +78,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:layout_marginTop="16dp"
-                    android:backgroundTint="?attr/colorAccent"
+                    android:backgroundTint="#FFE85A8A"
                     android:text="立即激活卡密"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
+                    android:textColor="#FFFFFFFF"
                     android:textSize="16sp" />
 
                 <Button
@@ -86,10 +89,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:layout_marginTop="10dp"
-                    android:backgroundTint="?android:attr/colorBackground"
+                    android:backgroundTint="#FFF3F3F3"
                     android:text="绑定管理员 / 领取免费分组"
                     android:textAllCaps="false"
-                    android:textColor="?attr/colorAccent"
+                    android:textColor="#FFE85A8A"
                     android:textSize="16sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -99,7 +102,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="#FF111111"
             android:textSize="15sp" />
 
         <TextView
@@ -107,7 +110,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="#FF6B6B6B"
             android:textSize="13sp" />
 
         <TextView
@@ -115,7 +118,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="26dp"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="#FF6B6B6B"
             android:textSize="11sp" />
 
         <LinearLayout
