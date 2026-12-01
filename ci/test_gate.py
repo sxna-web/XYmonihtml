@@ -93,7 +93,23 @@ def save_known(failures: dict[str, int]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--only", metavar="FILE", help="run a single test file and report pass/fail only")
     args = parser.parse_args()
+
+    if args.only:
+        target = (ROOT / args.only).resolve()
+        if not target.is_file():
+            print(f"FAIL: {args.only} not found")
+            return 1
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "junit.xml"
+            run([target], report)
+            failures = parse(report)
+        failed = failures.get(args.only, 0)
+        expected = load_known().get(args.only, 0)
+        verdict = "OK" if failed == expected else "DEVIATION"
+        print(f"{args.only}: failures={failed} expected={expected} -> {verdict}")
+        return 0 if failed == expected else 1
 
     files = discover()
     if not files:

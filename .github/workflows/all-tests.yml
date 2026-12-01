@@ -1,12 +1,17 @@
 name: All tests gate
 
+# One job per test file: when a file deviates from ci/known-red.json the failing
+# job carries the file name, so the reason is readable from the run page without
+# opening any log.
+
 on:
   push:
     branches:
       - main
       - 'feature/**'
-      - 'ai-review/**'
+      - 'ai/**'
       - 'ci/**'
+      - 'ai-review/**'
   pull_request:
   workflow_dispatch:
 
@@ -18,26 +23,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  node-tests:
-    name: Full Node test suite (ratchet)
+  discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      files: ${{ steps.list.outputs.files }}
     steps:
       - uses: actions/checkout@v4
+      - id: list
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          root = pathlib.Path('.')
+          skip = {'.git', 'node_modules', 'build', '.gradle'}
+          files = sorted(str(p) for p in root.rglob('*.test.mjs') if not (set(p.parts) & skip))
+          print('files=' + json.dumps(files))
+          PY
 
+  file:
+    name: ${{ matrix.file }}
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.discover.outputs.files) }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check against the ratchet
+        run: python3 ci/test_gate.py --only "${{ matrix.file }}"
 
-      - name: Run every *.test.mjs and enforce the ratchet
-        run: python3 ci/test_gate.py
-
-      - name: Upload junit report on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+  summary:
+    name: Ratchet summary
+    needs: [discover, file]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: junit-report
-          path: |
-            **/junit.xml
-          if-no-files-found: ignore
-          retention-days: 3
+          node-version: 22
+      - name: Full run
+        run: python3 ci/test_gate.py
