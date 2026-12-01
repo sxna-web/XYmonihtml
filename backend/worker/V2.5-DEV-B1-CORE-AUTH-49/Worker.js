@@ -4014,9 +4014,9 @@ async function migrateRoute(req, env, url, ctx) {
         // This endpoint only checks table names. It must never claim full schema readiness.
         ready: false,
         schema_complete: false,
-        table_presence_ready: REQUIRED_TABLES.every(t => have.includes(t)),
-        checked: ["table_names"],
-        not_checked: ["columns", "column_types", "primary_keys", "foreign_keys", "indexes", "triggers", "constraints", "migration_version"],
+        listed_tables_present: REQUIRED_TABLES.every(t => have.includes(t)),
+        checked: ["listed_required_table_names_only"],
+        not_checked: ["Worker-referenced tables outside REQUIRED_TABLES", "columns", "column_types", "primary_keys", "foreign_keys", "indexes", "triggers", "constraints", "migration_version"],
         have, missing: REQUIRED_TABLES.filter(t => !have.includes(t)),
         readiness_note: "仅完成表名存在性检查；不能作为完整数据库结构或上线验收依据",
       },

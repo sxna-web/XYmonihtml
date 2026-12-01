@@ -126,10 +126,10 @@ test("schema-status never claims complete readiness from table-name presence alo
   const db=mockDb({role:"super_admin",schemaTables:required});
   const {res,json}=await call(db,{path:"/api/super/schema-status",method:"GET",role:"super_admin"});
   assert.equal(res.status,200);
-  assert.equal(json.data.table_presence_ready,true);
+  assert.equal(json.data.listed_tables_present,true);
   assert.equal(json.data.ready,false);
   assert.equal(json.data.schema_complete,false);
-  assert.deepEqual(json.data.checked,["table_names"]);
+  assert.deepEqual(json.data.checked,["listed_required_table_names_only"]);
   assert.ok(json.data.not_checked.includes("columns"));
   assert.equal(json.data.missing.length,0);
 });
