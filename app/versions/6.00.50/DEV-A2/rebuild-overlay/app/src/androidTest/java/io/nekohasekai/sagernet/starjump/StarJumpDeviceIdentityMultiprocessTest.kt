@@ -10,7 +10,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -95,20 +94,30 @@ class StarJumpDeviceIdentityMultiprocessTest {
             assertTrue(File(directory, "starjump-device-id").isFile)
             assertEquals(main.identity, File(directory, "starjump-device-id").readText(Charsets.UTF_8))
 
-            // Remove the binding first so Android does not immediately recreate the
-            // bound service while we are proving that the old OS process has exited.
-            // Then kill the actual :bg PID and require a fresh PID after rebinding.
-            unbind(bgProbe)
-            bgProbe = null
-            killAndAwaitExit(bg.pid)
-            bgProbe = bind(StarJumpDeviceIdentityBgProbeService::class.java)
+            // Ask the :bg service to terminate its own OS process after acknowledging
+            // the request. This avoids relying on shell UID signal permissions.
             pending[3] = CountDownLatch(1)
             bgProbe.messenger.send(request(
                 3, directory, preferencesName,
                 SystemClock.elapsedRealtime() + 250L,
+                replyMessenger,
+                exitAfterReply = true
+            ))
+            val exitAck = awaitResult(3, pending, results)
+            assertEquals(bg.pid, exitAck.pid)
+            assertEquals(main.identity, exitAck.identity)
+            unbind(bgProbe)
+            bgProbe = null
+            awaitProcessExit(bg.pid)
+            currentBgPid = -1
+            bgProbe = bind(StarJumpDeviceIdentityBgProbeService::class.java)
+            pending[4] = CountDownLatch(1)
+            bgProbe.messenger.send(request(
+                4, directory, preferencesName,
+                SystemClock.elapsedRealtime() + 250L,
                 replyMessenger
             ))
-            val restartedBg = awaitResult(3, pending, results)
+            val restartedBg = awaitResult(4, pending, results)
             currentBgPid = restartedBg.pid
 
             assertEquals(null, restartedBg.error)
@@ -117,10 +126,21 @@ class StarJumpDeviceIdentityMultiprocessTest {
             assertEquals(main.uid, restartedBg.uid)
             assertTrue(restartedBg.processName.orEmpty().endsWith(":bg"))
         } finally {
-            unbind(bgProbe)
-            bgProbe = null
-            if (currentBgPid > 0) {
-                try { killAndAwaitExit(currentBgPid) } catch (_: Exception) { }
+            if (bgProbe != null) {
+                try {
+                    pending[99] = CountDownLatch(1)
+                    bgProbe.messenger.send(request(
+                        99, directory, preferencesName,
+                        SystemClock.elapsedRealtime() + 100L,
+                        replyMessenger,
+                        exitAfterReply = true
+                    ))
+                    pending[99]?.await(5, TimeUnit.SECONDS)
+                } catch (_: Exception) { }
+                unbind(bgProbe)
+                if (currentBgPid > 0) {
+                    try { awaitProcessExit(currentBgPid) } catch (_: Exception) { }
+                }
             }
             unbind(mainProbe)
             directory.deleteRecursively()
@@ -153,12 +173,14 @@ class StarJumpDeviceIdentityMultiprocessTest {
         directory: File,
         preferencesName: String,
         startAt: Long,
-        replyTo: Messenger
+        replyTo: Messenger,
+        exitAfterReply: Boolean = false
     ): Message = Message.obtain(null, requestId).apply {
         data = Bundle().apply {
             putString(StarJumpDeviceIdentityProbeBaseService.KEY_DIRECTORY, directory.absolutePath)
             putString(StarJumpDeviceIdentityProbeBaseService.KEY_PREFERENCES, preferencesName)
             putLong(StarJumpDeviceIdentityProbeBaseService.KEY_START_AT, startAt)
+            putBoolean(StarJumpDeviceIdentityProbeBaseService.KEY_EXIT_AFTER_REPLY, exitAfterReply)
         }
         this.replyTo = replyTo
     }
@@ -183,12 +205,7 @@ class StarJumpDeviceIdentityMultiprocessTest {
         return line.substring(closingCommand + 2).firstOrNull()?.toString()
     }
 
-    private fun killAndAwaitExit(pid: Int) {
-        val initialState = processState(pid)
-        if (initialState != null && initialState != "Z" && initialState != "X") {
-            val descriptor = instrumentation.uiAutomation.executeShellCommand("kill -9 $pid")
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
-        }
+    private fun awaitProcessExit(pid: Int) {
         val deadline = SystemClock.elapsedRealtime() + 15_000L
         var state = processState(pid)
         while (SystemClock.elapsedRealtime() < deadline && state != null && state != "Z" && state != "X") {

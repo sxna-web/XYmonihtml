@@ -72,6 +72,12 @@ internal abstract class StarJumpDeviceIdentityProbeBaseService : Service() {
         } catch (_: Exception) {
             // The instrumentation caller may have timed out or disconnected.
         }
+        if (input.getBoolean(KEY_EXIT_AFTER_REPLY, false)) {
+            // The debug-only probe owns its process, so it can terminate itself
+            // without depending on shell UID permissions to signal app processes.
+            SystemClock.sleep(250L)
+            Process.killProcess(Process.myPid())
+        }
     }
 
     companion object {
@@ -83,6 +89,7 @@ internal abstract class StarJumpDeviceIdentityProbeBaseService : Service() {
         const val KEY_UID = "uid"
         const val KEY_PROCESS = "process"
         const val KEY_ERROR = "error"
+        const val KEY_EXIT_AFTER_REPLY = "exit_after_reply"
     }
 }
 
