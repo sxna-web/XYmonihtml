@@ -4,8 +4,8 @@ package io.nekohasekai.sagernet.starjump
  * Which groups get a tab (confirmed rule, guide 3.5.3):
  *
  *  - every remote-managed group stays visible (an empty remote group is still a real remote group);
- *  - the local empty-state (ungrouped) placeholder is hidden as soon as a remote group exists; it
- *    only exists as the fallback page for the known "new group not drawn until restart" bug;
+ *  - the local empty-state (ungrouped) placeholder is hidden once a remote group exists, unless it
+ *    contains user-imported nodes - manual nodes must never disappear from the UI;
  *  - any other local/historical group is only shown while it holds nodes;
  *  - when the placeholder is hidden the app prefers a valid remote group as the current tab.
  *
@@ -26,7 +26,7 @@ internal object StarJumpGroupVisibility {
         val visible = groups.filter { group ->
             when {
                 group.remote -> true
-                group.ungrouped -> !hasRemote
+                group.ungrouped -> !hasRemote || group.proxyCount > 0
                 else -> group.proxyCount > 0
             }
         }
