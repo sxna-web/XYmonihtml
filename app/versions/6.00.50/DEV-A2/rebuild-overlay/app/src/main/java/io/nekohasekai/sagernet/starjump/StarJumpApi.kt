@@ -1,11 +1,12 @@
 package io.nekohasekai.sagernet.starjump
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 
 /** 与星跃后端通信的最小实现，不引入额外依赖。 */
 object StarJumpApi {
@@ -36,24 +37,29 @@ object StarJumpApi {
     data class AppliedGeneration(val adminUserId: String, val generation: Long, val snapshotHash: String)
     data class TombstoneAck(val eventId: String, val generation: Long, val resultHash: String)
 
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    /**
+     * OkHttp instead of HttpURLConnection: under the app's own TUN the platform client often
+     * failed the first TLS attempt with "connection closed" and never retried (owner report,
+     * 2026-12-02). OkHttp retries connection failures, prefers a working route and has sane
+     * timeouts.
+     */
     private fun open(urlStr: String, method: String, body: String?): Pair<Int, String> {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
-        conn.requestMethod = method
-        conn.connectTimeout = 10000
-        conn.readTimeout = 15000
-        conn.setRequestProperty("Accept", "application/json")
-        if (body != null) {
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val builder = Request.Builder().url(urlStr).header("Accept", "application/json")
+        val request = if (method == "POST") {
+            builder.post(body.orEmpty().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        } else {
+            builder.get().build()
         }
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val text = stream?.use { input ->
-            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
-        } ?: ""
-        conn.disconnect()
-        return code to text
+        client.newCall(request).execute().use { response ->
+            return response.code to (response.body?.string() ?: "")
+        }
     }
 
     /** Pure validated credential envelope; unit tests do not depend on Android's mocked org.json. */
