@@ -1,0 +1,96 @@
+failures from 7084b4389724206e31561df325e71cdef89fd3fd
+> Task :app:compileOssDebugKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+> Task :app:compileOssReleaseKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+---- raw tail ----
+/home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:241:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:71:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:230:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+
+> Task :app:processOssDebugManifest
+> Task :app:dataBindingGenBaseClassesOssDebug
+> Task :app:processOssDebugManifestForPackage
+> Task :app:javaPreCompileOssDebug
+> Task :app:preOssDebugUnitTestBuild UP-TO-DATE
+> Task :app:preOssReleaseBuild UP-TO-DATE
+> Task :app:javaPreCompileOssDebugUnitTest
+> Task :app:compileOssReleaseAidl UP-TO-DATE
+> Task :app:dataBindingMergeDependencyArtifactsOssRelease UP-TO-DATE
+> Task :app:generateOssReleaseResValues UP-TO-DATE
+> Task :app:extractOssReleaseSupportedLocales UP-TO-DATE
+> Task :app:generateOssReleaseLocaleConfig UP-TO-DATE
+> Task :app:generateOssReleaseResources UP-TO-DATE
+> Task :app:mergeOssReleaseResources UP-TO-DATE
+> Task :app:dataBindingGenBaseClassesOssRelease UP-TO-DATE
+> Task :app:generateOssReleaseBuildConfig UP-TO-DATE
+> Task :app:checkOssReleaseAarMetadata UP-TO-DATE
+> Task :app:mapOssReleaseSourceSetPaths UP-TO-DATE
+> Task :app:createOssReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOssRelease UP-TO-DATE
+> Task :app:processOssReleaseMainManifest UP-TO-DATE
+> Task :app:processOssReleaseManifest UP-TO-DATE
+> Task :app:processOssReleaseManifestForPackage UP-TO-DATE
+> Task :app:processOssReleaseResources UP-TO-DATE
+> Task :app:processOssDebugResources
+> Task :app:kspOssDebugKotlin
+> Task :app:kspOssReleaseKotlin
+
+> Task :app:compileOssDebugKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+
+> Task :app:compileOssReleaseKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+
+FAILURE: Build completed with 2 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':app:compileOssDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':app:compileOssReleaseKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 41s
+44 actionable tasks: 24 executed, 20 up-to-date
