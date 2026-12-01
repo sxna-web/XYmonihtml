@@ -71,3 +71,42 @@ jobs:
           node-version: 22
       - name: Full run
         run: python3 ci/test_gate.py
+
+  report:
+    name: Publish gate status
+    needs: [discover, file, summary]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run gate and capture output
+        shell: bash
+        run: |
+          set +e
+          python3 ci/test_gate.py > "$RUNNER_TEMP/gate.txt" 2>&1
+          echo "exit=$?" >> "$RUNNER_TEMP/gate.txt"
+          cat "$RUNNER_TEMP/gate.txt"
+      - name: Push status to ci-status branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin ci-status || true
+          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then
+            git checkout -B ci-status origin/ci-status
+          else
+            git checkout --orphan ci-status
+            git rm -r --cached . >/dev/null 2>&1 || true
+          fi
+          mkdir -p status
+          cp "$RUNNER_TEMP/gate.txt" status/all-tests-latest.txt
+          echo "$GITHUB_SHA" > status/all-tests-sha.txt
+          git add status/all-tests-latest.txt status/all-tests-sha.txt
+          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
+            commit -m "all-tests status for $GITHUB_SHA" || echo "no changes"
+          git push origin HEAD:ci-status
