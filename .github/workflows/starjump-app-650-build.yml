@@ -118,9 +118,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      apk_sha: ${{ steps.apk.outputs.sha }}
-      apk_size: ${{ steps.apk.outputs.size }}
+    permissions:
+      contents: write
     env:
       SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
     steps:
@@ -168,8 +167,26 @@ jobs:
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
           "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk" > /dev/null
           (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          {
+            echo "apk_sha256=$SHA"
+            echo "apk_bytes=$SIZE"
+            echo "sha=$GITHUB_SHA"
+            echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$RUNNER_TEMP/apk.txt"
+
+          git fetch --depth=1 origin ci-status || true
+          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then
+            git checkout -B ci-status origin/ci-status
+          else
+            git checkout --orphan ci-status
+            git rm -r --cached . >/dev/null 2>&1 || true
+          fi
+          mkdir -p status
+          cp "$RUNNER_TEMP/apk.txt" status/apk-latest.txt
+          git add status/apk-latest.txt
+          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
+            commit -m "apk status for $GITHUB_SHA" || echo "no changes"
+          git push origin HEAD:ci-status
 
       - name: Upload signed APK
         if: env.SIGNING_BUNDLE != ''
@@ -199,8 +216,6 @@ jobs:
             echo "sign=${{ needs.sign.result }}"
             echo "sha=$GITHUB_SHA"
             echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "apk_sha256=${{ needs.sign.outputs.apk_sha }}"
-            echo "apk_bytes=${{ needs.sign.outputs.apk_size }}"
             echo "artifact=starjump-6.00.50-arm64-v8a-signed"
           } > "$RUNNER_TEMP/status.txt"
           cat "$RUNNER_TEMP/status.txt"
