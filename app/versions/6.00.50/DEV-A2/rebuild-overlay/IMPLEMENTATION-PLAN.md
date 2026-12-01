@@ -80,7 +80,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新通知（`44c43fe`）；FREE 领取接口、空占位组 UI 未实施 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新（`44c43fe`）、分组命名与节点排序/状态纯规则、H2 版本升级策略；FREE 领取、节点列表 UI、空占位组 UI 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
@@ -212,3 +212,14 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 接收器只在主进程安装一次（复用 `StarJumpGate` 启动钩子），不新增 Manifest receiver、不改 UI 源码。
 
 未验证：`:bg`/主进程真实跨进程投递、UI 刷新效果（真机）；未做 Room instrumentation。
+
+### 第 766 批（`ai/room-apply`）：已确认产品规则落地（命名/节点规则/H2 升级）（2026-12-01）
+
+用户 22:21–22:40 拍板：分组名 APP 本地生成（`星跃N` 每管理员从 1、`星跃免费`、多管理员后缀 `·id后两位`）；
+手选节点一直置顶、最低延迟第二、刷新自动滚到置顶项；状态标识彩色圆点+文字（已选中/连接中/测速中/
+已连接·测速中/连接失败）；H2 冻结前允许同代版本升级；备份恢复改用同步入口自愈；FREE 领取入口放激活弹窗；
+ACK 发送器等冻结。规则全文见 `docs/app/versions/6.00.50/APP_动态分组A+B_已确认产品规则与后续AI实施指引_2026-12-01.md`。
+
+本批代码：`StarJumpGroupNaming` + applier 接线、`StarJumpNodeRanking`（纯排序/状态）、`StarJumpH2ReceiptWriter`
+的 `preFreezeVersionUpgrade` + Room 覆盖路径；19 项新增单测（命名 5、节点 7、H2 2、applier 免费组等）。
+未落地：节点列表 UI（需 overlay `ConfigurationFragment`）、备份自愈、FREE 领取。

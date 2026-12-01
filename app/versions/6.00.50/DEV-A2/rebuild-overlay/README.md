@@ -23,6 +23,8 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   activation and foreground entry.
 - A `:bg` -> main-process refresh signal (app-internal, non-exported) that redraws groups and
   nodes through the app's own `GroupManager` listeners.
+- Confirmed display naming (`星跃N` per administrator, `星跃免费`, `·last-two-admin-id` suffix when
+  several administrators exist) written through the applier, plus pure node ranking/status rules.
 - JUnit parser tests, an offline SQLite migration test, and JVM tests for the applier,
   the H2 commit and the tombstone lifecycle.
 
@@ -38,8 +40,9 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   nothing consumes the outbox yet.
 - No Room instrumentation or device evidence for the new sync/cleanup/refresh paths; the
   cross-process broadcast is only compile-checked, not delivered on a real device.
-- No FREE-grant claim route in this overlay, and no empty-placeholder-group UI behaviour;
-  those belong to the remaining DEV-A2 stages.
+- No FREE-grant claim route in this overlay, no node-list UI (pin/badges/auto-scroll) and no
+  empty-placeholder-group UI behaviour; those belong to the remaining DEV-A2 stages.
+- Backup-restore self-heal (confirmed policy B) is recorded but not implemented yet.
 - No last-known-good promotion beyond "a refused snapshot writes nothing": the current
   ownership rows are simply left untouched.
 - No new token transport. Worker49 currently reads bearer tokens from repeated

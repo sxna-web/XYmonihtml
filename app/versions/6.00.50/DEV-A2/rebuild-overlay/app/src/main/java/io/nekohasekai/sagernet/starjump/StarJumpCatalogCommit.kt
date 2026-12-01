@@ -23,7 +23,12 @@ internal enum class StarJumpH2Write {
 internal interface StarJumpH2ReceiptStore {
     fun current(deviceId: String, adminUserId: String): StarJumpAdminSyncStateEntity?
 
-    fun persist(row: StarJumpAdminSyncStateEntity): StarJumpH2Write
+    /**
+     * Persists one receipt inside the caller's transaction. [allowVersionUpgrade] is set only
+     * for a same-generation canonicalization-version change while the H1 profile is unfrozen;
+     * every other conflict must still fail closed.
+     */
+    fun persist(row: StarJumpAdminSyncStateEntity, allowVersionUpgrade: Boolean): StarJumpH2Write
 }
 
 /**
@@ -37,6 +42,12 @@ internal interface StarJumpH2ReceiptStore {
  */
 internal class StarJumpH2ReceiptWriter(
     private val store: StarJumpH2ReceiptStore,
+    /**
+     * While the bilateral H1 profile is unfrozen, a same-generation canonicalization-version
+     * change is accepted as a protocol upgrade instead of blocking that generation forever.
+     * Freeze the profile and turn this off before any ACK sender ships.
+     */
+    private val preFreezeVersionUpgrade: Boolean = true,
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
 
@@ -44,7 +55,8 @@ internal class StarJumpH2ReceiptWriter(
     data class Targeting(
         val adminUserId: String,
         val receipt: StarJumpPreparedAdminReceipt,
-        val expected: StarJumpH2Write
+        val expected: StarJumpH2Write,
+        val allowVersionUpgrade: Boolean
     )
 
     data class Write(
@@ -82,7 +94,12 @@ internal class StarJumpH2ReceiptWriter(
 
         return admins.map { adminId ->
             val receipt = receipts.getValue(adminId)
-            Targeting(adminId, receipt, classify(store.current(plan.deviceId, adminId), receipt))
+            val current = store.current(plan.deviceId, adminId)
+            val expected = classify(current, receipt)
+            val versionUpgrade = expected == StarJumpH2Write.UPDATED &&
+                current != null &&
+                current.appliedGeneration == receipt.generation
+            Targeting(adminId, receipt, expected, versionUpgrade)
         }
     }
 
@@ -108,7 +125,7 @@ internal class StarJumpH2ReceiptWriter(
                 appliedAt = at,
                 updatedAt = at
             )
-            val stored = store.persist(row)
+            val stored = store.persist(row, item.allowVersionUpgrade)
             check(stored == item.expected) { "H2_RECEIPT_WRITE_MISMATCH" }
             writes += Write(
                 item.adminUserId, receipt.generation, receipt.snapshotHash,
@@ -133,10 +150,15 @@ internal class StarJumpH2ReceiptWriter(
         if (current == null) return StarJumpH2Write.INSERTED
         check(receipt.generation >= current.appliedGeneration) { "H2_GENERATION_ROLLBACK" }
         if (receipt.generation == current.appliedGeneration) {
-            check(current.snapshotHash == receipt.snapshotHash &&
+            if (current.snapshotHash == receipt.snapshotHash &&
                 current.canonicalizationVersion == receipt.canonicalizationVersion
-            ) { "H2_RECEIPT_HASH_CONFLICT" }
-            return StarJumpH2Write.REPLAYED
+            ) {
+                return StarJumpH2Write.REPLAYED
+            }
+            val versionAdvanced = current.canonicalizationVersion != null &&
+                current.canonicalizationVersion != receipt.canonicalizationVersion
+            check(versionAdvanced && preFreezeVersionUpgrade) { "H2_RECEIPT_HASH_CONFLICT" }
+            return StarJumpH2Write.UPDATED
         }
         return StarJumpH2Write.UPDATED
     }

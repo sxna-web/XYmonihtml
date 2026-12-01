@@ -58,7 +58,7 @@ class StarJumpCatalogCommitTest {
         override fun current(deviceId: String, adminUserId: String) =
             rows.firstOrNull { it.deviceId == deviceId && it.adminUserId == adminUserId }
 
-        override fun persist(row: StarJumpAdminSyncStateEntity): StarJumpH2Write {
+        override fun persist(row: StarJumpAdminSyncStateEntity, allowVersionUpgrade: Boolean): StarJumpH2Write {
             persistCalls++
             val index = rows.indexOfFirst {
                 it.deviceId == row.deviceId && it.adminUserId == row.adminUserId
@@ -247,6 +247,44 @@ class StarJumpCatalogCommitTest {
         assertEquals(0, maps.groupRows.size)
         assertEquals(0, store.persistCalls)
         assertEquals(1, store.rows.size)
+    }
+
+    @Test
+    fun canonicalizationVersionUpgradeIsAcceptedBeforeFreeze() {
+        // Same generation, new canonicalization version, different hash: accepted while unfrozen
+        // so an H1 profile change cannot block that generation forever.
+        val store = FakeH2Store().apply {
+            rows += receiptRow(admin, generation = 7L, snapshotHash = "b".repeat(64))
+        }
+        val upgraded = mapOf(
+            admin to StarJumpPreparedAdminReceipt(admin, 7L, 2, hash, "{}".toByteArray(Charsets.UTF_8))
+        )
+
+        val result = commit(FakeMaps(), store).commit(prepared(receipts = upgraded))
+
+        assertEquals(StarJumpH2Write.UPDATED, result.h2Writes.single().result)
+        assertEquals(2, store.rows.single().canonicalizationVersion)
+        assertEquals(hash, store.rows.single().snapshotHash)
+        assertEquals(7L, store.rows.single().appliedGeneration)
+    }
+
+    @Test
+    fun canonicalizationVersionUpgradeIsRefusedAfterFreeze() {
+        val store = FakeH2Store().apply {
+            rows += receiptRow(admin, generation = 7L, snapshotHash = "b".repeat(64))
+        }
+        val upgraded = mapOf(
+            admin to StarJumpPreparedAdminReceipt(admin, 7L, 2, hash, "{}".toByteArray(Charsets.UTF_8))
+        )
+
+        val failure = assertThrows(IllegalStateException::class.java) {
+            StarJumpH2ReceiptWriter(store, preFreezeVersionUpgrade = false) { 5_000L }
+                .write(prepared(receipts = upgraded))
+        }
+
+        assertEquals("H2_RECEIPT_HASH_CONFLICT", failure.message)
+        assertEquals(0, store.persistCalls)
+        assertEquals(1, store.rows.single().canonicalizationVersion)
     }
 
     @Test

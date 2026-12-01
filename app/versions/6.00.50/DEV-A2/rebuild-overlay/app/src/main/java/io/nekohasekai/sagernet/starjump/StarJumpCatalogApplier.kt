@@ -52,18 +52,29 @@ internal class StarJumpCatalogApplier(
         var updatedNodes = 0
         var unchangedNodes = 0
 
+        val adminCount = plan.adminUserIds.size
         for (adminId in plan.adminUserIds.sorted()) {
             val existingGroups = maps.groups(plan.deviceId, adminId)
                 .associateBy { it.remoteGroupId }
             val generation = plan.generations[adminId] ?: 0L
+            // Numbering is per administrator and only counts normal groups.
+            var normalIndex = 0
 
             for (planned in plan.groups.filter { it.remote.adminUserId == adminId }) {
                 val remote = planned.remote
+                val free = remote.mode == "free"
+                if (!free) normalIndex++
+                val displayName = StarJumpGroupNaming.displayName(
+                    free = free,
+                    normalIndex = normalIndex,
+                    adminUserId = adminId,
+                    adminCount = adminCount
+                )
                 val current = existingGroups[remote.id]
                 val localGroupId = if (current == null) {
-                    localGroups.create(plan.deviceId, adminId, remote.id, remote.name, remote.mode)
+                    localGroups.create(plan.deviceId, adminId, remote.id, displayName, remote.mode)
                 } else {
-                    localGroups.decideLocalGroupId(current.localGroupId, remote.name)
+                    localGroups.decideLocalGroupId(current.localGroupId, displayName)
                 }
 
                 val row = StarJumpRemoteGroupMapEntity(
@@ -72,7 +83,7 @@ internal class StarJumpCatalogApplier(
                     remoteGroupId = remote.id,
                     localGroupId = localGroupId,
                     mode = remote.mode,
-                    name = remote.name,
+                    name = displayName,
                     cardIdsJson = gson.toJson(remote.cardIds),
                     entitlementIdsJson = gson.toJson(remote.entitlementIds),
                     generation = generation,
@@ -191,8 +202,14 @@ internal class StarJumpRoomCatalogApply(
     private val receipts = object : StarJumpH2ReceiptStore {
         override fun current(deviceId: String, adminUserId: String) = dao.syncState(deviceId, adminUserId)
 
-        override fun persist(row: StarJumpAdminSyncStateEntity): StarJumpH2Write {
+        override fun persist(row: StarJumpAdminSyncStateEntity, allowVersionUpgrade: Boolean): StarJumpH2Write {
             val current = dao.syncState(row.deviceId, row.adminUserId)
+            if (allowVersionUpgrade && current != null) {
+                // Explicit pre-freeze canonicalization upgrade: same generation, new version.
+                // The strict guard stays in place for every other path.
+                dao.updateAdminSyncState(row)
+                return StarJumpH2Write.UPDATED
+            }
             // Re-validates monotonic generation and same-generation hash equality inside the
             // caller's transaction, and throws before writing anything on a conflict.
             dao.persistAppliedGenerationReceipt(row)
@@ -227,7 +244,7 @@ internal class StarJumpRoomCatalogApply(
     ): StarJumpCatalogCommit.Result {
         val commit = StarJumpCatalogCommit(
             StarJumpCatalogApplier(maps, localGroups, localNodes, clock),
-            StarJumpH2ReceiptWriter(receipts, clock),
+            StarJumpH2ReceiptWriter(receipts, clock = clock),
             StarJumpTombstoneBookkeeper(tombstones),
             clock
         )

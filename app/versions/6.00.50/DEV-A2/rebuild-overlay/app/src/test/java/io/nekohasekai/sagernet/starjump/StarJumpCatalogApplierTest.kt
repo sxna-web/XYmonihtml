@@ -111,14 +111,14 @@ class StarJumpCatalogApplierTest {
         assertEquals(0, maps.updatedGroups)
         assertEquals(1, groups.created.size)
         assertEquals(100L, maps.groupRows.single().localGroupId)
-        assertEquals("new", maps.groupRows.single().name)
+        assertEquals("星跃1", maps.groupRows.single().name)
         assertEquals(7L, maps.groupRows.single().generation)
         assertEquals(1000L, maps.groupRows.single().updatedAt)
     }
 
     @Test
     fun unchangedGroupWritesNothing() {
-        val maps = FakeMaps().apply { groupRows += existingRow("g1", "same", 7L) }
+        val maps = FakeMaps().apply { groupRows += existingRow("g1", "星跃1", 7L) }
         val outcome = StarJumpCatalogApplier(maps, FakeGroups(), NoNodes) { 1000L }.apply(plan(planned("same")))
 
         assertEquals(0, outcome.writes)
@@ -136,12 +136,12 @@ class StarJumpCatalogApplierTest {
         assertEquals(1, maps.updatedGroups)
         assertEquals(0, maps.insertedGroups)
         assertEquals(42L, maps.groupRows.single().localGroupId)
-        assertEquals(listOf(42L to "renamed"), groups.renamed)
+        assertEquals(listOf(42L to "星跃1"), groups.renamed)
     }
 
     @Test
     fun generationBumpAloneCountsAsUpdate() {
-        val maps = FakeMaps().apply { groupRows += existingRow("g1", "same", 3L) }
+        val maps = FakeMaps().apply { groupRows += existingRow("g1", "星跃1", 3L) }
         val outcome = StarJumpCatalogApplier(maps, FakeGroups(), NoNodes) { 1000L }.apply(plan(planned("same"), generation = 9L))
 
         assertEquals(1, outcome.updatedGroups)
@@ -158,7 +158,25 @@ class StarJumpCatalogApplierTest {
             .apply(plan(foreign, planned("mine")))
 
         assertEquals(1, outcome.createdGroups)
-        assertEquals("mine", maps.groupRows.single().name)
+        assertEquals("星跃1", maps.groupRows.single().name)
+    }
+
+    @Test
+    fun freeGroupUsesTheConfirmedNameAndDoesNotConsumeANumber() {
+        val maps = FakeMaps()
+        val normal = StarJumpSnapshotApplyPlanner.PlannedGroup(remoteGroup("g1", "普通组"), emptyList())
+        val free = StarJumpSnapshotApplyPlanner.PlannedGroup(
+            remoteGroup("g2", "免费组").copy(mode = "free", free = true, locked = true),
+            emptyList()
+        )
+        val outcome = StarJumpCatalogApplier(maps, FakeGroups(), NoNodes) { 1000L }
+            .apply(plan(normal, free))
+
+        assertEquals(2, outcome.createdGroups)
+        assertEquals(
+            listOf("星跃1", "星跃免费"),
+            maps.groupRows.map { it.name }.sortedBy { it }
+        )
     }
 
     @Test
