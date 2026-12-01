@@ -377,3 +377,11 @@ V2 协议要求 admin-scoped generation、append-only catalog/tombstone events�
 - 所有候选 SQL 必须位于 tools/database_migrations/candidate_migrations/，不得放入 tools/database_migrations/migrations/。后者由本地 runner 自动扫描，当前仅 CORE-MIG-001/NTF-001/NTF-002；runner.py 只支持临时SQLite，不是D1工具。
 - CARD mapping 独立候选 migration 已创建，SQLite tests 执行该migration本身；A+B V2与owner-transfer候选migration也隔离。
 - Run 46246190133（#256）SUCCESS，280项自动化测试PASS，Worker syntax PASS；PR #3 closed且未合并。真实D1 schema/Worker runtime/生产仍未验证。
+
+
+## 多 AI 并行协作与关键文件保护（2026-12-01｜强制）
+
+开始辅助 AI 并行工作前，必须阅读并遵守：
+- `docs/governance/AI并行协作与仓库保护规范_V1_2026-12-01.md`
+
+核心要求：辅助 AI 使用独立分支和 PR，不得直接修改 main 或主 AI 当前工作分支；同一文件同一时间只能有一个写入负责人；关键规则、基线、进度、接手卡、历史会话、测试证据默认追加不覆盖；任何关键文件写入前读取当前 SHA，写入后必须复读核验。测试必须记录真实执行数量，0 tests 不得标记通过。并行 Actions 必须隔离工作目录、缓存、Artifact 和 concurrency group，并通过最终汇总门禁。GitHub 分支保护只有在仓库管理员实际配置且验证后才可声称生效。
