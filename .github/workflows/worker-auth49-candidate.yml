@@ -5,10 +5,6 @@ on:
     branches:
       - main-ai/worker-migrate-fail-closed-20261201
       - main-ai/vip-activation-fail-closed-20261201
-    paths:
-      - "backend/worker/V2.5-DEV-B1-CORE-AUTH-49/**"
-      - "backend/worker/V2.5-DEV-B1-CORE-AUTH-47/authorization.mjs"
-      - ".github/workflows/worker-auth49-candidate.yml"
 
 permissions:
   contents: read
