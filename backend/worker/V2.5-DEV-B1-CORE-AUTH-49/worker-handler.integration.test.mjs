@@ -130,7 +130,7 @@ test("direct super-admin POST migrate is disabled without executing DDL",async()
   assert.equal(res.status,503);
   assert.equal(json.ok,false);
   // Session resolution may update last-seen metadata; the migration endpoint must perform no DDL or business-table writes.
-  assert.equal(db.writes.some(x => /\\b(CREATE|ALTER|DROP)\\b|INSERT INTO (admin_vip_cards|admin_vip_activations)|UPDATE admin_vip_cards/i.test(x.sql)),false);
+  assert.equal(db.writes.some(x => /\b(CREATE|ALTER|DROP)\b|INSERT INTO (admin_vip_cards|admin_vip_activations)|UPDATE admin_vip_cards/i.test(x.sql)),false);
 });
 
 test("direct super-admin Worker session creates group without VIP",async()=>{
