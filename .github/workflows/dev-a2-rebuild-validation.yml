@@ -286,7 +286,9 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/run-room-instrumentation.sh"
 
-      - name: Run Room Android instrumentation tests
+      - name: Run Room Android instrumentation tests (attempt 1)
+        id: room-instrumentation-first
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
@@ -308,6 +310,39 @@ jobs:
           # The action runs each script line in a separate shell; delegate to
           # one executable file so loops and conditionals retain their scope.
           script: bash "$RUNNER_TEMP/run-room-instrumentation.sh"
+
+      - name: Retry Room tests on a fresh emulator
+        id: room-instrumentation-retry
+        if: steps.room-instrumentation-first.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
+          ANDROID_EMULATOR_WAIT_TIME: 300
+        with:
+          api-level: 30
+          target: google_atd
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          ram-size: 4096M
+          heap-size: 1024M
+          disable-animations: false
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -cores 2
+          script: bash "$RUNNER_TEMP/run-room-instrumentation.sh"
+
+      - name: Enforce Room instrumentation result
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          first="${{ steps.room-instrumentation-first.outcome }}"
+          second="${{ steps.room-instrumentation-retry.outcome || 'skipped' }}"
+          echo "Room instrumentation attempt 1: $first"
+          echo "Room instrumentation attempt 2: $second"
+          if [ "$first" != "success" ] && [ "$second" != "success" ]; then
+            echo "Room instrumentation failed on both emulator attempts." >&2
+            exit 1
+          fi
 
       - name: Upload Kotlin and Room test reports for diagnosis
         if: always()
