@@ -108,6 +108,8 @@ UPDATE app_free_grants SET created_at = granted_at WHERE created_at IS NULL OR c
 
 ## 11. DEV-A2 签名 APK（已构建成功）
 
+> 版本号规则见 `docs/release/APP_版本号与构建命名规则_2026-12-02.md`：此后每次构建都会自动生成不同版本号。
+
 - Workflow：`.github/workflows/dev-a2-signed-apk.yml`（新增，仅 `ai/**` 分支）
 - Run：`46695919859`（`b92e9ec`），结论 **success**
   `https://github.com/sxna-web/XYmonihtml/actions/runs/46695919859`
