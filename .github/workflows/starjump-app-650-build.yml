@@ -1,4 +1,7 @@
 name: StarJump APP 6.00.50 ARM64 Build
+# Signing: requires repository secret SIGNING_BUNDLE (tar.gz + base64 of the PKCS12 bundle).
+# Without it the job stays compile-only and exports no APK.
+# Secret configured 2026-12-01; cert SHA-256 B7:45:D1:4D:60:E7:10:91:F0:B1:85:CD:CA:19:2A:AF:7B:36:90:3F:FC:D3:23:28:0F:27:16:58:B9:85:34:5B
 
 on:
   workflow_dispatch:
