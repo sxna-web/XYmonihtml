@@ -246,3 +246,38 @@ jobs:
             echo "- Unit tests: `app:testOssDebugUnitTest`"
             echo "- Room instrumentation: not part of this job (see dev-a2-rebuild-validation.yml)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: Publish JVM gate status
+    needs: jvm-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push status
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "jvm_tests=${{ needs.jvm-tests.result }}"
+            echo "sha=$GITHUB_SHA"
+            echo "ref=${GITHUB_REF_NAME}"
+            echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$RUNNER_TEMP/status.txt"
+          cat "$RUNNER_TEMP/status.txt"
+          git fetch --depth=1 origin ci-status || true
+          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then
+            git checkout -B ci-status origin/ci-status
+          else
+            git checkout --orphan ci-status
+            git rm -r --cached . >/dev/null 2>&1 || true
+          fi
+          mkdir -p status
+          cp "$RUNNER_TEMP/status.txt" status/dev-a2-jvm-latest.txt
+          git add status/dev-a2-jvm-latest.txt
+          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
+            commit -m "dev-a2 jvm status for $GITHUB_SHA" || echo "no changes"
+          git push origin HEAD:ci-status
