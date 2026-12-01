@@ -25,14 +25,18 @@ internal object StarJumpDeviceIdentity {
     private val pattern = Regex("^[A-Za-z0-9_-]{8,80}$")
 
     @Synchronized
-    fun getOrCreate(context: Context): String {
+    fun getOrCreate(
+        context: Context,
+        storageDirectory: File? = null,
+        preferencesName: String = PREFS_NAME
+    ): String {
         val appContext = context.applicationContext
-        val directory = appContext.noBackupFilesDir
+        // Optional overrides are used only by isolated instrumentation probes.\n        // Production callers retain the original noBackupFilesDir and preference key.\n        val directory = storageDirectory ?: appContext.noBackupFilesDir
         if (!directory.exists() && !directory.mkdirs() && !directory.exists()) {
             error("DEVICE_IDENTITY_STORE_UNAVAILABLE")
         }
         val atomicFile = AtomicFile(File(directory, ID_FILE))
-        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = appContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val legacy = prefs.getString(PREFS_KEY, null)
 
         val stored = try {
