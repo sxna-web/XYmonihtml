@@ -76,9 +76,9 @@ UPDATE app_free_grants SET created_at = granted_at WHERE created_at IS NULL OR c
 |---|---|---|
 | `admin_app_perms` | admin `6f202b3f...`（ttyy）`free_group_enabled=1` | 允许免费分组 |
 | `app_groups` | `grp_free_smoke_1` / mode=free / name=星跃免费 | 免费分组 |
-| `subscription_sources` | `src_smoke_1` | 测试来源 |
-| `node_records` | `node_smoke_1`（socks 127.0.0.1:1080，占位不可用） | 仅为验证节点下发 |
-| `app_group_sources` | `grp_free_smoke_1` → `src_smoke_1` | 关联 |
+| `subscription_sources` | `src_real_1`（真实 vless 订阅；URL 不写入仓库/文档） | 测试来源（已替换占位来源） |
+| `node_records` | 31 个 vless 节点（含 host/port/uri，凭据仅存于 D1，不入仓库） | 真实可连测试节点 |
+| `app_group_sources` | `grp_free_smoke_1` → `src_real_1` | 关联（占位节点与旧关联已删除） |
 | `app_free_grants` | device `device_smoke_0001` → ttyy | 通过 free-grant API 产生 |
 
 > 这些是**测试数据**，不是产品数据；正式使用前应换成真实管理员/卡密/节点，或清理。
@@ -105,3 +105,19 @@ UPDATE app_free_grants SET created_at = granted_at WHERE created_at IS NULL OR c
 
 - 本次为 **VERIFIED_STAGING**（真实 Cloudflare 账户、真实 D1、真实 Worker 运行、真实 API 冒烟）。
 - 不包含：真机 APP 验证、生产部署、生产数据迁移。
+
+## 11. DEV-A2 签名 APK（已构建成功）
+
+- Workflow：`.github/workflows/dev-a2-signed-apk.yml`（新增，仅 `ai/**` 分支）
+- Run：`46695919859`（`b92e9ec`），结论 **success**
+  `https://github.com/sxna-web/XYmonihtml/actions/runs/46695919859`
+- Artifact：`starjump-6.00.50-dev-a2-arm64-v8a-signed`（16,180,421 bytes，artifact id `15514458123`）
+  内含 `starjump-6.00.50-dev-a2-arm64-v8a.apk` + `SHA256SUMS`，apksigner v2 已验签、zipalign 通过。
+- 该包与现有 App 同包名（`com.xingyue.app`）、同签名、同版本号（6.00.50 / 360），可覆盖安装。
+
+## 12. 真实节点数据（2026-12-02 补充）
+
+- 用户提供真实 vless 订阅，解析出 **31 个节点**写入 `src_real_1` 并挂到 `grp_free_smoke_1`。
+- 快照实测：`snapshot_complete=true`，返回 31 个节点，`nodes_complete=true`。
+- 订阅 URL 与节点 URI（含 UUID）只存在 staging D1，**未写入仓库或本文档**。
+- 该来源的 `url` 列写为 `about:blank`，避免把订阅凭据落库到可读列；Worker 定时同步不会覆盖手工导入。
