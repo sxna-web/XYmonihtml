@@ -63,3 +63,10 @@ GitHub Actions run 46184869195 已完成且结论 success，Artifact ID 15279088
 - 最新会话记录：[第664批 DEV-A2](docs/handoffs/sessions/2026-11-29-664-app-dev-a2-dynamic-sync.md)。
 - Worker 候选分支 `feature/starjump-worker-dynamic-groups-ab` 的 Actions #270 有 140 项集成测试通过；未合并 main、未部署、未写真实 D1。
 - DEV-A2 尚未完成完整 Android Gradle 构建、真机迁移/安装测试，不是发布 APK。下一步先核验用户上传的 DEV-A2 文件，再运行 Android 构建。
+
+
+## 多 AI 并行协作与仓库保护
+
+- [多 AI 并行协作与仓库保护规范 V1](docs/governance/AI并行协作与仓库保护规范_V1_2026-12-01.md)
+- 辅助 AI 任务入口：[Issue #4：Worker / D1 / 管理后台上线前独立审计](https://github.com/sxna-web/XYmonihtml/issues/4)
+- 所有辅助 AI 必须独立分支、PR 交付；不得直接改 main 或主 AI 工作分支。关键进度与历史记录只追加、不覆盖。
