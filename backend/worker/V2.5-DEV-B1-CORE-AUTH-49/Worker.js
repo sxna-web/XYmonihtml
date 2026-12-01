@@ -3450,7 +3450,7 @@ async function superVipRoute(req, env, url, ctx) {
   }
 
   // 卡密明文只能按需 reveal；审计批次失败时绝不返回明文。
-  if (seg.length === 4 && req.method === "POST" && seg[3] !== "export") {
+  if (seg.length === 5 && seg[4] === "reveal" && req.method === "POST") {
     const cardId = seg[3];
     if (!validId(cardId)) return fail("卡密 ID 无效", 400);
     const body = await readJson(req);
