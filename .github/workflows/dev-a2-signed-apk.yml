@@ -93,6 +93,21 @@ jobs:
           chmod +x "$PROJECT/gradlew" "$PROJECT/run"
           find "$PROJECT/buildScript" "$PROJECT/libcore" -type f -name '*.sh' -exec chmod +x {} +
 
+      - name: Stamp a distinct build version
+        env:
+          BUILD_RUN: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$project_dir"
+          BASE_CODE="$(sed -n 's/^VERSION_CODE=//p' nb4a.properties)"
+          test -n "$BASE_CODE"
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=6.00.50-dev.${BUILD_RUN}/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((BASE_CODE + BUILD_RUN))/" nb4a.properties
+          cat nb4a.properties
+          echo "BUILD_VERSION_NAME=6.00.50-dev.${BUILD_RUN}" >> "$GITHUB_ENV"
+          echo "BUILD_VERSION_CODE=$(( (BASE_CODE + BUILD_RUN) * 5 ))" >> "$GITHUB_ENV"
+
       - name: Prepare SDK and project
         shell: bash
         run: |
@@ -146,7 +161,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING"
           grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
-          grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
+          grep -Fq "versionCode='${BUILD_VERSION_CODE}' versionName='${BUILD_VERSION_NAME}'" <<< "$BADGING"
           grep -Fq "application-label:'星跃'" <<< "$BADGING"
           cp "$APK" "$RUNNER_TEMP/starjump-unsigned.apk"
           sha256sum "$RUNNER_TEMP/starjump-unsigned.apk"
@@ -154,7 +169,7 @@ jobs:
       - name: Upload unsigned DEV-A2 APK
         uses: actions/upload-artifact@v4
         with:
-          name: starjump-dev-a2-unsigned-apk
+          name: starjump-dev-a2-unsigned-apk-${{ github.run_number }}
           path: ${{ runner.temp }}/starjump-unsigned.apk
           if-no-files-found: error
           retention-days: 14
@@ -175,7 +190,7 @@ jobs:
       - name: Download unsigned APK
         uses: actions/download-artifact@v4
         with:
-          name: starjump-dev-a2-unsigned-apk
+          name: starjump-dev-a2-unsigned-apk-${{ github.run_number }}
           path: ${{ runner.temp }}/in
 
       - name: Prepare signing material
@@ -204,18 +219,18 @@ jobs:
           "$BT/apksigner" sign \
             --ks "$SIGNING_STORE_FILE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass "env:SIGNING_STORE_PASSWORD" --key-pass "env:SIGNING_KEY_PASSWORD" \
-            --out "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" \
+            --out "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" \
             "$RUNNER_TEMP/in/starjump-unsigned.apk"
-          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" | tee "$RUNNER_TEMP/apksigner.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
-          "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" > /dev/null
+          "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" > /dev/null
           (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload signed DEV-A2 APK
         if: env.SIGNING_BUNDLE != ''
         uses: actions/upload-artifact@v4
         with:
-          name: starjump-6.00.50-dev-a2-arm64-v8a-signed
+          name: starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a-signed
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 14

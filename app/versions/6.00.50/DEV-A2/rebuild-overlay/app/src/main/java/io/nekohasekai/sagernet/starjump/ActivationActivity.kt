@@ -34,6 +34,7 @@ class ActivationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.activateBtn).setOnClickListener { doActivate() }
         findViewById<Button>(R.id.bindBtn).setOnClickListener { askAdminCode() }
 
+        findViewById<TextView>(R.id.buildVersion).text = "版本 " + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME
         refreshState()
         checkUpdate()
     }

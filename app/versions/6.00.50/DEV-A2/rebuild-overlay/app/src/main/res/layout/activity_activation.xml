@@ -110,6 +110,14 @@
             android:textColor="?android:attr/textColorSecondary"
             android:textSize="13sp" />
 
+        <TextView
+            android:id="@+id/buildVersion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="11sp" />
+
         <LinearLayout
             android:id="@+id/linkBox"
             android:layout_width="match_parent"
