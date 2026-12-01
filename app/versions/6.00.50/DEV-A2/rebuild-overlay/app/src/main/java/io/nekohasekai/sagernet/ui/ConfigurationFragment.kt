@@ -1729,10 +1729,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                         StarJumpNodeStatus.NONE -> R.color.material_grey_500
                     }
                     starJumpBadge.visibility = View.VISIBLE
-                    val latency = if (badge == StarJumpNodeStatus.CONNECTED &&
-                        proxyEntity.ping > 0
-                    ) " \u00B7 ${proxyEntity.ping}ms" else ""
-                    starJumpBadge.text = "\u25CF " + badge.label + latency
+                    val detail = StringBuilder()
+                    if (badge == StarJumpNodeStatus.CONNECTED ||
+                        badge == StarJumpNodeStatus.CONNECTED_TESTING
+                    ) {
+                        if (proxyEntity.ping > 0) detail.append(" \u00B7 ${proxyEntity.ping}ms")
+                        if (showTraffic) {
+                            detail.append(" \u00B7 \u2191")
+                                .append(Formatter.formatFileSize(requireContext(), tx))
+                                .append("/s \u2193")
+                                .append(Formatter.formatFileSize(requireContext(), rx))
+                                .append("/s")
+                        }
+                    }
+                    starJumpBadge.text = "\u25CF " + badge.label + detail
                     starJumpBadge.setTextColor(requireContext().getColour(badgeColor))
                 }
 
