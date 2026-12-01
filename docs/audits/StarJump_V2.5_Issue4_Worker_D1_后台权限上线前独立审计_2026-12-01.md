@@ -89,8 +89,6 @@
 | RC1 页面 `releases/v2.5.0-rc1/index.html` | `4ef810baa4b883ed9f8a300e788aff8bb9b67f41` | PR #2 分支 |
 | RC1 Worker `Worker.js` | `a5710637ec03e9a40045de50d825b7f87f4dceb5` | PR #2 分支，缺 A+B V2/Owner Transfer |
 
-注：候选 Worker Handler 测试文件在当前 feature 分支实际 SHA 应以分支 fetch 结果为准；本报告不把候选测试 SHA 当成 main 文件 SHA。
-
 ## 3. 已确认发现
 
 ### F01｜main 的 DDL migration API 可由 legacy ADMIN_TOKEN 调用（P1 / 高）
@@ -107,6 +105,8 @@
 - `node_sync_logs` 三个 ALTER、索引和部分列变更 catch 后忽略错误。
 - 审计写入也使用 best-effort catch，不能保证迁移成功必有审计。
 - 没有 staging 目标白名单、迁移 checksum、预检查、备份确认、postcondition 完整验证。
+
+对照证据：候选 Worker 分支已有测试 `module Worker migration endpoint remains fail-closed for a direct super-admin session`，候选代码已将旧入口改为 fail-closed；但该实现没有进入当前 main。
 
 建议：在新的、经过审批的迁移流程接管前，先禁用 main 的 POST migrate 路径；拒绝 legacy ADMIN_TOKEN。schema-status 保持纯只读，并验证完整 schema manifest。不得通过本次辅助任务直接执行迁移。
 
