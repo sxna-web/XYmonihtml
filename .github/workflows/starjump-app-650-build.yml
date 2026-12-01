@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/versions/6.00.50/StarJump-6.00.50-source.zip'
       - '.github/workflows/starjump-app-650-build.yml'
+      - 'ci/sign.gradle'
 
 permissions:
   contents: read
@@ -14,6 +15,8 @@ jobs:
   build-arm64:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,6 +65,30 @@ jobs:
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           printf 'ndk.dir=%s\n' "$ANDROID_HOME/ndk/25.0.8775105" >> local.properties
 
+      - name: Prepare release signing material
+        id: signing
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$SIGNING_BUNDLE" | base64 -d > "$RUNNER_TEMP/signing/bundle.tar.gz"
+          tar -xzf "$RUNNER_TEMP/signing/bundle.tar.gz" -C "$RUNNER_TEMP/signing"
+          test -f "$RUNNER_TEMP/signing/signing/meta.env"
+          set -a
+          . "$RUNNER_TEMP/signing/signing/meta.env"
+          set +a
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          {
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/signing/signing/starjump-release.p12"
+            echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
+            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "Signing material ready (alias: $KEY_ALIAS)"
+
       - name: Restore LibCore AAR cache
         id: libcore-cache
         uses: actions/cache@v4
@@ -94,33 +121,77 @@ jobs:
       - name: Assemble ARM64 OSS release APK
         env:
           BUILD_PLUGIN: none
+        shell: bash
         working-directory: ${{ steps.source.outputs.project_dir }}
-        run: ./gradlew --no-daemon app:assembleOssRelease
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -I "$GITHUB_WORKSPACE/ci/sign.gradle" app:assembleOssRelease
 
-      - name: Verify APK metadata (compile-only; no APK export)
+      - name: Verify APK metadata
         shell: bash
         working-directory: ${{ steps.source.outputs.project_dir }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk -type f -name '*arm64-v8a*.apk' -print -quit)"
           test -n "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING"
           grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
           grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
           grep -Fq "application-label:'星跃'" <<< "$BADGING"
-          echo "Compile and metadata checks passed. APK signing is intentionally paused."
-          echo "No APK artifact will be exported until release signing and apksigner verification are implemented."
+
+      - name: Verify signature, alignment and export artifact
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$APK_PATH"
+          BT="$ANDROID_HOME/build-tools/35.0.1"
+
+          "$BT/zipalign" -c -P 16 -v 4 "$APK" > /dev/null
+          echo "zipalign: OK"
+
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt" \
+            || { echo "APK is not v2-signed" >&2; exit 1; }
+          echo "apksigner: v2 signature verified"
+
+          SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SIZE="$(stat -c%s "$APK")"
+          echo "APK_SHA256=$SHA" >> "$GITHUB_ENV"
+          {
+            echo "## StarJump APP 6.00.50 (signed)"
+            echo "- Package: com.xingyue.app / 6.00.50 / versionCode 360"
+            echo "- ABI: arm64-v8a"
+            echo "- Size: $SIZE bytes"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Signature: v1 + v2 verified, zipalign OK"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$APK" "$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk"
+          (cd "$RUNNER_TEMP/out" && sha256sum starjump-6.00.50-arm64-v8a.apk > SHA256SUMS)
 
       - name: Record signing hold (no installable artifact)
+        if: steps.signing.outputs.enabled != 'true'
         shell: bash
         run: |
           {
             echo "## StarJump APP 6.00.50"
             echo "- Build: compile-only"
             echo "- Package/version metadata: checked"
-            echo "- Signing: PAUSED by user decision"
+            echo "- Signing: SKIPPED (repository secret \`SIGNING_BUNDLE\` not configured)"
             echo "- APK artifact: NOT EXPORTED (unsigned APK must not be distributed)"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice::Signing is paused. This run will not upload an APK artifact."
+          echo "::warning::SIGNING_BUNDLE is not configured. Build is compile-only and no APK is exported."
+
+      - name: Upload signed APK
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: starjump-6.00.50-arm64-v8a-signed
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 14
