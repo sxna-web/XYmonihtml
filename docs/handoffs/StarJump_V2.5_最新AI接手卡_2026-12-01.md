@@ -1,5 +1,20 @@
 
 
+## 第784批最新状态：Run #179 Room instrumentation 3/3通过，候选包生成
+
+- 候选分支：`feature/starjump-app-dev-a2-rebuild`；HEAD `eb51976f63d4076a97d39419f9dda1aa7f38572a`。
+- Run #179 / 46557431684：SUCCESS；Job 142335941013。
+- ATD API30 x86_64日志确认3项Room测试真实执行并完成：3/3，0 skipped，0 failed；Room XML suite tests=3/failures=0/errors=0/skipped=0。JVM 106/106通过；Room Schema/KSP、Release Kotlin compile通过。
+- 测试报告Artifact 15445170625，SHA-256 `2af4aa71ed0faed627a1642e134c990575afb1496761910af850ff8a668fa9e7`。
+- 候选Artifact 15443974538，2,347,479 bytes，SHA-256 `9cfe7e903d41fc72e284ab676216b4ab60975369e1803d123607f3a2b3c55508`。
+- 内含source ZIP 2,444,513 bytes，SHA-256 `b997d111d1be020b111bcb1caeb7c707eb7fd9768540015c3aa2eb301b5b846a`；PATCH 233,231 bytes，SHA-256 `09a82dd7c707762e2584081933486fe06233b0f90fa5845a3b2fcfb1283f86c9`；已校验SHA256SUMS一致。Artifact不是APK，不含APK。
+- 第784批报告：`docs/audits/StarJump_APP_DEV-A2第784批RoomAndroid仪器测试全通过与候选包核验_2026-12-01.md`，commit `b9614d21a2faaef69e66fc99191ad8ea5141dfe7`。
+- 第784批会话：`docs/handoffs/sessions/2026-12-01-784-room-instrumentation-pass.md`，commit `d8f8841f5bc4951544c80dc7157ec818878cfc34`。
+- Room instrumentation仅对当前3项测试/API30 ATD环境标记TESTED_PASS；Room业务apply/H2 ACK/H3 cleanup仍未实现。
+- 下一步：检查DeviceIdentity实现和现有`:bg`进程模型，设计设备级重启持久化、损坏fail-closed及真实跨进程并发测试；不擅自增加生产Manifest组件。
+- 仍未连接真实D1、未执行SQL/PRAGMA/DDL/DML；Worker/API未修改/部署；未读取Secrets；未合并候选分支；未生成APK；真机/生产E2E未验证。
+
+
 ## 第783批最新状态（Run #178诊断与Run #179 ATD重试）
 
 - APP候选分支：`feature/starjump-app-dev-a2-rebuild`。
