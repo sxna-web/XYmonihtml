@@ -247,11 +247,16 @@ jobs:
           # API 30 is sufficient for these Room tests and has a substantially
           # lighter framework boot than API 35 under software TCG emulation.
           api-level: 30
-          target: google_apis
+          # Android Test Device images omit much of the interactive UI stack and are
+          # intended for instrumentation; Room tests do not require Play Store.
+          target: google_atd
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
+          ram-size: 2048M
+          heap-size: 512M
           disable-animations: false
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -cores 2
           # The action runs each script line in a separate shell; delegate to
           # one executable file so loops and conditionals retain their scope.
           script: bash "$RUNNER_TEMP/run-room-instrumentation.sh"
