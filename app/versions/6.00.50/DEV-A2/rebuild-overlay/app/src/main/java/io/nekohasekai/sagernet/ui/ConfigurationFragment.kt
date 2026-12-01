@@ -717,6 +717,23 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     }
 
+
+    /**
+     * Owner request (2026-12-02): a freshly fetched node list should be measured without
+     * tapping the toolbar. Run the existing group test once when the current group contains
+     * untested nodes, throttled per group so refreshes do not restart it.
+     */
+    private fun maybeAutoTestNodes(profiles: List<ProxyEntity>) {
+        if (profiles.isEmpty() || profiles.none { it.status == 0 }) return
+        if (!isResumed) return
+        val prefs = requireContext().getSharedPreferences("starjump_auto_test", 0)
+        val key = "group_" + DataStore.currentGroupId()
+        val last = prefs.getLong(key, 0L)
+        if (System.currentTimeMillis() - last < 10 * 60_000L) return
+        prefs.edit().putLong(key, System.currentTimeMillis()).apply()
+        pingTest(false)
+    }
+
     @OptIn(DelicateCoroutinesApi::class)
     @Suppress("EXPERIMENTAL_API_USAGE")
     fun pingTest(icmpPing: Boolean) {
@@ -1539,6 +1556,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 configurationList.clear()
                 configurationList.putAll(newProfiles.associateBy { it.id })
+                maybeAutoTestNodes(newProfiles)
                 val newProfileIds = newProfiles.map { it.id }
 
                 var selectedProfileIndex = -1
@@ -1729,20 +1747,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                         StarJumpNodeStatus.NONE -> R.color.material_grey_500
                     }
                     starJumpBadge.visibility = View.VISIBLE
-                    val detail = StringBuilder()
-                    if (badge == StarJumpNodeStatus.CONNECTED ||
-                        badge == StarJumpNodeStatus.CONNECTED_TESTING
-                    ) {
-                        if (proxyEntity.ping > 0) detail.append(" \u00B7 ${proxyEntity.ping}ms")
-                        if (showTraffic) {
-                            detail.append(" \u00B7 \u2191")
-                                .append(Formatter.formatFileSize(requireContext(), tx))
-                                .append("/s \u2193")
-                                .append(Formatter.formatFileSize(requireContext(), rx))
-                                .append("/s")
-                        }
-                    }
-                    starJumpBadge.text = "\u25CF " + badge.label + detail
+                    // One short line only: wrapping made connected rows taller than the rest.
+                    // Traffic already has its own line on the card, so the badge stays compact.
+                    val latency = if ((badge == StarJumpNodeStatus.CONNECTED ||
+                            badge == StarJumpNodeStatus.CONNECTED_TESTING) && proxyEntity.ping > 0
+                    ) " \u00B7 ${proxyEntity.ping}ms" else ""
+                    starJumpBadge.text = "\u25CF " + badge.label + latency
                     starJumpBadge.setTextColor(requireContext().getColour(badgeColor))
                 }
 
