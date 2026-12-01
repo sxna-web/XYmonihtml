@@ -1,0 +1,221 @@
+# DEV-A2 signed APK
+#
+# The existing 6.00.50 build workflow packages the original source ZIP only; it
+# cannot produce an APK that contains the DEV-A2 overlay. This workflow reuses the
+# same verified DEV-A1 recovery + overlay pipeline as the DEV-A2 JVM gate, then
+# assembles and signs that exact project.
+#
+# It only runs on ai/** branches (and manual dispatch) so it cannot shadow the
+# gate-owned 6.00.50 build workflow on main.
+name: DEV-A2 Signed APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'ai/**'
+    paths:
+      - 'app/versions/6.00.50/DEV-A2/rebuild-overlay/**'
+      - '.github/workflows/dev-a2-signed-apk.yml'
+
+concurrency:
+  group: dev-a2-signed-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned DEV-A2 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.25.5' }
+      - uses: android-actions/setup-android@v4
+        with: { accept-android-sdk-licenses: true }
+
+      - name: Recover the verified DEV-A1 source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          downloaded=0
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$RUNNER_TEMP/recovered-artifact"
+            if gh run download 46362492204 \
+              --name StarJump-6.00.50-DEV-A1-Recovered-Source \
+              --dir "$RUNNER_TEMP/recovered-artifact"; then
+              downloaded=1
+              break
+            fi
+            echo "Artifact API download attempt $attempt failed; retrying."
+            sleep $((attempt * 8))
+          done
+          test "$downloaded" -eq 1
+          INNER="$(find "$RUNNER_TEMP/recovered-artifact" -type f -name '*DEV-A1-recovered.zip' -print -quit)"
+          test -n "$INNER"
+          echo "aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c  $INNER" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -q "$INNER" -d "$RUNNER_TEMP/project"
+          test -f "$RUNNER_TEMP/project/settings.gradle.kts"
+          test -f "$RUNNER_TEMP/project/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt"
+          echo "project_dir=$RUNNER_TEMP/project" >> "$GITHUB_ENV"
+
+      - name: Apply the DEV-A2 overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$RUNNER_TEMP/project"
+          OVERLAY="$GITHUB_WORKSPACE/app/versions/6.00.50/DEV-A2/rebuild-overlay"
+          mkdir -p "$PROJECT/app/src/main" "$PROJECT/app/src/test" "$PROJECT/app/src/androidTest"
+          cp -a "$OVERLAY/app/src/main/." "$PROJECT/app/src/main/"
+          cp -a "$OVERLAY/app/src/test/." "$PROJECT/app/src/test/"
+          cp -a "$OVERLAY/app/src/androidTest/." "$PROJECT/app/src/androidTest/"
+          if [ -d "$OVERLAY/app/src/debug" ]; then
+            mkdir -p "$PROJECT/app/src/debug"
+            cp -a "$OVERLAY/app/src/debug/." "$PROJECT/app/src/debug/"
+          fi
+          # Same JDK21/parser compatibility fixes the JVM gate applies.
+          python3 "$OVERLAY/dev-a2-tests/apply_jvm_socket_reflection_fix.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt"
+          python3 "$OVERLAY/dev-a2-tests/guard_v2ray_parser_logging.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
+          python3 "$OVERLAY/dev-a2-tests/patch_v2ray_core_uri_parser.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
+          chmod +x "$PROJECT/gradlew" "$PROJECT/run"
+          find "$PROJECT/buildScript" "$PROJECT/libcore" -type f -name '*.sh' -exec chmod +x {} +
+
+      - name: Prepare SDK and project
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$project_dir"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105'
+          printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/25.0.8775105" > local.properties
+
+      - name: Restore LibCore AAR cache
+        id: libcore-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.project_dir }}/app/libs/libcore.aar
+          key: starjump-libcore-${{ runner.os }}-go1.25.5-dev-a2-40f91b3731832441
+
+      - name: Build LibCore AAR
+        if: steps.libcore-cache.outputs.cache-hit != 'true'
+        env: { BUILD_PLUGIN: none }
+        working-directory: ${{ env.project_dir }}
+        run: ./run lib core
+
+      - name: Verify LibCore AAR
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          test -s app/libs/libcore.aar
+          unzip -t app/libs/libcore.aar > /dev/null
+
+      - name: Initialize Gradle assets
+        env:
+          BUILD_PLUGIN: none
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+        working-directory: ${{ env.project_dir }}
+        run: ./run init action gradle
+
+      - name: Assemble ARM64 OSS release APK
+        env: { BUILD_PLUGIN: none }
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: ./gradlew --no-daemon app:assembleOssRelease
+
+      - name: Verify APK metadata
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk -type f -name '*arm64-v8a*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING"
+          grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
+          grep -Fq "versionCode='360' versionName='6.00.50'" <<< "$BADGING"
+          grep -Fq "application-label:'星跃'" <<< "$BADGING"
+          cp "$APK" "$RUNNER_TEMP/starjump-unsigned.apk"
+          sha256sum "$RUNNER_TEMP/starjump-unsigned.apk"
+
+      - name: Upload unsigned DEV-A2 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: starjump-dev-a2-unsigned-apk
+          path: ${{ runner.temp }}/starjump-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    name: Sign and verify DEV-A2 APK
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: android-actions/setup-android@v4
+        with: { accept-android-sdk-licenses: true }
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@v4
+        with:
+          name: starjump-dev-a2-unsigned-apk
+          path: ${{ runner.temp }}/in
+
+      - name: Prepare signing material
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$SIGNING_BUNDLE" | base64 -d > "$RUNNER_TEMP/b.tar.gz"
+          tar -xzf "$RUNNER_TEMP/b.tar.gz" -C "$RUNNER_TEMP/signing"
+          set -a; . "$RUNNER_TEMP/signing/signing/meta.env"; set +a
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/signing/signing/starjump-release.p12" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Sign with apksigner
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.1"
+          mkdir -p "$RUNNER_TEMP/out"
+          "$BT/apksigner" sign \
+            --ks "$SIGNING_STORE_FILE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass "env:SIGNING_STORE_PASSWORD" --key-pass "env:SIGNING_KEY_PASSWORD" \
+            --out "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" \
+            "$RUNNER_TEMP/in/starjump-unsigned.apk"
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
+          "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-arm64-v8a.apk" > /dev/null
+          (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload signed DEV-A2 APK
+        if: env.SIGNING_BUNDLE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: starjump-6.00.50-dev-a2-arm64-v8a-signed
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 14

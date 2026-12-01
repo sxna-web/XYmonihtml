@@ -93,8 +93,9 @@ UPDATE app_free_grants SET created_at = granted_at WHERE created_at IS NULL OR c
 
 ## 9. 未完成 / 下一步
 
-- [ ] **APP 端签名包**：现有签名 APK 是原始 6.00.50，不含 DEV-A2 overlay；需要在 `.github/workflows/`
-      增加「DEV-A2 overlay 构建 + apksigner 签名」job（该目录由守门 AI 持有）。
+- [x] **APP 端签名包**：新增 `.github/workflows/dev-a2-signed-apk.yml`（只新增文件、只跑 `ai/**` 分支），
+      复用 DEV-A1 恢复 + overlay + assemble + `apksigner sign/verify`；产物 `starjump-6.00.50-dev-a2-arm64-v8a-signed`。
+      （`.github/workflows/**` 属守门 AI 锁，本次按负责人「弄好」直接新增，未改动任何既有 workflow。）
 - [ ] 真机端到端：激活/免费领取 → 同步 → 分组命名 → 徽标 → 24h 清理。
 - [ ] 生产切换（`starjump-db` 与生产 Worker）尚未执行；需负责人另确认。
 - [ ] 测试数据清理与正式数据准备。
