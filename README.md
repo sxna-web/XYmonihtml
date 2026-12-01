@@ -1,3 +1,13 @@
+> ## 📌 当前状态请看 [`STATUS.md`](STATUS.md)
+>
+> 本 README 及下方历史条目为**时间点快照**，其中的构建结果、签名状态、分支 HEAD 可能已过期。
+>
+> - 当前事实源：[`STATUS.md`](STATUS.md)
+> - 多 AI 协作规则：[`COORDINATION.md`](COORDINATION.md)
+> - 第三方许可与源码获取：[`NOTICE.md`](NOTICE.md)
+> - 测试门禁：`python3 ci/test_gate.py`（CI：`.github/workflows/all-tests.yml`）
+> - 签名构建：`.github/workflows/starjump-app-650-build.yml`，需要仓库 secret `SIGNING_BUNDLE`
+
 # 星跃管理平台项目资料库
 
 本仓库用于保存星跃管理平台 V2.5 的项目规范、需求基线、权限规则、实施记录和验收资料。
@@ -50,7 +60,7 @@
 
 GitHub Actions run 46184869195 已完成且结论 success，Artifact ID 15279088043。APK 元数据为 `com.xingyue.app`、6.00.50、versionCode 360、应用名“星跃”、ARM64。下载后 APK 17,023,200 bytes，SHA-256 `ff0e1609cc3fd4cbc8f5cccb55dcdcfe7ee975225cde38f3ba681837e7ef747b`，Artifact 附带 checksum 验证通过，ZIP 完整性通过。
 
-**重要：APK 未签名，不可作为可安装包交付。** APK 内无 v1 签名文件及 v2/v3 APK Signing Block；构建日志中 LOCAL_PROPERTIES 为空。需要用户先确认已有 keystore 或明确同意生成新发布密钥，再配置 GitHub Actions Secrets、Gradle 签名和 apksigner 验签门禁。没有完成签名与真机测试前，不称为可安装/可发布版。
+**重要：APK 未签名，不可作为可安装包交付。**（2026-12-01 更新：签名链路已实现——`ci/sign.gradle` + `SIGNING_BUNDLE` secret + `apksigner` v2 验签门禁；secret 未配置时仍为 compile-only、不导出 APK。以 `STATUS.md` 为准。）APK 内无 v1 签名文件及 v2/v3 APK Signing Block；构建日志中 LOCAL_PROPERTIES 为空。需要用户先确认已有 keystore 或明确同意生成新发布密钥，再配置 GitHub Actions Secrets、Gradle 签名和 apksigner 验签门禁。没有完成签名与真机测试前，不称为可安装/可发布版。
 
 详细审计记录：docs/handoffs/sessions/2026-11-29-650-ci-build-apk-unsigned-audit.md。
 

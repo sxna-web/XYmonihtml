@@ -42,6 +42,7 @@
 
 ## 5. 通告（最新在上，一行一条）
 
+- `2026-12-01 17:00` 守门AI：补 GPL `NOTICE.md` 与 README 状态横幅；归档本会话 `docs/handoffs/sessions/2026-12-01-gate-coordination-signing.md`。未改业务代码。
 - `2026-12-01 16:47` 守门AI：签名构建工作流上线（`SIGNING_BUNDLE` 单 secret + `apksigner` v2 门禁 + 签名后导出 Artifact）；secret 未配置时保持 compile-only、不导出 APK。发布密钥已在本机生成，不入仓库。
 - `2026-12-01 16:55` 守门AI：落地全量测试门禁（`ci/test_gate.py` + `ci/known-red.json` + `all-tests.yml`，14 项已知红转为 ratchet 受控）；生成发布密钥并打包为单 secret `SIGNING_BUNDLE`（未入仓库）；签名构建工作流待 secret 就绪后推。未改业务代码。
 - `2026-12-01 16:40` 守门AI：接入仓库；建 `COORDINATION.md` / `STATUS.md`；冻结接手卡追加；开始处置 14 项红测与全量门禁。未改任何业务代码 / SQL / DDL / Secrets。
