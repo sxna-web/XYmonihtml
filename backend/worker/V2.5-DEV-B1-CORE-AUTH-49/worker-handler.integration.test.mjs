@@ -102,9 +102,9 @@ test("super VIP card list returns masked code, never plaintext",async()=>{
   assert.equal(Object.hasOwn(json.data[0],"code"),false);
   const listSql=db.reads.find(sql=>sql.includes("FROM admin_vip_cards") && sql.includes("ORDER BY created_at DESC"));
   assert.ok(listSql);
-  assert.match(listSql,/substr\\(code,1,4\\)/);
-  assert.match(listSql,/AS code_masked/);
-  assert.doesNotMatch(listSql,/SELECT\\s+id,\\s*code[,\\s]/i);
+  assert.ok(listSql.includes("substr(code,1,4)"));
+  assert.ok(listSql.includes("AS code_masked"));
+  assert.equal(listSql.includes("SELECT id, code"),false);
 });
 
 test("super VIP card reveal is rate limited before reading or returning plaintext",async()=>{
