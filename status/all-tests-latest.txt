@@ -1,0 +1,7 @@
+running node --test over 18 files ...
+
+files: 18   failing files: 0   failures: 0
+
+warning: RESOLVED     backend/worker/V2.5-DEV-B1-CORE-AUTH-48/worker-handler.integration.test.mjs (0 < 2) - ratchet can shrink
+GATE PASSED (no new failures)
+exit=0
