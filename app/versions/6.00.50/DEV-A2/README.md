@@ -191,3 +191,11 @@
 - 报告：docs/audits/StarJump_APP_DEV-A2第786批DeviceIdentity测试探针构建链路审查与实施门槛_2026-12-01.md。
 - 会话：docs/handoffs/sessions/2026-12-01-786-device-identity-probe-build-chain-review.md。
 - 本批只读审查，未修改代码或workflow，未运行测试、未生成新Artifact/APK。
+
+
+### 第786批补充｜构建链路修正已提交，Run180待验证
+
+- 候选workflow commit：`32d0e5cac13c27eff8dd6175b9fa2b3916eb47d3`。
+- 已支持可选复制/暂存/归档 `app/src/debug`，并新增Release merged Manifest不得包含DeviceIdentityProbeService的检查。
+- Workflow read-back已验证；Run180 / 46562259916（Job 142352421345）当前IN_PROGRESS，尚未完成，不能标记门禁通过。
+- 本次没有加入探针源文件，没有新的instrumentation结果或APK。
