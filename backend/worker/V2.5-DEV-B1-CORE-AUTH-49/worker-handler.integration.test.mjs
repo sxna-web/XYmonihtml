@@ -91,6 +91,25 @@ test("Worker handler rejects formal-expiry delete of post-cutoff resource",async
   assert.equal(res.status,403);assert.equal(json.code,"RESOURCE_AFTER_VIP_EXPIRY");assert.equal(businessWrites(db).length,0);
 });
 
+test("legacy ADMIN_TOKEN is rejected by schema management endpoints",async()=>{
+  const db=mockDb();
+  const req=new Request("https://worker.test/api/super/migrate",{
+    method:"POST",headers:{"Authorization":"Bearer "+("x".repeat(40)),"Content-Type":"application/json"},
+    body:JSON.stringify({confirm:"yes"}),
+  });
+  const res=await worker.fetch(req,{DB:db,ADMIN_TOKEN:"x".repeat(40),SESSION_PEPPER:"test-pepper"});
+  assert.equal(res.status,403);
+  assert.equal(db.writes.length,0);
+});
+
+test("direct super-admin POST migrate is disabled without executing DDL",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/migrate",method:"POST",role:"super_admin",body:{confirm:"yes"}});
+  assert.equal(res.status,503);
+  assert.equal(json.ok,false);
+  assert.equal(db.writes.length,0);
+});
+
 test("direct super-admin Worker session creates group without VIP",async()=>{
   const db=mockDb({role:"super_admin"});
   const {res,json}=await call(db);
