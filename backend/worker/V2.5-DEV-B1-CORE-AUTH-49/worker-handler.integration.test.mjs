@@ -14,6 +14,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
   const batches=[];
+  const reads=[];
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
     scope_id:actingAs?"scope-1":null,expires_at:"2099-01-01 00:00:00",revoked_at:null,
@@ -22,6 +23,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
   return {
     writes,
     batches,
+    reads,
     async batch(stmts) {
       batches.push(stmts.map(x=>({sql:x.sql,args:x.args})));
       if (batchFailureOnAudit && stmts.some(x=>/INSERT INTO admin_audit_events/i.test(x.sql))) {
@@ -31,6 +33,7 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
       return stmts.map(()=>({meta:{changes:1}}));
     },
     prepare(sql) {
+      reads.push(sql);
       return {
         bind(...args) {
           return {
@@ -97,6 +100,11 @@ test("super VIP card list returns masked code, never plaintext",async()=>{
   assert.equal(res.status,200);
   assert.equal(json.data[0].code_masked,"ABCD********5678");
   assert.equal(Object.hasOwn(json.data[0],"code"),false);
+  const listSql=db.reads.find(sql=>sql.includes("FROM admin_vip_cards") && sql.includes("ORDER BY created_at DESC"));
+  assert.ok(listSql);
+  assert.match(listSql,/substr\\(code,1,4\\)/);
+  assert.match(listSql,/AS code_masked/);
+  assert.doesNotMatch(listSql,/SELECT\\s+id,\\s*code[,\\s]/i);
 });
 
 test("super VIP card reveal is rate limited before reading or returning plaintext",async()=>{
