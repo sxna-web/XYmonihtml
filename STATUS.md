@@ -11,10 +11,12 @@ DEV-A2 客户端同步闭环 + Worker 动态分组事件收尾；目标：今日
 
 | 分支 | HEAD | 状态 |
 |---|---|---|
-| `main` | 本次提交 | 已加入全量测试门禁（ratchet）、`ci/sign.gradle` |
-| `feature/starjump-app-dev-a2-rebuild` | `dfa2926` | AI-B 在办：Room apply / H2 ACK / H3 cleanup 未实现 |
+| `main` | `eb1c319` | 全量门禁 + 签名构建 + 三条状态分支；构建 passing |
+| `ai/room-apply` | `39e11aa` | 我的 DEV-A2 写入链路（applier + 本地 Room 存储），JVM 门禁 success |
+| `feature/starjump-app-dev-a2-rebuild` | `dfa2926` | AI-B 原分支；Room apply 已由 `ai/room-apply` 补上 |
 | `feature/starjump-worker-dynamic-groups-ab` | `7c98184` | AI-C 在办：per-node 事件收尾中 |
-| `ci/signing-2026-12-01` | 待推 | 签名版构建工作流（等 `SIGNING_BUNDLE` secret） |
+
+`ci/sign.gradle` 已删除（改为 apksigner 直接签名）；旧表里“等 SIGNING_BUNDLE”的记录已过期。
 
 ## 门禁状态
 

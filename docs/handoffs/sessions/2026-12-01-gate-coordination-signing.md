@@ -103,3 +103,12 @@
 ### 下一会话第一优先
 1. 确认 `488fa91` 的签名构建是否出 APK，取 SHA-256。
 2. 定位 `All tests gate` 的 CI-only 失败（建议给每个测试文件单独建 job，用 job 名暴露失败项）。
+
+## 补记 2026-12-01 18:05–20:05（守门 AI）
+
+- 定位并修复 CI-only 红灯：`RESOLVED AUTH-48 (0 < 2)` —— ratchet 把“失败变少”判成失败；改为只拦新增失败。
+- 拆分 `build` / `sign` 两个作业；签名改用 `apksigner sign` + `verify` + `zipalign -c`，删除 `ci/sign.gradle`。
+- 签名作业曾因内部 `git push` 状态文件而被判失败（连带不上传产物），已把状态发布移出该作业；`4cdb2fa` 起构建 passing。
+- 三条状态分支：`ci-status-build` / `ci-status-tests` / `ci-status-jvm`，解决并发推送互斥。
+- `ai/room-apply`：`StarJumpCatalogApplier` + `StarJumpLocalRoomStores`，JVM 门禁 `39e11aa` success。
+- 未完成：APK SHA-256 未记录（digest 作业静默失败）；手机操控因“上次任务中断”不可用。
