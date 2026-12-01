@@ -899,3 +899,26 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - src/debug现可按需复制、暂存、归档；Release merged Manifest增加测试Service排除断言。
 - Run180 / 46562259916，Job 142352421345，head SHA匹配；最近状态IN_PROGRESS（Android SDK setup），未取得最终结果。
 - 不要在Run180完成前提交同一concurrency group的新候选commit，以免自动取消本次验证。完成后继续加入debug-only探针和真实跨进程Instrumentation。
+
+
+---
+
+# 第788批最新状态覆盖｜Run #182通过，下一步DeviceIdentity真实跨进程测试
+
+- APP候选分支：feature/starjump-app-dev-a2-rebuild；验证HEAD：1cc96476ba89858bd6cce699b3ae1a905287c65c。
+- Run #182 / 46566085478 / Job 142365263664：SUCCESS。ADB server重启后transport重新握手成功；API30 google_atd x86_64 Room instrumentation 3/3通过。
+- JUnit报告Artifact 15447669577：109 tests（JVM106 + Room3），0 failures/errors/skipped；SHA-256 9a6ac97fbfe24ef8fac48f36c6965e0dfeddd3f587e4e2cc6087cb20724949cc。
+- 候选Artifact 15449071279；外层SHA-256 7d6bb37aaaecdf2031966110a9e12536a1ae70a2345f41358f7025ed3ceaf116；source ZIP SHA-256 abe34bcb2532507eb8c3686279da44f05b38303199c35f945e1535e2f0d07873；PATCH SHA-256 09a82dd7c707762e2584081933486fe06233b0f90fa5845a3b2fcfb1283f86c9。Artifact不是APK。
+- src/debug复制/暂存/归档和Release Manifest guard在Run182通过；但当前Artifact没有debug探针源文件，含探针构建的Release隔离尚未实测。
+- 第788批报告commit a8e8e8bc3ff5f2035597ad75e336e35f4cffd4ed；会话commit ae091ff0aa1b8fd74ece5bc88531460334e94929。
+- 总进度与DEV-A2 README已追加第788批记录；后续需read-back核对。
+
+## 第789批唯一首要任务
+- 实施测试隔离目录/独立Preferences参数（生产默认路径与key保持不变）。
+- 增加仅debug变体的主进程与:bg Messenger探针；Instrumentation证明相同应用UID、不同PID，并用同步屏障触发真实并发getOrCreate，验证相同ID和单份持久化。
+- 验证:bg真实进程终止后出现新PID并读取同一ID；解绑/重绑不算重启。若不能安全证明，保持BLOCKED。
+- 损坏/截断文件、legacy迁移、存储错误只在唯一临时目录和独立Preferences执行，不触碰真实device identity。
+
+## 永久边界
+- H1 CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore A/B待用户决定。
+- 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不合并候选分支、不声称真机/生产E2E。
