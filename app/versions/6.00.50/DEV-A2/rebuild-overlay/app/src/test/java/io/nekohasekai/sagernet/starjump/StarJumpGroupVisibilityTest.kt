@@ -26,9 +26,9 @@ class StarJumpGroupVisibilityTest {
     }
 
     @Test
-    fun placeholderWithManualNodesIsKeptNextToRemoteGroups() {
+    fun placeholderIsHiddenEvenWithManualNodesOnceARemoteGroupExists() {
         val groups = listOf(group(1, ungrouped = true, proxies = 2), group(2, remote = true))
-        assertEquals(listOf(1L, 2L), StarJumpGroupVisibility.visible(groups).map { it.id })
+        assertEquals(listOf(2L), StarJumpGroupVisibility.visible(groups).map { it.id })
     }
 
     @Test

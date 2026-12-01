@@ -718,10 +718,19 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
 
+    override fun onResume() {
+        super.onResume()
+        // Switching back to the app retests the current group (owner rule, 2026-12-02).
+        runOnDefaultDispatcher {
+            val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+            onMainDispatcher { maybeAutoTestNodes(profiles) }
+        }
+    }
+
     /**
      * Owner request (2026-12-02): a freshly fetched node list should be measured without
      * tapping the toolbar. Run the existing group test once when the current group contains
-     * untested nodes, throttled per group so refreshes do not restart it.
+     * untested nodes, throttled per group (5 minutes) so refreshes do not restart it.
      */
     private fun maybeAutoTestNodes(profiles: List<ProxyEntity>) {
         if (profiles.isEmpty() || profiles.none { it.status == 0 }) return
@@ -729,7 +738,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val prefs = requireContext().getSharedPreferences("starjump_auto_test", 0)
         val key = "group_" + DataStore.currentGroupId()
         val last = prefs.getLong(key, 0L)
-        if (System.currentTimeMillis() - last < 10 * 60_000L) return
+        if (System.currentTimeMillis() - last < 5 * 60_000L) return
         prefs.edit().putLong(key, System.currentTimeMillis()).apply()
         pingTest(false)
     }
