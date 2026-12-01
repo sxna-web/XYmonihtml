@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import worker from "./Worker.js";
 
 const now = "2026-11-27T12:00:00.000Z";
-const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2026-11-28T00:00:00Z"}];
+const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2099-11-28T00:00:00Z"}];
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+  vipActivationFailure=false, vipCard={id:"card1",days:30,status:"unused"}, batchFailureOnTrial=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
+  const batches=[];
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
     scope_id:actingAs?"scope-1":null,expires_at:"2099-01-01 00:00:00",revoked_at:null,
@@ -17,13 +19,38 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
   };
   return {
     writes,
+    batches,
+    async batch(stmts) {
+      batches.push(stmts.map(x=>({sql:x.sql,args:x.args})));
+      if (batchFailureOnTrial && stmts.some(x=>/INSERT INTO admin_vip_activations/i.test(x.sql))) {
+        throw new Error("trial grant write failed");
+      }
+      // Mock D1 batch as atomic: only append writes after every statement is accepted.
+      writes.push(...stmts.map(x=>({sql:x.sql,args:x.args})));
+      return stmts.map(()=>({meta:{changes:1}}));
+    },
     prepare(sql) {
       return {
         bind(...args) {
           return {
+            sql,args,
             async first() {
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure || vipActivationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
+              if (sql.includes("FROM admin_vip_cards WHERE code = ?")) return vipCard;
+              if (sql.includes("FROM admin_vip_activations") && sql.includes("MAX(ends_at)")) {
+                if (vipActivationFailure) throw new Error("VIP activation store unavailable");
+                return {until:null,formal_count:0,trial_count:0};
+              }
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
               if (sql.includes("FROM app_groups WHERE id = ? AND admin_user_id = ?")) return resource;
               if (sql.includes("FROM subscription_sources s JOIN source_ownership")) return {id:"src1"};
@@ -107,6 +134,56 @@ test("activation query failure fails closed in actual Worker handler",async()=>{
   const db=mockDb({activationFailure:true});
   const {res,json}=await call(db);
   assert.equal(res.status,403);assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");assert.equal(businessWrites(db).length,0);
+});
+
+test("registration creates user and trial entitlement in one atomic batch",async()=>{
+  const db=mockDb();
+  const req=new Request("https://worker.test/api/auth/register",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username:"newuser",password:"long-enough-password",display_name:"New User"}),
+  });
+  const res=await worker.fetch(req,{DB:db,ALLOW_REGISTRATION:"1",SESSION_PEPPER:"test-pepper"});
+  const json=await res.json();
+  assert.equal(res.status,201);
+  assert.equal(json.data.trial_days,7);
+  assert.equal(db.batches.length,1);
+  assert.ok(db.batches[0].some(x=>/INSERT INTO app_users/i.test(x.sql)));
+  assert.ok(db.batches[0].some(x=>/INSERT INTO admin_vip_activations/i.test(x.sql)));
+});
+
+test("registration does not leave a user or promise trial when trial write fails",async()=>{
+  const db=mockDb({batchFailureOnTrial:true});
+  const req=new Request("https://worker.test/api/auth/register",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username:"newuser",password:"long-enough-password",display_name:"New User"}),
+  });
+  const res=await worker.fetch(req,{DB:db,ALLOW_REGISTRATION:"1",SESSION_PEPPER:"test-pepper"});
+  assert.notEqual(res.status,201);
+  assert.equal(db.writes.length,0);
+  assert.equal(db.batches.length,1);
+});
+
+test("super-admin user creation does not persist user or audit when trial grant batch fails",async()=>{
+  const db=mockDb({role:"super_admin",batchFailureOnTrial:true});
+  const {res}=await call(db,{
+    path:"/api/super/users",method:"POST",role:"super_admin",
+    body:{username:"newuser",password:"long-enough-password",role:"user",display_name:"New User"},
+  });
+  assert.notEqual(res.status,201);
+  assert.equal(db.batches.length,1);
+  const attempted=db.batches[0];
+  assert.ok(attempted.some(x=>/INSERT INTO app_users/i.test(x.sql)));
+  assert.ok(attempted.some(x=>/INSERT INTO admin_vip_activations/i.test(x.sql)));
+  assert.ok(attempted.some(x=>/INSERT INTO admin_audit_events/i.test(x.sql)));
+  assert.equal(db.writes.some(x=>/INSERT INTO (app_users|admin_vip_activations|admin_audit_events)/i.test(x.sql)),false);
+});
+
+test("VIP activation fails closed when VIP status lookup is unavailable",async()=>{
+  const db=mockDb({vipActivationFailure:true});
+  const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
+  assert.equal(res.status,503);
+  assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");
+  assert.equal(db.writes.some(x=>/UPDATE admin_vip_cards|INSERT INTO admin_vip_activations/i.test(x.sql)),false);
 });
 
 test("Worker handler rejects cross-owner group update before business write",async()=>{

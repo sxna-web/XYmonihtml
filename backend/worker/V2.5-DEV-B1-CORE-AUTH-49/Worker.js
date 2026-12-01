@@ -397,14 +397,15 @@ async function routeAuth(req, env, url, ctx) {
 
     const id = newId();
     const hash = await hashPassword(password);
+    // 用户创建、试用权益与审计必须在同一 D1 batch；任何一步失败则整体回滚。
     await db.batch([
       db.prepare("INSERT INTO app_users(id, username, display_name, password_hash, role, status) VALUES(?,?,?,?,?,?)")
         .bind(id, username, s(body.display_name, 60), hash, "user", "active"),
+      grantTrialStmt(db, id),
       auditStmt(db, { actorId: id, effectiveId: id, requestId: ctx.requestId }, {
-        action: "auth.register", targetType: "user", targetId: id, after: { username },
+        action: "auth.register", targetType: "user", targetId: id, after: { username, trial_days: VIP_TRIAL_DAYS },
       }),
     ]);
-    await grantTrial(db, id).catch(() => {});
     return json({ ok: true, data: { id, username, role: "user", trial_days: VIP_TRIAL_DAYS } }, 201);
   }
 
@@ -2108,12 +2109,17 @@ async function superRoute(req, env, url, ctx) {
       }
       const id = newId();
       const hash = await hashPassword(password);
-      await userBatch(db, ctx, [
+      const createStatements = [
         db.prepare("INSERT INTO app_users(id, username, display_name, password_hash, role, status) VALUES(?,?,?,?,?, 'active')")
           .bind(id, username, s(body.display_name, 60), hash, role),
-        auditStmt(db, ctx, { action: "super.user.create", targetType: "user", targetId: id, after: { username, role } }),
-      ]);
-      if (role === "user") await grantTrial(db, id).catch(() => {});
+      ];
+      if (role === "user") createStatements.push(grantTrialStmt(db, id));
+      createStatements.push(auditStmt(db, ctx, {
+        action: "super.user.create", targetType: "user", targetId: id,
+        after: { username, role, trial_days: role === "user" ? VIP_TRIAL_DAYS : 0 },
+      }));
+      // 用户、试用权益与审计同批提交；试用写入失败不得留下无权益却被承诺 7 天的账号。
+      await userBatch(db, ctx, createStatements);
       return json({ ok: true, data: { id, username, role, trial_days: role === "user" ? VIP_TRIAL_DAYS : 0 } }, 201);
     }
   }
@@ -3374,14 +3380,13 @@ async function vipStatus(db, userId) {
   }
 }
 
-async function grantTrial(db, userId) {
-  const existing = await db.prepare("SELECT 1 AS x FROM admin_vip_activations WHERE user_id = ? LIMIT 1").bind(userId).first();
-  if (existing) return false;
-  await db.prepare(
+function grantTrialStmt(db, userId) {
+  // INSERT..SELECT 避免 SELECT/INSERT 之间的竞态；调用方必须把它与用户 INSERT 放进同一 D1 batch。
+  return db.prepare(
     `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
-     VALUES(?,?,NULL,?, 'trial', CURRENT_TIMESTAMP, datetime('now', ?))`,
-  ).bind(newId(), userId, VIP_TRIAL_DAYS, `+${VIP_TRIAL_DAYS} days`).run();
-  return true;
+     SELECT ?, ?, NULL, ?, 'trial', CURRENT_TIMESTAMP, datetime('now', ?)
+      WHERE NOT EXISTS (SELECT 1 FROM admin_vip_activations WHERE user_id = ?)`,
+  ).bind(newId(), userId, VIP_TRIAL_DAYS, `+${VIP_TRIAL_DAYS} days`, userId);
 }
 
 async function userVipRoute(req, env, url, ctx) {
@@ -3400,6 +3405,10 @@ async function userVipRoute(req, env, url, ctx) {
     if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS) return fail("卡密天数异常", 400);
 
     const cur = await vipStatus(db, ctx.effectiveId);
+    // VIP 状态存储不可用时必须 fail closed：不消费卡密、不创建激活记录。
+    if (cur.unavailable) {
+      return fail("VIP 状态暂不可用，请稍后重试；卡密未被消费", 503, { code: "VIP_STATUS_UNAVAILABLE" });
+    }
     // 未到期 → 从原到期时间叠加；已到期/无 → 从当前时间起算
     const sql = cur.active
       ? `INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at)
