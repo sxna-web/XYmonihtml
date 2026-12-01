@@ -103,6 +103,9 @@ class ActivationActivity : AppCompatActivity() {
                     statusText.text = "${getString(R.string.sj_activate_ok, r.days)}（共 ${entitlements.size} 条独立授权）"
                     expireText.text = getString(R.string.sj_expire_at, r.expiresAt ?: "-")
                     loadLinks(entitlements.map { it.token })
+                    // A new card is exactly when the dynamic catalog must be pulled immediately.
+                    StarJumpCatalogSyncScheduler.ensurePeriodic(this)
+                    StarJumpCatalogSyncScheduler.requestImmediate(this)
                 } else {
                     statusText.text = r.error ?: getString(R.string.sj_activate_failed)
                 }
