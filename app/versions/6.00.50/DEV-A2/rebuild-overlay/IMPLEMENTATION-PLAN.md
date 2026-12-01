@@ -80,7 +80,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发已实现（`73ace15`）；FREE 领取接口、空占位组 UI、后台→主进程刷新通知未实施 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新通知（`44c43fe`）；FREE 领取接口、空占位组 UI 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
@@ -197,3 +197,18 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
   仍无调用方。
 - 验证：本机离线编译 + JUnit（seam 桩）52 项通过；CI `DEV-A2 JVM Gate` 对 `73ace15` 的结论见会话记录。
   不是 Room instrumentation、真机、Worker runtime 或生产验证。
+
+### 第 765 批（`ai/room-apply`）：`:bg` → 主进程刷新通知（2026-12-01）
+
+需求依据：指导书 3.5.4「后台 `:bg` 进程提交同步结果后，须通过应用内非导出通知机制使主进程刷新分组、
+节点和选择状态」。
+
+- `StarJumpCatalogSyncNotify`：`:bg` 提交成功后发应用内非导出广播；只带本地分组 id，不带 token/管理员身份/
+  节点内容；主进程收到后重读 Room，并用 `GroupManager.postUpdate/postReload/groupRemoved`（APP 自身在订阅
+  更新后使用的同类通知）刷新。
+- `StarJumpCatalogRefreshPlan`（纯逻辑）：区分「24h 清理真的删除的本地分组」与「仅需重绘」（节点清理、
+  保留用户代理而保留的分组、retained 结果）；7 项 JVM 单测保证保留下来的本地分组不会被 UI 移除。
+- 清理报告新增 `localGroupId`；「分组因含用户代理而保留」改用独立 `UNMAPPED` 结果，不再复用 `DELETED`。
+- 接收器只在主进程安装一次（复用 `StarJumpGate` 启动钩子），不新增 Manifest receiver、不改 UI 源码。
+
+未验证：`:bg`/主进程真实跨进程投递、UI 刷新效果（真机）；未做 Room instrumentation。

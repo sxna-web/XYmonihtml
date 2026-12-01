@@ -21,6 +21,8 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - One complete sync run (`StarJumpCatalogSyncRun`) with retry classification, a Room binding,
   a `:bg` WorkManager worker (15-minute periodic + coalesced immediate), and triggers on card
   activation and foreground entry.
+- A `:bg` -> main-process refresh signal (app-internal, non-exported) that redraws groups and
+  nodes through the app's own `GroupManager` listeners.
 - JUnit parser tests, an offline SQLite migration test, and JVM tests for the applier,
   the H2 commit and the tombstone lifecycle.
 
@@ -34,8 +36,8 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - No ACK sender and no H3 result hash: cleanup writes a deterministic outcome, but the
   bilateral H1/H2/H3 canonicalization is still unfrozen, so `resultHash` stays NULL and
   nothing consumes the outbox yet.
-- No cross-process refresh notification: the `:bg` sync commits, but the main process is not
-  explicitly told to reload (Room multi-instance invalidation only covers observers).
+- No Room instrumentation or device evidence for the new sync/cleanup/refresh paths; the
+  cross-process broadcast is only compile-checked, not delivered on a real device.
 - No FREE-grant claim route in this overlay, and no empty-placeholder-group UI behaviour;
   those belong to the remaining DEV-A2 stages.
 - No last-known-good promotion beyond "a refused snapshot writes nothing": the current
