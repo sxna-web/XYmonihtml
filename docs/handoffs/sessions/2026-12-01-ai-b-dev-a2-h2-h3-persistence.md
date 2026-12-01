@@ -86,7 +86,7 @@
 |---|---|---|
 | 本机编译检查（seam 桩） | Ubuntu 24.04 proot / OpenJDK 21.0.13 / kotlinc-embeddable 2.0.21 | 真实新文件 + 桩依赖编译 **COMPILE OK** |
 | JUnit4（seam 桩） | 同上 + JUnit 4.13.2 | `StarJumpTombstoneLifecycleTest` + `StarJumpCatalogCommitTest` + `StarJumpCatalogApplierTest`：**OK (42 tests：25 tombstone + 11 H2 + 6 applier)** |
-| CI `DEV-A2 JVM Gate` | GitHub Actions，真实 KSP/Room + `testOssDebugUnitTest` + release Kotlin 编译 | `d4b76fe`：`ci-status-jvm` → `jvm_tests=success`；`168a9e1`：见下方「20:2x 复核」 |
+| CI `DEV-A2 JVM Gate` | GitHub Actions，真实 KSP/Room + `testOssDebugUnitTest` + release Kotlin 编译 | `d4b76fe` → `jvm_tests=success`；`168a9e1` → `success`；最终 `897c71a` → `success`（见「7. CI 复核」） |
 
 本机桩编译/桩单测的边界（必须如实）：桩替代了 Room/DAO/实体/Android 依赖，只验证纯逻辑与 API 形状；
 不是 Room instrumentation、不是真机、不是 Gradle 全量构建。
@@ -156,6 +156,20 @@
 | 本批代码 | `git revert 168a9e1 d4b76fe`（纯新增 + 小改，无数据迁移） |
 | Room | 未改版本；回退代码后 v11 数据库仍可用 |
 | 文档 | revert 对应提交 |
+
+## 6.1 CI 复核（以状态分支为准）
+
+- `ci-status-jvm` / `status/dev-a2-jvm-latest.txt`：
+  - `39e11aa`（父提交）`success`
+  - `d4b76fe`（H2）`success`，`2026-12-01T12:15:14Z`
+  - `168a9e1`（H3）`success`，`2026-12-01T12:19:32Z`
+  - `9f995f6` `cancelled` —— 同一 ref 的后继推送被 `concurrency: cancel-in-progress` 取消，不是失败
+  - **`897c71a`（最终 HEAD）`success`，`2026-12-01T12:28:06Z`**
+- 结论：本批 overaly 代码（H2 + H3 + 所有权标记 + 节点清理守卫）在 GitHub Actions 上完成真实
+  KSP/Room 编译、`testOssDebugUnitTest` 与 release Kotlin 编译。**这仍不是 Room instrumentation、
+  真机、Worker runtime 或生产验证。**
+- `ci-status-tests`（`GATE PASSED (no new failures)`，18 文件 / 0 失败）与 `ci-status-build`（`build=success` /
+  `sign=failure`，`4f5352e`）反映的是 main 侧门禁与既有签名作业问题，与本分支无关，本批未改动。
 
 ## 7. 下一会话第一优先
 
