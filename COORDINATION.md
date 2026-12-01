@@ -34,6 +34,7 @@
 | `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI | 进行中 | 其他人只追加「通告」区 |
 | `app/versions/6.00.50/DEV-A2/**` | AI-B | 进行中 | 守门 AI 不改 |
 | `backend/worker/V2.5-DEV-B1-APP-*/**` | AI-C | 进行中 | 守门 AI 不改 |
+| `docs/release/星跃管理平台V2.5_完整实施验收与最终上线参考指导书_V1_2026-12-01.md` | 守门 AI | 本批完成 | 全项目实施、验收、Staging/生产上线参考指南；仅文档，不触碰业务代码/D1/Secrets/部署 |
 
 ## 4. 今日目标（2026-12-01）
 
@@ -41,6 +42,8 @@
 不包含：Staging 部署、真实 D1 迁移、商店发布（这三项均需负责人授权，排在明天）。
 
 ## 5. 通告（最新在上，一行一条）
+
+- `2026-12-01 18:56` 守门AI：新增《星跃管理平台 V2.5 完整实施、验收与最终上线参考指导书》至 `docs/release/`，覆盖治理、需求、Worker/D1、动态分组 A+B、APP 6.00.50、CI、Staging、生产上线、APK 签名/合规、监控与回滚；仅文档变更，未改业务代码、未执行真实 D1/Secrets/部署/merge。
 
 - `2026-12-01 17:00` 守门AI：补 GPL `NOTICE.md` 与 README 状态横幅；归档本会话 `docs/handoffs/sessions/2026-12-01-gate-coordination-signing.md`。未改业务代码。
 - `2026-12-01 16:47` 守门AI：签名构建工作流上线（`SIGNING_BUNDLE` 单 secret + `apksigner` v2 门禁 + 签名后导出 Artifact）；secret 未配置时保持 compile-only、不导出 APK。发布密钥已在本机生成，不入仓库。
