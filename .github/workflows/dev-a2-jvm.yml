@@ -246,13 +246,13 @@ jobs:
           set +e
           mkdir -p status
           { echo "failures from $GITHUB_SHA"; grep -E "^(e: |FAILED|> Task .*FAILED|.*Test.*FAILED)" "$RUNNER_TEMP/gradle.log" | tail -60; echo "---- raw tail ----"; tail -80 "$RUNNER_TEMP/gradle.log"; } > status/dev-a2-jvm-failure.txt
-          git fetch --depth=1 origin ci-status || true
-          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
+          git fetch --depth=1 origin ci-status-jvm || true
+          if git rev-parse --verify origin/ci-status-jvm >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status-jvm; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
           cp status/dev-a2-jvm-failure.txt .
           mkdir -p status && mv dev-a2-jvm-failure.txt status/
           git add status/dev-a2-jvm-failure.txt
           git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "jvm failure tail for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status || { git fetch -q origin ci-status; git rebase origin/ci-status || true; git push origin HEAD:ci-status; } || echo "push skipped"
+          git push origin HEAD:ci-status-jvm || { git fetch -q origin ci-status-jvm; git rebase origin/ci-status-jvm || true; git push origin HEAD:ci-status-jvm; } || echo "push skipped"
 
       - name: JVM gate summary
         if: always()
@@ -286,9 +286,9 @@ jobs:
             echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > "$RUNNER_TEMP/status.txt"
           cat "$RUNNER_TEMP/status.txt"
-          git fetch --depth=1 origin ci-status || true
-          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then
-            git checkout -B ci-status origin/ci-status
+          git fetch --depth=1 origin ci-status-jvm || true
+          if git rev-parse --verify origin/ci-status-jvm >/dev/null 2>&1; then
+            git checkout -B ci-status origin/ci-status-jvm
           else
             git checkout --orphan ci-status
             git rm -r --cached . >/dev/null 2>&1 || true
@@ -298,4 +298,4 @@ jobs:
           git add status/dev-a2-jvm-latest.txt
           git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
             commit -m "dev-a2 jvm status for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status
+          git push origin HEAD:ci-status-jvm
