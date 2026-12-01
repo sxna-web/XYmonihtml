@@ -922,3 +922,30 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 ## 永久边界
 - H1 CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore A/B待用户决定。
 - 不连接真实D1、不执行SQL/PRAGMA/DDL/DML、不读Secrets、不部署、不合并候选分支、不声称真机/生产E2E。
+
+
+---
+
+# 第789批最新状态覆盖｜Run #185通过，DeviceIdentity设备级多进程测试待实施
+
+- 候选分支：`feature/starjump-app-dev-a2-rebuild`；验证HEAD：`b098e29e0ebcccdc7c28c50f96ffe1945b069ebb`。
+- Run #185 / 46571675918 / Job 142384083327：SUCCESS。Room instrumentation首次尝试成功；备用全新模拟器重试按预期跳过。
+- Kotlin单元测试、Release Kotlin编译、Room schema 11、Release Manifest检查、候选Source ZIP/PATCH构建和校验均通过。
+- 候选Artifact 15451910102，2,347,402 bytes，外层SHA-256 `c817dbdd4cda0e5ca10758e49b5f2be53f9e672c700ae90bbe8103f0466fe7aa`；测试报告Artifact 15451008427，33,578 bytes，外层SHA-256 `61b26b0b13ada9956abbab695dc1b8d8fb2f7cb432233f5addf12fb5b14596c1`。Artifact不是APK。
+- DeviceIdentity新增可选隔离目录与Preferences参数，生产默认noBackupFilesDir与starjump key不变。尚未实现debug-only Messenger探针，尚无真实主/:bg并发、UID/PID差异、后台进程实际终止/新PID重启、损坏文件fail-closed证据。
+- Run184的Room测试因ADB/模拟器Unknown API Level未执行；Run185通过首次尝试修复验证了当前重试门禁可正常工作。
+- 第789批报告：`docs/audits/StarJump_APP_DEV-A2第789批隔离存储接口与Run185验证结果_2026-12-01.md`，commit `34a89720f796913a3a5cf160df68c8ea1961eee2`。
+- 第789批会话：`docs/handoffs/sessions/2026-12-01-789-device-identity-isolated-storage-run185.md`，commit `27af4904a6f7497b7c9d94d2056d2da3a2180c2c`。
+
+## 第790批唯一首要任务
+
+1. 实现debug-only主进程和`:bg` Messenger Service；探针必须仅存在于debug manifest，Release merged Manifest必须明确验证两项Service类名均不存在。
+2. Instrumentation使用每次测试唯一随机目录和Preferences；绝不读取、覆盖或清理真实DeviceIdentity存储。
+3. 并发屏障触发两个进程同时调用getOrCreate，记录UID/PID/process name，证明相同UID、不同PID、返回同一identity且只存在一份持久化身份。
+4. 对`:bg`进程执行真实kill；确认旧PID已退出，再绑定触发新PID并读回相同identity。unbind/rebind不算进程重启。
+5. 在隔离目录覆盖legacy迁移、损坏/截断文件fail-closed和存储错误；不得触碰真实设备身份。
+6. 评估workflow并行化：静态/迁移检查、JVM单元测试与Android instrumentation分离为独立Jobs；共享准备产物通过Actions artifact传递；候选打包依赖所有必需测试成功；保留失败诊断和最终汇总门禁，避免同一Runner多模拟器争用。
+
+## 继续保留的边界
+
+H1仍CANDIDATE / NOT FROZEN；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore策略A/B待用户决定。不连接真实D1，不执行SQL/PRAGMA/DDL/DML，不读取Secrets，不修改或部署Worker/API，不合并候选分支，不声称真机/生产E2E。
