@@ -8,8 +8,10 @@ const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"20
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+  vipCard={id:"card1",days:30,status:"unused"},
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
+  const batches=[];
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
     scope_id:actingAs?"scope-1":null,expires_at:"2099-01-01 00:00:00",revoked_at:null,
@@ -17,11 +19,28 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
   };
   return {
     writes,
+    batches,
+    async batch(stmts) {
+      batches.push(stmts.map(x=>({sql:x.sql,args:x.args})));
+      writes.push(...stmts.map(x=>({sql:x.sql,args:x.args})));
+      return stmts.map(()=>({meta:{changes:1}}));
+    },
     prepare(sql) {
       return {
         bind(...args) {
           return {
+            sql,args,
             async first() {
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
+              if (sql.includes("FROM admin_vip_cards WHERE code = ?")) return vipCard;
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -107,6 +126,22 @@ test("activation query failure fails closed in actual Worker handler",async()=>{
   const db=mockDb({activationFailure:true});
   const {res,json}=await call(db);
   assert.equal(res.status,403);assert.equal(json.code,"VIP_STATUS_UNAVAILABLE");assert.equal(businessWrites(db).length,0);
+});
+
+test("VIP renewal calculates the latest unexpired end time inside the card-consumption batch",async()=>{
+  const db=mockDb({activations:[{kind:"formal",starts_at:"2099-01-01T00:00:00Z",ends_at:"2099-02-01T00:00:00Z"}]});
+  const {res,json}=await call(db,{path:"/api/user/vip/activate",method:"POST",body:{code:"ABCDEFGH12345678"}});
+  assert.equal(res.status,200);
+  assert.equal(json.ok,true);
+  assert.equal(db.batches.length,1);
+  const statements=db.batches[0];
+  const cardUpdate=statements.find(x=>/UPDATE admin_vip_cards SET status='used'/i.test(x.sql));
+  const activationInsert=statements.find(x=>/INSERT INTO admin_vip_activations/i.test(x.sql));
+  assert.ok(cardUpdate);
+  assert.ok(activationInsert);
+  assert.match(activationInsert.sql,/SELECT ends_at FROM admin_vip_activations/);
+  assert.match(activationInsert.sql,/ORDER BY datetime\(ends_at\) DESC LIMIT 1/);
+  assert.deepEqual(activationInsert.args.slice(1),["u1","card1",30,"u1",30]);
 });
 
 test("Worker handler rejects cross-owner group update before business write",async()=>{
