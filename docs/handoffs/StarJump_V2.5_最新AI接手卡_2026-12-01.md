@@ -1,3 +1,18 @@
+
+
+## 第783批最新状态（Run #178诊断与Run #179 ATD重试）
+
+- APP候选分支：`feature/starjump-app-dev-a2-rebuild`。
+- 当前候选HEAD：`eb51976f63d4076a97d39419f9dda1aa7f38572a`。
+- Run #178 / 46549262781最终FAIL；JVM单元测试106/106通过，Room schema/KSP与Release Kotlin compile通过。
+- Run #178 Room instrumentation没有执行Room用例：emulator-5554属性查询超时、settings服务Broken pipe，Gradle报告Unknown API Level和No compatible devices connected。Connected XML中的1条失败是设备选择器错误，不是Room断言。
+- Run #178诊断Artifact 15440119877，SHA-256 `f502c48dd448d14503886c73f5848f9b7c1a1ba8bf1017083e3822afa34ed2fa`；仅报告，不是源码ZIP/PATCH/APK。
+- 已修改候选workflow：target google_atd、emulator-boot-timeout 600、RAM 2048M、heap 512M；commit `eb51976f63d4076a97d39419f9dda1aa7f38572a`；Blob SHA `39ffc4db5cd9c39b053c9ad390b9b53ec0d8afb7`。
+- Run #179 / 46557431684，Job 142335941013；归档时IN_PROGRESS。
+- 第783批报告：`docs/audits/StarJump_APP_DEV-A2第783批Run178模拟器设备兼容性故障与ATD重试_2026-12-01.md`，commit `65444bd8506a269428cf0509c312b1a482549cb5`。
+- 第783批会话：`docs/handoffs/sessions/2026-12-01-783-run178-emulator-device-compatibility.md`，commit `878c03dc81e104de7de999e7607bf163861d2ff8`。
+- 下一步唯一首要任务：轮询Run #179，确认ATD设备启动、Gradle兼容识别及3项Room测试真实执行数量与断言结果。若仍失败，停止盲目调参，评估Robolectric替代验证；设备级跨进程测试门槛仍保留。
+- 本批未修改APP业务逻辑/Room schema/migration/Worker；未连接真实D1、未执行SQL、未读取Secrets、未部署、未合并；未生成源码ZIP/PATCH/APK。
 # 星跃管理平台 V2.5｜最新 AI 接手卡（2026-12-01）
 
 > 开始工作前先读AGENTS.md、功能基线、工具可靠性总方案、总进度和本卡指向的最近会话记录。
