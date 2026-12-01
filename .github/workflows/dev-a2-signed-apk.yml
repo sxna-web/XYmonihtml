@@ -76,6 +76,9 @@ jobs:
           PROJECT="$RUNNER_TEMP/project"
           OVERLAY="$GITHUB_WORKSPACE/app/versions/6.00.50/DEV-A2/rebuild-overlay"
           mkdir -p "$PROJECT/app/src/main" "$PROJECT/app/src/test" "$PROJECT/app/src/androidTest"
+          if [ -d "$OVERLAY/buildScript" ]; then
+            cp -a "$OVERLAY/buildScript/." "$PROJECT/buildScript/"
+          fi
           cp -a "$OVERLAY/app/src/main/." "$PROJECT/app/src/main/"
           cp -a "$OVERLAY/app/src/test/." "$PROJECT/app/src/test/"
           cp -a "$OVERLAY/app/src/androidTest/." "$PROJECT/app/src/androidTest/"
@@ -155,6 +158,7 @@ jobs:
       - name: Initialize Gradle assets
         env:
           BUILD_PLUGIN: none
+          GITHUB_TOKEN: ${{ github.token }}
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         shell: bash
         working-directory: ${{ env.project_dir }}
