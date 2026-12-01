@@ -3441,10 +3441,52 @@ async function superVipRoute(req, env, url, ctx) {
     const binds = status ? [status] : [];
     const total = await db.prepare(`SELECT COUNT(*) AS total FROM admin_vip_cards${where}`).bind(...binds).first();
     const rows = await db.prepare(
-      `SELECT id, code, days, status, note, created_at, used_by, used_at FROM admin_vip_cards${where}
+      `SELECT id, substr(code,1,4) || '********' || substr(code,-4) AS code_masked,
+              days, status, note, created_at, used_by, used_at
+         FROM admin_vip_cards${where}
         ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ).bind(...binds, paging.limit, paging.offset).all();
     return json({ ok: true, data: rows.results || [], total: Number(total?.total || 0), limit: paging.limit, offset: paging.offset });
+  }
+
+  // 卡密明文只能按需 reveal；审计批次失败时绝不返回明文。
+  if (seg.length === 5 && seg[4] === "reveal" && req.method === "POST") {
+    const cardId = seg[3];
+    if (!validId(cardId)) return fail("卡密 ID 无效", 400);
+    const body = await readJson(req);
+    const reason = s(body.reason, 300);
+    if (!reason) return fail("查看卡密明文必须填写原因", 400);
+    const minuteBucket = new Date().toISOString().slice(0,16).replace(/[-T:]/g, "");
+    const bucket = `vip-reveal:${minuteBucket}:${ctx.actorId}`;
+    const cutoffMinute = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0,16).replace(/[-T:]/g, "");
+    let revealRate;
+    try {
+      // Clean only this feature's expired buckets; other rate-limit namespaces are untouched.
+      await db.prepare(
+        "DELETE FROM rate_limits WHERE bucket LIKE 'vip-reveal:%' AND substr(bucket,12,12) < ?",
+      ).bind(cutoffMinute).run();
+      revealRate = await db.prepare(
+        `INSERT INTO rate_limits(bucket, count) VALUES(?, 1)
+         ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP
+         RETURNING count`,
+      ).bind(bucket).first();
+    } catch {
+      return fail("查看卡密限流暂不可用，未返回明文", 503, { code: "RATE_LIMIT_UNAVAILABLE" });
+    }
+    if (Number(revealRate?.count || 0) > 5) {
+      return fail("查看卡密过于频繁，请稍后再试", 429, { code: "RATE_LIMITED" });
+    }
+    const card = await db.prepare("SELECT id, code FROM admin_vip_cards WHERE id = ?").bind(cardId).first();
+    if (!card) return fail("卡密不存在", 404);
+    try {
+      await userBatch(db, ctx, [auditStmt(db, ctx, {
+        action: "vip.card.reveal", targetType: "vip_card", targetId: cardId,
+        after: { revealed: true }, reason, detail: "超管按需查看单张 VIP 卡密明文",
+      })]);
+    } catch {
+      return fail("审计记录暂不可用，未返回卡密明文", 503, { code: "AUDIT_UNAVAILABLE" });
+    }
+    return json({ ok: true, data: { id: card.id, code: card.code } });
   }
 
   if (seg.length === 3 && req.method === "POST") {

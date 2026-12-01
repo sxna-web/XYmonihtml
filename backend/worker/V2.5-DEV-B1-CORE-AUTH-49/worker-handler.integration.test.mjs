@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import worker from "./Worker.js";
 
 const now = "2026-11-27T12:00:00.000Z";
-const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2026-11-28T00:00:00Z"}];
+const activeTrial = [{kind:"trial",starts_at:"2026-11-20T00:00:00Z",ends_at:"2099-11-28T00:00:00Z"}];
 const expiredTrial = [{kind:"trial",starts_at:"2026-11-01T00:00:00Z",ends_at:"2026-11-02T00:00:00Z"}];
 const expiredFormal = [{kind:"formal",starts_at:"2026-10-01T00:00:00Z",ends_at:"2026-11-01T00:00:00Z"}];
 
 function mockDb({role="user", actingAs=null, scope="manage", activations=[], activationFailure=false,
+  vipCard={id:"card1",code:"ABCD1234EFGH5678",days:30,status:"unused"},
+  vipRevealCount=1, vipRevealRateLimitFailure=false, vipRevealCleanupFailure=false,
+  batchFailureOnAudit=false,
   resource={id:"g1",admin_user_id:"u1",name:"group",mode:"assigned",created_at:"2026-10-20 00:00:00"}}={}) {
   const writes=[];
+  const batches=[];
+  const reads=[];
   const sessionRow={
     id:"session-1",user_id:role==="super_admin"?"root":"u1",acting_as_user_id:actingAs,
     scope_id:actingAs?"scope-1":null,expires_at:"2099-01-01 00:00:00",revoked_at:null,
@@ -17,11 +22,38 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
   };
   return {
     writes,
+    batches,
+    reads,
+    async batch(stmts) {
+      batches.push(stmts.map(x=>({sql:x.sql,args:x.args})));
+      if (batchFailureOnAudit && stmts.some(x=>/INSERT INTO admin_audit_events/i.test(x.sql))) {
+        throw new Error("audit storage unavailable");
+      }
+      writes.push(...stmts.map(x=>({sql:x.sql,args:x.args})));
+      return stmts.map(()=>({meta:{changes:1}}));
+    },
     prepare(sql) {
+      reads.push(sql);
       return {
         bind(...args) {
           return {
+            sql,args,
             async first() {
+              if (sql.includes("INSERT INTO rate_limits(bucket, count)")) {
+                if (vipRevealRateLimitFailure) throw new Error("rate limit storage unavailable");
+                return {count:vipRevealCount};
+              }
+              if (sql.includes("SELECT id, code FROM admin_vip_cards WHERE id = ?")) return vipCard;
+              if (sql.includes("COUNT(*) AS total FROM admin_vip_cards")) return {total:1};
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("FROM admin_user_scopes")) return actingAs ? {scope} : null;
@@ -30,6 +62,10 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               return null;
             },
             async all() {
+              if (sql.includes("FROM admin_vip_cards")) return {results:[{
+                id:vipCard.id,code_masked:"ABCD********5678",days:vipCard.days,status:vipCard.status,
+                note:"",created_at:"2026-12-01 00:00:00",used_by:null,used_at:null,
+              }]};
               if (sql.includes("FROM admin_vip_activations")) {
                 if (activationFailure) throw new Error("activation store unavailable");
                 return {results:activations};
@@ -37,6 +73,9 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
               return {results:[]};
             },
             async run() {
+              if (sql.includes("DELETE FROM rate_limits") && vipRevealCleanupFailure) {
+                throw new Error("reveal bucket cleanup unavailable");
+              }
               writes.push({sql,args});
               return {meta:{changes:1}};
             },
@@ -57,6 +96,126 @@ async function call(db,{path="/api/user/app-groups",method="POST",role="user",bo
   const res=await worker.fetch(req,{DB:db,SESSION_PEPPER:"test-pepper"});
   return {res,json:await res.json()};
 }
+
+test("super VIP card list returns masked code, never plaintext",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{path:"/api/super/vip-cards",method:"GET",role:"super_admin"});
+  assert.equal(res.status,200);
+  assert.equal(json.data[0].code_masked,"ABCD********5678");
+  assert.equal(Object.hasOwn(json.data[0],"code"),false);
+  const listSql=db.reads.find(sql=>sql.includes("FROM admin_vip_cards") && sql.includes("ORDER BY created_at DESC"));
+  assert.ok(listSql);
+  assert.ok(listSql.includes("substr(code,1,4)"));
+  assert.ok(listSql.includes("AS code_masked"));
+  assert.equal(listSql.includes("SELECT id, code"),false);
+});
+
+test("super VIP card reveal cleanup deletes only expired vip-reveal buckets",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 793"},
+  });
+  assert.equal(res.status,200);
+  const cleanup=db.writes.find(x=>x.sql.includes("DELETE FROM rate_limits"));
+  assert.ok(cleanup);
+  assert.ok(cleanup.sql.includes("bucket LIKE 'vip-reveal:%'"));
+  assert.ok(cleanup.sql.includes("substr(bucket,12,12) < ?"));
+  assert.equal(cleanup.args.length,1);
+});
+
+test("super VIP card reveal fails closed when expired-bucket cleanup fails",async()=>{
+  const db=mockDb({role:"super_admin",vipRevealCleanupFailure:true});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 794"},
+  });
+  assert.equal(res.status,503);
+  assert.equal(json.code,"RATE_LIMIT_UNAVAILABLE");
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card reveal is rate limited before reading or returning plaintext",async()=>{
+  const db=mockDb({role:"super_admin",vipRevealCount:6});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 791"},
+  });
+  assert.equal(res.status,429);
+  assert.equal(json.code,"RATE_LIMITED");
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card reveal fails closed when rate-limit storage is unavailable",async()=>{
+  const db=mockDb({role:"super_admin",vipRevealRateLimitFailure:true});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 792"},
+  });
+  assert.equal(res.status,503);
+  assert.equal(json.code,"RATE_LIMIT_UNAVAILABLE");
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card reveal returns plaintext only after audited batch",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 123"},
+  });
+  assert.equal(res.status,200);
+  assert.equal(json.data.code,"ABCD1234EFGH5678");
+  assert.equal(db.batches.length,1);
+  const audit=db.batches[0].find(x=>/INSERT INTO admin_audit_events/i.test(x.sql));
+  assert.ok(audit);
+  assert.equal(audit.args[2],"vip.card.reveal");
+  assert.equal(audit.args.includes("ABCD1234EFGH5678"),false);
+});
+
+test("super VIP card reveal fails closed when audit batch fails",async()=>{
+  const db=mockDb({role:"super_admin",batchFailureOnAudit:true});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 456"},
+  });
+  assert.equal(res.status,503);
+  assert.equal(json.code,"AUDIT_UNAVAILABLE");
+  assert.equal(json.data,undefined);
+});
+
+test("super VIP card reveal rejects a non-super-admin session",async()=>{
+  const db=mockDb({role:"user"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"user",
+    body:{reason:"support case 789"},
+  });
+  assert.equal(res.status,403);
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card reveal rejects an impersonation session",async()=>{
+  const db=mockDb({role:"super_admin",actingAs:"u1",scope:"read"});
+  const {res}=await call(db,{
+    path:"/api/super/vip-cards/card1/reveal",method:"POST",role:"super_admin",
+    body:{reason:"support case 790"},
+  });
+  assert.equal(res.status,403);
+  assert.equal(db.batches.length,0);
+});
+
+test("super VIP card creation still returns newly generated codes once",async()=>{
+  const db=mockDb({role:"super_admin"});
+  const {res,json}=await call(db,{
+    path:"/api/super/vip-cards",method:"POST",role:"super_admin",
+    body:{count:1,days:30,note:"initial issue"},
+  });
+  assert.equal(res.status,201);
+  assert.equal(json.data.codes.length,1);
+  assert.equal(db.batches.length,1);
+  const audit=db.batches[0].find(x=>/INSERT INTO admin_audit_events/i.test(x.sql));
+  assert.ok(audit);
+  assert.equal(audit.args.includes(json.data.codes[0]),false);
+});
 
 test("Worker handler rejects L1 group creation before business write",async()=>{
   const db=mockDb();
