@@ -27,7 +27,11 @@
 
 ## 4. CI 结果
 
-- 本批代码提交结论见 `ci-status-jvm`（提交后补记）。
+- `ci-status-jvm` / `status/dev-a2-jvm-latest.txt`：**`ece90974e9a12bfd44166e40e7b9729034ea54b3` →
+  `jvm_tests=success`**（`2026-12-01T15:42:00Z`）。overlay（含 `ConfigurationFragment`）在真实
+  Room/KSP + `testOssDebugUnitTest` + release Kotlin 编译/资源处理下通过。
+- 本机桩编译 + JUnit4：**OK (94 tests)**。
+- 仍不是真机视觉验收或 Room instrumentation。
 
 ## 5. 回滚
 
