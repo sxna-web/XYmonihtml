@@ -55,3 +55,13 @@
 ## 5. 下一批第一优先任务
 
 先对候选workflow与overlay实施最小修改，使 `src/debug` 能被复制、构建、打包，并加入Release merged manifest排除探针的硬断言；然后再新增隔离存储参数、debug Service与instrumentation测试。完成前不宣称已具备可信的跨进程测试入口。
+
+
+## 6. 第786批后续实施：workflow门禁修正（已提交，CI待完成）
+
+- 已更新候选分支 `.github/workflows/dev-a2-rebuild-validation.yml`，commit `32d0e5cac13c27eff8dd6175b9fa2b3916eb47d3`，blob `575699c4841d7f6c8948d2a08b28e709e4a079e0`。
+- 新增可选 `src/debug` overlay复制；当目录存在时加入候选Git暂存与source ZIP校验。
+- Release构建步骤增加 `processOssReleaseMainManifest`，并在合并Manifest中检查不得出现 `StarJumpDeviceIdentityProbeService`。
+- 已从GitHub重新读取workflow，blob SHA与提交返回一致；关键复制、Release guard、debug ZIP检查文本均存在。
+- Push自动触发Run #180：ID `46562259916`，Job `142352421345`，head SHA与workflow commit一致。最近核验状态为IN_PROGRESS，停留在Set up Android SDK；尚无成功/失败结论，尚无测试报告或源码Artifact可核验。
+- 本次workflow更新不含debug探针源码，因此当前Run只验证构建链路门禁本身；探针和跨进程测试尚未加入。
