@@ -272,6 +272,11 @@ class ConfigurationFragment @JvmOverloads constructor(
         super.onResume()
         if (!select) {
             view?.let { (activity as? MainActivity)?.applyStarJumpBackground(it) }
+            // Switching back to the app retests the current group (owner rule, 2026-12-02).
+            runOnDefaultDispatcher {
+                val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                onMainDispatcher { maybeAutoTestNodes(profiles) }
+            }
         }
     }
 
@@ -718,14 +723,6 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
 
-    override fun onResume() {
-        super.onResume()
-        // Switching back to the app retests the current group (owner rule, 2026-12-02).
-        runOnDefaultDispatcher {
-            val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-            onMainDispatcher { maybeAutoTestNodes(profiles) }
-        }
-    }
 
     /**
      * Owner request (2026-12-02): a freshly fetched node list should be measured without
