@@ -4103,61 +4103,7 @@ async function migrateRoute(req, env, url, ctx) {
     });
   }
 
-  if (url.pathname === "/api/super/migrate" && req.method === "POST") {
-    // Defense in depth: even if a future route is added, never execute request-time DDL here.
-    return fail("在线迁移接口已停用，请使用经过审批的受控迁移流程", 503);
-    const body = await readJson(req, { allowEmpty: true });
-    if (body.confirm !== "yes") return fail("需要确认参数 confirm=yes", 400);
-    const done = [];
-    const skipped = [];
-    const errors = [];
-    for (const [name, sql] of MIGRATE_STATEMENTS) {
-      try {
-        await db.prepare(sql).run();
-        done.push(name);
-      } catch (e) {
-        const msg = String(e?.message || "");
-        if (/already exists|duplicate column/i.test(msg)) skipped.push(name);
-        else errors.push({ name, error: msg.slice(0, 160) });
-      }
-    }
-    // 旧版 convert_links 可能缺列：逐个尝试补齐（已存在会报 duplicate column，忽略）
-    let addedOwner = false;
-    for (const [col, ddl] of [
-      ["owner_user_id", "ALTER TABLE convert_links ADD COLUMN owner_user_id TEXT"],
-      ["owner_key", "ALTER TABLE convert_links ADD COLUMN owner_key TEXT"],
-    ]) {
-      try {
-        await db.prepare(ddl).run();
-        addedOwner = true;
-      } catch (e) {
-        if (!/duplicate column|already exists/i.test(String(e?.message || ""))) {
-          errors.push({ name: `convert_links.${col}`, error: String(e?.message || "").slice(0, 160) });
-        }
-      }
-    }
-    try { await db.prepare("CREATE INDEX IF NOT EXISTS ix_convert_links_owner ON convert_links(owner_key, group_name)").run(); } catch {}
-    for (const ddl of [
-      "ALTER TABLE node_sync_logs ADD COLUMN trigger_kind TEXT NOT NULL DEFAULT 'manual'",
-      "ALTER TABLE node_sync_logs ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0",
-      "ALTER TABLE node_sync_logs ADD COLUMN missing_nodes INTEGER NOT NULL DEFAULT 0",
-    ]) { try { await db.prepare(ddl).run(); } catch {} }
-    try { await db.prepare("ALTER TABLE admin_app_perms ADD COLUMN free_group_enabled INTEGER NOT NULL DEFAULT 0").run(); } catch {}
-    const rows = await db.prepare(
-      `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${REQUIRED_TABLES.map(() => "?").join(",")})`,
-    ).bind(...REQUIRED_TABLES).all();
-    const have = (rows.results || []).map(r => r.name);
-    const missing = REQUIRED_TABLES.filter(t => !have.includes(t));
-    await auditStmt(db, ctx, {
-      action: "schema.migrate", targetType: "schema", targetId: "v1",
-      after: { done: done.length, skipped: skipped.length, missing: missing.length, addedOwner },
-      detail: missing.length ? `仍缺：${missing.join(",")}` : "全部就绪",
-    }).run().catch(() => {});
-    return json({
-      ok: missing.length === 0 && errors.length === 0,
-      data: { ready: missing.length === 0, done, skipped, errors, missing, owner_column_added: addedOwner },
-    }, missing.length === 0 && errors.length === 0 ? 200 : 500);
-  }
+  // POST /api/super/migrate intentionally has no implementation: request-time DDL is disabled.
 
   return fail("接口不存在", 404);
 }
