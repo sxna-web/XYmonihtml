@@ -72,3 +72,34 @@
 1. 确认 `SIGNING_BUNDLE` 已配置 → 触发签名构建 → 核验 `apksigner` v2 与 APK SHA-256。
 2. 核验 `All tests gate` 在 main 上为绿。
 3. 与 AI-B / AI-C 对齐 `COORDINATION.md` 的锁表，处理 `建立多 AI 并行协作与关键文件保护规范` PR 可能的冲突。
+
+---
+
+## 补记 2026-12-01 17:00–18:05（守门 AI）
+
+### 新增
+- 接手 AI-B 的 DEV-A2 主线，分支 `ai/room-apply`：
+  - `StarJumpCatalogApplier.kt`（+6 个 JVM 单测，`65ed883`）——把 planner 的快照写进两张映射表，
+    单事务、不删除、不写 H2 回执；本地实体创建走两个 seam 接口。
+- 拆分 CI：新增 `DEV-A2 JVM Gate`（`c6b2a05`），只跑编译 + `testOssDebugUnitTest` + release 清单探针，
+  把模拟器仪器测试留给原流水线。
+- 签名链路改造（`488fa91`）：放弃 Gradle 注入，改为「先出未签名 APK → `apksigner sign` → `apksigner verify`
+  → `zipalign -c`」；删除 `ci/sign.gradle`。
+- 新增 `Signing secret self-test`（`02ab9f9`）：40 秒验证 `SIGNING_BUNDLE` 能否解码并打开 PKCS12。
+
+### 证据
+- `signing-selftest.yml` 在 main 上 **passing**：secret 可解码，PKCS12 密码正确。
+- `DEV-A2 Rebuild Candidate Validation` #194：`Run Kotlin unit tests and compile-only release sources`
+  **通过**（后续步骤才继续执行），失败点在 `Enforce Room instrumentation result`——两次模拟器尝试均被跳过。
+  同一 workflow 在我提交之前的 #193 也是同样失败，属既有环境问题。
+- 本机 `python3 ci/test_gate.py`：18 文件 / 301 项 / 2 项已知红，GATE PASSED（干净克隆复验 `58d5f24`）。
+
+### 未完成 / 风险
+- `All tests gate` 在 CI 上仍显示 failing，与本地结论不一致，**原因未定位**（GitHub API 403，日志只能靠手机浏览器人工翻）。
+- 签名构建在改造后的结果**尚未验证**（运行中）。
+- `ai/room-apply` 的 JVM Gate 尚未看到运行结论。
+- 真实 D1 / Worker 部署 / 真机：均未触碰。
+
+### 下一会话第一优先
+1. 确认 `488fa91` 的签名构建是否出 APK，取 SHA-256。
+2. 定位 `All tests gate` 的 CI-only 失败（建议给每个测试文件单独建 job，用 job 名暴露失败项）。
