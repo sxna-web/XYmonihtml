@@ -35,15 +35,29 @@ internal class StarJumpLocalRoomStores(
         val group = ProxyGroup().apply {
             this.name = name
             this.userOrder = groupDao.nextOrder() ?: 0L
+            // The ownership read (StarJumpRemoteOwnershipStore) and H3 cleanup both trust this
+            // marker, never the display name, so a mapped group must carry it from creation.
+            starJumpRemote = true
+            starJumpBuiltIn = false
         }
         return groupDao.createGroup(group)
     }
 
     override fun decideLocalGroupId(localGroupId: Long, remoteName: String): Long {
         val current = groupDao.getById(localGroupId)
-        if (current != null && current.name.isNullOrEmpty()) {
-            current.name = remoteName
-            groupDao.updateGroup(current)
+        if (current != null) {
+            var changed = false
+            if (current.name.isNullOrEmpty()) {
+                current.name = remoteName
+                changed = true
+            }
+            // Heal a mapped group that lost the remote marker (for example data created before
+            // the marker was written). A reserved built-in group is never adopted.
+            if (!current.starJumpRemote && !current.starJumpBuiltIn) {
+                current.starJumpRemote = true
+                changed = true
+            }
+            if (changed) groupDao.updateGroup(current)
         }
         return localGroupId
     }
