@@ -1,0 +1,248 @@
+# DEV-A2 JVM gate
+# Compile + JVM unit tests only. Deliberately excludes the Android emulator: the Room
+# instrumentation job has been flaky since batch 175 and used to turn every code change
+# red for reasons unrelated to the change. The full pipeline (with instrumentation) stays
+# in dev-a2-rebuild-validation.yml.
+name: DEV-A2 JVM Gate
+
+on:
+  push:
+    branches:
+      - feature/starjump-app-dev-a2-rebuild
+      - 'ai/**'
+    paths:
+      - 'app/versions/6.00.50/DEV-A2/rebuild-overlay/**'
+      - '.github/workflows/dev-a2-jvm.yml'
+  pull_request:
+    paths:
+      - 'app/versions/6.00.50/DEV-A2/rebuild-overlay/**'
+  workflow_dispatch:
+
+concurrency:
+  group: starjump-dev-a2-jvm-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  jvm-tests:
+    name: Compile + JVM unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout candidate overlay
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Recover the verified DEV-A1 source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          downloaded=0
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$RUNNER_TEMP/recovered-artifact"
+            if gh run download 46362492204 \
+              --name StarJump-6.00.50-DEV-A1-Recovered-Source \
+              --dir "$RUNNER_TEMP/recovered-artifact"; then
+              downloaded=1
+              break
+            fi
+            echo "Artifact API download attempt $attempt failed; retrying."
+            sleep $((attempt * 8))
+          done
+          test "$downloaded" -eq 1
+          INNER="$(find "$RUNNER_TEMP/recovered-artifact" -type f -name '*DEV-A1-recovered.zip' -print -quit)"
+          test -n "$INNER"
+          echo "aec684469db825c323fc90851b386a4c9530e24f3215e69996065c3cdc1d361c  $INNER" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -q "$INNER" -d "$RUNNER_TEMP/project"
+          test -f "$RUNNER_TEMP/project/settings.gradle.kts"
+          test -f "$RUNNER_TEMP/project/app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt"
+          echo "project_dir=$RUNNER_TEMP/project" >> "$GITHUB_ENV"
+
+      - name: Preserve clean DEV-A1 baseline and apply phase-1 overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$RUNNER_TEMP/project"
+          BASELINE="$RUNNER_TEMP/dev-a1-baseline"
+          OVERLAY="$GITHUB_WORKSPACE/app/versions/6.00.50/DEV-A2/rebuild-overlay"
+          cp -a "$PROJECT" "$BASELINE"
+          git -C "$BASELINE" init -q
+          git -C "$BASELINE" config user.name "StarJump DEV-A2 Builder"
+          git -C "$BASELINE" config user.email "actions@users.noreply.github.com"
+          git -C "$BASELINE" add -A
+          git -C "$BASELINE" commit -qm "Verified DEV-A1 baseline"
+          cp -a "$BASELINE/.git" "$PROJECT/.git"
+          mkdir -p "$PROJECT/app/src/main" "$PROJECT/app/src/test" "$PROJECT/app/src/androidTest"
+          # Copy complete production, test, instrumentation and optional build-variant source trees.
+          cp -a "$OVERLAY/app/src/main/." "$PROJECT/app/src/main/"
+          cp -a "$OVERLAY/app/src/test/." "$PROJECT/app/src/test/"
+          cp -a "$OVERLAY/app/src/androidTest/." "$PROJECT/app/src/androidTest/"
+          if [ -d "$OVERLAY/app/src/debug" ]; then
+            mkdir -p "$PROJECT/app/src/debug"
+            cp -a "$OVERLAY/app/src/debug/." "$PROJECT/app/src/debug/"
+          fi
+          # Preserve the established JDK21 reflection and V2Ray parser compatibility fixes.
+          python3 "$OVERLAY/dev-a2-tests/apply_jvm_socket_reflection_fix.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt"
+          python3 "$OVERLAY/dev-a2-tests/guard_v2ray_parser_logging.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
+          python3 "$OVERLAY/dev-a2-tests/patch_v2ray_core_uri_parser.py" \
+            "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
+          mkdir -p "$PROJECT/dev-a2-tests"
+          cp "$OVERLAY/dev-a2-tests/test_room_v10_migration.py" "$PROJECT/dev-a2-tests/"
+          grep -q 'testImplementation("junit:junit:4.13.2")' "$PROJECT/app/build.gradle.kts" || \
+            sed -i '/implementation("com.google.code.gson:gson:2.9.0")/a\    testImplementation("junit:junit:4.13.2")' "$PROJECT/app/build.gradle.kts"
+          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          runner = '        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"'
+          if "testInstrumentationRunner" not in source:
+              anchor = "android {\n"
+              assert source.count(anchor) == 1, "Android DSL anchor missing"
+              source = source.replace(anchor, anchor + "    defaultConfig {\n" + runner + "\n    }\n", 1)
+          deps = [
+              '    androidTestImplementation("androidx.test:runner:1.6.2")',
+              '    androidTestImplementation("androidx.test.ext:junit:1.2.1")',
+              '    androidTestImplementation("androidx.room:room-testing:2.6.1")',
+          ]
+          missing = [line for line in deps if line not in source]
+          if missing:
+              anchor = '    testImplementation("junit:junit:4.13.2")'
+              assert source.count(anchor) == 1, "JUnit dependency anchor missing"
+              source = source.replace(anchor, anchor + "\n" + "\n".join(missing), 1)
+          path.write_text(source)
+          PY
+          chmod +x "$PROJECT/gradlew" "$PROJECT/run"
+          find "$PROJECT/buildScript" "$PROJECT/libcore" -type f -name '*.sh' -exec chmod +x {} +
+          echo "baseline_dir=$BASELINE" >> "$GITHUB_ENV"
+
+      - name: Run existing DEV-A1 and new migration tests
+        working-directory: ${{ env.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s app/versions/6.00.50/dev-a1-tests -v
+          python3 -m unittest discover -s dev-a2-tests -v
+
+      - name: Prepare native build and Android SDK
+        working-directory: ${{ env.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105'
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          printf 'ndk.dir=%s\n' "$ANDROID_HOME/ndk/25.0.8775105" >> local.properties
+
+      - name: Restore LibCore AAR cache
+        id: libcore-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.project_dir }}/app/libs/libcore.aar
+          key: starjump-libcore-${{ runner.os }}-go1.25.5-dev-a1-40f91b3731832441
+
+      - name: Build LibCore AAR
+        if: steps.libcore-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ env.project_dir }}
+        env:
+          BUILD_PLUGIN: none
+        run: ./run lib core
+
+      - name: Keep remote GeoIP/GeoSite assets out of this offline validation
+        working-directory: ${{ env.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "GeoIP/GeoSite release downloads are intentionally skipped; this run validates Kotlin/Room code only."
+
+      - name: Generate a complete Room schema before Roomigrant processing
+        working-directory: ${{ env.project_dir }}
+        env:
+          BUILD_PLUGIN: none
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_FILE="app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt"
+          BACKUP="$(mktemp)"
+          cp "$DB_FILE" "$BACKUP"
+          restore_db_file() {
+            cp "$BACKUP" "$DB_FILE"
+            rm -f "$BACKUP"
+          }
+          trap restore_db_file EXIT
+          # Room and Roomigrant share the exported-schema directory. Generate the
+          # version-11 Room schema in an isolated Room-only KSP pass first, so
+          # Roomigrant never reads a partially written schema from the same KSP round.
+          python3 - "$DB_FILE" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          import_line = "import dev.matrix.roomigrant.GenerateRoomMigrations\n"
+          annotation_line = "@GenerateRoomMigrations\n"
+          assert source.count(import_line) == 1, "Roomigrant import not found exactly once"
+          assert source.count(annotation_line) == 1, "Roomigrant annotation not found exactly once"
+          path.write_text(source.replace(import_line, "", 1).replace(annotation_line, "", 1))
+          PY
+          ./gradlew --no-daemon app:kspOssReleaseKotlin
+          python3 - <<'PY'
+          import json, pathlib
+          schema = pathlib.Path("app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json")
+          data = json.loads(schema.read_text())
+          assert data["database"]["version"] == 11, "Room schema version is not 11"
+          print(f"Validated complete Room schema: {schema} ({schema.stat().st_size} bytes)")
+          PY
+          restore_db_file
+          trap - EXIT
+
+      - name: Run Kotlin unit tests and compile-only release sources
+        working-directory: ${{ env.project_dir }}
+        env:
+          BUILD_PLUGIN: none
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon app:testOssDebugUnitTest app:compileOssReleaseKotlin app:processOssReleaseMainManifest
+          RELEASE_MANIFEST="$(find app/build/intermediates -type f -path '*ossRelease*' -name AndroidManifest.xml -print -quit)"
+          test -n "$RELEASE_MANIFEST"
+          for probe in StarJumpDeviceIdentityProbeService StarJumpDeviceIdentityBgProbeService; do
+            if grep -q "$probe" "$RELEASE_MANIFEST"; then
+              echo "Debug-only DeviceIdentity probe $probe leaked into the OSS release manifest." >&2
+              exit 1
+            fi
+          done
+          echo "Release merged manifest excludes both debug-only DeviceIdentity probe services."
+          test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogPreflightTest.xml
+          test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncCoordinatorTest.xml
+          echo "Verified StarJumpCatalogPreflightTest and StarJumpCatalogSyncCoordinatorTest JUnit reports are present."
+
+      - name: JVM gate summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## DEV-A2 JVM gate"
+            echo "- Compile: `app:compileOssReleaseKotlin`"
+            echo "- Unit tests: `app:testOssDebugUnitTest`"
+            echo "- Room instrumentation: not part of this job (see dev-a2-rebuild-validation.yml)"
+          } >> "$GITHUB_STEP_SUMMARY"
