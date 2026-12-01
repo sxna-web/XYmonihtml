@@ -1,0 +1,5 @@
+build=success
+sign=failure
+sha=4f5352e676f52d1574ec38805bfda34ccfde9b7c
+time=2026-12-01T11:16:48Z
+artifact=starjump-6.00.50-arm64-v8a-signed
