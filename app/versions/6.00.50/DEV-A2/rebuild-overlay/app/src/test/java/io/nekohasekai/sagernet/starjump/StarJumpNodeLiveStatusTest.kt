@@ -28,6 +28,31 @@ class StarJumpNodeLiveStatusTest {
     }
 
     @Test
+    fun onlyOneNodeCarriesAConnectionPhaseButTestingSurvives() {
+        try {
+            StarJumpNodeLiveStatus.markTesting(2L)
+            StarJumpNodeLiveStatus.markConnected(1L)
+            StarJumpNodeLiveStatus.markConnecting(3L)
+            assertEquals(StarJumpNodeLiveStatus.Phase.NONE, StarJumpNodeLiveStatus.phaseOf(1L))
+            assertEquals(StarJumpNodeLiveStatus.Phase.CONNECTING, StarJumpNodeLiveStatus.phaseOf(3L))
+            assertEquals(StarJumpNodeLiveStatus.Phase.TESTING, StarJumpNodeLiveStatus.phaseOf(2L))
+        } finally {
+            StarJumpNodeLiveStatus.clear()
+        }
+    }
+
+    @Test
+    fun aFinishedTestDoesNotEraseTheConnectedPhase() {
+        try {
+            StarJumpNodeLiveStatus.markConnected(5L)
+            StarJumpNodeLiveStatus.markTested(5L)
+            assertEquals(StarJumpNodeLiveStatus.Phase.CONNECTED, StarJumpNodeLiveStatus.phaseOf(5L))
+        } finally {
+            StarJumpNodeLiveStatus.clear()
+        }
+    }
+
+    @Test
     fun invalidIdsAreIgnored() {
         StarJumpNodeLiveStatus.clear()
         StarJumpNodeLiveStatus.markTesting(0L)

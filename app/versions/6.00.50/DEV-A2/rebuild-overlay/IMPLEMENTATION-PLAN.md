@@ -80,7 +80,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发、`:bg`→主进程刷新、分组命名、节点置顶/徽标/自动滚动、H2 版本升级、备份自愈、FREE 领取、空占位组显示规则 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发、`:bg`→主进程刷新、分组命名、节点置顶/徽标/自动滚动（含连接中/已连接/连接失败）、H2 版本升级、备份自愈、FREE 领取、空占位组显示规则 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
@@ -256,3 +256,13 @@ ACK 发送器等冻结。规则全文见 `docs/app/versions/6.00.50/APP_动态�
   其它空本地/历史分组有节点才显示；选中组消失时优先有节点的远端组。
 - `ConfigurationFragment.GroupPagerAdapter.reload()` 使用该规则（overlay 内）。
 - 10 项 JVM 单测；本机桩编译 + JUnit **94 项**。
+
+### 第 770 批（`ai/room-apply`）：连接状态徽标（连接中/已连接/连接失败）（2026-12-01）
+
+- `StarJumpNodeLiveStatus`：连接相位改为“单节点”语义——同一时间只有一个节点处于 连接中/已连接/失败，
+  设置新相位时清除其它节点的连接相位但保留“测速中”；`markTested` 只清测速标记。
+- overlay `SagerConnection.kt`（181 行 DEV-A1 原文 + 钩子）：`stateChanged` 时把
+  `Connecting/Connected/Stopped(msg!=null)` 映射为连接中/已连接/连接失败（正常 Stopped 清除连接相位），
+  并请求分组列表重绘。连接失败此前无事件源，现由该钩子提供。
+- 测试：live status 新增 2 项（单连接相位、测速完成不覆盖连接态）；本机 96 项通过。
+- 仍未验证：真机上的重绘时机与徽标闪烁；连接失败文案以服务端错误为准（现有 `profileStatus` 显示）。

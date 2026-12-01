@@ -43,12 +43,13 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   cross-process broadcast is only compile-checked, not delivered on a real device.
 - Empty-placeholder group visibility is implemented (`StarJumpGroupVisibility`): hidden once a
   remote group exists, kept when it still holds user-imported nodes.
-- The overlaid UI files (`ConfigurationFragment`, `AutoNodeStartup`, `layout_profile.xml`) shadow
-  their DEV-A1 originals; DEV-A1 changes to those files must be merged into the overlay.
+- The overlaid UI/connection files (`ConfigurationFragment`, `AutoNodeStartup`, `SagerConnection`,
+  `layout_profile.xml`) shadow their DEV-A1 originals; DEV-A1 changes to those files must be merged
+  into the overlay.
 - The node-list UI is now overlaid (`ConfigurationFragment`, `layout_profile.xml`, `AutoNodeStartup`):
   the hand-picked node is pinned and auto-scrolled to, and rows show a colored dot + label for
-  selected / connecting / testing / connected / connected-testing. Connect-failure has no event
-  source yet, so that badge stays unwired.
+  selected / connecting / testing / connected / connected-testing / failed. The connection
+  phases come from an overlaid `SagerConnection` (state changes) and are only in-process.
 - No last-known-good promotion beyond "a refused snapshot writes nothing": the current
   ownership rows are simply left untouched.
 - No new token transport. Worker49 currently reads bearer tokens from repeated

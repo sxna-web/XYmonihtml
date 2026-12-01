@@ -19,20 +19,34 @@ internal object StarJumpNodeLiveStatus {
 
     fun phaseOf(profileId: Long): Phase = phases[profileId] ?: Phase.NONE
 
-    fun markTesting(profileId: Long) = mark(profileId, Phase.TESTING)
-
-    fun markTested(profileId: Long) = mark(profileId, Phase.NONE)
-
-    fun markConnecting(profileId: Long) = mark(profileId, Phase.CONNECTING)
-
-    fun markConnected(profileId: Long) = mark(profileId, Phase.CONNECTED)
-
-    fun markFailed(profileId: Long) = mark(profileId, Phase.FAILED)
-
-    fun clear() = phases.clear()
-
-    private fun mark(profileId: Long, phase: Phase) {
+    fun markTesting(profileId: Long) {
         if (profileId <= 0L) return
+        phases[profileId] = Phase.TESTING
+    }
+
+    /** Clears only a testing mark, so a finished test cannot erase a connection state. */
+    fun markTested(profileId: Long) {
+        if (phases[profileId] == Phase.TESTING) phases.remove(profileId)
+    }
+
+    /**
+     * Sets a connection phase for [profileId] and drops any other node's connection phase: only
+     * one node can be connecting/connected/failed at a time. Testing marks are preserved.
+     */
+    fun setConnectionPhase(profileId: Long, phase: Phase) {
+        if (profileId <= 0L) return
+        phases.keys.removeIf { it != profileId && phases[it] != Phase.TESTING }
         if (phase == Phase.NONE) phases.remove(profileId) else phases[profileId] = phase
     }
+
+    fun markConnecting(profileId: Long) = setConnectionPhase(profileId, Phase.CONNECTING)
+
+    fun markConnected(profileId: Long) = setConnectionPhase(profileId, Phase.CONNECTED)
+
+    fun markFailed(profileId: Long) = setConnectionPhase(profileId, Phase.FAILED)
+
+    /** Normal disconnect: the node stops being "connected" but testing marks are untouched. */
+    fun clearConnectionPhase(profileId: Long) = setConnectionPhase(profileId, Phase.NONE)
+
+    fun clear() = phases.clear()
 }
