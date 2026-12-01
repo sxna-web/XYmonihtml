@@ -238,6 +238,9 @@ interface StarJumpDynamicCatalogDao {
     @Query("UPDATE starjump_pending_tombstones SET status = :status, cleanupOutcomeJson = :outcomeJson, updatedAt = :updatedAt WHERE deviceId = :deviceId AND adminUserId = :adminId AND eventId = :eventId")
     fun markTombstoneStatus(deviceId: String, adminId: String, eventId: String, status: String, outcomeJson: String?, updatedAt: Long): Int
 
+    @Query("SELECT groupId FROM proxy_entities WHERE id = :localProxyId LIMIT 1")
+    fun localProxyGroupId(localProxyId: Long): Long?
+
     @Query("SELECT * FROM starjump_remote_group_map WHERE deviceId = :deviceId AND adminUserId = :adminId AND remoteGroupId = :groupId LIMIT 1")
     fun groupMap(deviceId: String, adminId: String, groupId: String): StarJumpRemoteGroupMapEntity?
 

@@ -152,6 +152,8 @@ internal class FakeTombstoneStore : StarJumpTombstoneStore {
             }
             .map { it.localProxyId }
 
+    override fun proxyGroupId(localProxyId: Long): Long? = proxies[localProxyId]
+
     override fun localGroupFlags(localGroupId: Long) = groupFlags[localGroupId]
 
     override fun countProxiesInGroup(localGroupId: Long) = proxies.count { it.value == localGroupId }

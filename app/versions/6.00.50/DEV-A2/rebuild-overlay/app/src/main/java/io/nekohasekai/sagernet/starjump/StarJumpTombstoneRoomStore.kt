@@ -66,6 +66,8 @@ internal class StarJumpRoomTombstoneStore(
     override fun mappedProxyIds(deviceId: String, adminUserId: String, remoteGroupId: String) =
         dao.nodesForGroup(deviceId, adminUserId, remoteGroupId).map { it.localProxyId }
 
+    override fun proxyGroupId(localProxyId: Long): Long? = dao.localProxyGroupId(localProxyId)
+
     override fun localGroupFlags(localGroupId: Long): StarJumpRemoteGroupFlagsRow? =
         dao.remoteGroupFlagsForIds(listOf(localGroupId)).firstOrNull()
 

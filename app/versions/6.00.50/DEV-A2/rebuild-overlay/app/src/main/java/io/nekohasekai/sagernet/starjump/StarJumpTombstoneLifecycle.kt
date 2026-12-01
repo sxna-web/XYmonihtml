@@ -68,6 +68,9 @@ internal interface StarJumpTombstoneStore {
     ): StarJumpRemoteNodeMapEntity?
 
     fun mappedProxyIds(deviceId: String, adminUserId: String, remoteGroupId: String): List<Long>
+
+    /** Local group a proxy currently belongs to; null when the proxy row is gone. */
+    fun proxyGroupId(localProxyId: Long): Long?
     fun localGroupFlags(localGroupId: Long): StarJumpRemoteGroupFlagsRow?
     fun countProxiesInGroup(localGroupId: Long): Int
     fun deleteProxy(localProxyId: Long): Int
@@ -468,6 +471,18 @@ internal class StarJumpTombstoneCleanup(
         val map = store.nodeMap(
             tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId, remoteNodeId
         ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT
+        val parent = store.groupMap(
+            tombstone.deviceId, tombstone.adminUserId, tombstone.remoteGroupId
+        ) ?: return StarJumpCleanupOutcome.ALREADY_ABSENT
+        val flags = store.localGroupFlags(parent.localGroupId)
+            ?: return StarJumpCleanupOutcome.RETAINED_FOREIGN
+        if (!flags.starJumpRemote || flags.starJumpBuiltIn) {
+            return StarJumpCleanupOutcome.RETAINED_FOREIGN
+        }
+        // A proxy the user moved out of the mapped group is user data now; never delete it.
+        if (store.proxyGroupId(map.localProxyId) != parent.localGroupId) {
+            return StarJumpCleanupOutcome.RETAINED_FOREIGN
+        }
         // Deleting the proxy cascades the node map row; fall back to the map row itself if the
         // local proxy is already gone.
         if (store.deleteProxy(map.localProxyId) == 0) {

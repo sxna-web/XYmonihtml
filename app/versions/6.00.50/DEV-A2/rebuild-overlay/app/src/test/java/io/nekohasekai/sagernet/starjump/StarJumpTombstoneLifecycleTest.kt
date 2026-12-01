@@ -424,6 +424,37 @@ class StarJumpTombstoneLifecycleTest {
     }
 
     @Test
+    fun nodeWhoseProxyWasMovedByTheUserIsRetained() {
+        val store = FakeTombstoneStore()
+        store.addGroupMap(deviceId, admin, "g1", localGroupId = 42L, generation = 7L)
+        store.addNodeMap(deviceId, admin, "g1", "n1", localProxyId = 501L)
+        store.addLocalGroup(42L, starJumpRemote = true)
+        store.proxies[501L] = 99L // user moved the proxy into another group
+        store.rows += pendingRow("ev1", resourceType = "node", nodeId = "n1", deleteAfter = 1_000L)
+
+        val report = StarJumpTombstoneCleanup(store) { 1_000L }.run(deviceId)
+
+        assertEquals(StarJumpCleanupOutcome.RETAINED_FOREIGN, report.cleaned.single().outcome)
+        assertTrue(store.deletedProxies.isEmpty())
+        assertEquals(501L, store.nodeMap(deviceId, admin, "g1", "n1")!!.localProxyId)
+    }
+
+    @Test
+    fun nodeInsideAForeignGroupIsRetained() {
+        val store = FakeTombstoneStore()
+        store.addGroupMap(deviceId, admin, "g1", localGroupId = 42L, generation = 7L)
+        store.addNodeMap(deviceId, admin, "g1", "n1", localProxyId = 501L)
+        store.addLocalGroup(42L, starJumpRemote = false)
+        store.proxies[501L] = 42L
+        store.rows += pendingRow("ev1", resourceType = "node", nodeId = "n1", deleteAfter = 1_000L)
+
+        val report = StarJumpTombstoneCleanup(store) { 1_000L }.run(deviceId)
+
+        assertEquals(StarJumpCleanupOutcome.RETAINED_FOREIGN, report.cleaned.single().outcome)
+        assertTrue(store.deletedProxies.isEmpty())
+    }
+
+    @Test
     fun dueGroupTombstoneDeletesAnExclusivelyMappedGroup() {
         val store = FakeTombstoneStore()
         store.addGroupMap(deviceId, admin, "g1", localGroupId = 42L, generation = 7L)

@@ -2,7 +2,7 @@
 
 > 类型：AI-B（DEV-A2 客户端）批次实施
 > 分支：`ai/room-apply`（父提交 `39e11aa`，写入链路 JVM 门禁 success）
-> 本批提交：`d4b76fe`（H2）、`168a9e1`（H3）、`548da27`（所有权标记修复）
+> 本批提交：`d4b76fe`（H2）、`168a9e1`（H3）、`548da27`（所有权标记修复）、`<TBD>`（节点清理归属守卫）
 > 时间：Asia/Shanghai 2026-12-01 20:01–20:2x
 > 授权：用户直接指示「在分支 ai/room-apply 上实现 DEV-A2 的 H2 ACK 持久化，然后是 H3 24 小时清理」；只推自己分支，`main` 由守门角色合并
 
@@ -64,7 +64,7 @@
     （`ALREADY_ABSENT` / `DELETED` / `RETAINED_NEWER` / `RETAINED_FOREIGN`）。
 - `app/.../starjump/StarJumpTombstoneRoomStore.kt`：Room 适配；删除顺序与 FK 级联对齐（先删映射代理，
   独占分组最后删；分组内仍有用户代理时保留分组、取消远端标记并单独删映射行）。
-- 测试：`FakeTombstoneStore.kt`（模拟 FK 级联）、`StarJumpTombstoneLifecycleTest.kt`（22 项）。
+- 测试：`FakeTombstoneStore.kt`（模拟 FK 级联）、`StarJumpTombstoneLifecycleTest.kt`（25 项）。
 
 修改：
 
@@ -85,7 +85,7 @@
 | 项 | 环境 | 结果 |
 |---|---|---|
 | 本机编译检查（seam 桩） | Ubuntu 24.04 proot / OpenJDK 21.0.13 / kotlinc-embeddable 2.0.21 | 真实新文件 + 桩依赖编译 **COMPILE OK** |
-| JUnit4（seam 桩） | 同上 + JUnit 4.13.2 | `StarJumpTombstoneLifecycleTest` + `StarJumpCatalogCommitTest` + `StarJumpCatalogApplierTest`：**OK (40 tests)** |
+| JUnit4（seam 桩） | 同上 + JUnit 4.13.2 | `StarJumpTombstoneLifecycleTest` + `StarJumpCatalogCommitTest` + `StarJumpCatalogApplierTest`：**OK (42 tests：25 tombstone + 11 H2 + 6 applier)** |
 | CI `DEV-A2 JVM Gate` | GitHub Actions，真实 KSP/Room + `testOssDebugUnitTest` + release Kotlin 编译 | `d4b76fe`：`ci-status-jvm` → `jvm_tests=success`；`168a9e1`：见下方「20:2x 复核」 |
 
 本机桩编译/桩单测的边界（必须如实）：桩替代了 Room/DAO/实体/Android 依赖，只验证纯逻辑与 API 形状；
@@ -108,8 +108,10 @@
    理由：删掉服务端本次仍返回的分组/节点会破坏同步语义；墓碑只作为清理证据。同代矛盾由防御性逻辑偏向保留可见资源。
 5. **重新出现后又消失 → 重开同一 event**（不新增事件），已带 `resultHash` 的行拒绝重开并 fail closed，
    避免覆盖已发出的 H3 证据；`resultHash` 本批始终为 NULL（canonicalization 未冻结）。
-6. **清理只删映射表拥有的行**：映射节点删其映射代理；分组仅当本地行 `starJumpRemote=true && starJumpBuiltIn=false`
-   且删除映射代理后组内无代理时删除整组；否则保留分组、取消远端标记、单独删映射行。用户自建代理与历史本地数据不被清理。
+6. **清理只删映射表拥有的行**：映射节点删其映射代理（先确认代理仍属于该映射分组的本地组、且该组
+   `starJumpRemote=true && starJumpBuiltIn=false`，否则 `RETAINED_FOREIGN` 不删）；分组仅当本地行
+   `starJumpRemote=true && starJumpBuiltIn=false` 且删除映射代理后组内无代理时删除整组；否则保留分组、
+   取消远端标记、单独删映射行。用户自建代理、被用户移动过的代理与历史本地数据不被清理。
 7. **不改 Room 版本**：只加 DAO 查询，不新增列/表，避免额外 v12 迁移与真机风险。
 8. **不接调度**：`StarJumpCatalogSyncCoordinator` 仍停在 prepare；WorkManager 触发、LKG 提升、ACK 发送保持未实施。
 
