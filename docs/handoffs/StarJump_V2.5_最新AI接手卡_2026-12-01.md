@@ -1,5 +1,16 @@
 
 
+## 第785批最新状态：DeviceIdentity多进程测试入口静态审查
+
+- Run179的Room instrumentation 3/3通过、JVM 106/106通过；候选源码/PATCH已生成并校验（见第784批记录）。
+- DeviceIdentity源文件使用noBackupFilesDir + AtomicFile + fd.sync + OS FileChannel lock + @Synchronized；已存在无效ID fail-closed；legacy SharedPreferences仅迁移候选/镜像。
+- 当前直接调用getOrCreate的生产调用点仅ActivationActivity.deviceId()（主进程）。虽然SagerNet WorkManager默认进程是:bg且Manifest已有多个:bg组件，但尚无实际:bg业务调用点证明身份共享。
+- 下一步先验证debug-only测试探针与Manifest merge/UID/进程边界，再做真实主/bg并发、进程重启、损坏文件fail-closed测试。不得将同进程测试冒充跨进程；不得向Release Manifest加入测试组件。
+- 第785批报告：`docs/audits/StarJump_APP_DEV-A2第785批DeviceIdentity多进程测试入口静态审查_2026-12-01.md`，commit `d197b9c90de8627d80c3c8d43984c790dcd186ac`。
+- 第785批会话：`docs/handoffs/sessions/2026-12-01-785-device-identity-multiprocess-test-review.md`，commit `6b6be971d43c8e1908b9d6cc1700d8afd2f69cb1`。
+- Room业务apply/H2 ACK/H3 cleanup仍未实现；Backup restore策略A/B待用户决定；H1未冻结；真实D1/Worker/API生产/部署/真机E2E未验证。
+
+
 ## 第784批最新状态：Run #179 Room instrumentation 3/3通过，候选包生成
 
 - 候选分支：`feature/starjump-app-dev-a2-rebuild`；HEAD `eb51976f63d4076a97d39419f9dda1aa7f38572a`。
