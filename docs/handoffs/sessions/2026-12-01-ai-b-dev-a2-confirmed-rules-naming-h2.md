@@ -63,7 +63,10 @@
 
 ## 5. CI 结果
 
-- `ci-status-jvm` 对最终代码提交的结论见提交后补记（以 `status/dev-a2-jvm-latest.txt` 为准）。
+- `ci-status-jvm` / `status/dev-a2-jvm-latest.txt`：**`6ae1434` → `jvm_tests=success`**（`2026-12-01T14:47:07Z`）。
+  真实 KSP/Room 编译 + `testOssDebugUnitTest` + release Kotlin 编译通过。
+- 本机桩编译 + JUnit4：**OK (74 tests)**。
+- 仍不是 Room instrumentation、真机或生产验证。
 
 ## 6. 回滚
 
