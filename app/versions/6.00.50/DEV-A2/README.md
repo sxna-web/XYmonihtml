@@ -222,3 +222,14 @@
 - Run184模拟器故障与Run185成功分别归档，不能把Run184视为Room断言失败。
 - 报告：`docs/audits/StarJump_APP_DEV-A2第789批隔离存储接口与Run185验证结果_2026-12-01.md`；会话：`docs/handoffs/sessions/2026-12-01-789-device-identity-isolated-storage-run185.md`。
 - 下一步：实现debug-only双进程探针和Instrumentation；同时规划源码/迁移静态检查、JVM与模拟器测试的并行Job拆分和最终汇总门禁。
+
+
+## 第790批｜DeviceIdentity隔离Instrumentation与Run186成功（2026-12-01）
+
+- Run #186 / 46573648779 / Job 142393741859：SUCCESS；候选head `b9c98fa051e1d66ff32360444d22710917ddfd2d`。
+- 新增三项隔离Instrumentation：跨调用持久化、legacy迁移、无效存储值fail-closed；使用唯一UUID临时目录与独立Preferences，不触碰真实身份文件。
+- Kotlin单测、Release Kotlin编译、API30模拟器Android instrumentation、候选Source ZIP/PATCH构建和校验通过。Room instrumentation首次尝试成功，备用重试跳过。
+- 报告Artifact 15452438524；候选Artifact 15452373790。两者均不是APK；外层摘要与链接见第790批审计报告。
+- 真实主/:bg并发、UID/PID差异、后台进程真实重启和含双探针时Release隔离仍待验证。
+- 报告：docs/audits/StarJump_APP_DEV-A2第790批DeviceIdentity隔离Instrumentation与Run186验证_2026-12-01.md；会话：docs/handoffs/sessions/2026-12-01-790-device-identity-isolated-instrumentation-run186.md。
+- 第791批实施debug-only双进程Messenger探针与真实kill/restart测试，并拆分静态/JVM/单模拟器Jobs并行执行，最终候选打包必须依赖全部门禁。
