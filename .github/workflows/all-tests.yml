@@ -1,0 +1,43 @@
+name: All tests gate
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+      - 'ai-review/**'
+      - 'ci/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-tests:
+    name: Full Node test suite (ratchet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run every *.test.mjs and enforce the ratchet
+        run: python3 ci/test_gate.py
+
+      - name: Upload junit report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-report
+          path: |
+            **/junit.xml
+          if-no-files-found: ignore
+          retention-days: 3

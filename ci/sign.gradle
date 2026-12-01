@@ -1,0 +1,46 @@
+// Gradle init script: inject release signing without touching the version-locked source ZIP.
+// Used by .github/workflows/starjump-app-650-build.yml.
+//
+// Required environment variables (from the SIGNING_BUNDLE secret, extracted by CI):
+//   SIGNING_STORE_FILE      absolute path to the PKCS12 keystore
+//   SIGNING_STORE_PASSWORD  keystore password
+//   SIGNING_KEY_ALIAS       key alias
+//   SIGNING_KEY_PASSWORD    key password
+//
+// If any variable is missing the script does nothing, so unsigned builds keep working
+// (and the workflow refuses to export an APK in that case).
+
+def storeFile = System.getenv('SIGNING_STORE_FILE')
+def storePassword = System.getenv('SIGNING_STORE_PASSWORD')
+def keyAlias = System.getenv('SIGNING_KEY_ALIAS')
+def keyPassword = System.getenv('SIGNING_KEY_PASSWORD')
+
+if (!storeFile || !storePassword || !keyAlias || !keyPassword) {
+    logger.lifecycle('sign.gradle: signing env vars absent, skipping signing configuration')
+    return
+}
+
+if (!new File(storeFile).isFile()) {
+    throw new GradleException("sign.gradle: keystore not found: ${storeFile}")
+}
+
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        project.afterEvaluate {
+            def android = project.extensions.getByName('android')
+
+            def signing = android.signingConfigs.create('starjumpRelease')
+            signing.storeFile = new File(storeFile)
+            signing.storePassword = storePassword
+            signing.keyAlias = keyAlias
+            signing.keyPassword = keyPassword
+            signing.storeType = 'PKCS12'
+            signing.v1SigningEnabled = true
+            signing.v2SigningEnabled = true
+
+            def release = android.buildTypes.getByName('release')
+            release.signingConfig = signing
+            logger.lifecycle("sign.gradle: release build type now signed with alias '${keyAlias}'")
+        }
+    }
+}
