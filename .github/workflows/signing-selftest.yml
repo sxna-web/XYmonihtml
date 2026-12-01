@@ -1,0 +1,45 @@
+name: Signing secret self-test
+
+# Fast, self-contained check (about 40 s): does the SIGNING_BUNDLE secret decode and
+# open as a PKCS12 keystore? Kept separate so a broken secret does not look like a
+# broken APK build.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/signing-selftest.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check-secret:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+    steps:
+      - name: Decode and inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_BUNDLE:-}" ]; then
+            echo "::error::SIGNING_BUNDLE is empty or not configured for this repository."
+            exit 1
+          fi
+          echo "secret length: ${#SIGNING_BUNDLE}"
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$SIGNING_BUNDLE" | base64 -d > "$RUNNER_TEMP/bundle.tar.gz"
+          echo "decoded bytes: $(stat -c%s "$RUNNER_TEMP/bundle.tar.gz")"
+          tar -tzf "$RUNNER_TEMP/bundle.tar.gz"
+          tar -xzf "$RUNNER_TEMP/bundle.tar.gz" -C "$RUNNER_TEMP/signing"
+          set -a; . "$RUNNER_TEMP/signing/signing/meta.env"; set +a
+          echo "::add-mask::$STORE_PASSWORD"
+          ls -l "$RUNNER_TEMP/signing/signing"
+          openssl pkcs12 -in "$RUNNER_TEMP/signing/signing/starjump-release.p12" \
+            -passin "pass:$STORE_PASSWORD" -noout -info > /dev/null
+          echo "PKCS12 opens with the decrypted password: OK"
+          openssl pkcs12 -in "$RUNNER_TEMP/signing/signing/starjump-release.p12" \
+            -passin "pass:$STORE_PASSWORD" -nokeys -clcerts 2>/dev/null \
+            | openssl x509 -noout -subject -fingerprint -sha256
