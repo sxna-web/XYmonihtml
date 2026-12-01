@@ -18,6 +18,9 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - H3 24h tombstone lifecycle: server tombstones keep their deadline, mappings dropped by a
   complete snapshot get a `server_time + 24h` local tombstone, a returning resource
   supersedes the evidence, and cleanup deletes only rows the mapping table still owns.
+- One complete sync run (`StarJumpCatalogSyncRun`) with retry classification, a Room binding,
+  a `:bg` WorkManager worker (15-minute periodic + coalesced immediate), and triggers on card
+  activation and foreground entry.
 - JUnit parser tests, an offline SQLite migration test, and JVM tests for the applier,
   the H2 commit and the tombstone lifecycle.
 
@@ -31,10 +34,12 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
 - No ACK sender and no H3 result hash: cleanup writes a deterministic outcome, but the
   bilateral H1/H2/H3 canonicalization is still unfrozen, so `resultHash` stays NULL and
   nothing consumes the outbox yet.
-- No WorkManager scheduling for the cleanup pass; `StarJumpRoomCatalogApply.cleanupTombstones`
-  must be invoked by the owner of that schedule.
-- The sync coordinator still stops after `prepare`; nothing wires the commit into a
-  startup/periodic trigger yet.
+- No cross-process refresh notification: the `:bg` sync commits, but the main process is not
+  explicitly told to reload (Room multi-instance invalidation only covers observers).
+- No FREE-grant claim route in this overlay, and no empty-placeholder-group UI behaviour;
+  those belong to the remaining DEV-A2 stages.
+- No last-known-good promotion beyond "a refused snapshot writes nothing": the current
+  ownership rows are simply left untouched.
 - No new token transport. Worker49 currently reads bearer tokens from repeated
   URL query parameters; APP and Worker must migrate together. This overlay does
   not silently ship a one-sided transport change.

@@ -80,8 +80,8 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 未实施 |
-| P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发已实现（`73ace15`）；FREE 领取接口、空占位组 UI、后台→主进程刷新通知未实施 |
+| P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
 ## 6. 当前验证证据
@@ -177,3 +177,23 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 - 验证：本机离线 Kotlin 2.0.21 编译 + JUnit4（seam 桩）40 项通过（22 tombstone lifecycle + 11 H2 + 6
   applier）；CI `DEV-A2 JVM Gate` 在 `d4b76fe` 上 `jvm_tests=success`（真实 KSP/Room 编译 + 单测）。
   这不是 Room instrumentation、真机、Worker runtime 或生产验证。
+
+### 第 764 批（`ai/room-apply`）：同步执行与 WorkManager 调度（2026-12-01）
+
+需求依据：`docs/release/星跃管理平台V2.5_完整实施验收与最终上线参考指导书`（9.2 同步顺序、9.3 H1 冻结门槛、
+3.5.4 同步保护与触发点）。
+
+- `StarJumpCatalogSyncRun`：执行一次完整快照 —— commit（apply + H2 回执 + 墓碑登记）→ H3 24h 清理；
+  被拒绝/不完整快照不进入 commit，也不触发清理；清理失败保留已提交结果只重试清理。
+- `StarJumpCatalogSyncPolicy`：稳定错误码 → 处置分级（RETRY / WAIT_FOR_USER / NEXT_CYCLE），
+  未知码一律等下一周期，不做热重试。
+- `StarJumpRoomCatalogSync`：Room 绑定（每阶段独立事务）。
+- `StarJumpCatalogSyncWorker` + `StarJumpCatalogSyncScheduler`：`:bg` 进程唯一周期任务 15 分钟
+  （`ExistingPeriodicWorkPolicy.UPDATE`）+ 唯一即时任务（`KEEP` 合并），沿用现有订阅更新器的
+  `RemoteWorkManager` 模式；网络约束 + 指数退避。
+- 触发点：卡密激活成功后即时同步；`StarJumpGate`（APP 现有启动钩子）安装周期任务并注册节流的
+  前台恢复触发。未修改 StarJump 包以外的 Activity/Application 源码。
+- **不发送 ACK**：H1 profile 未冻结（指导书 9.3），本批只持久化 H2 回执；`StarJumpApi.acknowledge`
+  仍无调用方。
+- 验证：本机离线编译 + JUnit（seam 桩）52 项通过；CI `DEV-A2 JVM Gate` 对 `73ace15` 的结论见会话记录。
+  不是 Room instrumentation、真机、Worker runtime 或生产验证。
