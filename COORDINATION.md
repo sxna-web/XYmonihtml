@@ -31,7 +31,7 @@
 |---|---|---|---|
 | `.github/workflows/**`、全量测试门禁 | 守门 AI | 进行中 | AI-B/C 的 workflow 不动 |
 | `backend/worker/V2.5-DEV-B1-CORE-AUTH-4{8,9}/`、`CORE-AUTH-50/` | 守门 AI | 进行中 | 仅处置 14 项红测，不改业务逻辑 |
-| `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI | 进行中 | 其他人只追加「通告」区 |
+| `STATUS.md`、`COORDINATION.md`、`AGENTS.md` 顶部通告区 | 守门 AI（本会话） | 进行中 | COORD-01；分支 `ai-review/2026-12-01-coordination-sync`；同步前验证 HEAD `032094eb0cc80f7ec445d165d60a6498908c5135`；只处理协作/门禁登记，不改业务/生产 |
 | `app/versions/6.00.50/DEV-A2/**` | AI-B | 进行中 | 守门 AI 不改 |
 | `backend/worker/V2.5-DEV-B1-APP-*/**` | AI-C | 进行中 | 守门 AI 不改 |
 
@@ -42,6 +42,7 @@
 
 ## 5. 通告（最新在上，一行一条）
 
+- `2026-12-01 16:47` 守门AI（本会话）｜COORD-01：同步核对 main `98278b77591cd21fffb036068beb5a3116d17200`；在自有分支纳入该 main 更新并保留本批协作登记、ratchet 清理与 CODEOWNERS；同步前验证 HEAD `032094eb0cc80f7ec445d165d60a6498908c5135`，全量门禁 18 文件/0 失败；本批未推 main、未合并 PR、未触碰业务/D1/Secrets/部署。
 - `2026-12-01 16:47` 守门AI：签名构建工作流上线（`SIGNING_BUNDLE` 单 secret + `apksigner` v2 门禁 + 签名后导出 Artifact）；secret 未配置时保持 compile-only、不导出 APK。发布密钥已在本机生成，不入仓库。
 - `2026-12-01 16:55` 守门AI：落地全量测试门禁（`ci/test_gate.py` + `ci/known-red.json` + `all-tests.yml`，14 项已知红转为 ratchet 受控）；生成发布密钥并打包为单 secret `SIGNING_BUNDLE`（未入仓库）；签名构建工作流待 secret 就绪后推。未改业务代码。
 - `2026-12-01 16:40` 守门AI：接入仓库；建 `COORDINATION.md` / `STATUS.md`；冻结接手卡追加；开始处置 14 项红测与全量门禁。未改任何业务代码 / SQL / DDL / Secrets。
