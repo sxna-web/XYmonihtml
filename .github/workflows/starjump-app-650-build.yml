@@ -156,7 +156,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          exec > >(tee "$RUNNER_TEMP/sign.log") 2>&1
           BT="$ANDROID_HOME/build-tools/35.0.1"
           mkdir -p "$RUNNER_TEMP/out"
           "$BT/apksigner" sign \
@@ -168,54 +167,6 @@ jobs:
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
           "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-arm64-v8a.apk" > /dev/null
           (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
-          set +e
-          {
-            echo "apk_sha256=$SHA"
-            echo "apk_bytes=$SIZE"
-            echo "sha=$GITHUB_SHA"
-            echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } > "$RUNNER_TEMP/apk.txt"
-
-          git fetch --depth=1 origin ci-status-build || true
-          if git rev-parse --verify origin/ci-status-build >/dev/null 2>&1; then
-            git checkout -B ci-status origin/ci-status-build
-          else
-            git checkout --orphan ci-status
-            git rm -r --cached . >/dev/null 2>&1 || true
-          fi
-          mkdir -p status
-          cp "$RUNNER_TEMP/apk.txt" status/apk-latest.txt
-          git add status/apk-latest.txt
-          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
-            commit -m "apk status for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status-build || {
-            git fetch -q origin ci-status-build
-            git rebase origin/ci-status-build || true
-            git push origin HEAD:ci-status-build
-          } || echo "status push skipped (collision)"
-          set -e
-
-      - name: Publish signing failure
-        if: failure()
-        shell: bash
-        run: |
-          set +e
-          {
-            echo "sign failure at $GITHUB_SHA"
-            echo "--- sign.log ---"
-            tail -60 "$RUNNER_TEMP/sign.log" 2>/dev/null
-            echo "--- inputs ---"
-            ls -l "$RUNNER_TEMP/in" "$RUNNER_TEMP/signing/signing" 2>/dev/null
-          } > "$RUNNER_TEMP/sign-failure.txt"
-          cat "$RUNNER_TEMP/sign-failure.txt"
-          git fetch --depth=1 origin ci-status-build || true
-          if git rev-parse --verify origin/ci-status-build >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status-build; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
-          mkdir -p status
-          cp "$RUNNER_TEMP/sign-failure.txt" status/sign-failure.txt
-          git add status/sign-failure.txt
-          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "sign failure for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status-build || { git fetch -q origin ci-status-build; git rebase origin/ci-status-build || true; git push origin HEAD:ci-status-build; } || echo "push skipped"
-
       - name: Upload signed APK
         if: env.SIGNING_BUNDLE != ''
         uses: actions/upload-artifact@v4
@@ -224,43 +175,3 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 14
-
-  report:
-    name: Publish build status
-    needs: [build, sign]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Write status
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            echo "build=${{ needs.build.result }}"
-            echo "sign=${{ needs.sign.result }}"
-            echo "sha=$GITHUB_SHA"
-            echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "artifact=starjump-6.00.50-arm64-v8a-signed"
-          } > "$RUNNER_TEMP/status.txt"
-          cat "$RUNNER_TEMP/status.txt"
-      - name: Push status to ci-status branch
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin ci-status-build || true
-          if git rev-parse --verify origin/ci-status-build >/dev/null 2>&1; then
-            git checkout -B ci-status origin/ci-status-build
-          else
-            git checkout --orphan ci-status
-            git rm -r --cached . >/dev/null 2>&1 || true
-          fi
-          mkdir -p status
-          cp "$RUNNER_TEMP/status.txt" status/build-latest.txt
-          git add status/build-latest.txt
-          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' \
-            commit -m "build status for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status-build
