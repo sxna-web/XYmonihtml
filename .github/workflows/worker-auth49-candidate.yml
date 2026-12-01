@@ -6,6 +6,7 @@ on:
       - main-ai/worker-migrate-fail-closed-20261201
       - main-ai/vip-activation-fail-closed-20261201
       - main-ai/vip-renewal-atomic-20261201
+      - main-ai/vip-card-reveal-audit-20261201
 
 permissions:
   contents: read
