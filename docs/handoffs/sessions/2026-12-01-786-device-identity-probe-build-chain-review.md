@@ -35,3 +35,12 @@
 ## 下一批第一优先任务
 
 修正候选workflow以复制/暂存/打包 `app/src/debug`，加入Release merged Manifest无探针断言；随后实施隔离存储参数、debug-only :bg Messenger Service和Instrumentation测试。
+
+
+## 后续操作补记：workflow门禁修正
+
+- 在本批只读审查后，已修正候选workflow：`.github/workflows/dev-a2-rebuild-validation.yml`。
+- commit：`32d0e5cac13c27eff8dd6175b9fa2b3916eb47d3`；read-back blob：`575699c4841d7f6c8948d2a08b28e709e4a079e0`。
+- 修正内容：可选复制src/debug；如存在则纳入Git暂存和source ZIP路径断言；增加Release merged manifest不得包含DeviceIdentityProbeService的断言。
+- Run #180 / 46562259916，Job 142352421345，head SHA匹配；最近状态IN_PROGRESS，停在Android SDK setup，尚未取得最终结果。
+- 因Run仍运行，尚未提交下一轮debug探针代码，避免同一concurrency group取消当前验证。
