@@ -35,6 +35,15 @@ function mockDb({role="user", actingAs=null, scope="manage", activations=[], act
           return {
             sql,args,
             async first() {
+              if (sql.includes("SELECT MAX(ends_at) AS until")) {
+                if (activationFailure) throw new Error("activation store unavailable");
+                const until = activations.map(x => x.ends_at).filter(Boolean).sort().at(-1) || null;
+                return {
+                  until,
+                  formal_count: activations.filter(x => x.kind === "formal").length,
+                  trial_count: activations.filter(x => x.kind === "trial").length,
+                };
+              }
               if (sql.includes("FROM user_sessions s")) return sessionRow;
               if (sql.includes("SELECT 1 AS ok WHERE datetime(?)")) return {ok:1};
               if (sql.includes("FROM admin_vip_cards WHERE code = ?")) return vipCard;
