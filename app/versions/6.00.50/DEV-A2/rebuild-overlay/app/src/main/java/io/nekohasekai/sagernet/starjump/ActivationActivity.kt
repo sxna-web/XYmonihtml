@@ -147,7 +147,16 @@ class ActivationActivity : AppCompatActivity() {
                 claimFreeGrant(code)
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        // The app theme maps button colours to white, which made every dialog action
+        // invisible on the white dialog. Pin the colours explicitly.
+        dialog.setOnShowListener {
+            val accent = 0xFFE85A8A.toInt()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(accent)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFF666666.toInt())
+        }
+        dialog.show()
     }
 
     /**
