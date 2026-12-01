@@ -210,3 +210,15 @@
 - DeviceIdentity真实跨进程并发、UID/PID、:bg进程重启、设备文件损坏fail-closed仍待Instrumentation；现有6项JVM测试只是纯逻辑测试。
 - 第788批报告与会话见docs/audits/StarJump_APP_DEV-A2第788批Run182模拟器恢复与候选Artifact复核_2026-12-01.md及docs/handoffs/sessions/2026-12-01-788-run182-emulator-recovery-and-artifact-review.md。
 - 第789批继续实施隔离存储参数与debug-only主进程/:bg Messenger探针及真实Instrumentation。Room业务apply/H2 ACK/H3 cleanup未实现；H1仍CANDIDATE / NOT FROZEN；备份恢复A/B待确认。
+
+
+## 第789批｜DeviceIdentity隔离存储接口与Run185验证成功（2026-12-01）
+
+- 候选HEAD：`b098e29e0ebcccdc7c28c50f96ffe1945b069ebb`；Run #185 / 46571675918：SUCCESS。
+- Kotlin单元测试、Release Kotlin编译、Release Manifest检查、Room instrumentation、候选Source ZIP/PATCH构建及校验均通过；Room instrumentation首次尝试成功，备用模拟器重试未触发。
+- Room schema 11 JSON生成并验证；Release merged Manifest不包含DeviceIdentityProbeService名称。但本轮尚无debug探针源码，因此“含探针时Release隔离”尚未实测。
+- 候选Artifact 15451910102（2,347,402 bytes；外层SHA-256 c817dbdd4cda0e5ca10758e49b5f2be53f9e672c700ae90bbe8103f0466fe7aa）；报告Artifact 15451008427（33,578 bytes；外层SHA-256 61b26b0b13ada9956abbab695dc1b8d8fb2f7cb432233f5addf12fb5b14596c1）。均不是APK。
+- DeviceIdentity隔离目录/Preferences参数已通过编译和现有测试，生产默认值未改变；真实跨进程并发、同UID不同PID、:bg真实进程重启及文件损坏fail-closed仍待设备Instrumentation。
+- Run184模拟器故障与Run185成功分别归档，不能把Run184视为Room断言失败。
+- 报告：`docs/audits/StarJump_APP_DEV-A2第789批隔离存储接口与Run185验证结果_2026-12-01.md`；会话：`docs/handoffs/sessions/2026-12-01-789-device-identity-isolated-storage-run185.md`。
+- 下一步：实现debug-only双进程探针和Instrumentation；同时规划源码/迁移静态检查、JVM与模拟器测试的并行Job拆分和最终汇总门禁。
