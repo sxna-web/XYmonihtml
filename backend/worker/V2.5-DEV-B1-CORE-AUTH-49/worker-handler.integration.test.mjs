@@ -135,6 +135,8 @@ test("direct super-admin POST migrate is disabled without executing DDL",async()
   assert.ok(ddlPattern.test("ALTER TABLE sample ADD COLUMN note TEXT"));
   assert.ok(ddlPattern.test("DROP TABLE sample"));
   assert.equal(db.writes.some(x => ddlPattern.test(x.sql) || /INSERT INTO (admin_vip_cards|admin_vip_activations)|UPDATE admin_vip_cards/i.test(x.sql)),false);
+});
+
 test("direct super-admin Worker session creates group without VIP",async()=>{
   const db=mockDb({role:"super_admin"});
   const {res,json}=await call(db);
