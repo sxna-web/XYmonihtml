@@ -120,7 +120,7 @@ class ActivationActivity : AppCompatActivity() {
         val input = EditText(this)
         input.hint = getString(R.string.sj_admin_code_hint)
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.sj_bind_admin)
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
