@@ -158,3 +158,17 @@
 - Run179：46557431684，归档时IN_PROGRESS。等待真实Room用例结果。
 - 本批未生成源码ZIP/PATCH或APK；不涉及真实D1/Worker/部署。
 - 报告与会话见 `docs/audits/StarJump_APP_DEV-A2第783批Run178模拟器设备兼容性故障与ATD重试_2026-12-01.md` 与 `docs/handoffs/sessions/2026-12-01-783-run178-emulator-device-compatibility.md`。
+
+
+## 第784批｜Room Android仪器测试全通过（2026-12-01）
+
+- Run #179 / 46557431684：SUCCESS；候选HEAD `eb51976f63d4076a97d39419f9dda1aa7f38572a`。
+- ATD API30 x86_64真实执行3项Room instrumentation：3/3完成，0失败、0跳过。
+- JVM测试106/106通过；Room Schema/KSP与Release Kotlin compile通过。
+- 测试报告Artifact 15445170625，SHA-256 `2af4aa71ed0faed627a1642e134c990575afb1496761910af850ff8a668fa9e7`。
+- 候选Artifact 15443974538，SHA-256 `9cfe7e903d41fc72e284ab676216b4ab60975369e1803d123607f3a2b3c55508`；内含source ZIP和PATCH，均通过SHA校验。
+- Source ZIP SHA-256 `b997d111d1be020b111bcb1caeb7c707eb7fd9768540015c3aa2eb301b5b846a`；PATCH SHA-256 `09a82dd7c707762e2584081933486fe06233b0f90fa5845a3b2fcfb1283f86c9`。
+- Artifact不含APK，本批未构建APK。
+- DeviceIdentity设备级跨进程/重启/损坏测试待做；Room业务apply/H2 ACK/H3 cleanup未实现；Backup restore策略A/B待用户决定；H1未冻结。
+- 报告：`docs/audits/StarJump_APP_DEV-A2第784批RoomAndroid仪器测试全通过与候选包核验_2026-12-01.md`。
+- 会话：`docs/handoffs/sessions/2026-12-01-784-room-instrumentation-pass.md`。
