@@ -102,10 +102,17 @@ jobs:
           cd "$project_dir"
           BASE_CODE="$(sed -n 's/^VERSION_CODE=//p' nb4a.properties)"
           test -n "$BASE_CODE"
-          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=6.00.50-dev.${BUILD_RUN}/" nb4a.properties
+          # The owner wants a real, increasing app version per build: 6.00.51,
+          # 6.00.52, ... The offset keeps that series starting at 51 for the first
+          # build after the scheme changed (workflow run 6 was the last dev.N build).
+          OFFSET=6
+          PATCH=$((50 + BUILD_RUN - OFFSET))
+          if [ "$PATCH" -lt 51 ]; then PATCH=51; fi
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=6.00.${PATCH}/" nb4a.properties
+          sed -i "s/^PRE_VERSION_NAME=.*/PRE_VERSION_NAME=6.00.$((PATCH - 1))/" nb4a.properties
           sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((BASE_CODE + BUILD_RUN))/" nb4a.properties
           cat nb4a.properties
-          echo "BUILD_VERSION_NAME=6.00.50-dev.${BUILD_RUN}" >> "$GITHUB_ENV"
+          echo "BUILD_VERSION_NAME=6.00.${PATCH}" >> "$GITHUB_ENV"
           echo "BUILD_VERSION_CODE=$(( (BASE_CODE + BUILD_RUN) * 5 ))" >> "$GITHUB_ENV"
 
       - name: Prepare SDK and project
@@ -251,8 +258,8 @@ jobs:
           set -euo pipefail
           TAG="dev-a2-run${{ github.run_number }}"
           gh release create "$TAG" \
-            --title "DEV-A2 run ${{ github.run_number }} (6.00.50-dev.${{ github.run_number }})" \
-            --notes "DEV-A2 candidate build. versionName=6.00.50-dev.${{ github.run_number }}, commit $GITHUB_SHA. Signed with the release key; v2 verified." \
+            --title "DEV-A2 run ${{ github.run_number }} (6.00.5X (run ${{ github.run_number }}))" \
+            --notes "DEV-A2 candidate build. versionName=6.00.5X (run ${{ github.run_number }}), commit $GITHUB_SHA. Signed with the release key; v2 verified." \
             --prerelease \
             "$RUNNER_TEMP"/out/*.apk "$RUNNER_TEMP"/out/SHA256SUMS
           gh release view "$TAG" --json url,assets
