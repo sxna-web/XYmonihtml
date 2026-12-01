@@ -156,6 +156,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/sign.log") 2>&1
           BT="$ANDROID_HOME/build-tools/35.0.1"
           mkdir -p "$RUNNER_TEMP/out"
           "$BT/apksigner" sign \
@@ -193,6 +194,27 @@ jobs:
             git push origin HEAD:ci-status
           } || echo "status push skipped (collision)"
           set -e
+
+      - name: Publish signing failure
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          {
+            echo "sign failure at $GITHUB_SHA"
+            echo "--- sign.log ---"
+            tail -60 "$RUNNER_TEMP/sign.log" 2>/dev/null
+            echo "--- inputs ---"
+            ls -l "$RUNNER_TEMP/in" "$RUNNER_TEMP/signing/signing" 2>/dev/null
+          } > "$RUNNER_TEMP/sign-failure.txt"
+          cat "$RUNNER_TEMP/sign-failure.txt"
+          git fetch --depth=1 origin ci-status || true
+          if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
+          mkdir -p status
+          cp "$RUNNER_TEMP/sign-failure.txt" status/sign-failure.txt
+          git add status/sign-failure.txt
+          git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "sign failure for $GITHUB_SHA" || echo "no changes"
+          git push origin HEAD:ci-status || { git fetch -q origin ci-status; git rebase origin/ci-status || true; git push origin HEAD:ci-status; } || echo "push skipped"
 
       - name: Upload signed APK
         if: env.SIGNING_BUNDLE != ''
