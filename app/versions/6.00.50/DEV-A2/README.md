@@ -180,3 +180,14 @@
 - WorkManager默认进程为:bg，Manifest已有多个:bg组件；但当前直接调用getOrCreate的位置仅ActivationActivity（主进程），尚无已验证的:bg调用点。
 - 下一步先评估src/debug-only探针的Manifest merger及目标APK UID/进程边界，再做真实主/bg并发和重启测试；Release Manifest不得加入测试组件。
 - 详见`docs/audits/StarJump_APP_DEV-A2第785批DeviceIdentity多进程测试入口静态审查_2026-12-01.md`。
+
+
+## 第786批｜DeviceIdentity测试探针构建链路审查（2026-12-01）
+
+- 第785批后续审查发现：候选workflow当前只复制src/main、src/test、src/androidTest，未复制src/debug；候选source/PATCH的git add白名单也未包含src/debug。
+- 因此debug-only探针当前不能仅靠新增文件进入实际CI构建。下一步必须先修workflow复制、暂存与归档，再添加debug Manifest/Service。
+- Release merged Manifest尚无“不得包含探针”的自动断言；实施时必须补充。
+- 后续设备测试必须用独立临时存储目录/Preferences，记录主/bg进程PID与目标UID；不得触碰已有真实device identity。
+- 报告：docs/audits/StarJump_APP_DEV-A2第786批DeviceIdentity测试探针构建链路审查与实施门槛_2026-12-01.md。
+- 会话：docs/handoffs/sessions/2026-12-01-786-device-identity-probe-build-chain-review.md。
+- 本批只读审查，未修改代码或workflow，未运行测试、未生成新Artifact/APK。
