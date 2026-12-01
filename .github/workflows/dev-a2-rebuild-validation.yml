@@ -213,6 +213,31 @@ jobs:
           test -s app/build/test-results/testOssDebugUnitTest/TEST-io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncCoordinatorTest.xml
           echo "Verified StarJumpCatalogPreflightTest and StarJumpCatalogSyncCoordinatorTest JUnit reports are present."
 
+      - name: Prepare Room instrumentation launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/run-room-instrumentation.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$RUNNER_TEMP/project"
+          # Wait for Android framework services after emulator boot.
+          ready=0
+          for attempt in $(seq 1 36); do
+            if adb shell cmd package list packages >/dev/null 2>&1 &&
+               adb shell am get-current-user >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            echo "Android framework services are not ready (attempt $attempt/36)."
+            sleep 5
+          done
+          test "$ready" -eq 1
+          echo "Android package and activity services are ready."
+          ./gradlew --no-daemon app:connectedOssDebugAndroidTest
+          SH
+          chmod +x "$RUNNER_TEMP/run-room-instrumentation.sh"
+
       - name: Run Room Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -227,24 +252,9 @@ jobs:
           profile: pixel_2
           disable-animations: false
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
-          script: |
-            set -euo pipefail
-            cd "$RUNNER_TEMP/project"
-            # The emulator action can report boot completion before Android's
-            # package/activity services are ready under slow TCG emulation.
-            ready=0
-            for attempt in $(seq 1 36); do
-              if adb shell cmd package list packages >/dev/null 2>&1 &&
-                 adb shell am get-current-user >/dev/null 2>&1; then
-                ready=1
-                break
-              fi
-              echo "Android framework services are not ready (attempt $attempt/36)."
-              sleep 5
-            done
-            test "$ready" -eq 1
-            echo "Android package and activity services are ready."
-            ./gradlew --no-daemon app:connectedOssDebugAndroidTest
+          # The action runs each script line in a separate shell; delegate to
+          # one executable file so loops and conditionals retain their scope.
+          script: bash "$RUNNER_TEMP/run-room-instrumentation.sh"
 
       - name: Upload Kotlin and Room test reports for diagnosis
         if: always()
