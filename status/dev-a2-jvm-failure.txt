@@ -1,0 +1,84 @@
+failures from 5f05bb707e596b1c42fd87746defb30cd707cd21
+StarJumpCatalogApplierTest > retainedExistingRowsAreNotDeletedOrRewritten FAILED
+> Task :app:testOssDebugUnitTest FAILED
+---- raw tail ----
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt:293:22 'fun onBackPressed(): Unit' is deprecated. This method has been deprecated in favor of using the
+      {@link OnBackPressedDispatcher} via {@link #getOnBackPressedDispatcher()}.
+      The OnBackPressedDispatcher controls how back button events are dispatched
+      to one or more {@link OnBackPressedCallback} objects.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt:338:22 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/ProfileSelectActivity.kt:19:31 'fun <T : Parcelable!> getParcelableExtra(p0: String!): T?' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt:297:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt:300:22 'fun onBackPressed(): Unit' is deprecated. This method has been deprecated in favor of using the
+      {@link OnBackPressedDispatcher} via {@link #getOnBackPressedDispatcher()}.
+      The OnBackPressedDispatcher controls how back button events are dispatched
+      to one or more {@link OnBackPressedCallback} objects.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt:349:22 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt:168:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt:170:60 'fun onBackPressed(): Unit' is deprecated. This method has been deprecated in favor of using the
+      {@link OnBackPressedDispatcher} via {@link #getOnBackPressedDispatcher()}.
+      The OnBackPressedDispatcher controls how back button events are dispatched
+      to one or more {@link OnBackPressedCallback} objects.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt:188:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt:190:60 'fun onBackPressed(): Unit' is deprecated. This method has been deprecated in favor of using the
+      {@link OnBackPressedDispatcher} via {@link #getOnBackPressedDispatcher()}.
+      The OnBackPressedDispatcher controls how back button events are dispatched
+      to one or more {@link OnBackPressedCallback} objects.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt:269:22 This declaration overrides a deprecated member but is not marked as deprecated itself. Please add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt:136:57 Java type mismatch: inferred type is 'kotlin.String?', but 'kotlin.CharSequence' was expected.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt:138:27 Java type mismatch: inferred type is 'kotlin.String?', but 'kotlin.String' was expected.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt:139:29 Java type mismatch: inferred type is 'kotlin.String?', but 'kotlin.String' was expected.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt:140:25 Condition is always 'true'.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt:140:40 Condition is always 'true'.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/DefaultNetworkListener.kt:34:32 This is a delicate API and its use requires care. Make sure you fully read and understand documentation of the declaration that is marked as a delicate API.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/DefaultNetworkListener.kt:34:44 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ObsoleteCoroutinesApi' or '@OptIn(kotlinx.coroutines.ObsoleteCoroutinesApi::class)'
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/DefaultNetworkListener.kt:38:25 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ObsoleteCoroutinesApi' or '@OptIn(kotlinx.coroutines.ObsoleteCoroutinesApi::class)'
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/utils/Subnet.kt:63:67 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'kotlin.String?'.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt:65:75 'fun launchWhenStarted(block: suspend CoroutineScope.() -> Unit): Job' is deprecated. launchWhenStarted is deprecated as it can lead to wasted resources in some cases. Replace with suspending repeatOnLifecycle to run the block whenever the Lifecycle state is at least Lifecycle.State.STARTED.
+w: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt:87:22 'suspend fun <T> LifecycleOwner.whenStarted(block: suspend CoroutineScope.() -> T): T' is deprecated. whenStarted has been deprecated because it runs the block on a pausing dispatcher that suspends, rather than cancels work when the lifecycle state goes below the given state. Use withStarted for non-suspending work that needs to run only once when the Lifecycle changes.
+w: file:///home/runner/work/_temp/project/app/src/main/java/moe/matsuri/nb4a/NativeInterface.kt:74:42 'val connectionInfo: WifiInfo!' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/_temp/project/app/src/main/java/moe/matsuri/nb4a/TempDatabase.kt:20:37 This is a delicate API and its use requires care. Make sure you fully read and understand documentation of the declaration that is marked as a delicate API.
+
+> Task :app:compileOssDebugJavaWithJavac
+Java compiler version 21 has deprecated support for compiling with source/target version 8.
+Try one of the following options:
+    1. [Recommended] Use Java toolchain with a lower language version
+    2. Set a higher source/target version
+    3. Use a lower version of the JDK running the build (if you're not using Java toolchain)
+For more details on how to configure these settings, see https://developer.android.com/build/jdks.
+To suppress this warning, set android.javaCompile.suppressSourceTargetDeprecationWarning=true in gradle.properties.
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+Note: /home/runner/work/_temp/project/app/src/main/java/moe/matsuri/nb4a/SingBoxOptions.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+3 warnings
+
+> Task :app:processOssDebugJavaRes
+> Task :app:bundleOssDebugClassesToRuntimeJar
+> Task :app:bundleOssDebugClassesToCompileJar
+> Task :app:kspOssDebugUnitTestKotlin
+> Task :app:compileOssDebugUnitTestKotlin
+> Task :app:compileOssDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processOssDebugUnitTestJavaRes
+
+> Task :app:testOssDebugUnitTest
+
+StarJumpCatalogApplierTest > retainedExistingRowsAreNotDeletedOrRewritten FAILED
+    java.lang.AssertionError at StarJumpCatalogApplierTest.kt:173
+
+112 tests completed, 1 failed
+
+> Task :app:testOssDebugUnitTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testOssDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/_temp/project/app/build/reports/tests/testOssDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 6s
+52 actionable tasks: 32 executed, 20 up-to-date
