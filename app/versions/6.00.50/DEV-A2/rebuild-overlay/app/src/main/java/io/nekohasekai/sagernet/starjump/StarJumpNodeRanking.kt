@@ -8,6 +8,7 @@ internal enum class StarJumpNodeStatus(val label: String) {
     SELECTED("已选中"),
     CONNECTING("连接中"),
     TESTING("测速中"),
+    CONNECTED("已连接"),
     CONNECTED_TESTING("已连接·测速中"),
     FAILED("连接失败"),
     NONE("")
@@ -31,11 +32,7 @@ internal object StarJumpNodeRanking {
                 .thenBy { it.pingMillis ?: Int.MAX_VALUE }
                 .thenBy { it.id }
         )
-        val selected = byLatency.firstOrNull { it.id == selectedId } ?: return byLatency
-        return ArrayList<StarJumpRankedNode>(byLatency.size).apply {
-            add(selected)
-            byLatency.forEach { if (it.id != selectedId) add(it) }
-        }
+        return StarJumpNodePinning.pinSelected(byLatency, selectedId) { it.id }
     }
 
     fun status(
@@ -49,6 +46,7 @@ internal object StarJumpNodeRanking {
         connecting -> StarJumpNodeStatus.CONNECTING
         connected && testing -> StarJumpNodeStatus.CONNECTED_TESTING
         testing -> StarJumpNodeStatus.TESTING
+        connected -> StarJumpNodeStatus.CONNECTED
         selected -> StarJumpNodeStatus.SELECTED
         else -> StarJumpNodeStatus.NONE
     }

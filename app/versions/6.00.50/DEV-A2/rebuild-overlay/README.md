@@ -41,10 +41,13 @@ GitHub Actions workflow. It is not the original historical DEV-A2 archive.
   nothing consumes the outbox yet.
 - No Room instrumentation or device evidence for the new sync/cleanup/refresh paths; the
   cross-process broadcast is only compile-checked, not delivered on a real device.
-- No node-list UI (pin/badges/auto-scroll) and no empty-placeholder-group UI behaviour; those
-  belong to the remaining DEV-A2 stages.
-- The node-list UI (pin/badges/auto-scroll) still needs the `ConfigurationFragment` overlay; only
-  the tested ranking/status rules exist today.
+- No empty-placeholder-group UI behaviour; that belongs to the remaining DEV-A2 stages.
+- The overlaid UI files (`ConfigurationFragment`, `AutoNodeStartup`, `layout_profile.xml`) shadow
+  their DEV-A1 originals; DEV-A1 changes to those files must be merged into the overlay.
+- The node-list UI is now overlaid (`ConfigurationFragment`, `layout_profile.xml`, `AutoNodeStartup`):
+  the hand-picked node is pinned and auto-scrolled to, and rows show a colored dot + label for
+  selected / connecting / testing / connected / connected-testing. Connect-failure has no event
+  source yet, so that badge stays unwired.
 - No last-known-good promotion beyond "a refused snapshot writes nothing": the current
   ownership rows are simply left untouched.
 - No new token transport. Worker49 currently reads bearer tokens from repeated

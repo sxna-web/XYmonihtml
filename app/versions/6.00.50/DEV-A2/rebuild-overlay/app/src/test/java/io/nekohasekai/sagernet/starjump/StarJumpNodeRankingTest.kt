@@ -76,6 +76,10 @@ class StarJumpNodeRankingTest {
             StarJumpNodeRanking.status(selected = true, testing = true)
         )
         assertEquals(
+            StarJumpNodeStatus.CONNECTED,
+            StarJumpNodeRanking.status(selected = true, connected = true)
+        )
+        assertEquals(
             StarJumpNodeStatus.SELECTED,
             StarJumpNodeRanking.status(selected = true)
         )
@@ -90,6 +94,7 @@ class StarJumpNodeRankingTest {
         assertEquals("已选中", StarJumpNodeStatus.SELECTED.label)
         assertEquals("连接中", StarJumpNodeStatus.CONNECTING.label)
         assertEquals("测速中", StarJumpNodeStatus.TESTING.label)
+        assertEquals("已连接", StarJumpNodeStatus.CONNECTED.label)
         assertEquals("已连接·测速中", StarJumpNodeStatus.CONNECTED_TESTING.label)
         assertEquals("连接失败", StarJumpNodeStatus.FAILED.label)
         assertEquals("", StarJumpNodeStatus.NONE.label)

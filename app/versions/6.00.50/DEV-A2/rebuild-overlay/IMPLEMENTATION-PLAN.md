@@ -80,7 +80,7 @@ APP 基线：6.00.50 DEV；实际构建输入为恢复后的 DEV-A1 源码 Artif
 | P2 | H1/H2/H3 双端冻结与固定向量 | 阻塞/待协议证据；不猜测 |
 | P3 | 原子快照/LKG/代次单调/提交后 H2 | 部分完成：apply+映射+H2 receipt 同事务，JVM 单测通过（`d4b76fe`，CI `jvm_tests=success`）；LKG 调度与 H2 网络发送未实施 |
 | P4 | 24h tombstone/H3持久化/WorkManager/逐事件 ACK | 部分完成：墓碑登记（服务端+快照差异）、24h 到期清理、outcome 持久化（`168a9e1`）；H3 hash/ACK 发送、WorkManager 调度未实施 |
-| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发（`73ace15`）、`:bg`→主进程刷新（`44c43fe`）、分组命名、节点排序/状态纯规则、H2 版本升级、备份自愈、FREE 领取；节点列表 UI、空占位组 UI 未实施 |
+| P5 | FREE/CARD/expiry/手动节点保护与触发点 | 部分完成：同步执行/重试分级/WorkManager 周期与前台触发、`:bg`→主进程刷新、分组命名、节点置顶/徽标/自动滚动、H2 版本升级、备份自愈、FREE 领取；空占位组 UI 未实施 |
 | P6 | 完整 Gradle、Room instrumentation、设备/进程恢复测试 | 未完成（JVM 门禁只覆盖编译 + 单测） |
 | P7 | 新 DEV-A2 ZIP/PATCH 生成、apply round-trip、SHA 和 clean archive | 已完成（Run 46422188244 SUCCESS；Artifact 15378628805 已下载复验） |
 
@@ -235,3 +235,17 @@ ACK 发送器等冻结。规则全文见 `docs/app/versions/6.00.50/APP_动态�
   `admin_user_id/admin_name/already_granted`，错误码透传（`ADMIN_SHARE_CODE_NOT_FOUND`、`FREE_GROUP_DISABLED` 等）。
 - `ActivationActivity`：管理员弹窗新增「领取免费分组」，成功后 `ensurePeriodic` + `requestImmediate`。
 - 验证：本机桩编译 + JUnit **78 项**；CI 见会话记录。未做真机与真实 Worker 联调。
+
+### 第 768 批（`ai/room-apply`）：节点列表置顶/状态徽标/自动滚动（2026-12-01）
+
+用户拍板（22:40）：手选节点一直置顶、最低延迟第二、刷新自动滚到置顶项、彩色圆点+文字状态标识。
+
+- 纯逻辑：`StarJumpNodePinning`（置顶，其余顺序不变）、`StarJumpNodeRanking`（延迟序 + 状态优先级
+  `失败>连接中>已连接·测速中>测速中>已连接>已选中`，新增 `已连接`）、`StarJumpNodeLiveStatus`
+  （主进程内的逐节点 测速中/连接中/已连接 注册表，重启即清空）。
+- UI overlay：`layout_profile.xml` 增加 `starjump_badge`（彩色圆点+文字）；`ConfigurationFragment`
+  的 `reloadProfiles()` 置顶手选节点并滚到该行，`ConfigurationHolder.bind()` 按
+  `StarJumpNodeRanking.status(...)` 渲染徽标；点选节点时标记“连接中”，连接后由流量更新触发重绑显示“已连接”。
+- `AutoNodeStartup`：测试前后发布/清除“测速中”并持久化一次以触发行重绑；批结束时清空注册表。
+- 边界：手动测速有测试对话框遮挡，不额外发布状态；连接失败徽标暂无连接失败事件源（保留 Phase.FAILED）；
+  未做真机视觉验收。
