@@ -31,7 +31,9 @@ internal object StarJumpDeviceIdentity {
         preferencesName: String = PREFS_NAME
     ): String {
         val appContext = context.applicationContext
-        // Optional overrides are used only by isolated instrumentation probes.\n        // Production callers retain the original noBackupFilesDir and preference key.\n        val directory = storageDirectory ?: appContext.noBackupFilesDir
+        // Optional overrides are used only by isolated instrumentation probes.
+        // Production callers retain the original noBackupFilesDir and preference key.
+        val directory = storageDirectory ?: appContext.noBackupFilesDir
         if (!directory.exists() && !directory.mkdirs() && !directory.exists()) {
             error("DEVICE_IDENTITY_STORE_UNAVAILABLE")
         }
