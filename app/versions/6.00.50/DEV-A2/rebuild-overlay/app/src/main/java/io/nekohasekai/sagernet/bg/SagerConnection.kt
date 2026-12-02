@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -194,6 +195,8 @@ class SagerConnection(
 internal object StarJumpConnectionState {
 
     fun onServiceState(state: BaseService.State, msg: String?) {
+        // Startup capsule: a real service state ends or fails the auto-connect stage.
+        StarJumpStartupStatus.onServiceState(state, msg)
         val profileId = DataStore.currentProfile
         if (profileId <= 0L) return
         when (state) {

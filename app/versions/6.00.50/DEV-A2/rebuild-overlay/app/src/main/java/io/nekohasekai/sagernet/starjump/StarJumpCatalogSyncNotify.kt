@@ -51,6 +51,8 @@ internal object StarJumpCatalogSyncNotify {
         val pending = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != ACTION) return
+                // A committed snapshot ends the capsule's fetch stage before the re-test starts.
+                StarJumpStartupStatus.fetchFinished()
                 val removed = intent.getLongArrayExtra(EXTRA_REMOVED)?.toList().orEmpty()
                 val touched = intent.getLongArrayExtra(EXTRA_TOUCHED)?.toList().orEmpty()
                 refresh(removed, touched)

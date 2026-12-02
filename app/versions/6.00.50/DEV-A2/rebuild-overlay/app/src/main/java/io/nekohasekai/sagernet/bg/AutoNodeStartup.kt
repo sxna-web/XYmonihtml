@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.bg.proto.UrlTest
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,6 +17,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Keeps the local empty-state group available, then tests saved nodes once per app process start. */
 object AutoNodeStartup {
@@ -36,6 +38,9 @@ object AutoNodeStartup {
             return
         }
         try {
+            // The fetch phase (if any) has already been handed to this test run: testing only
+            // ever sees committed nodes, so the capsule can move on to stage 2.
+            StarJumpStartupStatus.fetchFinished()
             withContext(Dispatchers.IO) {
                 // Ensure the local empty-state bucket exists. This is not one of the
                 // retired fixed slots and has no URL, token, admin or card binding.
@@ -69,8 +74,11 @@ object AutoNodeStartup {
                     // An empty group is a normal state (fresh install / just claimed); the big
                     // startup banner for it looked like an error screen (owner report 2026-12-02).
                     Logs.d("startup test skipped: current group has no nodes")
+                    StarJumpStartupStatus.testFinished(0, 0)
                     return@withContext
                 }
+                StarJumpStartupStatus.testStarted(profiles.size)
+                val finishedTests = AtomicInteger(0)
 
                 // Live badge support: a node being tested is visible in the list as 测速中.
                 StarJumpNodeLiveStatus.clear()
@@ -113,6 +121,7 @@ object AutoNodeStartup {
                                 } catch (e: Exception) {
                                     Logs.w("Unable to save automatic node test result", e)
                                 }
+                                StarJumpStartupStatus.testProgress(finishedTests.incrementAndGet())
                             }
                         }
                     }.awaitAll()
@@ -165,6 +174,19 @@ object AutoNodeStartup {
                 GroupManager.userInterface?.onStartupRefreshProgress(
                     "节点测速完成：${usableCount}/${profiles.size} 个可用", true
                 )
+                StarJumpStartupStatus.testFinished(profiles.size, usableCount)
+
+                // Owner rule (2026-12-02): after testing, an unconnected device connects to the
+                // best confirmed usable node by itself - no restart and no manual tap.
+                if (usableCount > 0 && !DataStore.serviceState.started && DataStore.selectedProxy > 0L) {
+                    StarJumpStartupStatus.connectStarted()
+                    try {
+                        SagerNet.startService()
+                    } catch (e: Exception) {
+                        Logs.w("Automatic connect after the startup test failed", e)
+                        StarJumpStartupStatus.connectFailed("自动连接启动失败")
+                    }
+                }
             }
         } finally {
             DataStore.finishRunningTest()
