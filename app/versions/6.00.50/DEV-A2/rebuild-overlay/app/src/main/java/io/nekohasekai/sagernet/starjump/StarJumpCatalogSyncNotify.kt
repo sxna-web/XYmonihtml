@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import io.nekohasekai.sagernet.bg.AutoNodeStartup
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -83,6 +84,11 @@ internal object StarJumpCatalogSyncNotify {
                 // Node-only changes (24h cleanup of a removed node) redraw inside the group.
                 for (groupId in touchedGroupIds) {
                     GroupManager.postReload(groupId)
+                }
+                // Owner rule (2026-12-02): freshly applied nodes must be measured immediately,
+                // not only on the next app start.
+                if (touchedGroupIds.isNotEmpty() || removedGroupIds.isNotEmpty()) {
+                    runCatching { AutoNodeStartup.refreshAndTestSelectedGroup() }
                 }
             }
         }
