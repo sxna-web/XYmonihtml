@@ -19,9 +19,31 @@ internal object StarJumpPurchase {
 
     private const val PREFS = "starjump"
     private const val KEY = "purchase_url"
+    private const val ASSET = "starjump_prefill.properties"
+    private const val APPLIED = "prefill_applied"
 
     /** Public fallback confirmed by the owner: the backend's shared Baidu purchase link. */
     const val PUBLIC_FALLBACK = "https://www.baidu.com/"
+
+    /**
+     * Per-admin builds: the owner can bake `purchase_url=...` into
+     * `assets/starjump_prefill.properties` before building, so an APK shared by one VIP
+     * administrator already shows that administrator's purchase entry - before any binding
+     * or activation. Applied once, never overriding a later user/backend value.
+     */
+    fun applyPrefill(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(APPLIED, false)) return
+        val baked = runCatching {
+            context.assets.open(ASSET).use { input ->
+                java.util.Properties().apply { load(input) }.getProperty("purchase_url")
+            }
+        }.getOrNull()?.trim()
+        prefs.edit().apply {
+            if (!baked.isNullOrBlank()) putString(KEY, baked)
+            putBoolean(APPLIED, true)
+        }.apply()
+    }
 
     fun url(context: Context): String {
         val cached = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

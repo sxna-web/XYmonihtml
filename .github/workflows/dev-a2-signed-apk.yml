@@ -11,6 +11,11 @@ name: DEV-A2 Signed APK
 
 on:
   workflow_dispatch:
+    inputs:
+      purchase_url:
+        description: "Per-admin purchase URL baked into this APK (optional)"
+        required: false
+        default: ""
   push:
     branches:
       - 'ai/**'
@@ -95,6 +100,17 @@ jobs:
             "$PROJECT/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt"
           chmod +x "$PROJECT/gradlew" "$PROJECT/run"
           find "$PROJECT/buildScript" "$PROJECT/libcore" -type f -name '*.sh' -exec chmod +x {} +
+
+      - name: Bake an optional per-admin purchase entry
+        if: ${{ github.event.inputs.purchase_url != '' }}
+        env:
+          PURCHASE_URL: ${{ github.event.inputs.purchase_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$project_dir/app/src/main/assets"
+          printf 'purchase_url=%s\n' "$PURCHASE_URL" > "$project_dir/app/src/main/assets/starjump_prefill.properties"
+          cat "$project_dir/app/src/main/assets/starjump_prefill.properties"
 
       - name: Stamp a distinct build version
         env:
