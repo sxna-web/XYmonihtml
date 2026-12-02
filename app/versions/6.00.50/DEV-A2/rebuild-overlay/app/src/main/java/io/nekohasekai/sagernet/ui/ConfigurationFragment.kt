@@ -47,6 +47,7 @@ import io.nekohasekai.sagernet.starjump.StarJumpGroupVisibility
 import io.nekohasekai.sagernet.starjump.StarJumpNodePinning
 import io.nekohasekai.sagernet.starjump.StarJumpNodeRanking
 import io.nekohasekai.sagernet.starjump.StarJumpNodeSelection
+import io.nekohasekai.sagernet.starjump.isUserSubscription
 import io.nekohasekai.sagernet.starjump.StarJumpNodeStatus
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
@@ -988,7 +989,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                         id = group.id,
                         ungrouped = group.ungrouped,
                         remote = group.isStarJumpManagedGroup(),
-                        proxyCount = SagerDatabase.proxyDao.countByGroup(group.id).toInt()
+                        proxyCount = SagerDatabase.proxyDao.countByGroup(group.id).toInt(),
+                        userSubscription = group.isUserSubscription()
                     )
                 }
                 val visibleIds = StarJumpGroupVisibility.visible(candidates).mapTo(HashSet()) { it.id }
@@ -1061,7 +1063,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         override suspend fun groupAdd(group: ProxyGroup) {
-            if (!group.ungrouped && !group.isStarJumpManagedGroup() &&
+            if (!group.ungrouped && !group.isStarJumpManagedGroup() && !group.isUserSubscription() &&
                 SagerDatabase.proxyDao.countByGroup(group.id) == 0L) return
 
             tabLayout.post {
@@ -1092,6 +1094,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             // Reconcile both directions: show newly populated groups and hide groups that
             // have just become empty, without refreshing for every progress callback.
             val shouldShow = group.ungrouped || group.isStarJumpManagedGroup() ||
+                group.isUserSubscription() ||
                 SagerDatabase.proxyDao.countByGroup(group.id) > 0L
             tabLayout.post {
                 val index = groupList.indexOfFirst { it.id == group.id }
@@ -1108,7 +1111,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             // group. Reconcile the adapter with the current database visibility in either case.
             val group = SagerDatabase.groupDao.getById(groupId)
             val shouldShow = group?.let {
-                it.ungrouped || it.isStarJumpManagedGroup() ||
+                it.ungrouped || it.isStarJumpManagedGroup() || it.isUserSubscription() ||
                     SagerDatabase.proxyDao.countByGroup(groupId) > 0L
             } ?: false
             refreshGroupListIfVisibilityChanged(groupId, shouldShow)

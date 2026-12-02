@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.starjump
 
+import io.nekohasekai.sagernet.GroupType
+import io.nekohasekai.sagernet.database.ProxyGroup
+
 /**
  * Which groups get a tab (confirmed rule, guide 3.5.3):
  *
@@ -17,7 +20,9 @@ internal object StarJumpGroupVisibility {
         val id: Long,
         val ungrouped: Boolean,
         val remote: Boolean,
-        val proxyCount: Int
+        val proxyCount: Int,
+        /** A user-created subscription: a saved configuration even when it has no nodes yet. */
+        val userSubscription: Boolean = false
     )
 
     fun visible(groups: List<Candidate>): List<Candidate> {
@@ -26,6 +31,9 @@ internal object StarJumpGroupVisibility {
         val visible = groups.filter { group ->
             when {
                 group.remote -> true
+                // Owner rule (2026-12-02): a third-party subscription whose first refresh
+                // failed must still be listed so it can be refreshed again later.
+                group.userSubscription -> true
                 group.ungrouped -> !hasRemote || group.proxyCount > 0
                 else -> group.proxyCount > 0
             }
@@ -49,3 +57,12 @@ internal object StarJumpGroupVisibility {
             ?: visible.first()
     }
 }
+
+/**
+ * Owner rule (2026-12-02): a user-created subscription group is a saved configuration, not an
+ * empty group to hide. A failed first refresh must not make it disappear - it has to stay
+ * visible so the user can refresh it again later.
+ */
+internal fun ProxyGroup.isUserSubscription(): Boolean =
+    type == GroupType.SUBSCRIPTION && !isStarJumpManagedGroup() &&
+        !subscription?.link.isNullOrBlank()

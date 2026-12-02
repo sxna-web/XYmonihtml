@@ -10,8 +10,13 @@ import org.junit.Test
  */
 class StarJumpGroupVisibilityTest {
 
-    private fun group(id: Long, ungrouped: Boolean = false, remote: Boolean = false, proxies: Int = 0) =
-        StarJumpGroupVisibility.Candidate(id, ungrouped, remote, proxies)
+    private fun group(
+        id: Long,
+        ungrouped: Boolean = false,
+        remote: Boolean = false,
+        proxies: Int = 0,
+        userSubscription: Boolean = false
+    ) = StarJumpGroupVisibility.Candidate(id, ungrouped, remote, proxies, userSubscription)
 
     @Test
     fun placeholderAloneIsVisible() {
@@ -47,6 +52,25 @@ class StarJumpGroupVisibilityTest {
             group(3, proxies = 1)
         )
         assertEquals(listOf(1L, 3L), StarJumpGroupVisibility.visible(groups).map { it.id })
+    }
+
+    @Test
+    fun failedUserSubscriptionStaysVisibleWithZeroNodes() {
+        val groups = listOf(
+            group(1, ungrouped = true),
+            group(2, proxies = 0, userSubscription = true)
+        )
+        assertEquals(listOf(1L, 2L), StarJumpGroupVisibility.visible(groups).map { it.id })
+    }
+
+    @Test
+    fun userSubscriptionIsPreferredWhenItIsTheCurrentGroup() {
+        val groups = listOf(
+            group(1, ungrouped = true),
+            group(2, remote = true, proxies = 3),
+            group(3, proxies = 0, userSubscription = true)
+        )
+        assertEquals(3L, StarJumpGroupVisibility.preferred(groups, 3L)!!.id)
     }
 
     @Test
