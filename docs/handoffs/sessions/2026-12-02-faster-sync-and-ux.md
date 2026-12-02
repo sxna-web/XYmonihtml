@@ -91,3 +91,12 @@
   最终 JVM Gate commit `38c5253` SUCCESS；Signed APK run 43 = **6.00.87**，
   Artifact `starjump-6.00.50-dev-a2-run43-arm64-v8a-signed`（ID `15608372435`）。
 - 未验证：订阅失败的真实网络原因（需负责人提供失败提示文本）；分组保留与再次刷新的真机表现。
+
+## 追加：主界面刷新按钮修复（6.00.88，commit `8b620f4`）
+
+- 负责人反馈：放大镜右边的刷新图标只弹“组类型不是订阅”，不能用。
+- 修复 `ConfigurationFragment.onMenuItemClick(action_update_subscription)`：
+  当前组是星跃组 → 触发动态目录同步；是用户订阅 → 刷新该组；是本地/手动组 → 刷新全部用户订阅分组；
+  没有任何订阅时提示“当前组不是订阅，也没有可刷新的订阅分组”。
+- CI：JVM Gate（`8b620f4`）SUCCESS；Signed APK run 44 = **6.00.88**（Artifact ID `15609253404`）。
+- 未解决：第三方订阅请求本身的失败原因（需失败提示文本）；购卡入口所需的后台下发接口尚未存在。
