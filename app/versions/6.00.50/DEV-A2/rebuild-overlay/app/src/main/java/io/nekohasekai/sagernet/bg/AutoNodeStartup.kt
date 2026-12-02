@@ -66,9 +66,9 @@ object AutoNodeStartup {
                 }
                 val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
                 if (profiles.isEmpty()) {
-                    GroupManager.userInterface?.onStartupRefreshProgress(
-                        "没有获取到节点，请检查订阅地址或网络", true
-                    )
+                    // An empty group is a normal state (fresh install / just claimed); the big
+                    // startup banner for it looked like an error screen (owner report 2026-12-02).
+                    Logs.d("startup test skipped: current group has no nodes")
                     return@withContext
                 }
 
