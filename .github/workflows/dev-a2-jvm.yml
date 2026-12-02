@@ -206,7 +206,8 @@ jobs:
           assert source.count(annotation_line) == 1, "Roomigrant annotation not found exactly once"
           path.write_text(source.replace(import_line, "", 1).replace(annotation_line, "", 1))
           PY
-          ./gradlew --no-daemon app:kspOssReleaseKotlin
+          set -o pipefail
+          ./gradlew --no-daemon app:kspOssReleaseKotlin 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           python3 - <<'PY'
           import json, pathlib
           schema = pathlib.Path("app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/11.json")
@@ -245,14 +246,25 @@ jobs:
         run: |
           set +e
           mkdir -p status
-          { echo "failures from $GITHUB_SHA"; grep -E "^(e: |FAILED|> Task .*FAILED|.*Test.*FAILED)" "$RUNNER_TEMP/gradle.log" | tail -60; echo "---- raw tail ----"; tail -80 "$RUNNER_TEMP/gradle.log"; } > status/dev-a2-jvm-failure.txt
+          if [ -f "$RUNNER_TEMP/gradle.log" ]; then
+            { echo "failures from $GITHUB_SHA"; grep -E "^(e: |FAILED|> Task .*FAILED|.*Test.*FAILED)" "$RUNNER_TEMP/gradle.log" | tail -60; echo "---- raw tail ----"; tail -120 "$RUNNER_TEMP/gradle.log"; } > status/dev-a2-jvm-failure.txt
+          else
+            { echo "failures from $GITHUB_SHA"; echo "no gradle log was produced by the failing step"; } > status/dev-a2-jvm-failure.txt
+          fi
+          { echo "## JVM failure tail"; echo '```'; tail -40 status/dev-a2-jvm-failure.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           git fetch --depth=1 origin ci-status-jvm || true
           if git rev-parse --verify origin/ci-status-jvm >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status-jvm; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
           cp status/dev-a2-jvm-failure.txt .
           mkdir -p status && mv dev-a2-jvm-failure.txt status/
           git add status/dev-a2-jvm-failure.txt
           git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "jvm failure tail for $GITHUB_SHA" || echo "no changes"
-          git push origin HEAD:ci-status-jvm || { git fetch -q origin ci-status-jvm; git rebase origin/ci-status-jvm || true; git push origin HEAD:ci-status-jvm; } || echo "push skipped"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:ci-status-jvm; then break; fi
+            echo "status push attempt $attempt failed; rebasing"
+            git fetch -q origin ci-status-jvm
+            git rebase --autostash origin/ci-status-jvm || git rebase --abort || true
+            sleep $((attempt * 3))
+          done
 
       - name: JVM gate summary
         if: always()
