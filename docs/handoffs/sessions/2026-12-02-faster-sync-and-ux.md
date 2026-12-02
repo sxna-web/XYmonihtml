@@ -135,3 +135,10 @@
 - CI：JVM Gate SUCCESS；Signed APK run 47 = **6.00.91**（APK Artifact `15619670729`，源码 ZIP Artifact `15619860471`）。
 - 下一步（用户选定公共包方案）：Worker 公开接口按管理员编号返回购卡入口 + 超管公共链接；App 按预置/分享编号拉取，
   一份公共 APK 服务所有管理员。
+
+## 追加：节点行徽标精简（6.00.92，commit `1a0b413`）
+
+- 负责人截图：绿色「已连接 · 67ms · ↑/↓」在窄行里逐字竖排、遮挡卡片。
+- 修复：徽标只显示「● 已连接」等状态（singleLine/ellipsize）；上下行数据保留在卡片底部 traffic 行，
+  已连接节点显示绿色，其它保持次要色。
+- CI：JVM Gate SUCCESS；Signed APK run 48 = **6.00.92**（Artifact `15629930780`，源码 ZIP `15630215439`）。
