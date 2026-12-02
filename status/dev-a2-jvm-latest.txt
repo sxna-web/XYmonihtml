@@ -1,4 +1,4 @@
 jvm_tests=success
-sha=1a0b413651e90665dbfcc24e6cffb7b4186805ea
+sha=7fea48105997c32f5009a82015b1b6718913ebe8
 ref=ai/room-apply
-time=2026-12-02T16:08:38Z
+time=2026-12-02T16:49:46Z
