@@ -174,7 +174,12 @@ class ActivationActivity : AppCompatActivity() {
                 }
                 // Show the result on the page as well: a toast can be missed and is
                 // not readable by accessibility tools.
-                statusText.text = message
+                val shown = if (r.ok && !r.alreadyGranted) {
+                    "$message，正在同步节点…\n约 10 秒后到「分组」页查看；如未出现请下拉刷新或重开 App。"
+                } else {
+                    message
+                }
+                statusText.text = shown
                 toast(message)
                 if (r.ok) {
                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
