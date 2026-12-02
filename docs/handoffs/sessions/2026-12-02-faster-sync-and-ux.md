@@ -111,3 +111,14 @@
   - 新 `StarJumpPurchase`：优先读取 `starjump` 偏好里的 `purchase_url`，否则使用已确认的公共百度链接 `https://www.baidu.com/`。
 - CI：JVM Gate（`1d081dc`）SUCCESS；Signed APK run 45 = **6.00.89**（Artifact ID `15612816895`）。
 - 未完成（下一批）：Worker 侧下发「每个 VIP 管理员的购卡链接 / 超管公共链接」的接口与后台配置打通；App 目前统一用公共百度链接。第三方代理 App 检测提示（次要项）。
+
+## 追加：侧边栏卡片美化 + 按管理员预置购卡入口（6.00.90，commit `44a59c3`）
+
+- 卡片：加高、加宽到侧边栏宽度；「我的卡密」做成按钮行（礼卡图标 + 箭头 + 点击水波纹）；
+  移除设置齿轮（设置仍在侧边栏菜单）；处理状态栏 inset，避免卡片被状态栏遮挡。
+- 按管理员预置：`StarJumpPurchase.applyPrefill()` 在首次启动读取 `assets/starjump_prefill.properties`
+  的 `purchase_url`，写入偏好（只写一次，不覆盖后续后端值）；购卡按钮优先用它。
+- 构建入口：`dev-a2-signed-apk.yml` 新增 `workflow_dispatch.inputs.purchase_url`，手动运行并填入
+  某 VIP 的购卡链接，就产出该管理员专属分享包（用户未绑定也能看到他的购卡入口）。
+- CI：JVM Gate（`44a59c3`）SUCCESS；Signed APK run 46 = **6.00.90**（Artifact ID `15616636720`）。
+- 未完成：单一份公共 APK 按管理员动态显示的方案需要 Worker 公开查询接口（按管理员编号），待做。

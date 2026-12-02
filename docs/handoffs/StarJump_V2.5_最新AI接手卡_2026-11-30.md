@@ -249,3 +249,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - commit `1d081dc`；JVM Gate SUCCESS；Signed APK run 45 = **6.00.89**（Artifact `15612816895`）。
 - 侧边栏顶部卡片（我的卡密/齿轮/购卡）+ 未激活时主页购卡横幅；购卡 URL 先读 `purchase_url` 偏好，缺省用公共百度链接。
 - 下一步：Worker 候选接口下发管理员购卡链接与超管公共链接（用户已授权候选代码，不部署）；App 端点接入。
+
+
+## 2026-12-02｜侧边栏卡片美化 + 按管理员预置购卡入口（6.00.90）
+
+- commit `44a59c3`；JVM Gate SUCCESS；Signed APK run 46 = **6.00.90**（Artifact `15616636720`）。
+- 卡片加高加宽、我的卡密按钮化、去齿轮、状态栏 inset；`assets/starjump_prefill.properties` 支持按管理员预置购卡链接。
+- 构建：Actions 手动运行 DEV-A2 Signed APK，`purchase_url` 填 VIP 链接即可产出专属分享包。
