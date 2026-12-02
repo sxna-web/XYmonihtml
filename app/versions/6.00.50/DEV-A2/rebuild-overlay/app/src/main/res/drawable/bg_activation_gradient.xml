@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Owner request (2026-12-02): the activation page must not use a flat colour.
+     Brand pink fades into a very light pink so white cards keep their contrast. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#FFFFE3EC"
+        android:centerColor="#FFFFF3F7"
+        android:endColor="#FFFFFFFF"
+        android:type="linear" />
+</shape>

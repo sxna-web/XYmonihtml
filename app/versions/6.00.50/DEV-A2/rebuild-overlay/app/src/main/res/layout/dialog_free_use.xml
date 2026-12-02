@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Free-use card body. Kept as a plain white card inside a MaterialAlertDialog so the
+     colours stay readable on the pink gradient page. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingTop="22dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="免费使用"
+        android:textColor="#FF111111"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="绑定管理员编号即可领取免费分组，领取后长期有效。"
+        android:textColor="#FF6B6B6B"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="#FFF8F8F8"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/freeAdmin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#FF333333"
+            android:textSize="14sp"
+            tools:text="管理员编号：XXXX" />
+
+        <TextView
+            android:id="@+id/freeGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="#FF333333"
+            android:textSize="14sp"
+            tools:text="免费分组：星跃免费" />
+
+        <TextView
+            android:id="@+id/freeExpiry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="#FF333333"
+            android:textSize="14sp"
+            tools:text="有效期：长期有效" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/freeHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:textColor="#FF8A8A8A"
+        android:textSize="12sp" />
+
+</LinearLayout>
