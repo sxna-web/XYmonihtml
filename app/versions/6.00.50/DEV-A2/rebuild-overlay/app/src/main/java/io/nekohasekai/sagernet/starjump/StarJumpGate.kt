@@ -46,6 +46,7 @@ object StarJumpGate {
         // Card/tutorial entries in the drawer are actions, not pages. NavigationView used to
         // leave them checked, so a second tap only closed the drawer instead of opening them.
         runCatching { StarJumpPurchase.applyPrefill(activity) }
+        runCatching { StarJumpPurchase.refresh(activity) }
         runCatching { uncheckDrawerActions(activity) }
         // Owner request (2026-12-02): the drawer top is a card area with "my cards", a settings
         // gear and an always-available purchase entry.

@@ -294,6 +294,23 @@ object StarJumpApi {
         }
     }
 
+    /**
+     * Purchase entry for this device's administrator. The Worker resolves the admin from the
+     * entitlement token, so the user never types an admin code. Null means "keep the public
+     * fallback".
+     */
+    fun purchaseUrl(base: String, deviceId: String, tokens: List<String>): String? {
+        if (tokens.isEmpty()) return null
+        return try {
+            val body = credentialsJson(deviceId, tokens)
+            val (status, text) = open("$base/api/app/purchase", "POST", body.toString())
+            if (status != 200) return null
+            JSONObject(text).optJSONObject("data")?.optString("url")?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun version(base: String, current: Int): JSONObject? {
         return try {
             val (status, text) = open("$base/api/app/version?platform=android&current=$current", "GET", null)

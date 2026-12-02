@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 
 /**
  * Purchase entry (owner request 2026-12-02).
@@ -43,6 +47,28 @@ internal object StarJumpPurchase {
             if (!baked.isNullOrBlank()) putString(KEY, baked)
             putBoolean(APPLIED, true)
         }.apply()
+    }
+
+    /**
+     * Resolve the administrator-specific purchase entry from the Worker using the device's own
+     * entitlement token. Best-effort: a missing endpoint, expired token or offline device leaves
+     * the cached/public link untouched. Never asks the user for an admin code.
+     */
+    @OptIn(DelicateCoroutinesApi::class)
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        GlobalScope.launch(Dispatchers.IO) {
+            val tokens = runCatching { StarJumpEntitlementStore.readAll(app) }
+                .getOrNull().orEmpty().map { it.token }
+            if (tokens.isEmpty()) return@launch
+            val deviceId = runCatching { StarJumpDeviceIdentity.getOrCreate(app) }.getOrNull()
+                ?: return@launch
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
+                ?: StarJumpApi.PREFERRED_BASE
+            val resolved = StarJumpApi.purchaseUrl(base, deviceId, tokens) ?: return@launch
+            prefs.edit().putString(KEY, resolved).apply()
+        }
     }
 
     fun url(context: Context): String {
