@@ -1,4 +1,4 @@
 jvm_tests=failure
-sha=316ac0c5a36297de59e8fe88a7183ca4982dcf5b
+sha=8ecce8ffcddbe3839feb2678cb05650c1151ba4a
 ref=ai/room-apply
-time=2026-12-02T12:54:41Z
+time=2026-12-02T12:59:36Z
