@@ -43,7 +43,7 @@ class ActivationActivity : AppCompatActivity() {
 
     private fun deviceId(): String = StarJumpDeviceIdentity.getOrCreate(this)
 
-    private fun base(): String = prefs.getString("api_base", StarJumpApi.DEFAULT_BASE) ?: StarJumpApi.DEFAULT_BASE
+    private fun base(): String = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE) ?: StarJumpApi.PREFERRED_BASE
 
     private fun refreshState() {
         val entitlements = StarJumpEntitlementStore.readAll(this)

@@ -24,7 +24,7 @@ class StarJumpCatalogSyncWorker(
     override suspend fun doWork(): Result {
         val context = applicationContext
         val prefs = context.getSharedPreferences("starjump", Context.MODE_PRIVATE)
-        val base = prefs.getString("api_base", StarJumpApi.DEFAULT_BASE) ?: StarJumpApi.DEFAULT_BASE
+        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE) ?: StarJumpApi.PREFERRED_BASE
         val deviceId = try {
             StarJumpDeviceIdentity.getOrCreate(context)
         } catch (_: Exception) {

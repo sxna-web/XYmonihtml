@@ -19,7 +19,22 @@ object StarJumpApi {
         System.setProperty("java.net.preferIPv6Addresses", "false")
     }
 
+    /** Owned domain; preferred once its Worker custom domain is live. */
+    const val PREFERRED_BASE = "https://api.xingchi.work"
+
+    /** Fallback used while the owned domain is not ready, and a second route if it dies. */
     const val DEFAULT_BASE = "https://starjump-api-staging.synahcoo.workers.dev"
+
+    /** Domain pool: try the owned domain first, then the fallback. */
+    fun candidatesFor(url: String): List<String> {
+        val list = ArrayList<String>(2)
+        list.add(url)
+        when {
+            url.startsWith(PREFERRED_BASE) -> list.add(DEFAULT_BASE + url.removePrefix(PREFERRED_BASE))
+            url.startsWith(DEFAULT_BASE) -> list.add(PREFERRED_BASE + url.removePrefix(DEFAULT_BASE))
+        }
+        return list
+    }
 
     data class RedeemResult(
         val ok: Boolean,
@@ -49,15 +64,17 @@ object StarJumpApi {
         // The platform client occasionally fails the first TLS attempt through the app's own
         // TUN ("connection closed") while the same host works right after; retry a few times.
         var lastError: Exception? = null
-        repeat(3) { attempt ->
-            try {
-                return openOnce(urlStr, method, body)
-            } catch (e: Exception) {
-                lastError = e
-                // Surfaced in the in-app 日志 page (debug level) so a failure can be
-                // diagnosed on the device without guessing.
-                runCatching { Logs.w("starjump api failed ($method $urlStr): $e", e) }
-                if (attempt < 2) Thread.sleep(200L * (attempt + 1))
+        for (url in candidatesFor(urlStr)) {
+            repeat(3) { attempt ->
+                try {
+                    return openOnce(url, method, body)
+                } catch (e: Exception) {
+                    lastError = e
+                    // Surfaced in the in-app 日志 page (debug level) so a failure
+                    // can be diagnosed on the device without guessing.
+                    runCatching { Logs.w("starjump api failed ($method $url): $e", e) }
+                    if (attempt < 2) Thread.sleep(200L * (attempt + 1))
+                }
             }
         }
         throw lastError ?: IllegalStateException("request failed")
