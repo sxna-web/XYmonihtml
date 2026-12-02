@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.group.GroupUpdater
+import io.nekohasekai.sagernet.bg.AutoNodeStartup
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.starjump.isUserSubscription
 import io.nekohasekai.sagernet.widget.ListListener
@@ -350,7 +351,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             updateButton.setOnClickListener {
-                GroupUpdater.startUpdate(proxyGroup, true)
+                runOnDefaultDispatcher {
+                    val updated = GroupUpdater.executeUpdate(proxyGroup, true)
+                    if (updated) {
+                        // Owner rule (2026-12-02): test nodes right after a subscription update.
+                        AutoNodeStartup.refreshAndTestSelectedGroup()
+                    }
+                }
             }
 
             optionsButton.setOnClickListener {

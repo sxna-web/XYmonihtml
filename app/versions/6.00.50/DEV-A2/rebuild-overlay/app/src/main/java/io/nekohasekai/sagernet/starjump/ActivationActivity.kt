@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.starjump
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
@@ -38,6 +39,8 @@ class ActivationActivity : AppCompatActivity() {
         // Owner request (2026-12-02): the admin/free-group entry moved to the top right and is
         // called "免费使用"; it opens a detail card before the claim.
         findViewById<MaterialButton>(R.id.freeUseBtn).setOnClickListener { showFreeUseCard() }
+        // First-launch screen: the purchase entry must be reachable before any binding.
+        findViewById<View>(R.id.purchaseBtn)?.setOnClickListener { StarJumpPurchase.open(this) }
         // Owner request: after a successful activation the user wants to land on the home
         // screen without hunting for the back button.
         findViewById<Button>(R.id.homeBtn).setOnClickListener { goHome() }

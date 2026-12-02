@@ -40,8 +40,8 @@
                 android:paddingBottom="4dp">
 
                 <ImageView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:contentDescription="我的卡密"
                     android:src="@drawable/ic_baseline_card_giftcard_24"
                     android:tint="#FFFFFFFF" />

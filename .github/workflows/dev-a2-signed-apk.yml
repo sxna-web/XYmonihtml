@@ -216,6 +216,23 @@ jobs:
           cp "$APK" "$RUNNER_TEMP/starjump-unsigned.apk"
           sha256sum "$RUNNER_TEMP/starjump-unsigned.apk"
 
+      - name: Package the built source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$project_dir"
+          # Owner request: every build keeps its exact source tree next to the APK.
+          zip -qr "$RUNNER_TEMP/starjump-dev-a2-run${{ github.run_number }}-source.zip" . \
+            -x 'app/build/*' 'build/*' '.gradle/*' '*/build/*'
+          sha256sum "$RUNNER_TEMP/starjump-dev-a2-run${{ github.run_number }}-source.zip"
+
+      - name: Upload built source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: starjump-dev-a2-run${{ github.run_number }}-source
+          path: ${{ runner.temp }}/starjump-dev-a2-run${{ github.run_number }}-source.zip
+          retention-days: 90
+
       - name: Upload unsigned DEV-A2 APK
         uses: actions/upload-artifact@v4
         with:

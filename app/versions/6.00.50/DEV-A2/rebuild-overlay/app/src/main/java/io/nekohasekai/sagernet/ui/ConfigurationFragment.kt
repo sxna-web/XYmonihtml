@@ -43,6 +43,7 @@ import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.bg.AutoNodeStartup
 import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler
 import io.nekohasekai.sagernet.starjump.StarJumpEntitlementStore
 import io.nekohasekai.sagernet.starjump.StarJumpPurchase
@@ -481,7 +482,9 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     group.type == GroupType.SUBSCRIPTION -> {
                         runOnLifecycleDispatcher {
-                            GroupUpdater.startUpdate(group, true)
+                            val updated = GroupUpdater.executeUpdate(group, true)
+                            // Owner rule (2026-12-02): test the refreshed nodes automatically.
+                            if (updated) AutoNodeStartup.refreshAndTestSelectedGroup()
                         }
                     }
 
@@ -497,7 +500,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                             onMainDispatcher {
                                 snackbar("正在刷新 ${subscriptions.size} 个订阅分组…").show()
                             }
-                            subscriptions.forEach { GroupUpdater.startUpdate(it, true) }
+                            subscriptions.forEach { GroupUpdater.executeUpdate(it, true) }
+                            AutoNodeStartup.refreshAndTestSelectedGroup()
                         }
                     }
                 }
