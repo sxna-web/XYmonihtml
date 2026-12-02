@@ -189,3 +189,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - APP 文档同步后的验证 run `46423298498` SUCCESS。
 - APP Artifact ID `15378628805`；source ZIP SHA-256 `96c0e75ef5038cec033fced20eb19d3638519f4a803968f33a1ef3bf59bb41a1`；patch SHA-256 `1b8011324ea4200c075fd7bcf229eb5c5523803aba2a4a8082c575eae773ece6`。
 - 下一首要任务仍是 P2/H1/H2/H3 双端固定向量与完整快照事务/LKG；未冻结摘要算法前不得生成或提交 H1/H2/H3 hash。
+
+
+## 2026-12-02｜DEV-A2 UI 第 3 批：顶部状态胶囊 + 自动连接
+
+- 最新会话记录：`docs/handoffs/sessions/2026-12-02-startup-capsule-and-auto-connect.md`；上一批现状：`docs/handoffs/sessions/2026-12-02-starjump-status-and-next-batch.md`。
+- 代码 commit：`d54f950`，分支 `ai/room-apply`（已推送）。
+- 本批实现负责人需求 19/20/21：胶囊（获取 → 测速 n/m → 自动连接、失败重试）、测速完成后未连接自动连最优节点；未改 MainActivity/layout_main.xml，未碰 Worker/D1。
+- CI：Signed APK Run `46854497542` SUCCESS（run36 = 6.00.80，签名/v2/zipalign 通过）；JVM Gate Run `46854495961` 在 Room KSP 步骤早期失败且失败日志为旧提交，重跑 `46856219681`（commit `ddbbe10`，仅多 workflow 日志改动）SUCCESS。
+- 安装包：Run `46854497542` 的 Artifact `starjump-6.00.50-dev-a2-run36-arm64-v8a-signed`（需登录下载；无公开 prerelease）。
+- 真机、VPN 授权、自动连接后 ↑↓ / 域名回退：未验证。
