@@ -199,3 +199,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - CI：Signed APK Run `46854497542` SUCCESS（run36 = 6.00.80，签名/v2/zipalign 通过）；JVM Gate Run `46854495961` 在 Room KSP 步骤早期失败且失败日志为旧提交，重跑 `46856219681`（commit `ddbbe10`，仅多 workflow 日志改动）SUCCESS。
 - 安装包：Run `46854497542` 的 Artifact `starjump-6.00.50-dev-a2-run36-arm64-v8a-signed`（需登录下载；无公开 prerelease）。
 - 真机、VPN 授权、自动连接后 ↑↓ / 域名回退：未验证。
+
+
+## 2026-12-02｜6.00.80 实测问题修复（6.00.82）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-12-02-refresh-speeds-failover.md`。
+- 代码 commit：`f054453` + `d721620`；分支 `ai/room-apply` 已推送。
+- 修复：同步提交后无条件重绘当前分组并触发测速、DB 变化兜底 watcher、页面 onResume 必刷新；恢复 speedInterval 默认 1000（全新安装为 0 导致 ↑↓ 全 0）；不可用节点自动切换（同地区优先，其次最低延迟）并新增「已连接·不可用」徽标。
+- CI：JVM Gate run 48 SUCCESS；Signed APK run 38 SUCCESS = **6.00.82**，Artifact `starjump-6.00.50-dev-a2-run38-arm64-v8a-signed`（ID `15594244838`）。
+- 另修好 JVM 门禁失败日志一直是旧提交内容的管线问题（新日志写在仓库内被状态分支检出覆盖）。
+- 真机验证仍缺：胶囊/自动测试/自动连接/↑↓ 数值/热切换。
