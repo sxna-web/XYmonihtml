@@ -256,3 +256,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - commit `44a59c3`；JVM Gate SUCCESS；Signed APK run 46 = **6.00.90**（Artifact `15616636720`）。
 - 卡片加高加宽、我的卡密按钮化、去齿轮、状态栏 inset；`assets/starjump_prefill.properties` 支持按管理员预置购卡链接。
 - 构建：Actions 手动运行 DEV-A2 Signed APK，`purchase_url` 填 VIP 链接即可产出专属分享包。
+
+
+## 2026-12-02｜激活页购卡、更新后自动测速、源码 ZIP（6.00.91）
+
+- commit `0870c91`；JVM Gate SUCCESS；Signed APK run 47 = **6.00.91**（APK `15619670729`，源码 ZIP `15619860471`）。
+- 手动单 VIP 分享包：workflow_dispatch 的 `purchase_url` 输入；公共包方案待实现（Worker 公开按编号查询）。
+- 第三方订阅“更新后不拉节点”仍待失败提示文本定位。

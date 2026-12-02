@@ -122,3 +122,16 @@
   某 VIP 的购卡链接，就产出该管理员专属分享包（用户未绑定也能看到他的购卡入口）。
 - CI：JVM Gate（`44a59c3`）SUCCESS；Signed APK run 46 = **6.00.90**（Artifact ID `15616636720`）。
 - 未完成：单一份公共 APK 按管理员动态显示的方案需要 Worker 公开查询接口（按管理员编号），待做。
+
+## 追加：激活页购卡、更新后自动测速、源码 ZIP 留档（6.00.91，commit `0870c91`）
+
+- 激活页新增「购卡 / 续费 ›」入口（首次打开也能购卡）。
+- 侧边栏卡片图标 30dp → 44dp。
+- 订阅更新后自动测速：工具栏刷新（当前订阅/全部订阅）与分组页更新按钮改为
+  `executeUpdate` 完成后调用 `AutoNodeStartup.refreshAndTestSelectedGroup()`。
+- 构建留档：APK 工作流每次构建额外打包源码 ZIP（`starjump-dev-a2-runN-source`，保留 90 天）。
+- 手动为单个 VIP 构建分享包：Actions → DEV-A2 Signed APK → Run workflow → `purchase_url` 填该管理员链接；
+  产物里 `assets/starjump_prefill.properties` 已写入，首次启动生效（不需要绑定）。
+- CI：JVM Gate SUCCESS；Signed APK run 47 = **6.00.91**（APK Artifact `15619670729`，源码 ZIP Artifact `15619860471`）。
+- 下一步（用户选定公共包方案）：Worker 公开接口按管理员编号返回购卡入口 + 超管公共链接；App 按预置/分享编号拉取，
+  一份公共 APK 服务所有管理员。
