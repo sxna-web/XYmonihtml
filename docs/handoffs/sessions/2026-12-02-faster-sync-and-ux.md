@@ -75,3 +75,19 @@
 - 验证：JVM Gate run `46882115918` SUCCESS；Signed APK run `46882115916`（run 40）= **6.00.84**，
   Artifact `starjump-6.00.50-dev-a2-run40-arm64-v8a-signed`（ID `15602689103`）。
 - 真机未验证：渐变背景观感、免费使用卡片、绑定并领取流程。
+
+## 追加：失败的第三方订阅分组保留（6.00.87，commit `38c5253`）
+
+- 负责人反馈：粘贴第三方订阅总是失败；即使失败，订阅分组也要保留，下次能直接刷新。
+- 根因：`StarJumpGroupVisibility` 与 base `GroupFragment` 的可见性规则把“0 节点的非星跃分组”过滤掉，
+  失败的订阅分组因此从主界面标签和侧边栏「分组」页消失，看起来像没有保存。
+- 修复：新增共享扩展 `ProxyGroup.isUserSubscription()`（类型为 SUBSCRIPTION、非星跃托管、订阅链接非空），
+  该类型分组**即使 0 节点也保持可见**：
+  - `StarJumpGroupVisibility.Candidate.userSubscription` + 可见性分支；
+  - `ConfigurationFragment` 的 reload/groupAdd/groupUpdated；
+  - overlay 新增 `ui/GroupFragment.kt`（来自 DEV-A1 基线）并同步该规则。
+- 单测：`StarJumpGroupVisibilityTest` 增加“失败订阅仍可见”“当前分组为该订阅时优先选中”两项。
+- CI：期间两次失败（`GroupFragment` 少一个类结束括号、扩展函数未导入），已修复；
+  最终 JVM Gate commit `38c5253` SUCCESS；Signed APK run 43 = **6.00.87**，
+  Artifact `starjump-6.00.50-dev-a2-run43-arm64-v8a-signed`（ID `15608372435`）。
+- 未验证：订阅失败的真实网络原因（需负责人提供失败提示文本）；分组保留与再次刷新的真机表现。
