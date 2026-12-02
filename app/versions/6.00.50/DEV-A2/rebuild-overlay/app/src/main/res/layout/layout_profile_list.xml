@@ -6,6 +6,28 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
+    <!-- Owner request (2026-12-02): while no card is activated the home page keeps a purchase entry. -->
+    <TextView
+        android:id="@+id/purchaseBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_purchase_banner"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp"
+        android:text="未激活 · 点此购买卡密  ›"
+        android:textColor="#FFB03A63"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
     <!-- Owner-specified status capsule (2026-12-02): fetch -> test -> auto connect. -->
     <io.nekohasekai.sagernet.widget.StarJumpStartupCapsule
         android:id="@+id/startup_capsule"

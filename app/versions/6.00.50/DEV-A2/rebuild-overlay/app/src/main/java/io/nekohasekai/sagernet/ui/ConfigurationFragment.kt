@@ -44,6 +44,8 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
 import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler
+import io.nekohasekai.sagernet.starjump.StarJumpEntitlementStore
+import io.nekohasekai.sagernet.starjump.StarJumpPurchase
 import io.nekohasekai.sagernet.starjump.StarJumpGroupVisibility
 import io.nekohasekai.sagernet.starjump.StarJumpNodePinning
 import io.nekohasekai.sagernet.starjump.StarJumpNodeRanking
@@ -1242,6 +1244,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         lateinit var layoutManager: LinearLayoutManager
         lateinit var configurationListView: RecyclerView
+        lateinit var purchaseBanner: View
 
         val select by lazy {
             try {
@@ -1272,6 +1275,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 runOnDefaultDispatcher {
                     adapter?.reloadProfiles()
                 }
+            }
+            if (::purchaseBanner.isInitialized) {
+                // Owner rule: the home page keeps a purchase entry while no card is activated.
+                purchaseBanner.isVisible = !select &&
+                    StarJumpEntitlementStore.readAll(requireContext()).isEmpty()
             }
             checkOrderMenu()
             configurationListView.requestFocus()
@@ -1328,6 +1336,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (!::proxyGroup.isInitialized) return
 
             configurationListView = view.findViewById(R.id.configuration_list)
+            purchaseBanner = view.findViewById(R.id.purchaseBanner)
+            purchaseBanner.setOnClickListener {
+                if (!select) StarJumpPurchase.open(requireContext())
+            }
             layoutManager = FixedLinearLayoutManager(configurationListView)
             configurationListView.layoutManager = layoutManager
             adapter = ConfigurationAdapter()

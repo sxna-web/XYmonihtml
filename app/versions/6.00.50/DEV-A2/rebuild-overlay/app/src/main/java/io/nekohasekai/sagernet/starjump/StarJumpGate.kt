@@ -3,12 +3,14 @@ package io.nekohasekai.sagernet.starjump
 import android.app.Activity
 import android.content.Intent
 import android.view.View
+import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,6 +45,9 @@ object StarJumpGate {
         // Card/tutorial entries in the drawer are actions, not pages. NavigationView used to
         // leave them checked, so a second tap only closed the drawer instead of opening them.
         runCatching { uncheckDrawerActions(activity) }
+        // Owner request (2026-12-02): the drawer top is a card area with "my cards", a settings
+        // gear and an always-available purchase entry.
+        runCatching { wireDrawerHeader(activity) }
         // Schedule the dynamic-catalog sync (unique periodic work + foreground trigger). This is
         // the app's existing startup hook, so no other Activity/Application source changes.
         StarJumpForegroundCatalogSync.install(activity)
@@ -93,6 +98,28 @@ object StarJumpGate {
                 // Also clear a persisted checked state, otherwise the old state still makes the
                 // first tap a no-op after a restored Activity.
                 isChecked = false
+            }
+        }
+    }
+
+    private fun wireDrawerHeader(activity: Activity) {
+        for (navId in intArrayOf(R.id.nav_view, R.id.nav_view_black)) {
+            val navigation = activity.findViewById<NavigationView>(navId) ?: continue
+            if (navigation.headerCount == 0) continue
+            val header = navigation.getHeaderView(0) ?: continue
+            val drawer = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
+
+            header.findViewById<View>(R.id.navHeaderCard)?.setOnClickListener {
+                drawer?.closeDrawers()
+                activity.startActivity(Intent(activity, ActivationActivity::class.java))
+            }
+            header.findViewById<View>(R.id.navHeaderSettings)?.setOnClickListener {
+                drawer?.closeDrawers()
+                (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_settings)
+            }
+            header.findViewById<View>(R.id.navHeaderPurchase)?.setOnClickListener {
+                drawer?.closeDrawers()
+                StarJumpPurchase.open(activity)
             }
         }
     }
