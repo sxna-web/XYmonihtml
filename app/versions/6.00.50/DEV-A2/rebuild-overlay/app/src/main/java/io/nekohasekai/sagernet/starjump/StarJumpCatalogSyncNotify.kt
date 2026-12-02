@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.bg.AutoNodeStartup
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -69,6 +70,12 @@ internal object StarJumpCatalogSyncNotify {
         }
     }
 
+    /**
+     * Fallback used when the `:bg` broadcast never reaches the main process: reload every group
+     * and run the startup test exactly like the receiver would.
+     */
+    fun refreshNow() = refresh(emptyList(), emptyList())
+
     @OptIn(DelicateCoroutinesApi::class)
     private fun refresh(removedGroupIds: List<Long>, touchedGroupIds: List<Long>) {
         GlobalScope.launch {
@@ -87,11 +94,16 @@ internal object StarJumpCatalogSyncNotify {
                 for (groupId in touchedGroupIds) {
                     GroupManager.postReload(groupId)
                 }
+                // A committed snapshot that only adds or renames nodes produces no cleanup entry,
+                // so relying on `touched` left the visible list stale until the next app start.
+                // Always redraw the group the user is looking at.
+                val currentGroupId = DataStore.currentGroupId()
+                if (currentGroupId > 0L) {
+                    GroupManager.postReload(currentGroupId)
+                }
                 // Owner rule (2026-12-02): freshly applied nodes must be measured immediately,
                 // not only on the next app start.
-                if (touchedGroupIds.isNotEmpty() || removedGroupIds.isNotEmpty()) {
-                    runCatching { AutoNodeStartup.refreshAndTestSelectedGroup() }
-                }
+                runCatching { AutoNodeStartup.refreshAndTestSelectedGroup() }
             }
         }
     }

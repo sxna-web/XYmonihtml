@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.view.View
 import com.google.android.material.snackbar.Snackbar
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,6 +24,19 @@ object StarJumpGate {
         // This client does not need fake DNS; use real answers for its requests.
         runCatching {
             if (DataStore.enableFakeDns) DataStore.enableFakeDns = false
+        }
+        // Fresh installs have no persisted speed interval (the 1000 default only exists in the
+        // settings XML), so the traffic loop ran with 0 = disabled and every up/down rate stayed
+        // at zero. Restore the documented default once; a user choice is never overwritten.
+        runCatching {
+            if (DataStore.configurationStore.getString(Key.SPEED_INTERVAL) == null) {
+                DataStore.speedInterval = 1000
+                // The traffic loop reads this once when the service starts and exits when it is
+                // zero, so an already-running tunnel must be reloaded to pick the default up.
+                if (DataStore.serviceState.started) {
+                    SagerNet.reloadService()
+                }
+            }
         }
         // Schedule the dynamic-catalog sync (unique periodic work + foreground trigger). This is
         // the app's existing startup hook, so no other Activity/Application source changes.

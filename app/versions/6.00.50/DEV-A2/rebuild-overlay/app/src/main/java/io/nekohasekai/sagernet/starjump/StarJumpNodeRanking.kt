@@ -9,6 +9,7 @@ internal enum class StarJumpNodeStatus(val label: String) {
     CONNECTING("连接中"),
     TESTING("测速中"),
     CONNECTED("已连接"),
+    CONNECTED_UNUSABLE("已连接·不可用"),
     CONNECTED_TESTING("已连接·测速中"),
     FAILED("连接失败"),
     NONE("")
@@ -40,10 +41,14 @@ internal object StarJumpNodeRanking {
         connecting: Boolean = false,
         testing: Boolean = false,
         connected: Boolean = false,
+        unusable: Boolean = false,
         lastConnectFailed: Boolean = false
     ): StarJumpNodeStatus = when {
         lastConnectFailed -> StarJumpNodeStatus.FAILED
         connecting -> StarJumpNodeStatus.CONNECTING
+        // Owner rule (2026-12-02): keep the real state visible - connected is not the same as
+        // working. A failed/unsupported node shows "已连接·不可用" until failover completes.
+        connected && unusable -> StarJumpNodeStatus.CONNECTED_UNUSABLE
         connected && testing -> StarJumpNodeStatus.CONNECTED_TESTING
         testing -> StarJumpNodeStatus.TESTING
         connected -> StarJumpNodeStatus.CONNECTED

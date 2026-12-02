@@ -58,6 +58,9 @@ internal object StarJumpCatalogSyncScheduler {
         // Foreground/activation request: show the capsule's fetch stage immediately, even
         // though the actual worker runs later in the :bg process.
         runCatching { StarJumpStartupStatus.beginFetch() }
+        // Watch the shared DB for the commit: the broadcast back to the main process is
+        // best-effort and has silently gone missing before.
+        runCatching { StarJumpSyncWatcher.watch() }
         runCatching {
             val request = OneTimeWorkRequest.Builder(StarJumpCatalogSyncWorker::class.java)
                 .setConstraints(connected())

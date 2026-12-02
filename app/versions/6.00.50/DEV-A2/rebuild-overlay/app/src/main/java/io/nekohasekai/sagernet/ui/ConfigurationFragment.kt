@@ -44,6 +44,7 @@ import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
 import io.nekohasekai.sagernet.starjump.StarJumpGroupVisibility
 import io.nekohasekai.sagernet.starjump.StarJumpNodePinning
 import io.nekohasekai.sagernet.starjump.StarJumpNodeRanking
+import io.nekohasekai.sagernet.starjump.StarJumpNodeSelection
 import io.nekohasekai.sagernet.starjump.StarJumpNodeStatus
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
@@ -1190,13 +1191,15 @@ class ConfigurationFragment @JvmOverloads constructor(
         override fun onResume() {
             super.onResume()
 
-            if (::configurationListView.isInitialized && configurationListView.size == 0) {
+            if (!::configurationListView.isInitialized) {
+                onViewCreated(requireView(), null)
+            } else {
+                // Always re-read the group: a background sync may have committed nodes while this
+                // page was stopped, and the cross-process broadcast is only best-effort.
                 configurationListView.adapter = adapter
                 runOnDefaultDispatcher {
                     adapter?.reloadProfiles()
                 }
-            } else if (!::configurationListView.isInitialized) {
-                onViewCreated(requireView(), null)
             }
             checkOrderMenu()
             configurationListView.requestFocus()
@@ -1708,12 +1711,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val connectedHere = serviceState.connected && DataStore.currentProfile == proxyEntity.id
                 val connectingHere = serviceState == BaseService.State.Connecting &&
                     DataStore.currentProfile == proxyEntity.id
+                val nodeConnected = connectedHere || livePhase == StarJumpNodeLiveStatus.Phase.CONNECTED
                 val badge = StarJumpNodeRanking.status(
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
                     connecting = connectingHere ||
                         (livePhase == StarJumpNodeLiveStatus.Phase.CONNECTING && !connectedHere),
                     testing = livePhase == StarJumpNodeLiveStatus.Phase.TESTING,
-                    connected = connectedHere || livePhase == StarJumpNodeLiveStatus.Phase.CONNECTED,
+                    connected = nodeConnected,
+                    unusable = nodeConnected &&
+                        proxyEntity.status != 0 && !StarJumpNodeSelection.isUsable(proxyEntity),
                     lastConnectFailed = livePhase == StarJumpNodeLiveStatus.Phase.FAILED
                 )
                 if (badge == StarJumpNodeStatus.NONE) {
@@ -1725,6 +1731,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         StarJumpNodeStatus.TESTING -> R.color.material_cyan_500
                         StarJumpNodeStatus.CONNECTED,
                         StarJumpNodeStatus.CONNECTED_TESTING -> R.color.material_green_500
+                        StarJumpNodeStatus.CONNECTED_UNUSABLE -> R.color.material_orange_500
                         StarJumpNodeStatus.FAILED -> R.color.material_red_500
                         StarJumpNodeStatus.NONE -> R.color.material_grey_500
                     }

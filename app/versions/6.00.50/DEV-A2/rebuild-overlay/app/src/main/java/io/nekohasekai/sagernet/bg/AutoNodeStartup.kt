@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.bg.proto.UrlTest
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.starjump.StarJumpNodeSelection
 import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -139,7 +140,7 @@ object AutoNodeStartup {
                     // not imply that a dead node is the best available choice.
                     val firstUsableNode = profiles
                         .asSequence()
-                        .filter { it.groupId == groupId && it.status == 1 && it.ping >= 0 }
+                        .filter { it.groupId == groupId && StarJumpNodeSelection.isUsable(it) }
                         .minByOrNull { it.ping }
                     if (firstUsableNode != null) {
                         DataStore.selectedProxy = firstUsableNode.id
@@ -150,23 +151,28 @@ object AutoNodeStartup {
                     }
                 }
 
-                // Fail over only when the node that was selected before testing is still
-                // selected, belongs to this group, and has a confirmed URL-test failure.
-                // A manual selection made during testing always wins.
+                // Owner rule (2026-12-02): a node that failed the URL test must never stay
+                // selected. Prefer another usable node in the same region; when the whole
+                // region is down, fall back to the lowest measured latency. A selection the
+                // user makes during testing always wins.
                 val selectedAfterTest = DataStore.selectedProxy
-                if (selectedAtStart != 0L && selectedAfterTest == selectedAtStart &&
-                    DataStore.serviceState.started) {
-                    val selectedProfile = profiles.firstOrNull { it.id == selectedAtStart }
-                    if (selectedProfile != null && selectedProfile.groupId == groupId &&
-                        (selectedProfile.status != 1 || selectedProfile.ping < 0)) {
-                        val fallback = profiles.asSequence()
-                            .filter { it.id != selectedAtStart && it.groupId == groupId && it.status == 1 && it.ping >= 0 }
-                            .minByOrNull { it.ping }
-                        if (fallback != null && DataStore.selectedProxy == selectedAtStart) {
-                            DataStore.selectedProxy = fallback.id
+                if (selectedAfterTest == selectedAtStart) {
+                    val selectedProfile = profiles.firstOrNull { it.id == selectedAfterTest }
+                    if (selectedProfile != null && !StarJumpNodeSelection.isUsable(selectedProfile)) {
+                        val replacement = StarJumpNodeSelection.pickReplacement(selectedProfile, profiles)
+                        if (replacement != null) {
+                            DataStore.selectedProxy = replacement.id
                             DataStore.selectedProxyManuallyChosen = false
-                            Logs.w("Current node failed URL connectivity test; switching to an available node")
-                            SagerNet.reloadService()
+                            Logs.w(
+                                "Selected node failed the URL test; switching to " +
+                                    "id=${replacement.id} region=" +
+                                    (StarJumpNodeSelection.regionOf(replacement) ?: "other") +
+                                    " ping=${replacement.ping}"
+                            )
+                            GroupManager.postReload(groupId)
+                            if (DataStore.serviceState.started) {
+                                SagerNet.reloadService()
+                            }
                         }
                     }
                 }
