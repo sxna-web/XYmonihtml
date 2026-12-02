@@ -1,30 +1,110 @@
-failures from 7084b4389724206e31561df325e71cdef89fd3fd
+failures from f6d7edc22796fde6f63e2c1f4c2088dddf21111a
 > Task :app:compileOssDebugKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSyncWatcher.kt:45:45 Function invocation 'proxyDao()' expected.
 > Task :app:compileOssReleaseKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSyncWatcher.kt:45:45 Function invocation 'proxyDao()' expected.
 ---- raw tail ----
+> Task :buildSrc:processResources NO-SOURCE
+> Task :buildSrc:classes UP-TO-DATE
+> Task :buildSrc:jar UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preOssDebugBuild UP-TO-DATE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateOssDebugResValues
+> Task :app:dataBindingMergeDependencyArtifactsOssDebug
+> Task :app:extractOssDebugSupportedLocales
+> Task :app:generateOssDebugLocaleConfig
+> Task :app:generateOssDebugResources
+> Task :app:compileOssDebugAidl
+> Task :app:generateOssDebugBuildConfig
+
+> Task :app:mergeOssDebugResources
+/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:191:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rHK/strings.xml:7:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/.gradle/caches/8.10.2/transforms/65369ad993cb33f61acb645fc3c66c66/transformed/material-1.8.0/res/values-zh-rHK/values-zh-rHK.xml:16:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:32:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:126:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:510:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ja/strings.xml:32:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ja/strings.xml:97:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:512:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:408:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:364:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:349:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:197:0: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:69:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:201:0: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:251:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:166:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:133:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:311:0: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:325:0: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:429:0: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:28:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:118:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:465:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:281:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:284:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:96:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:409:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:12:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:336:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:22:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:25:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:194:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:114:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:432:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:260:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:164:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:364:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:405:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:391:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:304:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:312:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:28:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:118:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:476:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:277:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:280:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:414:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:333:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+
+> Task :app:checkOssDebugAarMetadata
+> Task :app:mapOssDebugSourceSetPaths
+> Task :app:createOssDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksOssDebug
+> Task :app:processOssDebugMainManifest
+
+> Task :app:mergeOssDebugResources
+/home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:20:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:48:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:305:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:11:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:259:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-tr/strings.xml:67:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-tr/strings.xml:354:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-tr/strings.xml:257:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-tr/strings.xml:380:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-tr/strings.xml:213:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rTW/strings.xml:17:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rTW/strings.xml:171:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rTW/strings.xml:159:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rTW/strings.xml:391:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rTW/strings.xml:301:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:55:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:241:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:71:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:230:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
 
 > Task :app:processOssDebugManifest
 > Task :app:dataBindingGenBaseClassesOssDebug
-> Task :app:processOssDebugManifestForPackage
-> Task :app:javaPreCompileOssDebug
 > Task :app:preOssDebugUnitTestBuild UP-TO-DATE
-> Task :app:preOssReleaseBuild UP-TO-DATE
+> Task :app:javaPreCompileOssDebug
+> Task :app:processOssDebugManifestForPackage
 > Task :app:javaPreCompileOssDebugUnitTest
+> Task :app:preOssReleaseBuild UP-TO-DATE
 > Task :app:compileOssReleaseAidl UP-TO-DATE
 > Task :app:dataBindingMergeDependencyArtifactsOssRelease UP-TO-DATE
 > Task :app:generateOssReleaseResValues UP-TO-DATE
@@ -43,24 +123,14 @@ e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sager
 > Task :app:processOssReleaseManifestForPackage UP-TO-DATE
 > Task :app:processOssReleaseResources UP-TO-DATE
 > Task :app:processOssDebugResources
-> Task :app:kspOssDebugKotlin
 > Task :app:kspOssReleaseKotlin
+> Task :app:kspOssDebugKotlin
 
 > Task :app:compileOssDebugKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSyncWatcher.kt:45:45 Function invocation 'proxyDao()' expected.
 
 > Task :app:compileOssReleaseKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:9 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:153:34 Unresolved reference 'setTextColor'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:155:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:156:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:157:13 Unresolved reference 'dialog'.
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt:159:9 Unresolved reference 'dialog'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpSyncWatcher.kt:45:45 Function invocation 'proxyDao()' expected.
 
 FAILURE: Build completed with 2 failures.
 
@@ -92,5 +162,5 @@ Execution failed for task ':app:compileOssReleaseKotlin'.
 > Get more help at https://help.gradle.org.
 ==============================================================================
 
-BUILD FAILED in 41s
+BUILD FAILED in 56s
 44 actionable tasks: 24 executed, 20 up-to-date
