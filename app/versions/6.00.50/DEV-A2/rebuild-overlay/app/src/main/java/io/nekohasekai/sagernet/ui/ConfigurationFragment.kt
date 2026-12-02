@@ -43,6 +43,7 @@ import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler
 import io.nekohasekai.sagernet.starjump.StarJumpGroupVisibility
 import io.nekohasekai.sagernet.starjump.StarJumpNodePinning
 import io.nekohasekai.sagernet.starjump.StarJumpNodeRanking
@@ -464,13 +465,38 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_update_subscription -> {
+                // Owner request (2026-12-02): the toolbar refresh must do something useful for
+                // every group type instead of only reporting "not a subscription": refresh the
+                // current subscription, sync the StarJump catalog, or refresh all user
+                // subscription groups when the current group is a local/manual one.
                 val group = DataStore.currentGroup()
-                if (group.type != GroupType.SUBSCRIPTION) {
-                    snackbar(R.string.group_not_subscription).show()
-                    Logs.e("onMenuItemClick: Group(${group.displayName()}) is not subscription")
-                } else {
-                    runOnLifecycleDispatcher {
-                        GroupUpdater.startUpdate(group, true)
+                when {
+                    group.isStarJumpManagedGroup() || group.isStarJumpReservedGroup() -> {
+                        StarJumpCatalogSyncScheduler.ensurePeriodic(requireContext())
+                        StarJumpCatalogSyncScheduler.requestImmediate(requireContext())
+                        snackbar("正在刷新星跃节点…").show()
+                    }
+
+                    group.type == GroupType.SUBSCRIPTION -> {
+                        runOnLifecycleDispatcher {
+                            GroupUpdater.startUpdate(group, true)
+                        }
+                    }
+
+                    else -> runOnDefaultDispatcher {
+                        val subscriptions = SagerDatabase.groupDao.allGroups().filter {
+                            it.type == GroupType.SUBSCRIPTION && !it.isStarJumpReservedGroup()
+                        }
+                        if (subscriptions.isEmpty()) {
+                            onMainDispatcher {
+                                snackbar("当前组不是订阅，也没有可刷新的订阅分组").show()
+                            }
+                        } else {
+                            onMainDispatcher {
+                                snackbar("正在刷新 ${subscriptions.size} 个订阅分组…").show()
+                            }
+                            subscriptions.forEach { GroupUpdater.startUpdate(it, true) }
+                        }
                     }
                 }
             }
