@@ -1,57 +1,43 @@
-failures from 316ac0c5a36297de59e8fe88a7183ca4982dcf5b
-> Task :app:kspOssReleaseKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:497:6 Missing '}
+failures from 8ecce8ffcddbe3839feb2678cb05650c1151ba4a
+> Task :app:compileOssReleaseKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:147:28 Unresolved reference 'isUserSubscription'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:231:23 Unresolved reference 'isUserSubscription'.
+> Task :app:compileOssDebugKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:147:28 Unresolved reference 'isUserSubscription'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:231:23 Unresolved reference 'isUserSubscription'.
 ---- raw tail ----
-Downloading https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
-.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
-
-Welcome to Gradle 8.10.2!
-
-Here are the highlights of this release:
- - Support for Java 23
- - Faster configuration cache
- - Better configuration cache reports
-
-For more details see https://docs.gradle.org/8.10.2/release-notes.html
-
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :buildSrc:checkKotlinGradlePluginConfigurationErrors
-> Task :buildSrc:pluginDescriptors
+> Task :buildSrc:pluginDescriptors UP-TO-DATE
 > Task :buildSrc:processResources NO-SOURCE
-
-> Task :buildSrc:compileKotlin
-w: file:///home/runner/work/_temp/project/buildSrc/src/main/kotlin/Helpers.kt:8:40 'KotlinJvmOptions' is deprecated. The kotlinOptions types are deprecated, please migrate to the compilerOptions types. More details are here: https://kotl.in/u1r8ln
-w: file:///home/runner/work/_temp/project/buildSrc/src/main/kotlin/Helpers.kt:59:58 'KotlinJvmOptions' is deprecated. The kotlinOptions types are deprecated, please migrate to the compilerOptions types. More details are here: https://kotl.in/u1r8ln
-
-> Task :buildSrc:compileJava NO-SOURCE
-> Task :buildSrc:compileGroovy NO-SOURCE
 > Task :buildSrc:classes UP-TO-DATE
-
-> Task :buildSrc:jar
-:jar: No valid plugin descriptors were found in META-INF/gradle-plugins
-
-> Configure project :
-w: file:///home/runner/work/_temp/project/build.gradle.kts:11:20: 'getter for buildDir: File!' is deprecated. Deprecated in Java
-
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :buildSrc:jar UP-TO-DATE
 > Task :app:preBuild UP-TO-DATE
-> Task :app:preOssReleaseBuild UP-TO-DATE
-> Task :app:dataBindingMergeDependencyArtifactsOssRelease
-> Task :app:generateOssReleaseResValues
-> Task :app:extractOssReleaseSupportedLocales
-> Task :app:compileOssReleaseAidl
-> Task :app:generateOssReleaseResources
-> Task :app:generateOssReleaseLocaleConfig
-> Task :app:generateOssReleaseBuildConfig
+> Task :app:preOssDebugBuild UP-TO-DATE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateOssDebugResValues
+> Task :app:dataBindingMergeDependencyArtifactsOssDebug
+> Task :app:extractOssDebugSupportedLocales
+> Task :app:generateOssDebugLocaleConfig
+> Task :app:generateOssDebugResources
+> Task :app:compileOssDebugAidl
+> Task :app:generateOssDebugBuildConfig
+> Task :app:checkOssDebugAarMetadata
+> Task :app:mapOssDebugSourceSetPaths
+> Task :app:createOssDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksOssDebug
+> Task :app:processOssDebugMainManifest
 
-> Task :app:mergeOssReleaseResources
-/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:191:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+> Task :app:mergeOssDebugResources
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:69:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:251:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values/strings.xml:32:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:126:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:166:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-zh-rHK/strings.xml:7:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/.gradle/caches/8.10.2/transforms/65369ad993cb33f61acb645fc3c66c66/transformed/material-1.8.0/res/values-zh-rHK/values-zh-rHK.xml:16:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values/strings.xml:126:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:133:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-in/strings.xml:191:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values/strings.xml:510:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values/strings.xml:512:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values/strings.xml:408:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
@@ -59,6 +45,8 @@ w: file:///home/runner/work/_temp/project/build.gradle.kts:11:20: 'getter for bu
 /home/runner/work/_temp/project/app/src/main/res/values/strings.xml:349:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ja/strings.xml:32:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ja/strings.xml:97:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:96:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:12:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:197:0: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:201:0: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ru/strings.xml:311:0: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
@@ -71,25 +59,6 @@ w: file:///home/runner/work/_temp/project/build.gradle.kts:11:20: 'getter for bu
 /home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:284:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:409:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-uk/strings.xml:336:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:22:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:194:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:432:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:164:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:364:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:405:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:304:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:25:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:114:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:260:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:391:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:312:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:69:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:251:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:166:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:80:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-nb-rNO/strings.xml:133:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:96:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
-/home/runner/work/_temp/project/app/src/main/res/values-be/strings.xml:12:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:28:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:118:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:476:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
@@ -97,6 +66,18 @@ w: file:///home/runner/work/_temp/project/build.gradle.kts:11:20: 'getter for bu
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:280:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:414:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fa/strings.xml:333:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:25:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:114:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:22:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:194:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:432:4: Multiple substitutions specified in non-positional format of string resource string/please_update. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:164:4: Multiple substitutions specified in non-positional format of string resource string/please_update_force. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:364:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:405:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:260:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:391:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-zh-rCN/strings.xml:304:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
+/home/runner/work/_temp/project/app/src/main/res/values-es/strings.xml:312:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:20:4: Multiple substitutions specified in non-positional format of string resource string/group_status_proxies_subscription. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:48:4: Multiple substitutions specified in non-positional format of string resource string/group_updated. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-ar/strings.xml:305:4: Multiple substitutions specified in non-positional format of string resource string/plugin_exists_but_on_shit_system. Did you mean to add the formatted="false" attribute?
@@ -117,23 +98,48 @@ w: file:///home/runner/work/_temp/project/build.gradle.kts:11:20: 'getter for bu
 /home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:71:4: Multiple substitutions specified in non-positional format of string resource string/profile_requiring_plugin. Did you mean to add the formatted="false" attribute?
 /home/runner/work/_temp/project/app/src/main/res/values-fr/strings.xml:230:4: Multiple substitutions specified in non-positional format of string resource string/subscription_traffic. Did you mean to add the formatted="false" attribute?
 
-> Task :app:checkOssReleaseAarMetadata
-> Task :app:mapOssReleaseSourceSetPaths
-> Task :app:createOssReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksOssRelease
-> Task :app:processOssReleaseMainManifest
-> Task :app:processOssReleaseManifest
-> Task :app:dataBindingGenBaseClassesOssRelease
-> Task :app:processOssReleaseManifestForPackage
-> Task :app:processOssReleaseResources
+> Task :app:processOssDebugManifest
+> Task :app:dataBindingGenBaseClassesOssDebug
+> Task :app:preOssDebugUnitTestBuild UP-TO-DATE
+> Task :app:processOssDebugManifestForPackage
+> Task :app:javaPreCompileOssDebug
+> Task :app:preOssReleaseBuild UP-TO-DATE
+> Task :app:javaPreCompileOssDebugUnitTest
+> Task :app:compileOssReleaseAidl UP-TO-DATE
+> Task :app:dataBindingMergeDependencyArtifactsOssRelease UP-TO-DATE
+> Task :app:generateOssReleaseResValues UP-TO-DATE
+> Task :app:extractOssReleaseSupportedLocales UP-TO-DATE
+> Task :app:generateOssReleaseLocaleConfig UP-TO-DATE
+> Task :app:generateOssReleaseResources UP-TO-DATE
+> Task :app:mergeOssReleaseResources UP-TO-DATE
+> Task :app:dataBindingGenBaseClassesOssRelease UP-TO-DATE
+> Task :app:generateOssReleaseBuildConfig UP-TO-DATE
+> Task :app:checkOssReleaseAarMetadata UP-TO-DATE
+> Task :app:mapOssReleaseSourceSetPaths UP-TO-DATE
+> Task :app:createOssReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOssRelease UP-TO-DATE
+> Task :app:processOssReleaseMainManifest UP-TO-DATE
+> Task :app:processOssReleaseManifest UP-TO-DATE
+> Task :app:processOssReleaseManifestForPackage UP-TO-DATE
+> Task :app:processOssReleaseResources UP-TO-DATE
+> Task :app:processOssDebugResources
+> Task :app:kspOssReleaseKotlin
+> Task :app:kspOssDebugKotlin
 
-> Task :app:kspOssReleaseKotlin FAILED
-e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:497:6 Missing '}
+> Task :app:compileOssReleaseKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:147:28 Unresolved reference 'isUserSubscription'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:231:23 Unresolved reference 'isUserSubscription'.
 
-FAILURE: Build failed with an exception.
+> Task :app:compileOssDebugKotlin FAILED
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:147:28 Unresolved reference 'isUserSubscription'.
+e: file:///home/runner/work/_temp/project/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt:231:23 Unresolved reference 'isUserSubscription'.
 
+FAILURE: Build completed with 2 failures.
+
+1: Task failed with an exception.
+-----------
 * What went wrong:
-Execution failed for task ':app:kspOssReleaseKotlin'.
+Execution failed for task ':app:compileOssReleaseKotlin'.
 > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
    > Compilation error. See log for more details
 
@@ -142,6 +148,21 @@ Execution failed for task ':app:kspOssReleaseKotlin'.
 > Run with --info or --debug option to get more log output.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
+==============================================================================
 
-BUILD FAILED in 1m 43s
-22 actionable tasks: 22 executed
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':app:compileOssDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 34s
+44 actionable tasks: 24 executed, 20 up-to-date
