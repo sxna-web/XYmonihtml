@@ -4433,6 +4433,241 @@ async function appLinksForDevice(req, env, url) {
   return json({ ok: true, data: list });
 }
 
+/* ────────────────────────────── 购卡入口（APP 公开读 + 超管/管理员配置）────────────────────────────── */
+/**
+ * 候选功能（2026-12-03）。表 app_purchase_entries / app_settings 见候选迁移
+ * tools/database_migrations/candidate_migrations/2026-12-03_APP-PURCHASE-ENTRY.sql；
+ * 候选表尚未迁移时公开接口一律回退公共链接，不影响 APP 启动。
+ *
+ * 安全边界：
+ * - 公开接口只返回 {url, source}，绝不返回 admin_user_id、令牌或其他管理员信息。
+ * - 超管接口只接受本人 super_admin 会话（ADMIN_TOKEN 与协助会话一律拒绝）。
+ * - 管理员自助接口只写 ctx.effectiveId，忽略/拒绝请求体里的 admin_user_id。
+ */
+
+const PUBLIC_PURCHASE_URL_DEFAULT = "https://www.baidu.com/";
+const PURCHASE_URL_MAX = 500;
+const APP_PURCHASE_TOKEN_MAX = 20;
+
+/** 公共购买地址：缺失/非法/表未迁移都回退默认值（公开接口不能因此 500）。 */
+async function publicPurchaseUrl(db) {
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("public_purchase_url").first();
+    return validHttpUrl(s(row?.value, PURCHASE_URL_MAX)) || PUBLIC_PURCHASE_URL_DEFAULT;
+  } catch {
+    return PUBLIC_PURCHASE_URL_DEFAULT;
+  }
+}
+
+async function publicPurchaseResponse(db) {
+  return json({ ok: true, data: { url: await publicPurchaseUrl(db), source: "public" } });
+}
+
+/** 购卡链接统一校验：空/超长/非 http(s) 一律返回 null。 */
+function parsePurchaseUrl(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value || value.length > PURCHASE_URL_MAX) return null;
+  return validHttpUrl(value);
+}
+
+/** 入口 upsert：两个写接口共用同一条语句，保证 updated_at/updated_by 语义一致。 */
+function purchaseEntryUpsertStmt(db, adminId, entryUrl, enabled, updatedBy) {
+  return db.prepare(
+    `INSERT INTO app_purchase_entries(admin_user_id, url, enabled, updated_at, updated_by)
+     VALUES(?,?,?,CURRENT_TIMESTAMP,?)
+     ON CONFLICT(admin_user_id) DO UPDATE SET url=excluded.url, enabled=excluded.enabled,
+       updated_at=CURRENT_TIMESTAMP, updated_by=excluded.updated_by`,
+  ).bind(adminId, entryUrl, enabled, updatedBy);
+}
+
+/**
+ * 公开：按 device_id + 任一有效授权令牌解析管理员购卡入口。
+ * 令牌校验与 /api/app/links 完全一致（verifyEntToken），只是遍历该设备的全部有效授权，
+ * 因为 APP 可能同时持有多个历史令牌，任一命中即可。
+ * 任何失败（无令牌/令牌无效/无入口/已停用/管理员过期超 3 天/URL 非法）都返回公共链接。
+ */
+async function appPurchaseRoute(req, env) {
+  const db = env.DB;
+  if (req.method !== "POST") return fail("接口不存在", 404);
+  const body = await readJson(req);
+  const deviceId = s(body.device_id, 80);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail("设备标识无效", 400);
+  const tokens = Array.isArray(body.tokens)
+    ? body.tokens.slice(0, APP_PURCHASE_TOKEN_MAX).map(t => s(t, 200)).filter(Boolean)
+    : [];
+  if (!tokens.length) return publicPurchaseResponse(db);
+
+  const rows = await db.prepare(
+    `SELECT id, admin_user_id FROM app_entitlements
+      WHERE device_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')
+      ORDER BY created_at DESC LIMIT ?`,
+  ).bind(deviceId, APP_PURCHASE_TOKEN_MAX).all();
+  let ent = null;
+  for (const candidate of rows.results || []) {
+    for (const token of tokens) {
+      if (await verifyEntToken(env, candidate.id, deviceId, token)) { ent = candidate; break; }
+    }
+    if (ent) break;
+  }
+  if (!ent) return publicPurchaseResponse(db);
+
+  // 管理员 VIP 到期超过 3 天宽限 → 视为不再运营，回退公共链接（宽限口径与卡密失活一致）。
+  if (await vipExpiredOverGrace(db, ent.admin_user_id)) return publicPurchaseResponse(db);
+
+  let entry = null;
+  try {
+    entry = await db.prepare(
+      "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?",
+    ).bind(ent.admin_user_id).first();
+  } catch {
+    entry = null;   // 候选表尚未迁移：按未配置处理
+  }
+  if (!entry || Number(entry.enabled) !== 1) return publicPurchaseResponse(db);
+  const url = validHttpUrl(entry.url);
+  if (!url) return publicPurchaseResponse(db);
+  return json({ ok: true, data: { url, source: "admin" } });
+}
+
+/** 超管：全部管理员入口汇总 + 公共链接配置。仅本人 super_admin 会话。 */
+async function superPurchaseRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const seg = url.pathname.split("/").filter(Boolean);   // api,super,purchase-entries | purchase-settings
+
+  if (!ctx || !ctx.isSuper) {
+    await auditDenied(db, ctx || { actorId: null, effectiveId: null, requestId: "" }, "super.access", "非超级管理员", "path", url.pathname);
+    return fail("需要超级管理员权限", 403);
+  }
+  if (ctx.legacy) {
+    await auditDenied(db, ctx, "super.access", "ADMIN_TOKEN 不得配置购卡入口", "path", url.pathname);
+    return fail("该接口需要使用超级管理员账号登录后的会话，不接受 ADMIN_TOKEN", 403);
+  }
+  if (ctx.actorId !== ctx.effectiveId) {
+    await auditDenied(db, ctx, "super.access", "协助会话不得访问总后台", "path", url.pathname);
+    return fail("协助会话不能访问总管理员接口", 403, { code: "IMPERSONATION_FORBIDDEN" });
+  }
+
+  // 全部管理员（含未配置者 configured=false）；未配置行 url/enabled 为 null。
+  if (seg[2] === "purchase-entries" && seg.length === 3 && req.method === "GET") {
+    const paging = parsePaging(url.searchParams);
+    if (paging.error) return fail(paging.error, 400);
+    const total = await db.prepare("SELECT COUNT(*) AS total FROM app_users").first();
+    const rows = await db.prepare(
+      `SELECT u.id AS admin_user_id, u.username, u.display_name, u.role, u.status,
+              e.url, e.enabled, e.updated_at, e.updated_by,
+              CASE WHEN e.admin_user_id IS NULL THEN 0 ELSE 1 END AS configured
+         FROM app_users u
+         LEFT JOIN app_purchase_entries e ON e.admin_user_id = u.id
+        ORDER BY u.created_at ASC, u.id ASC LIMIT ? OFFSET ?`,
+    ).bind(paging.limit, paging.offset).all();
+    const list = (rows.results || []).map(r => ({
+      ...r,
+      configured: Number(r.configured) === 1,
+      enabled: r.enabled === null || r.enabled === undefined ? null : Number(r.enabled),
+    }));
+    return json({
+      ok: true,
+      data: list,
+      total: Number(total?.total || 0),
+      limit: paging.limit,
+      offset: paging.offset,
+      public_purchase_url: await publicPurchaseUrl(db),
+    });
+  }
+
+  if (seg[2] === "purchase-entries" && seg.length === 4 && req.method === "PUT") {
+    const adminId = s(seg[3], 80);
+    if (!validId(adminId)) return fail("管理员 ID 无效", 400);
+    const target = await db.prepare("SELECT id FROM app_users WHERE id = ?").bind(adminId).first();
+    if (!target) return fail("管理员不存在", 404);
+    const body = await readJson(req);
+    const before = await db.prepare(
+      "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?",
+    ).bind(adminId).first();
+
+    let entryUrl;
+    if (body.url !== undefined) {
+      entryUrl = parsePurchaseUrl(body.url);
+      if (!entryUrl) return fail(`购卡链接必须是 http(s) 地址且不超过 ${PURCHASE_URL_MAX} 字符`, 400);
+    } else if (before) {
+      entryUrl = before.url;
+    } else {
+      return fail("首次配置必须提供购卡链接", 400);
+    }
+    const enabled = body.enabled === undefined ? (before ? Number(before.enabled) : 1) : parseBool01(body.enabled);
+    if (enabled === null) return fail("enabled 只能是 true/false/1/0", 400);
+
+    await db.batch([
+      purchaseEntryUpsertStmt(db, adminId, entryUrl, enabled, ctx.actorId),
+      auditStmt(db, ctx, {
+        action: "app_purchase_entry.update", targetType: "app_purchase_entry", targetId: adminId,
+        before: before ? { url: before.url, enabled: Number(before.enabled) } : null,
+        after: { url: entryUrl, enabled },
+      }),
+    ]);
+    return json({ ok: true, data: { admin_user_id: adminId, url: entryUrl, enabled } });
+  }
+
+  if (seg[2] === "purchase-settings" && seg.length === 3 && req.method === "PUT") {
+    const body = await readJson(req);
+    const publicUrl = parsePurchaseUrl(body.public_purchase_url);
+    if (!publicUrl) return fail(`公共购卡链接必须是 http(s) 地址且不超过 ${PURCHASE_URL_MAX} 字符`, 400);
+    const before = await db.prepare(
+      "SELECT value FROM app_settings WHERE key = ?",
+    ).bind("public_purchase_url").first();
+    await db.batch([
+      db.prepare(
+        "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP",
+      ).bind("public_purchase_url", publicUrl),
+      auditStmt(db, ctx, {
+        action: "app_purchase_settings.update", targetType: "settings", targetId: "public_purchase_url",
+        before: { public_purchase_url: before?.value || null },
+        after: { public_purchase_url: publicUrl },
+      }),
+    ]);
+    return json({ ok: true, data: { public_purchase_url: publicUrl } });
+  }
+
+  return fail("接口不存在", 404);
+}
+
+/** 管理员自助：只写自己的购卡入口（ctx.effectiveId），不接受请求体指定他人。 */
+async function userPurchaseEntryRoute(req, env, url, ctx) {
+  const db = env.DB;
+  if (url.pathname !== "/api/user/purchase-entry" || req.method !== "PUT") return fail("接口不存在", 404);
+  if (!ctx || ctx.legacy || !ctx.session) return fail("未登录或会话已失效", 401);
+
+  const body = await readJson(req);
+  const adminId = ctx.effectiveId;
+  const claimed = s(body.admin_user_id, 80);
+  if (claimed && claimed !== adminId) return fail("只能配置自己的购卡入口", 403);
+
+  const before = await db.prepare(
+    "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?",
+  ).bind(adminId).first();
+  let entryUrl;
+  if (body.url !== undefined) {
+    entryUrl = parsePurchaseUrl(body.url);
+    if (!entryUrl) return fail(`购卡链接必须是 http(s) 地址且不超过 ${PURCHASE_URL_MAX} 字符`, 400);
+  } else if (before) {
+    entryUrl = before.url;
+  } else {
+    return fail("首次配置必须提供购卡链接", 400);
+  }
+  const enabled = body.enabled === undefined ? (before ? Number(before.enabled) : 1) : parseBool01(body.enabled);
+  if (enabled === null) return fail("enabled 只能是 true/false/1/0", 400);
+
+  await userBatch(db, ctx, [
+    purchaseEntryUpsertStmt(db, adminId, entryUrl, enabled, ctx.actorId),
+    auditStmt(db, ctx, {
+      action: "app_purchase_entry.update", targetType: "app_purchase_entry", targetId: adminId,
+      before: before ? { url: before.url, enabled: Number(before.enabled) } : null,
+      after: { url: entryUrl, enabled },
+      detail: ctx.actorId === adminId ? "管理员自助配置" : "协助会话代配置",
+    }),
+  ]);
+  return json({ ok: true, data: { url: entryUrl, enabled } });
+}
+
 /* ────────────────────────────── 管理员自定义 APP 分组 ────────────────────────────── */
 /**
  * mode:
@@ -5431,6 +5666,10 @@ export default {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appLinksForDevice(req, env, url));
       }
+      if (url.pathname === "/api/app/purchase" && req.method === "POST") {
+        if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
+        return withCors(await appPurchaseRoute(req, env));
+      }
       if (url.pathname === "/api/app/redeem" || url.pathname === "/api/app/status" || url.pathname === "/api/app/nodes") {
         if (!env.DB) return withCors(fail("D1 binding DB 未配置", 500));
         return withCors(await appRedeemRoute(req, env, url, null));
@@ -5512,6 +5751,9 @@ export default {
         if (url.pathname.startsWith("/api/user/app-links")) {
           return withCors(await userAppLinksRoute(req, env, url, ctxWithReq));
         }
+        if (url.pathname === "/api/user/purchase-entry") {
+          return withCors(await userPurchaseEntryRoute(req, env, url, ctxWithReq));
+        }
         if (url.pathname.startsWith("/api/user/app-cards")) {
           return withCors(await userAppCardsRoute(req, env, url, ctxWithReq));
         }
@@ -5537,6 +5779,10 @@ export default {
       if (url.pathname.startsWith("/api/super/app-links") || url.pathname.startsWith("/api/super/app-perms") || (url.pathname.startsWith("/api/super/app-entitlements") && url.pathname.endsWith("/rebind"))) {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
         return withCors(await superAppLinksRoute(req, env, url, ctxWithReq));
+      }
+      if (url.pathname.startsWith("/api/super/purchase-entries") || url.pathname === "/api/super/purchase-settings") {
+        if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
+        return withCors(await superPurchaseRoute(req, env, url, ctxWithReq));
       }
       if (url.pathname === "/api/super/stats") {
         if (!ctx || !ctx.isSuper || ctx.legacy) return withCors(fail("需要超级管理员会话", 403));
