@@ -203,7 +203,7 @@ jobs:
       - name: Upload unsigned DEV-A2 APK
         uses: actions/upload-artifact@v4
         with:
-          name: starjump-dev-a2-unsigned-apk-${{ github.run_number }}
+          name: starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a-unsigned
           path: ${{ runner.temp }}/starjump-unsigned.apk
           if-no-files-found: error
           retention-days: 14
@@ -226,7 +226,7 @@ jobs:
       - name: Download unsigned APK
         uses: actions/download-artifact@v4
         with:
-          name: starjump-dev-a2-unsigned-apk-${{ github.run_number }}
+          name: starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a-unsigned
           path: ${{ runner.temp }}/in
 
       - name: Prepare signing material
@@ -255,18 +255,18 @@ jobs:
           "$BT/apksigner" sign \
             --ks "$SIGNING_STORE_FILE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass "env:SIGNING_STORE_PASSWORD" --key-pass "env:SIGNING_KEY_PASSWORD" \
-            --out "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" \
+            --out "$RUNNER_TEMP/out/starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a.apk" \
             "$RUNNER_TEMP/in/starjump-unsigned.apk"
-          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a.apk" | tee "$RUNNER_TEMP/apksigner.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
-          "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a.apk" > /dev/null
+          "$BT/zipalign" -c -P 16 -v 4 "$RUNNER_TEMP/out/starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a.apk" > /dev/null
           (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload signed DEV-A2 APK
         if: env.SIGNING_BUNDLE != ''
         uses: actions/upload-artifact@v4
         with:
-          name: starjump-6.00.50-dev-a2-run${{ github.run_number }}-arm64-v8a-signed
+          name: starjump-6.00.${{ github.run_number + 44 }}-arm64-v8a-signed
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 14
