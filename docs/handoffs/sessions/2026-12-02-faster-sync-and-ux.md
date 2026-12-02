@@ -1,0 +1,58 @@
+# 2026-12-02｜加快同步、激活回主页、侧边栏卡密入口、当前分组绿点（6.00.83）
+
+## 起因（负责人 6.00.82 实测反馈）
+
+- 获取节点有点慢。
+- 激活成功后要能直接回主页，并加「到主页」按钮。
+- 侧边栏「我的卡密」第二次点击不再跳转激活页，只回到首页。
+- 连接超时要在不重启的情况下自动切换（同地区优先，全挂则最低延迟）并提示“当前节点不可用”。
+- 多分组时正在使用的分组名要有绿点（背景同色则换色）。
+
+## 改动（commit `a91c64e`）
+
+### 1. 同步提速：主进程内联执行
+
+- 新增 `StarJumpCatalogSyncRunner`：把 worker 的完整流程（prepare → Room commit → cleanup）抽成 `runOnce()`，
+  并提供 `request()` 在主进程 IO 协程里立即执行；`AtomicBoolean` 合并并发请求。
+- `StarJumpCatalogSyncScheduler.requestImmediate()` 不再等待 RemoteWorkManager 唤醒 `:bg`，直接内联执行；
+  只在“内联失败/需要重试”时 `enqueueImmediate()` 交给 WorkManager 兜底。周期任务不变。
+- `StarJumpCatalogSyncWorker` 改为调用同一个 `runOnce()`，保持后台行为一致。
+- `StarJumpSyncWatcher` 轮询间隔 2.5s → 1.5s（兜底刷新更快）。
+
+### 2. 激活页回主页
+
+- `activity_activation.xml` 新增黑色「回到主页」按钮（`homeBtn`）。
+- 激活卡密成功、领取免费分组成功后 2.2 秒自动 `finish()` 回主页；按钮可立即返回。
+
+### 3. 侧边栏「我的卡密」二次点击
+
+- 根因：NavigationView 把 `nav_card` / `nav_tutorial` 当成可选页签，第一次点击后菜单项保持 checked；
+  第二次点击走 `if (item.isChecked) 只关抽屉` 分支，不再调用 `displayFragmentWithId`。
+- 修复：`StarJumpGate.check()` 里把这两个动作项设为 `isCheckable = false` 并清掉持久化的 checked 状态，
+  使每次点击都进入“打开 Activity”分支。
+
+### 4. 当前分组绿点
+
+- `GroupPagerAdapter.tabTitleFor()`：当前“使用中”的分组（已连接取 `currentProfile`，未连接取 `selectedProxy`）
+  标签前加 `●`，绿色 `ForegroundColorSpan`；若标签背景正好是同款绿色则改用白色。
+- TabLayoutMediator、`groupUpdated(group)`、`reload()` 统一使用该方法；`groupUpdated(groupId)` 触发
+  `refreshTabTitles()`，节点选择/连接状态变化后绿点会跟着移动。
+
+### 5. 不可用节点切换提示
+
+- 自动切换时弹 Toast：同地区替换提示“当前节点不可用，已切换到同地区可用节点”；
+  跨地区按最低延迟替换提示“当前节点不可用，已切换到延迟最低的可用节点”。
+
+## 验证
+
+- JVM Gate：commit `a91c64e` **SUCCESS**（`ci-status-jvm` 的 `status/dev-a2-jvm-latest.txt`）。
+- Signed APK：Run `46877270225`（run 39）**SUCCESS**，版本 **6.00.83**，
+  Artifact `starjump-6.00.50-dev-a2-run39-arm64-v8a-signed`（ID `15601406218`）。
+- 备注：查询期间 GitHub API 触发 60/小时限流，后续状态改用 `raw.githubusercontent.com` 的
+  `ci-status-jvm` 分支与 Actions 运行页 HTML 核对。
+
+## 未验证 / 风险
+
+- 真机未验证：内联同步的实际耗时、激活后自动回主页、侧边栏二次点击、绿点位置与可见性、切换 Toast。
+- 主进程与 `:bg` 周期任务可能同时提交快照；Room 事务与 generation 校验会 fail-closed，不会写坏数据，但会多一次请求。
+- 未改 D1 / Worker / Secrets / 生产环境，未 merge。

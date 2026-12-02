@@ -209,3 +209,13 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - CI：JVM Gate run 48 SUCCESS；Signed APK run 38 SUCCESS = **6.00.82**，Artifact `starjump-6.00.50-dev-a2-run38-arm64-v8a-signed`（ID `15594244838`）。
 - 另修好 JVM 门禁失败日志一直是旧提交内容的管线问题（新日志写在仓库内被状态分支检出覆盖）。
 - 真机验证仍缺：胶囊/自动测试/自动连接/↑↓ 数值/热切换。
+
+
+## 2026-12-02｜6.00.82 实测问题修复（6.00.83）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-12-02-faster-sync-and-ux.md`；上一批：`2026-12-02-refresh-speeds-failover.md`。
+- 代码 commit：`a91c64e`，分支 `ai/room-apply` 已推送。
+- 内容：主进程内联同步（新增 `StarJumpCatalogSyncRunner`，去掉 WorkManager 唤醒延迟）；激活成功 2.2s 自动回主页 + 「回到主页」按钮；侧边栏卡密/教程改为不可勾选动作项（修二次点击）；当前分组标签绿点；切换节点 Toast 提示。
+- CI：JVM Gate（`a91c64e`）SUCCESS；Signed APK run 39 SUCCESS = **6.00.83**，Artifact ID `15601406218`。
+- 提示：查询 GitHub API 会触发 60/小时限流，状态改用 `raw.githubusercontent.com/.../ci-status-jvm/status/dev-a2-jvm-latest.txt` 与运行页 HTML。
+- 真机未验证：同步耗时、自动回主页、侧边栏二次点击、绿点、Toast。
