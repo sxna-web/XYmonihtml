@@ -218,4 +218,4 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 内容：主进程内联同步（新增 `StarJumpCatalogSyncRunner`，去掉 WorkManager 唤醒延迟）；激活成功 2.2s 自动回主页 + 「回到主页」按钮；侧边栏卡密/教程改为不可勾选动作项（修二次点击）；当前分组标签绿点；切换节点 Toast 提示。
 - CI：JVM Gate（`a91c64e`）SUCCESS；Signed APK run 39 SUCCESS = **6.00.83**，Artifact ID `15601406218`。
 - 提示：查询 GitHub API 会触发 60/小时限流，状态改用 `raw.githubusercontent.com/.../ci-status-jvm/status/dev-a2-jvm-latest.txt` 与运行页 HTML。
-- 真机未验证：同步耗时、自动回主页、侧边栏二次点击、绿点、Toast。
+- 负责人 2026-12-02 20:27 真机反馈：“可以了，丝滑体验”，本批整体验收通过（未逐项留数据）。
