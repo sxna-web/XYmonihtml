@@ -497,3 +497,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     }
 
 
+}
