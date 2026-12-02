@@ -219,3 +219,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - CI：JVM Gate（`a91c64e`）SUCCESS；Signed APK run 39 SUCCESS = **6.00.83**，Artifact ID `15601406218`。
 - 提示：查询 GitHub API 会触发 60/小时限流，状态改用 `raw.githubusercontent.com/.../ci-status-jvm/status/dev-a2-jvm-latest.txt` 与运行页 HTML。
 - 负责人 2026-12-02 20:27 真机反馈：“可以了，丝滑体验”，本批整体验收通过（未逐项留数据）。
+
+
+## 2026-12-02｜激活页改版（6.00.84）
+
+- 代码 commit：`8fc6dbd`（`ai/room-apply`）；会话记录见 `2026-12-02-faster-sync-and-ux.md` 追加段。
+- 右上角「免费使用」+ 详情卡片（管理员/免费分组/有效期）；渐变背景与统一圆角；绑定管理员后自动领取。
+- CI：JVM Gate run `46882115918` SUCCESS；Signed APK run 40 = **6.00.84**，Artifact ID `15602689103`。
+- 需求清单剩余主线：购卡页 + 超管可配置入口（需后端/后台授权）、多域名池、代理常开+国内外分流、节点故障通知栏、图片导入分组。
