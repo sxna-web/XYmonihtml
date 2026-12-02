@@ -245,25 +245,36 @@ jobs:
         shell: bash
         run: |
           set +e
-          mkdir -p status
+          # Build the tail OUTSIDE the repository first: checking out the status branch would
+          # overwrite a file written inside the workspace (that produced a permanently stale log).
+          TMP="$RUNNER_TEMP/jvm-failure-tail.txt"
           if [ -f "$RUNNER_TEMP/gradle.log" ]; then
-            { echo "failures from $GITHUB_SHA"; grep -E "^(e: |FAILED|> Task .*FAILED|.*Test.*FAILED)" "$RUNNER_TEMP/gradle.log" | tail -60; echo "---- raw tail ----"; tail -120 "$RUNNER_TEMP/gradle.log"; } > status/dev-a2-jvm-failure.txt
+            { echo "failures from $GITHUB_SHA"; grep -E "^(e: |FAILED|> Task .*FAILED|.*Test.*FAILED)" "$RUNNER_TEMP/gradle.log" | tail -60; echo "---- raw tail ----"; tail -160 "$RUNNER_TEMP/gradle.log"; } > "$TMP"
           else
-            { echo "failures from $GITHUB_SHA"; echo "no gradle log was produced by the failing step"; } > status/dev-a2-jvm-failure.txt
+            { echo "failures from $GITHUB_SHA"; echo "no gradle log was produced by the failing step"; } > "$TMP"
           fi
-          { echo "## JVM failure tail"; echo '```'; tail -40 status/dev-a2-jvm-failure.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## JVM failure tail"; echo '```'; tail -40 "$TMP"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           git fetch --depth=1 origin ci-status-jvm || true
-          if git rev-parse --verify origin/ci-status-jvm >/dev/null 2>&1; then git checkout -B ci-status origin/ci-status-jvm; else git checkout --orphan ci-status; git rm -r --cached . >/dev/null 2>&1; fi
-          cp status/dev-a2-jvm-failure.txt .
-          mkdir -p status && mv dev-a2-jvm-failure.txt status/
+          if git rev-parse --verify origin/ci-status-jvm >/dev/null 2>&1; then
+            git checkout -f -B ci-status origin/ci-status-jvm
+          else
+            git checkout --orphan ci-status
+            git rm -r --cached . >/dev/null 2>&1
+          fi
+          mkdir -p status
+          cp "$TMP" status/dev-a2-jvm-failure.txt
           git add status/dev-a2-jvm-failure.txt
           git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "jvm failure tail for $GITHUB_SHA" || echo "no changes"
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             if git push origin HEAD:ci-status-jvm; then break; fi
-            echo "status push attempt $attempt failed; rebasing"
-            git fetch -q origin ci-status-jvm
-            git rebase --autostash origin/ci-status-jvm || git rebase --abort || true
+            echo "status push attempt $attempt failed; resetting to the remote status branch"
             sleep $((attempt * 3))
+            git fetch -q origin ci-status-jvm
+            git reset --hard origin/ci-status-jvm
+            mkdir -p status
+            cp "$TMP" status/dev-a2-jvm-failure.txt
+            git add status/dev-a2-jvm-failure.txt
+            git -c user.name='ci-status' -c user.email='ci-status@users.noreply.github.com' commit -m "jvm failure tail for $GITHUB_SHA" || echo "no changes"
           done
 
       - name: JVM gate summary
