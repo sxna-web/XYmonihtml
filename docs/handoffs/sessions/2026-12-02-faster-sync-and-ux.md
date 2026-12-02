@@ -100,3 +100,14 @@
   没有任何订阅时提示“当前组不是订阅，也没有可刷新的订阅分组”。
 - CI：JVM Gate（`8b620f4`）SUCCESS；Signed APK run 44 = **6.00.88**（Artifact ID `15609253404`）。
 - 未解决：第三方订阅请求本身的失败原因（需失败提示文本）；购卡入口所需的后台下发接口尚未存在。
+
+## 追加：侧边栏卡片与购卡入口（6.00.89，commit `1d081dc`）
+
+- 需求：侧边栏上部卡片区（放「我的卡密」、齿轮设置）；购卡入口常驻；卡密未激活时主页顶部常驻购卡入口；为以后登录入口预留位置；未激活用后台公共百度链接（超管可改）。
+- 实现：
+  - 新 `layout/nav_header_starjump.xml`（粉色卡片：我的卡密 + 齿轮 + 购卡/续费按钮），`layout_main.xml` 两个 NavigationView 加 `app:headerLayout`。
+  - `StarJumpGate.wireDrawerHeader()` 绑定：卡片→激活页、齿轮→设置页、购卡→浏览器。
+  - `layout_profile_list.xml` 新增 `purchaseBanner`，未激活时显示；`GroupFragment.onResume` 依据 `StarJumpEntitlementStore` 是否为空切换，点击打开购卡链接。
+  - 新 `StarJumpPurchase`：优先读取 `starjump` 偏好里的 `purchase_url`，否则使用已确认的公共百度链接 `https://www.baidu.com/`。
+- CI：JVM Gate（`1d081dc`）SUCCESS；Signed APK run 45 = **6.00.89**（Artifact ID `15612816895`）。
+- 未完成（下一批）：Worker 侧下发「每个 VIP 管理员的购卡链接 / 超管公共链接」的接口与后台配置打通；App 目前统一用公共百度链接。第三方代理 App 检测提示（次要项）。
