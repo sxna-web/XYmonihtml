@@ -55,12 +55,21 @@ internal object StarJumpCatalogSyncScheduler {
      * screen rotation cannot enqueue a second run while the first is still queued.
      */
     fun requestImmediate(context: Context) {
-        // Foreground/activation request: show the capsule's fetch stage immediately, even
-        // though the actual worker runs later in the :bg process.
+        // Foreground/activation request: show the capsule's fetch stage immediately.
         runCatching { StarJumpStartupStatus.beginFetch() }
         // Watch the shared DB for the commit: the broadcast back to the main process is
         // best-effort and has silently gone missing before.
         runCatching { StarJumpSyncWatcher.watch() }
+        // Run the same pipeline in-process right away. Waiting for RemoteWorkManager to wake
+        // the :bg worker added several seconds before the request was even sent.
+        runCatching { StarJumpCatalogSyncRunner.request(context.applicationContext) }
+    }
+
+    /**
+     * WorkManager fallback for an in-process attempt that failed before committing, and for
+     * callers that only have a background context.
+     */
+    fun enqueueImmediate(context: Context) {
         runCatching {
             val request = OneTimeWorkRequest.Builder(StarJumpCatalogSyncWorker::class.java)
                 .setConstraints(connected())

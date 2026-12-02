@@ -27,8 +27,8 @@ internal object StarJumpSyncWatcher {
         watchJob?.cancel()
         watchJob = scope.launch {
             val before = signature()
-            repeat(24) {
-                delay(2500L)
+            repeat(40) {
+                delay(1500L)
                 if (signature() != before) {
                     StarJumpCatalogSyncNotify.refreshNow()
                     return@launch

@@ -7,9 +7,11 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.bg.proto.UrlTest
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
 import io.nekohasekai.sagernet.starjump.StarJumpNodeSelection
 import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
+import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -172,6 +174,17 @@ object AutoNodeStartup {
                             GroupManager.postReload(groupId)
                             if (DataStore.serviceState.started) {
                                 SagerNet.reloadService()
+                            }
+                            val sameRegion = StarJumpNodeSelection.regionOf(replacement) != null &&
+                                StarJumpNodeSelection.regionOf(replacement) ==
+                                StarJumpNodeSelection.regionOf(selectedProfile)
+                            val notice = if (sameRegion) {
+                                "当前节点不可用，已切换到同地区可用节点"
+                            } else {
+                                "当前节点不可用，已切换到延迟最低的可用节点"
+                            }
+                            runOnMainDispatcher {
+                                Toast.makeText(SagerNet.application, notice, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

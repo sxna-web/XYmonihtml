@@ -3,8 +3,10 @@ package io.nekohasekai.sagernet.starjump
 import android.app.Activity
 import android.content.Intent
 import android.view.View
+import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import java.text.SimpleDateFormat
@@ -38,6 +40,9 @@ object StarJumpGate {
                 }
             }
         }
+        // Card/tutorial entries in the drawer are actions, not pages. NavigationView used to
+        // leave them checked, so a second tap only closed the drawer instead of opening them.
+        runCatching { uncheckDrawerActions(activity) }
         // Schedule the dynamic-catalog sync (unique periodic work + foreground trigger). This is
         // the app's existing startup hook, so no other Activity/Application source changes.
         StarJumpForegroundCatalogSync.install(activity)
@@ -75,6 +80,19 @@ object StarJumpGate {
                         activity.startActivity(Intent(activity, ActivationActivity::class.java))
                     }
                     .show()
+            }
+        }
+    }
+
+    private fun uncheckDrawerActions(activity: Activity) {
+        val navigation = activity.findViewById<NavigationView>(R.id.nav_view)
+            ?: activity.findViewById(R.id.nav_view_black) ?: return
+        for (id in intArrayOf(R.id.nav_card, R.id.nav_tutorial)) {
+            navigation.menu.findItem(id)?.apply {
+                isCheckable = false
+                // Also clear a persisted checked state, otherwise the old state still makes the
+                // first tap a no-op after a restored Activity.
+                isChecked = false
             }
         }
     }

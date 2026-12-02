@@ -33,12 +33,29 @@ class ActivationActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.activateBtn).setOnClickListener { doActivate() }
         findViewById<Button>(R.id.bindBtn).setOnClickListener { askAdminCode() }
+        // Owner request: after a successful activation the user wants to land on the home
+        // screen without hunting for the back button.
+        findViewById<Button>(R.id.homeBtn).setOnClickListener { goHome() }
 
         // Null-safe: the page must not crash if an older layout is still in place.
         findViewById<TextView>(R.id.buildVersion)?.text =
             "版本 " + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME
         refreshState()
         checkUpdate()
+    }
+
+    private var homeScheduled = false
+
+    private fun goHome() {
+        if (isFinishing) return
+        finish()
+    }
+
+    /** Give the success text a moment to be read, then return to the main page. */
+    private fun goHomeSoon() {
+        if (homeScheduled) return
+        homeScheduled = true
+        statusText.postDelayed({ goHome() }, 2200L)
     }
 
     private fun deviceId(): String = StarJumpDeviceIdentity.getOrCreate(this)
@@ -109,6 +126,7 @@ class ActivationActivity : AppCompatActivity() {
                     // A new card is exactly when the dynamic catalog must be pulled immediately.
                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
                     StarJumpCatalogSyncScheduler.requestImmediate(this)
+                    goHomeSoon()
                 } else {
                     statusText.text = r.error ?: getString(R.string.sj_activate_failed)
                 }
@@ -184,6 +202,7 @@ class ActivationActivity : AppCompatActivity() {
                 if (r.ok) {
                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
                     StarJumpCatalogSyncScheduler.requestImmediate(this)
+                    goHomeSoon()
                 }
             }
         }.start()

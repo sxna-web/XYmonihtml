@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.graphics.drawable.ColorDrawable
+import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.format.Formatter
@@ -217,7 +219,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         TabLayoutMediator(tabLayout, groupPager) { tab, position ->
             if (adapter.groupList.size > position) {
-                tab.text = adapter.groupList[position].displayName()
+                tab.text = adapter.tabTitleFor(adapter.groupList[position])
             }
             tab.view.setOnLongClickListener { // clear toast
                 true
@@ -1017,6 +1019,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         groupList = newGroupList
                         groupListRefreshPending = false
                         notifyDataSetChanged()
+                        refreshTabTitles()
                         if (set) groupPager.setCurrentItem(selectedGroupIndex, false)
                         val hideTab = groupList.size < 2
                         tabLayout.isGone = hideTab
@@ -1095,7 +1098,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if ((index >= 0) != shouldShow) {
                     refreshGroupListIfVisibilityChanged(group.id, shouldShow)
                 } else if (index >= 0) {
-                    tabLayout.getTabAt(index)?.text = group.displayName()
+                    tabLayout.getTabAt(index)?.text = tabTitleFor(group)
                 }
             }
         }
@@ -1109,6 +1112,46 @@ class ConfigurationFragment @JvmOverloads constructor(
                     SagerDatabase.proxyDao.countByGroup(groupId) > 0L
             } ?: false
             refreshGroupListIfVisibilityChanged(groupId, shouldShow)
+            // Node selection / connection changes move the "in use" dot between group tabs.
+            refreshTabTitles()
+        }
+
+        /**
+         * Owner rule (2026-12-02): the group that currently holds the selected/connected node
+         * gets a green dot in front of its tab name. If the tab background happens to be the
+         * same green, the dot switches to white so it stays visible.
+         */
+        fun tabTitleFor(group: ProxyGroup): CharSequence {
+            val title = group.displayName()
+            val activeId = if (DataStore.serviceState.started) DataStore.currentProfile
+            else DataStore.selectedProxy
+            val activeGroup = if (activeId > 0L) {
+                SagerDatabase.proxyDao.getById(activeId)?.groupId
+            } else null
+            if (activeGroup != group.id) return title
+            val dot = SpannableString("\u25CF $title")
+            dot.setSpan(
+                ForegroundColorSpan(activeDotColor()),
+                0, 1, SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            return dot
+        }
+
+        private fun activeDotColor(): Int {
+            val green = this@ConfigurationFragment.requireContext()
+                .getColour(R.color.material_green_500)
+            val background = (tabLayout.background as? ColorDrawable)?.color
+            return if (background == green) Color.WHITE else green
+        }
+
+        fun refreshTabTitles() {
+            tabLayout.post {
+                for (index in 0 until tabLayout.tabCount) {
+                    val tab = tabLayout.getTabAt(index) ?: continue
+                    val group = groupList.getOrNull(index) ?: continue
+                    tab.text = tabTitleFor(group)
+                }
+            }
         }
 
         override suspend fun onAdd(profile: ProxyEntity) {

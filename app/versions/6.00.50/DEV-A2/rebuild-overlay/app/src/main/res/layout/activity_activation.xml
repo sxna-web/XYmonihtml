@@ -113,6 +113,17 @@
             android:textColor="#FF6B6B6B"
             android:textSize="13sp" />
 
+        <Button
+            android:id="@+id/homeBtn"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="18dp"
+            android:backgroundTint="#FF111111"
+            android:text="回到主页"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
+
         <TextView
             android:id="@+id/buildVersion"
             android:layout_width="match_parent"
