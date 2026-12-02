@@ -1746,6 +1746,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                         Formatter.formatFileSize(view.context, tx),
                         Formatter.formatFileSize(view.context, rx)
                     )
+                    // Keep the up/down data on this row and colour it: green for the node the
+                    // tunnel is actually using, secondary otherwise.
+                    trafficText.setTextColor(
+                        if (DataStore.serviceState.connected &&
+                            DataStore.currentProfile == proxyEntity.id
+                        ) {
+                            view.context.getColour(R.color.material_green_500)
+                        } else {
+                            view.context.getColorAttr(android.R.attr.textColorSecondary)
+                        }
+                    )
                 }
 
                 var address = if (isStarJumpNode) "" else proxyEntity.displayAddress()
@@ -1824,20 +1835,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                         StarJumpNodeStatus.NONE -> R.color.material_grey_500
                     }
                     starJumpBadge.visibility = View.VISIBLE
-                    val detail = StringBuilder()
-                    if (badge == StarJumpNodeStatus.CONNECTED ||
-                        badge == StarJumpNodeStatus.CONNECTED_TESTING
-                    ) {
-                        if (proxyEntity.ping > 0) detail.append(" \u00B7 ${proxyEntity.ping}ms")
-                        if (showTraffic) {
-                            detail.append(" \u00B7 \u2191")
-                                .append(Formatter.formatFileSize(requireContext(), tx))
-                                .append("/s \u2193")
-                                .append(Formatter.formatFileSize(requireContext(), rx))
-                                .append("/s")
-                        }
-                    }
-                    starJumpBadge.text = "\u25CF " + badge.label + detail
+                    // Owner report (2026-12-03): the speed detail wrapped vertically inside the
+                    // narrow badge and ate the whole row. The badge now keeps only the state;
+                    // up/down data stays on the card's bottom traffic row.
+                    starJumpBadge.text = "\u25CF " + badge.label
                     starJumpBadge.setTextColor(requireContext().getColour(badgeColor))
                 }
 
