@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.view.View
 import com.google.android.material.snackbar.Snackbar
+import io.nekohasekai.sagernet.database.DataStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -15,6 +16,13 @@ import java.util.Locale
 object StarJumpGate {
 
     fun check(activity: Activity, root: View) {
+        // FakeDNS returns a fake IP (198.18.x) to the app's own HTTP client. Across a VPN
+        // restart the system resolver keeps that fake IP while the fresh core no longer has
+        // its record, so the tunnel closes the app's connection ("connection closed").
+        // This client does not need fake DNS; use real answers for its requests.
+        runCatching {
+            if (DataStore.enableFakeDns) DataStore.enableFakeDns = false
+        }
         // Schedule the dynamic-catalog sync (unique periodic work + foreground trigger). This is
         // the app's existing startup hook, so no other Activity/Application source changes.
         StarJumpForegroundCatalogSync.install(activity)
