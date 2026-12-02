@@ -42,7 +42,7 @@ internal object StarJumpSyncWatcher {
         val groups = SagerDatabase.instance.groupDao().allGroups()
         var nodes = 0
         for (group in groups) {
-            nodes += SagerDatabase.instance.proxyDao.countByGroup(group.id).toInt()
+            nodes += SagerDatabase.instance.proxyDao().countByGroup(group.id).toInt()
         }
         nodes * 31 + groups.size
     }.getOrDefault(0)
