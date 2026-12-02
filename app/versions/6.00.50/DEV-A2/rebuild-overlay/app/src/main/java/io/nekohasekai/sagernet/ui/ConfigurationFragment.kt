@@ -717,23 +717,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     }
 
-
-    /**
-     * Owner rule (2026-12-02): a freshly fetched node list must be measured without restarting
-     * the app or tapping the toolbar. Runs the existing group test once when the current group
-     * has untested nodes, throttled to once per group per five minutes.
-     */
-    private fun maybeAutoTestNodes(profiles: List<ProxyEntity>) {
-        if (profiles.isEmpty() || profiles.none { it.status == 0 }) return
-        if (!isResumed) return
-        val prefs = requireContext().getSharedPreferences("starjump_auto_test", 0)
-        val key = "group_" + DataStore.currentGroupId()
-        val last = prefs.getLong(key, 0L)
-        if (System.currentTimeMillis() - last < 5 * 60_000L) return
-        prefs.edit().putLong(key, System.currentTimeMillis()).apply()
-        pingTest(false)
-    }
-
     @OptIn(DelicateCoroutinesApi::class)
     @Suppress("EXPERIMENTAL_API_USAGE")
     fun pingTest(icmpPing: Boolean) {
@@ -1556,7 +1539,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 configurationList.clear()
                 configurationList.putAll(newProfiles.associateBy { it.id })
-                maybeAutoTestNodes(newProfiles)
                 val newProfileIds = newProfiles.map { it.id }
 
                 var selectedProfileIndex = -1
