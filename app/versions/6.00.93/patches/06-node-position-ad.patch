@@ -1,0 +1,317 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt work/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt	2026-12-04 20:38:22.715266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/StarJumpDynamicCatalogEntity.kt	2026-12-04 21:07:17.883266072 +0800
+@@ -179,6 +179,10 @@
+     @Query("SELECT * FROM starjump_remote_node_map WHERE deviceId = :deviceId AND adminUserId = :adminId AND remoteGroupId = :groupId ORDER BY remoteNodeId")
+     fun nodesForGroup(deviceId: String, adminId: String, groupId: String): List<StarJumpRemoteNodeMapEntity>
+ 
++    /** Mode of the remote group mapped to [localGroupId]; null for a non-catalog group. */
++    @Query("SELECT mode FROM starjump_remote_group_map WHERE localGroupId = :localGroupId LIMIT 1")
++    fun groupModeByLocalId(localGroupId: Long): String?
++
+     /** Read all ownership rows for one device, independent of the current entitlement scope. */
+     @Query("SELECT * FROM starjump_remote_group_map WHERE deviceId = :deviceId ORDER BY adminUserId, remoteGroupId")
+     fun remoteGroupMapsForDevice(deviceId: String): List<StarJumpRemoteGroupMapEntity>
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt	2026-12-04 20:38:22.955266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt	2026-12-04 21:07:03.519266077 +0800
+@@ -2,6 +2,7 @@
+ 
+ import android.app.Activity
+ import android.app.AlertDialog
++import android.content.Context
+ import android.content.Intent
+ import android.graphics.BitmapFactory
+ import android.net.Uri
+@@ -138,4 +139,62 @@
+             StarJumpApi.freeTimeReward(base, device, admin, "ad")
+         }.start()
+     }
++
++    /**
++     * Node-position ad of the free group page (owner request 2026-12-04): the administrator's own
++     * node banner when allowed, otherwise the super administrator's. The server already applies
++     * the per-admin node authorization; the client only decides priority.
++     */
++    data class NodeAd(val image: String, val link: String, val text: String, val key: String)
++
++    private const val NODE_AD_TTL_MILLIS = 10L * 60L * 1000L
++
++    @Volatile
++    private var nodeAdCache: NodeAd? = null
++
++    @Volatile
++    private var nodeAdFetchedAt = 0L
++
++    /** Blocking network read; call from a worker thread. Cached briefly so page switches are free. */
++    fun nodeAd(context: Context, force: Boolean = false): NodeAd? {
++        val now = System.currentTimeMillis()
++        if (!force) {
++            val cached = nodeAdCache
++            if (cached != null && now - nodeAdFetchedAt < NODE_AD_TTL_MILLIS) return cached
++        }
++        val prefs = context.getSharedPreferences("starjump", Context.MODE_PRIVATE)
++        val admin = prefs.getString("admin_user_id", "").orEmpty()
++        if (admin.isBlank()) return null
++        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
++            ?: StarJumpApi.PREFERRED_BASE
++        val device = runCatching { StarJumpDeviceIdentity.getOrCreate(context) }.getOrNull()
++            ?: return null
++        val data = StarJumpApi.ads(base, device, admin) ?: return null
++        val ad = data.optJSONObject("admin")?.optJSONObject("node")
++            ?: data.optJSONObject("super")?.optJSONObject("node")
++            ?: return null
++        if (!ad.optBoolean("enabled")) return null
++        val image = ad.optString("image")
++        val link = ad.optString("link")
++        val text = ad.optString("text")
++        if (image.isBlank() && link.isBlank() && text.isBlank()) return null
++        val key = "ad_node_" + Integer.toHexString((image + link + text).hashCode())
++        val node = NodeAd(image, link, text, key)
++        nodeAdCache = node
++        nodeAdFetchedAt = now
++        return node
++    }
++
++    private fun dayKey(): String =
++        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
++
++    /** The banner may be closed for the rest of the day without disabling it forever. */
++    fun isNodeAdDismissedToday(context: Context, key: String): Boolean =
++        context.getSharedPreferences("starjump", Context.MODE_PRIVATE)
++            .getString(key, "") == dayKey()
++
++    fun dismissNodeAdForToday(context: Context, key: String) {
++        context.getSharedPreferences("starjump", Context.MODE_PRIVATE)
++            .edit().putString(key, dayKey()).apply()
++    }
+ }
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 21:07:17.883266072 +0800
+@@ -103,6 +103,7 @@
+ import io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity
+ import io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity
+ import io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity
++import io.nekohasekai.sagernet.widget.StarJumpNodeAdView
+ import io.nekohasekai.sagernet.widget.UndoSnackbarManager
+ import kotlinx.coroutines.DelicateCoroutinesApi
+ import kotlinx.coroutines.Dispatchers
+@@ -1261,6 +1262,7 @@
+         lateinit var layoutManager: LinearLayoutManager
+         lateinit var configurationListView: RecyclerView
+         lateinit var purchaseBanner: View
++        lateinit var nodeAd: StarJumpNodeAdView
+ 
+         val select by lazy {
+             try {
+@@ -1297,6 +1299,7 @@
+                 purchaseBanner.isVisible = !select &&
+                     StarJumpEntitlementStore.readAll(requireContext()).isEmpty()
+             }
++            bindNodeAd()
+             checkOrderMenu()
+             configurationListView.requestFocus()
+         }
+@@ -1348,6 +1351,27 @@
+             }
+         }
+ 
++        /**
++         * Owner request (2026-12-04): the node-position ad belongs to the free group page only.
++         * The free flag comes from the catalog mapping (`mode == "free"`), never from the name.
++         */
++        private fun bindNodeAd() {
++            if (!::nodeAd.isInitialized) return
++            if (select || !proxyGroup.isStarJumpManagedGroup()) {
++                nodeAd.hide()
++                return
++            }
++            runOnDefaultDispatcher {
++                val free = runCatching {
++                    SagerDatabase.starJumpDynamicCatalogDao()
++                        .groupModeByLocalId(proxyGroup.id) == "free"
++                }.getOrDefault(false)
++                onMainDispatcher {
++                    if (::nodeAd.isInitialized && free && !select) nodeAd.load() else nodeAd.hide()
++                }
++            }
++        }
++
+         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+             if (!::proxyGroup.isInitialized) return
+ 
+@@ -1356,6 +1380,8 @@
+             purchaseBanner.setOnClickListener {
+                 if (!select) StarJumpPurchase.open(requireContext())
+             }
++            nodeAd = view.findViewById(R.id.node_ad)
++            bindNodeAd()
+             layoutManager = FixedLinearLayoutManager(configurationListView)
+             configurationListView.layoutManager = layoutManager
+             adapter = ConfigurationAdapter()
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpNodeAdView.kt work/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpNodeAdView.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpNodeAdView.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpNodeAdView.kt	2026-12-04 21:07:09.467266075 +0800
+@@ -0,0 +1,140 @@
++package io.nekohasekai.sagernet.widget
++
++import android.content.Context
++import android.content.Intent
++import android.graphics.BitmapFactory
++import android.graphics.drawable.GradientDrawable
++import android.net.Uri
++import android.text.TextUtils
++import android.util.AttributeSet
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import io.nekohasekai.sagernet.starjump.StarJumpAds
++import java.net.HttpURLConnection
++import java.net.URL
++
++/**
++ * Node-position ad on the free group page (owner request 2026-12-04).
++ *
++ * A compact single-line banner between the status banners and the node list: optional thumbnail,
++ * advertiser text, a small "广告" label and a per-day close button. It never blocks the list and
++ * never starts playback; tapping opens the advertiser link.
++ */
++class StarJumpNodeAdView @JvmOverloads constructor(
++    context: Context, attrs: AttributeSet? = null
++) : LinearLayout(context, attrs) {
++
++    private val thumbnail = ImageView(context)
++    private val label = TextView(context)
++    private val caption = TextView(context)
++    private val close = TextView(context)
++
++    private var current: StarJumpAds.NodeAd? = null
++    private var loading = false
++
++    init {
++        orientation = HORIZONTAL
++        gravity = Gravity.CENTER_VERTICAL
++        setPadding(dp(10), dp(8), dp(4), dp(8))
++        background = GradientDrawable().apply {
++            cornerRadius = dp(12).toFloat()
++            setColor(0xFFFFF8E1.toInt())
++            setStroke(dp(1), 0xFFFFE0B2.toInt())
++        }
++        visibility = View.GONE
++
++        thumbnail.layoutParams = LayoutParams(dp(56), dp(44))
++        thumbnail.scaleType = ImageView.ScaleType.CENTER_CROP
++        thumbnail.visibility = View.GONE
++        addView(thumbnail)
++
++        label.text = "广告"
++        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
++        label.setTextColor(0xFF9E9E9E.toInt())
++        label.setPadding(dp(8), 0, dp(8), 0)
++        addView(label)
++
++        caption.apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
++            setTextColor(0xFF6D4C41.toInt())
++            maxLines = 2
++            ellipsize = TextUtils.TruncateAt.END
++            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
++        }
++        addView(caption)
++
++        close.apply {
++            text = "×"
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
++            setTextColor(0xFF9E9E9E.toInt())
++            gravity = Gravity.CENTER
++            setPadding(dp(10), dp(2), dp(10), dp(2))
++        }
++        addView(close)
++
++        setOnClickListener { openLink() }
++        close.setOnClickListener {
++            current?.let { StarJumpAds.dismissNodeAdForToday(context, it.key) }
++            hide()
++        }
++    }
++
++    /** Fetch (cached) and render; safe to call on every page bind. */
++    fun load() {
++        if (loading) return
++        loading = true
++        Thread {
++            val ad = runCatching { StarJumpAds.nodeAd(context) }.getOrNull()
++            post {
++                loading = false
++                if (ad == null) hide() else bind(ad)
++            }
++        }.start()
++    }
++
++    fun hide() {
++        current = null
++        thumbnail.setImageDrawable(null)
++        thumbnail.visibility = View.GONE
++        visibility = View.GONE
++    }
++
++    private fun bind(ad: StarJumpAds.NodeAd) {
++        if (StarJumpAds.isNodeAdDismissedToday(context, ad.key)) {
++            hide()
++            return
++        }
++        current = ad
++        caption.text = ad.text.ifBlank { if (ad.link.isNotBlank()) "查看详情" else "广告" }
++        if (ad.image.isNotBlank()) {
++            thumbnail.visibility = View.VISIBLE
++            Thread {
++                val bitmap = runCatching {
++                    val conn = URL(ad.image).openConnection() as HttpURLConnection
++                    conn.connectTimeout = 8000
++                    conn.readTimeout = 8000
++                    conn.inputStream.use { BitmapFactory.decodeStream(it) }
++                }.getOrNull()
++                if (bitmap != null) post {
++                    if (current === ad) thumbnail.setImageBitmap(bitmap)
++                }
++            }.start()
++        } else {
++            thumbnail.visibility = View.GONE
++        }
++        visibility = View.VISIBLE
++    }
++
++    private fun openLink() {
++        val link = current?.link.orEmpty()
++        if (link.isBlank()) return
++        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
++    }
++
++    private fun dp(value: Int): Int =
++        (resources.displayMetrics.density * value + 0.5f).toInt()
++}
+diff -ruN a/app/src/main/res/layout/layout_profile_list.xml work/app/src/main/res/layout/layout_profile_list.xml
+--- a/app/src/main/res/layout/layout_profile_list.xml	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/res/layout/layout_profile_list.xml	2026-12-04 21:07:17.883266072 +0800
+@@ -50,6 +50,17 @@
+         android:visibility="gone"
+         tools:visibility="visible" />
+ 
++    <!-- Owner request (2026-12-04): compact node-position ad on the free group page only. -->
++    <io.nekohasekai.sagernet.widget.StarJumpNodeAdView
++        android:id="@+id/node_ad"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="12dp"
++        android:layout_marginTop="8dp"
++        android:layout_marginEnd="12dp"
++        android:visibility="gone"
++        tools:visibility="visible" />
++
+     <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+         android:id="@+id/configuration_list"
+         android:layout_width="match_parent"
