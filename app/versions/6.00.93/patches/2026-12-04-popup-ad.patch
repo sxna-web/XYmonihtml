@@ -1,0 +1,164 @@
+diff -ruN applied/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt src/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt	2026-12-04 18:19:31.571269912 +0800
+@@ -0,0 +1,141 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.app.Activity
++import android.app.AlertDialog
++import android.content.Intent
++import android.graphics.BitmapFactory
++import android.net.Uri
++import android.os.Handler
++import android.os.Looper
++import android.view.ViewGroup
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import org.json.JSONObject
++import java.net.HttpURLConnection
++import java.net.URL
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * Free-group popup ad.
++ *
++ * Priority: the VIP administrator's own popup when allowed, otherwise the super-admin popup.
++ * Close rule comes from the server: countdown seconds, or "download must be opened".
++ */
++object StarJumpAds {
++
++    fun showPopupIfAny(activity: Activity) {
++        val prefs = activity.getSharedPreferences("starjump", Activity.MODE_PRIVATE)
++        val admin = prefs.getString("admin_user_id", "").orEmpty()
++        if (admin.isBlank()) return
++        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
++            ?: StarJumpApi.PREFERRED_BASE
++        val device = StarJumpDeviceIdentity.getOrCreate(activity)
++        Thread {
++            val data = StarJumpApi.ads(base, device, admin) ?: return@Thread
++            val ad = data.optJSONObject("admin")?.optJSONObject("popup")
++                ?: data.optJSONObject("super")?.optJSONObject("popup")
++            if (ad == null || !ad.optBoolean("enabled")) return@Thread
++            val image = ad.optString("image")
++            val link = ad.optString("link")
++            val text = ad.optString("text")
++            if (image.isBlank() && text.isBlank() && link.isBlank()) return@Thread
++            val key = "ad_popup_" + Integer.toHexString((image + link + text).hashCode())
++            val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
++            if (prefs.getString(key, "") == day) return@Thread
++            prefs.edit().putString(key, day).apply()
++            activity.runOnUiThread {
++                if (!activity.isFinishing) show(activity, admin, base, device, image, link, text, ad)
++            }
++        }.start()
++    }
++
++    private fun show(
++        activity: Activity,
++        admin: String,
++        base: String,
++        device: String,
++        image: String,
++        link: String,
++        text: String,
++        ad: JSONObject
++    ) {
++        val pad = (16 * activity.resources.displayMetrics.density).toInt()
++        val box = LinearLayout(activity).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(pad, pad, pad, pad)
++        }
++        if (image.isNotBlank()) {
++            val iv = ImageView(activity)
++            iv.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (160 * activity.resources.displayMetrics.density).toInt())
++            iv.scaleType = ImageView.ScaleType.CENTER_CROP
++            box.addView(iv)
++            Thread {
++                try {
++                    val conn = URL(image).openConnection() as HttpURLConnection
++                    conn.connectTimeout = 8000
++                    conn.readTimeout = 8000
++                    val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
++                    if (bmp != null) activity.runOnUiThread { iv.setImageBitmap(bmp) }
++                } catch (_: Exception) {
++                }
++            }.start()
++        }
++        if (text.isNotBlank()) {
++            box.addView(TextView(activity).apply {
++                this.text = text
++                textSize = 15f
++                setPadding(0, pad / 2, 0, pad / 2)
++            })
++        }
++        val close = ad.optJSONObject("close")
++        val mode = close?.optString("mode") ?: "seconds"
++        val seconds = (close?.optInt("seconds", 5) ?: 5).coerceIn(1, 30)
++        val builder = AlertDialog.Builder(activity)
++            .setTitle("广告")
++            .setView(box)
++            .setCancelable(false)
++            .setPositiveButton(if (mode == "download") "下载 / 打开" else "领取奖励") { _, _ ->
++                if (link.isNotBlank()) {
++                    try {
++                        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
++                    } catch (_: Exception) {
++                    }
++                }
++                claim(admin, base, device)
++            }
++        if (mode == "download") {
++            builder.setNegativeButton("关闭") { _, _ -> claim(admin, base, device) }
++        }
++        val dialog = builder.create()
++        dialog.show()
++        if (mode == "seconds") {
++            val btn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
++            btn.isEnabled = false
++            val handler = Handler(Looper.getMainLooper())
++            var left = seconds
++            val tick = object : Runnable {
++                override fun run() {
++                    left -= 1
++                    if (left > 0) {
++                        btn.text = "领取奖励（$left）"
++                        handler.postDelayed(this, 1000L)
++                    } else {
++                        btn.isEnabled = true
++                        btn.text = "领取奖励"
++                    }
++                }
++            }
++            btn.text = "领取奖励（$seconds）"
++            handler.postDelayed(tick, 1000L)
++        }
++    }
++
++    private fun claim(admin: String, base: String, device: String) {
++        Thread {
++            StarJumpApi.freeTimeReward(base, device, admin, "ad")
++        }.start()
++    }
++}
+diff -ruN applied/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt src/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 18:19:36.939269910 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 18:19:31.643269912 +0800
+@@ -25,6 +25,7 @@
+ import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import com.google.android.material.navigation.NavigationView
+ import com.google.android.material.snackbar.Snackbar
++import io.nekohasekai.sagernet.starjump.StarJumpAds
+ import io.nekohasekai.sagernet.BuildConfig
+ import io.nekohasekai.sagernet.GroupType
+ import io.nekohasekai.sagernet.Key
+@@ -106,6 +107,7 @@
+ 
+         setContentView(binding.root)
+         StarJumpUpdate.check(this)
++        StarJumpAds.showPopupIfAny(this)
+         changeState(BaseService.State.Idle)
+         connection.connect(this, this)
+         DataStore.configurationStore.registerChangeListener(this)
