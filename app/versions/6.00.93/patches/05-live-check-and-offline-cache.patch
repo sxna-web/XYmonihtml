@@ -1,0 +1,673 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncNotify.kt ci/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncNotify.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncNotify.kt	2026-12-04 20:38:22.695266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncNotify.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -54,6 +54,9 @@
+                 if (intent.action != ACTION) return
+                 // A committed snapshot ends the capsule's fetch stage before the re-test starts.
+                 StarJumpStartupStatus.fetchFinished()
++                // Owner request (2026-12-04): a `:bg`-committed snapshot also proves the data is
++                // fresh, so the offline banner must disappear even without a foreground sync.
++                StarJumpOfflineStatus.recordSuccess(context)
+                 val removed = intent.getLongArrayExtra(EXTRA_REMOVED)?.toList().orEmpty()
+                 val touched = intent.getLongArrayExtra(EXTRA_TOUCHED)?.toList().orEmpty()
+                 refresh(removed, touched)
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt ci/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt	2026-12-04 20:38:22.695266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -45,8 +45,22 @@
+         }
+     }
+ 
+-    /** The single sync pipeline. Never throws by design except for unexpected local errors. */
+-    suspend fun runOnce(context: Context): StarJumpCatalogSyncRun.Outcome = withContext(Dispatchers.IO) {
++    /**
++     * The single sync pipeline, plus the offline-cache bookkeeping the UI banner reads.
++     * Never throws by design except for unexpected local errors.
++     */
++    suspend fun runOnce(context: Context): StarJumpCatalogSyncRun.Outcome {
++        val outcome = syncOnce(context)
++        // Owner request (2026-12-04): a committed snapshot clears the stale flag; a transient
++        // fetch failure keeps the previous nodes visible and marks how old they are.
++        when {
++            outcome.committed -> StarJumpOfflineStatus.recordSuccess(context)
++            outcome.code == "CATALOG_FETCH_FAILED" -> StarJumpOfflineStatus.recordFailure(context)
++        }
++        return outcome
++    }
++
++    private suspend fun syncOnce(context: Context): StarJumpCatalogSyncRun.Outcome = withContext(Dispatchers.IO) {
+         val prefs = context.getSharedPreferences("starjump", Context.MODE_PRIVATE)
+         val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE) ?: StarJumpApi.PREFERRED_BASE
+         val deviceId = try {
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpConnectivity.kt ci/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpConnectivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpConnectivity.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpConnectivity.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -0,0 +1,211 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.widget.Toast
++import io.nekohasekai.sagernet.SagerNet
++import io.nekohasekai.sagernet.bg.BaseService
++import io.nekohasekai.sagernet.bg.proto.UrlTest
++import io.nekohasekai.sagernet.database.DataStore
++import io.nekohasekai.sagernet.database.GroupManager
++import io.nekohasekai.sagernet.database.ProfileManager
++import io.nekohasekai.sagernet.database.ProxyEntity
++import io.nekohasekai.sagernet.database.SagerDatabase
++import io.nekohasekai.sagernet.ktx.Logs
++import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
++import java.util.concurrent.atomic.AtomicBoolean
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.isActive
++import kotlinx.coroutines.launch
++
++/**
++ * Owner request (2026-12-04): "connected" alone does not prove that the selected node still
++ * works. The badge used to trust the last startup test, which can be hours old and was measured
++ * before the tunnel came up.
++ *
++ * This watchdog re-runs the same real per-node URL test that the startup chain uses
++ * ([UrlTest]), but while the service is connected:
++ *  - right after the tunnel reports Connected, then once per minute;
++ *  - only while the main screen is in the foreground, so a background tunnel is not taxed;
++ *  - after [FAILURE_LIMIT] consecutive failures the node is marked unusable and the existing
++ *    [StarJumpNodeSelection] rule switches to a same-region (or lowest-latency) node, exactly
++ *    like the post-test failover in [io.nekohasekai.sagernet.bg.AutoNodeStartup].
++ *
++ * The test gate is shared with manual/startup tests, so the watchdog never runs two tests at the
++ * same time and never publishes a half-measured result.
++ */
++internal object StarJumpConnectivity {
++
++    private const val FIRST_DELAY_MILLIS = 3_000L
++    private const val INTERVAL_MILLIS = 60_000L
++    const val FAILURE_LIMIT = 2
++
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val checking = AtomicBoolean(false)
++
++    private var loop: Job? = null
++
++    @Volatile
++    private var foreground = false
++
++    @Volatile
++    private var failures = 0
++
++    /** Main screen visibility: the watchdog costs a real sing-box test, so it stays foreground-only. */
++    fun setForeground(value: Boolean) {
++        foreground = value
++    }
++
++    /** Called for every service state change in the main process. */
++    fun onServiceState(state: BaseService.State) {
++        if (state.connected) {
++            start()
++        } else {
++            stop()
++        }
++    }
++
++    private fun start() {
++        if (loop?.isActive == true) return
++        failures = 0
++        loop = scope.launch {
++            delay(FIRST_DELAY_MILLIS)
++            while (isActive) {
++                if (!DataStore.serviceState.connected) break
++                if (foreground) {
++                    runCatching { checkOnce() }.onFailure {
++                        if (it is CancellationException) throw it
++                        Logs.w("Live connectivity check failed", it)
++                    }
++                }
++                delay(INTERVAL_MILLIS)
++            }
++        }
++    }
++
++    private fun stop() {
++        loop?.cancel()
++        loop = null
++        failures = 0
++    }
++
++    /** Manual entry from the node list menu: one check with a visible result. */
++    fun checkNow() {
++        scope.launch {
++            if (!DataStore.serviceState.connected) {
++                toast("请先连接节点后再检测")
++                return@launch
++            }
++            val profileId = DataStore.currentProfile
++            if (profileId <= 0L) {
++                toast("当前没有选中的节点")
++                return@launch
++            }
++            val ping = probe(profileId)
++            when {
++                ping == null -> toast("正在测速，请稍后重试")
++                ping >= 0 -> toast("连通正常 · $ping ms")
++                else -> {
++                    val profile = SagerDatabase.proxyDao.getById(profileId)
++                    if (profile != null) failover(profile) else toast("当前节点不可用")
++                }
++            }
++        }
++    }
++
++    /** One periodic pass; failures are counted before any switch is attempted. */
++    private suspend fun checkOnce() {
++        if (!checking.compareAndSet(false, true)) return
++        try {
++            val profileId = DataStore.currentProfile
++            if (profileId <= 0L) return
++            val ping = probe(profileId) ?: return
++            if (ping >= 0) {
++                failures = 0
++                return
++            }
++            failures += 1
++            if (failures >= FAILURE_LIMIT) {
++                failures = 0
++                val profile = SagerDatabase.proxyDao.getById(profileId) ?: return
++                failover(profile)
++            }
++        } finally {
++            checking.set(false)
++        }
++    }
++
++    /**
++     * Real URL test of one node. Returns the measured latency, a negative value for a failed
++     * test, or null when the check could not run (another test owns the gate / no node).
++     */
++    private suspend fun probe(profileId: Long): Int? {
++        val profile = SagerDatabase.proxyDao.getById(profileId) ?: return null
++        if (!DataStore.tryStartRunningTest()) return null
++        try {
++            StarJumpNodeLiveStatus.markTesting(profileId)
++            val ping = try {
++                UrlTest().doTest(profile)
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Logs.w("Live URL test threw", e)
++                -1
++            } finally {
++                StarJumpNodeLiveStatus.markTested(profileId)
++            }
++            if (ping >= 0) {
++                profile.ping = ping
++                profile.status = 1
++                profile.error = null
++            } else {
++                profile.ping = -1
++                profile.status = 3
++                profile.error = "实时连通检测失败"
++            }
++            runCatching { ProfileManager.updateProfile(profile) }
++            return ping
++        } finally {
++            DataStore.finishRunningTest()
++        }
++    }
++
++    /** Same replacement rule as the startup failover, with the same user-facing wording. */
++    private suspend fun failover(profile: ProxyEntity) {
++        val nodes = SagerDatabase.proxyDao.getByGroup(profile.groupId)
++        val replacement = StarJumpNodeSelection.pickReplacement(profile, nodes)
++        if (replacement == null) {
++            toast("当前节点不可用，暂未找到其他可用节点")
++            return
++        }
++        DataStore.selectedProxy = replacement.id
++        DataStore.selectedProxyManuallyChosen = false
++        GroupManager.postReload(profile.groupId)
++        if (DataStore.serviceState.started) {
++            runCatching { SagerNet.reloadService() }
++        }
++        val previousRegion = StarJumpNodeSelection.regionOf(profile)
++        val sameRegion = previousRegion != null &&
++            StarJumpNodeSelection.regionOf(replacement) == previousRegion
++        Logs.w(
++            "Live check failed; switching to id=${replacement.id} region=" +
++                (StarJumpNodeSelection.regionOf(replacement) ?: "other") +
++                " ping=${replacement.ping}"
++        )
++        toast(
++            if (sameRegion) "当前节点不可用，已切换到同地区可用节点"
++            else "当前节点不可用，已切换到延迟最低的可用节点"
++        )
++    }
++
++    private fun toast(text: String) {
++        runOnMainDispatcher {
++            runCatching {
++                Toast.makeText(SagerNet.application, text, Toast.LENGTH_SHORT).show()
++            }
++        }
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpForegroundCatalogSync.kt ci/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpForegroundCatalogSync.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpForegroundCatalogSync.kt	2026-12-04 20:38:22.699266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpForegroundCatalogSync.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -4,7 +4,13 @@
+ import android.app.Application
+ import android.content.Context
+ import android.os.Bundle
++import io.nekohasekai.sagernet.ktx.Logs
++import io.nekohasekai.sagernet.utils.DefaultNetworkListener
+ import java.util.concurrent.atomic.AtomicBoolean
++import kotlinx.coroutines.DelicateCoroutinesApi
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.GlobalScope
++import kotlinx.coroutines.launch
+ 
+ /**
+  * Foreground sync trigger required by the guide: the app schedules one periodic sync and asks
+@@ -19,15 +25,18 @@
+ 
+     private const val PREFS_NAME = "starjump"
+     private const val LAST_REQUEST_KEY = "catalog_sync_at"
++    private const val NETWORK_RETRY_KEY = "starjump-offline-retry"
+     private const val MIN_INTERVAL_MILLIS = 10L * 60L * 1000L
+ 
+     private val installed = AtomicBoolean(false)
++    private val networkRetryInstalled = AtomicBoolean(false)
+ 
+     fun install(activity: Activity) {
+         val application = activity.application ?: return
+         val context = activity.applicationContext
+         StarJumpCatalogSyncScheduler.ensurePeriodic(context)
+         StarJumpCatalogSyncNotify.installReceiver(context)
++        ensureNetworkRetry(context)
+         if (!installed.compareAndSet(false, true)) return
+         runCatching {
+             application.registerActivityLifecycleCallbacks(
+@@ -46,6 +55,25 @@
+         }
+     }
+ 
++    /**
++     * Owner request (2026-12-04): when a network comes back, a stale list retries by itself
++     * instead of waiting for the user to tap the offline banner.
++     */
++    @OptIn(DelicateCoroutinesApi::class)
++    private fun ensureNetworkRetry(context: Context) {
++        if (!networkRetryInstalled.compareAndSet(false, true)) return
++        val app = context.applicationContext
++        GlobalScope.launch(Dispatchers.IO) {
++            runCatching {
++                DefaultNetworkListener.start(NETWORK_RETRY_KEY) { network ->
++                    if (network != null && StarJumpOfflineStatus.state(app).stale) {
++                        StarJumpCatalogSyncRunner.request(app)
++                    }
++                }
++            }.onFailure { Logs.w("Offline retry listener unavailable", it) }
++        }
++    }
++
+     private fun requestIfDue(context: Context) {
+         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+         val now = System.currentTimeMillis()
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt ci/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -0,0 +1,111 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.content.Context
++import android.net.ConnectivityManager
++import android.net.NetworkCapabilities
++import java.util.concurrent.CopyOnWriteArrayList
++import java.util.concurrent.atomic.AtomicBoolean
++
++/**
++ * Owner request (2026-12-04): when the catalog cannot be refreshed the APP must keep showing the
++ * last synced groups/nodes and say so, instead of looking empty or broken.
++ *
++ * This object is the single source of truth for that state:
++ *  - a committed snapshot records the success time and clears the stale flag;
++ *  - a transient fetch failure (no network / server unreachable) marks the visible data stale
++ *    while keeping it in Room;
++ *  - both are persisted in the app's `starjump` preferences, so a restart still knows how old the
++ *    visible data is and that the last attempt failed.
++ *
++ * Main-process only, and it never stores a token, URL or admin id.
++ */
++object StarJumpOfflineStatus {
++
++    private const val PREFS = "starjump"
++    private const val KEY_LAST_SUCCESS = "catalog_last_success_at"
++    private const val KEY_STALE = "catalog_stale"
++
++    /** [stale] means the last refresh failed and the visible list is the last synced data. */
++    data class State(val stale: Boolean, val lastSuccessAt: Long)
++
++    private val listeners = CopyOnWriteArrayList<(State) -> Unit>()
++    private val loaded = AtomicBoolean(false)
++
++    @Volatile
++    private var state = State(false, 0L)
++
++    fun addListener(listener: (State) -> Unit) {
++        listeners.addIfAbsent(listener)
++        listener(state)
++    }
++
++    fun removeListener(listener: (State) -> Unit) {
++        listeners.remove(listener)
++    }
++
++    fun state(context: Context): State {
++        ensureLoaded(context)
++        return state
++    }
++
++    /** A snapshot was committed (foreground runner or the `:bg` broadcast). */
++    fun recordSuccess(context: Context) {
++        publish(context, State(stale = false, lastSuccessAt = System.currentTimeMillis()))
++    }
++
++    /** The refresh failed for a transient reason; the previously synced data stays visible. */
++    fun recordFailure(context: Context) {
++        val current = state(context)
++        publish(context, current.copy(stale = true))
++    }
++
++    /** Best-effort: used only to choose between "离线" and "同步失败" wording. */
++    fun isNetworkAvailable(context: Context): Boolean = runCatching {
++        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
++            ?: return false
++        val network = manager.activeNetwork ?: return false
++        val capabilities = manager.getNetworkCapabilities(network) ?: return false
++        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
++    }.getOrDefault(false)
++
++    private fun publish(context: Context, next: State) {
++        state = next
++        runCatching {
++            prefs(context).edit()
++                .putBoolean(KEY_STALE, next.stale)
++                .putLong(KEY_LAST_SUCCESS, next.lastSuccessAt)
++                .apply()
++        }
++        for (listener in listeners) {
++            runCatching { listener(next) }
++        }
++    }
++
++    private fun ensureLoaded(context: Context) {
++        if (!loaded.compareAndSet(false, true)) return
++        val stored = runCatching { prefs(context) }.getOrNull() ?: return
++        state = State(
++            stale = stored.getBoolean(KEY_STALE, false),
++            lastSuccessAt = stored.getLong(KEY_LAST_SUCCESS, 0L)
++        )
++    }
++
++    private fun prefs(context: Context) =
++        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++    /**
++     * Human-readable age of the visible data. Pure so the banner text is unit-testable.
++     * Never synced returns `尚未同步`.
++     */
++    fun ageText(lastSuccessAt: Long, now: Long = System.currentTimeMillis()): String {
++        if (lastSuccessAt <= 0L) return "尚未同步"
++        val age = (now - lastSuccessAt).coerceAtLeast(0L)
++        val minutes = age / 60_000L
++        return when {
++            minutes < 1L -> "刚刚"
++            minutes < 60L -> "$minutes 分钟前"
++            minutes < 60L * 24L -> "${minutes / 60L} 小时前"
++            else -> "${minutes / (60L * 24L)} 天前"
++        }
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt ci/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 20:38:22.731266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -42,6 +42,7 @@
+ import io.nekohasekai.sagernet.GroupType
+ import io.nekohasekai.sagernet.Key
+ import io.nekohasekai.sagernet.R
++import io.nekohasekai.sagernet.starjump.StarJumpConnectivity
+ import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+ import io.nekohasekai.sagernet.bg.AutoNodeStartup
+ import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler
+@@ -648,6 +649,17 @@
+             R.id.action_connection_url_test -> {
+                 urlTest()
+             }
++
++            R.id.action_connection_live_check -> {
++                // Owner request (2026-12-04): verify the tunnel actually carries traffic now,
++                // instead of trusting a measurement taken before the connection came up.
++                if (!DataStore.serviceState.connected) {
++                    snackbar("请先连接节点后再检测").show()
++                } else {
++                    snackbar("正在检测当前节点连通…").show()
++                    StarJumpConnectivity.checkNow()
++                }
++            }
+         }
+         return true
+     }
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt ci/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 20:38:22.955266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 20:38:14.727266737 +0800
+@@ -57,6 +57,7 @@
+ import io.nekohasekai.sagernet.ktx.parseProxies
+ import io.nekohasekai.sagernet.ktx.readableMessage
+ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
++import io.nekohasekai.sagernet.starjump.StarJumpConnectivity
+ import io.nekohasekai.sagernet.starjump.StarJumpUpdate
+ import moe.matsuri.nb4a.utils.Util
+ import kotlinx.coroutines.launch
+@@ -401,6 +402,9 @@
+         binding.fab.changeState(state, DataStore.serviceState, animate)
+         binding.stats.changeState(state)
+         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
++        // Owner request (2026-12-04): a connected tunnel is verified with a real URL test, not
++        // trusted from the (possibly old) startup result. Every state change funnels through here.
++        runCatching { StarJumpConnectivity.onServiceState(state) }
+     }
+ 
+     override fun snackbarInternal(text: CharSequence): Snackbar {
+@@ -480,11 +484,14 @@
+             }
+         }
+         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
++        // The live connectivity watchdog only runs while the main screen is visible.
++        StarJumpConnectivity.setForeground(true)
+         super.onStart()
+     }
+ 
+     override fun onStop() {
+         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
++        StarJumpConnectivity.setForeground(false)
+         super.onStop()
+     }
+ 
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt ci/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt	2026-12-04 20:38:14.731266737 +0800
+@@ -0,0 +1,84 @@
++package io.nekohasekai.sagernet.widget
++
++import android.content.Context
++import android.graphics.drawable.GradientDrawable
++import android.text.TextUtils
++import android.util.AttributeSet
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.widget.TextView
++import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncRunner
++import io.nekohasekai.sagernet.starjump.StarJumpOfflineStatus
++import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
++
++/**
++ * Owner request (2026-12-04): a failed refresh must not look like an empty account.
++ *
++ * The banner renders [StarJumpOfflineStatus]: while the last sync attempt failed it shows that the
++ * list is the previously synced data and how old it is, and the whole line is one retry entry.
++ * It owns no state and removes its listener on detach, like the startup capsule.
++ */
++class StarJumpOfflineBanner @JvmOverloads constructor(
++    context: Context, attrs: AttributeSet? = null
++) : TextView(context, attrs) {
++
++    private companion object {
++        val COLOR_TEXT = 0xFF8A5A00.toInt()
++        val COLOR_BG = 0xFFFFF3E0.toInt()
++        val COLOR_STROKE = 0xFFFFCC80.toInt()
++    }
++
++    private val listener: (StarJumpOfflineStatus.State) -> Unit = { state ->
++        post { render(state) }
++    }
++
++    init {
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
++        setTextColor(COLOR_TEXT)
++        gravity = Gravity.CENTER_VERTICAL
++        setPadding(dp(12), dp(10), dp(12), dp(10))
++        maxLines = 1
++        ellipsize = TextUtils.TruncateAt.END
++        background = GradientDrawable().apply {
++            cornerRadius = dp(14).toFloat()
++            setColor(COLOR_BG)
++            setStroke(dp(1), COLOR_STROKE)
++        }
++        visibility = View.GONE
++        setOnClickListener { retry() }
++    }
++
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        StarJumpOfflineStatus.addListener(listener)
++    }
++
++    override fun onDetachedFromWindow() {
++        StarJumpOfflineStatus.removeListener(listener)
++        super.onDetachedFromWindow()
++    }
++
++    private fun render(state: StarJumpOfflineStatus.State) {
++        if (!state.stale) {
++            visibility = View.GONE
++            return
++        }
++        visibility = View.VISIBLE
++        val prefix = if (StarJumpOfflineStatus.isNetworkAvailable(context)) "同步失败" else "离线"
++        text = if (state.lastSuccessAt <= 0L) {
++            "$prefix · 还没有同步到节点 · 点此重试"
++        } else {
++            "$prefix · 数据来自 ${StarJumpOfflineStatus.ageText(state.lastSuccessAt)} · 点此重试"
++        }
++    }
++
++    private fun retry() {
++        // Same foreground request the startup capsule uses: fetch stage first, then the sync.
++        StarJumpStartupStatus.beginFetch()
++        StarJumpCatalogSyncRunner.request(context)
++    }
++
++    private fun dp(value: Int): Int =
++        (resources.displayMetrics.density * value + 0.5f).toInt()
++}
+diff -ruN a/app/src/main/res/layout/layout_profile_list.xml ci/app/src/main/res/layout/layout_profile_list.xml
+--- a/app/src/main/res/layout/layout_profile_list.xml	2026-12-04 20:38:22.683266734 +0800
++++ b/app/src/main/res/layout/layout_profile_list.xml	2026-12-04 20:38:14.731266737 +0800
+@@ -39,6 +39,17 @@
+         android:visibility="gone"
+         tools:visibility="visible" />
+ 
++    <!-- Owner request (2026-12-04): a failed refresh keeps the last synced list and says so. -->
++    <io.nekohasekai.sagernet.widget.StarJumpOfflineBanner
++        android:id="@+id/offline_banner"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="12dp"
++        android:layout_marginTop="8dp"
++        android:layout_marginEnd="12dp"
++        android:visibility="gone"
++        tools:visibility="visible" />
++
+     <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+         android:id="@+id/configuration_list"
+         android:layout_width="match_parent"
+diff -ruN a/app/src/main/res/menu/add_profile_menu.xml ci/app/src/main/res/menu/add_profile_menu.xml
+--- a/app/src/main/res/menu/add_profile_menu.xml	2026-12-04 20:38:22.631266734 +0800
++++ b/app/src/main/res/menu/add_profile_menu.xml	2026-12-04 20:38:14.731266737 +0800
+@@ -95,6 +95,9 @@
+         android:id="@+id/action_connection_url_test"
+         android:title="@string/connection_test_url_test" />
+     <item
++        android:id="@+id/action_connection_live_check"
++        android:title="@string/starjump_live_connectivity_check" />
++    <item
+         android:id="@+id/action_connection_test_clear_results"
+         android:title="@string/connection_test_clear_results" />
+     <item
+diff -ruN a/app/src/main/res/values/strings.xml ci/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml	2026-12-04 20:38:22.671266734 +0800
++++ b/app/src/main/res/values/strings.xml	2026-12-04 20:38:14.731266737 +0800
+@@ -579,6 +579,7 @@
+     <string name="subscription_recovery_public_key">Offline recovery public key (optional)</string>
+     <string name="subscription_recovery_public_key_summary">Pin a separate offline RSA public key. It can authorize an emergency replacement of the online signing key if that key is compromised. Keep its private key offline.</string>
+     <string name="starjump_connection_success">星跃节点连接成功，延迟：%1$d 毫秒</string>
++    <string name="starjump_live_connectivity_check">检测当前连通</string>
+ 
+     <string name="sj_activate_title">激活卡密</string>
+     <string name="sj_activate_hint">输入管理员给你的 16 位卡密，激活后可自动同步节点。</string>
+diff -ruN a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatusTest.kt ci/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatusTest.kt
+--- a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatusTest.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatusTest.kt	2026-12-04 20:38:14.731266737 +0800
+@@ -0,0 +1,38 @@
++package io.nekohasekai.sagernet.starjump
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++/**
++ * Pins the offline-cache banner wording (2026-12-04): the banner must tell the user how old the
++ * visible list is, and must not claim freshness when nothing was ever synced.
++ */
++class StarJumpOfflineStatusTest {
++
++    private val now = 1_700_000_000_000L
++
++    @Test
++    fun neverSyncedIsNotDescribedAsFresh() {
++        assertEquals("尚未同步", StarJumpOfflineStatus.ageText(0L, now))
++    }
++
++    @Test
++    fun subMinuteAgeReadsAsJustNow() {
++        assertEquals("刚刚", StarJumpOfflineStatus.ageText(now - 30_000L, now))
++    }
++
++    @Test
++    fun minutesHoursAndDaysUseTheLargestWholeUnit() {
++        assertEquals("1 分钟前", StarJumpOfflineStatus.ageText(now - 60_000L, now))
++        assertEquals("59 分钟前", StarJumpOfflineStatus.ageText(now - 59L * 60_000L, now))
++        assertEquals("1 小时前", StarJumpOfflineStatus.ageText(now - 60L * 60_000L, now))
++        assertEquals("23 小时前", StarJumpOfflineStatus.ageText(now - 23L * 3_600_000L, now))
++        assertEquals("1 天前", StarJumpOfflineStatus.ageText(now - 24L * 3_600_000L, now))
++        assertEquals("3 天前", StarJumpOfflineStatus.ageText(now - 3L * 24L * 3_600_000L, now))
++    }
++
++    @Test
++    fun clockSkewNeverProducesNegativeAge() {
++        assertEquals("刚刚", StarJumpOfflineStatus.ageText(now + 5_000L, now))
++    }
++}

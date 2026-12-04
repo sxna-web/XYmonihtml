@@ -7,6 +7,7 @@ on:
       - 'ai/**'
     paths:
       - 'app/versions/6.00.93/starjump-6.00.93-dev-a2-run49-source.zip'
+      - 'app/versions/6.00.93/patches/**'
       - '.github/workflows/starjump-app-693-signed.yml'
 
 concurrency:
