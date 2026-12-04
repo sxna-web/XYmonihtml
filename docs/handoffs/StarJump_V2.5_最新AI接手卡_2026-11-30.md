@@ -318,3 +318,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 通知：不可滑掉（`setOngoing`）、新增「重连」动作；节点页菜单「后台保活：开/关」。
 - 构建 run14 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-keepalive.apk`（SHA-256 `e58950d5…a239f2`）。
 - 下一步：真机验收 05/06/07；剩余路线只剩 APP 下载页与真实环境 VIP/邮件验证。
+
+
+## 2026-12-04｜APP 6.00.93 patch 08：节点页菜单顺序
+
+- 记录：`docs/handoffs/sessions/2026-12-04-app-693-menu-order.md`；提交 `2c010d4`。
+- 前三项：网络连通性测试 / 从剪贴板导入 / 扫描二维码（浅紫文字底色）→ 添加服务器配置（子菜单去掉前两项，其余不变）→ 其余原顺序。
+- run15 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-menu.apk`（SHA-256 `a9414e0c…144493f`）。
