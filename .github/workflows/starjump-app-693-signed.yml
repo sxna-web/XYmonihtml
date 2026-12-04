@@ -113,7 +113,10 @@ jobs:
           BUILD_PLUGIN: none
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         working-directory: ${{ env.project_dir }}
-        run: ./run init action gradle
+        shell: bash
+        run: |
+          set -o pipefail
+          ./run init action gradle 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Assemble ARM64
         env: { BUILD_PLUGIN: none }
