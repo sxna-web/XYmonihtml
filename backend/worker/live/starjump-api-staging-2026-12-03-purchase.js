@@ -1377,7 +1377,7 @@ var LEASE_MS = 30 * 60 * 1e3;
 var PBKDF2_ITERATIONS = 1e5;
 var PBKDF2_MAX_SUPPORTED = 1e5;
 var PBKDF2_MIN_ITERATIONS = 1e5;
-var ALLOWED_OVERRIDE_FIELDS = /* @__PURE__ */ new Set(["name", "protocol", "server", "port", "tier", "enabled"]);
+var ALLOWED_OVERRIDE_FIELDS = /* @__PURE__ */ new Set(["name", "protocol", "server", "port", "tier", "enabled", "app_visible"]);
 var ALLOWED_SCOPES = /* @__PURE__ */ new Set(["read", "operate", "manage"]);
 var ALLOWED_PROTOCOLS = /* @__PURE__ */ new Set(["vless", "vmess", "trojan", "ss"]);
 var SORTABLE_COLUMNS = /* @__PURE__ */ new Set(["name", "created_at", "updated_at", "port", "tier"]);
@@ -2341,6 +2341,14 @@ async function routeAuth(req, env, url, ctx) {
     if (!ctx || ctx.legacy)
       return fail2("\u672A\u767B\u5F55", 401);
     const user = await db.prepare("SELECT id, username, display_name, role, status, created_at, last_login_at FROM app_users WHERE id = ?").bind(ctx.actorId).first();
+    try {
+      const emailRow = await db.prepare(
+        "SELECT email FROM app_user_emails WHERE user_id = ? AND verified = 1 LIMIT 1"
+      ).bind(ctx.actorId).first();
+      if (user && emailRow && emailRow.email)
+        user.email = String(emailRow.email);
+    } catch {
+    }
     return json({
       ok: true,
       data: {
@@ -2378,6 +2386,12 @@ async function routeAuth(req, env, url, ctx) {
     ]);
     return json({ ok: true, data: { changed: true, other_sessions_revoked: true } });
   }
+  if (path === "/api/auth/password/forgot" && method === "POST") {
+    return passwordForgotRoute(req, env, url, ctx);
+  }
+  if (path === "/api/auth/password/reset" && method === "POST") {
+    return passwordResetRoute(req, env, url, ctx);
+  }
   if ((path === "/api/auth/logout" || path === "/api/auth/revoke-session") && method === "POST") {
     if (!ctx || ctx.legacy)
       return fail2("\u672A\u767B\u5F55", 401);
@@ -2406,6 +2420,320 @@ async function routeAuth(req, env, url, ctx) {
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(routeAuth, "routeAuth");
+var AUTH_EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+var AUTH_CODE_TTL_MINUTES = 10;
+var AUTH_CODE_MAX_ATTEMPTS = 5;
+function normalizeEmail(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+__name(normalizeEmail, "normalizeEmail");
+function validEmail(email) {
+  return email.length >= 3 && email.length <= 254 && AUTH_EMAIL_RE.test(email);
+}
+__name(validEmail, "validEmail");
+function randomAuthCode() {
+  const buf = new Uint32Array(1);
+  for (let i = 0; i < 16; i++) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < 4294000000)
+      return String(buf[0] % 1e6).padStart(6, "0");
+  }
+  return String(crypto.getRandomValues(buf)[0] % 1e6).padStart(6, "0");
+}
+__name(randomAuthCode, "randomAuthCode");
+async function authCodeHash(env, { id, purpose, email, code }) {
+  const pepper = requiredSecret(env, "SESSION_PEPPER", 32);
+  return sha256Hex3(`auth-code-v1|${pepper}|${purpose}|${id}|${email}|${code}`);
+}
+__name(authCodeHash, "authCodeHash");
+async function issueAuthCode(db, env, { userId, purpose, email }) {
+  const id = newId2();
+  const code = randomAuthCode();
+  const codeHash = await authCodeHash(env, { id, purpose, email, code });
+  await db.batch([
+    db.prepare("UPDATE app_auth_codes SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND purpose = ? AND used_at IS NULL").bind(userId, purpose),
+    db.prepare(
+      `INSERT INTO app_auth_codes(id, user_id, purpose, code_hash, email, expires_at, attempts, created_at)
+       VALUES(?,?,?,?,?, datetime('now', ?), 0, CURRENT_TIMESTAMP)`
+    ).bind(id, userId, purpose, codeHash, email, `+${AUTH_CODE_TTL_MINUTES} minutes`)
+  ]);
+  return { id, code };
+}
+__name(issueAuthCode, "issueAuthCode");
+async function matchAuthCode(db, env, { userId, purpose, email, code }) {
+  const row = await db.prepare(
+    `SELECT id, code_hash, attempts FROM app_auth_codes
+      WHERE user_id = ? AND purpose = ? AND email = ?
+        AND used_at IS NULL AND attempts < ?
+        AND datetime(expires_at) > datetime('now')
+      ORDER BY datetime(created_at) DESC, id DESC LIMIT 1`
+  ).bind(userId, purpose, email, AUTH_CODE_MAX_ATTEMPTS).first();
+  if (!row)
+    return null;
+  const expected = await authCodeHash(env, { id: row.id, purpose, email, code });
+  if (!timingSafeEqual(expected, String(row.code_hash || ""))) {
+    await db.prepare("UPDATE app_auth_codes SET attempts = attempts + 1 WHERE id = ? AND used_at IS NULL").bind(row.id).run();
+    return null;
+  }
+  return row;
+}
+__name(matchAuthCode, "matchAuthCode");
+async function takeRateLimit(db, bucket, limit, windowModifier) {
+  await db.prepare(
+    `INSERT INTO rate_limits(bucket, count, updated_at) VALUES(?, 1, CURRENT_TIMESTAMP)
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN datetime(rate_limits.updated_at) <= datetime('now', ?)
+                    THEN 1 ELSE rate_limits.count + 1 END,
+       updated_at = CASE WHEN datetime(rate_limits.updated_at) <= datetime('now', ?)
+                    THEN CURRENT_TIMESTAMP ELSE rate_limits.updated_at END`
+  ).bind(bucket, windowModifier, windowModifier).run();
+  const row = await db.prepare("SELECT count FROM rate_limits WHERE bucket = ?").bind(bucket).first();
+  return Number(row?.count || 0) <= limit;
+}
+__name(takeRateLimit, "takeRateLimit");
+async function authEmailRateLimitOk(db, env, { scope, userId, email }) {
+  const pepper = requiredSecret(env, "SESSION_PEPPER", 32);
+  const emailHash = await sha256Hex3(`auth-email-rate-v1|${pepper}|${email}`);
+  const buckets = [];
+  if (userId) {
+    buckets.push([`auth:${scope}:user:${userId}:minute`, 1, "-60 seconds"]);
+    buckets.push([`auth:${scope}:user:${userId}:daily`, 5, "-1 day"]);
+  }
+  buckets.push([`auth:${scope}:email:${emailHash}:minute`, 1, "-60 seconds"]);
+  buckets.push([`auth:${scope}:email:${emailHash}:daily`, 5, "-1 day"]);
+  for (const [bucket, limit, windowModifier] of buckets) {
+    if (!await takeRateLimit(db, bucket, limit, windowModifier))
+      return false;
+  }
+  return true;
+}
+__name(authEmailRateLimitOk, "authEmailRateLimitOk");
+async function sendAuthEmail(env, { to, subject, html, text }) {
+  const key = String(env.RESEND_API_KEY || "");
+  if (!key)
+    throw new Error("RESEND_API_KEY_NOT_CONFIGURED");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: "星跃 <no-reply@xingchi.work>",
+        to: [to],
+        subject,
+        html,
+        text
+      })
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`RESEND_HTTP_${res.status}${detail ? `:${detail.slice(0, 200)}` : ""}`);
+    }
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+__name(sendAuthEmail, "sendAuthEmail");
+function authCodeEmailContent(purpose, code) {
+  const isReset = purpose === "password_reset";
+  const subject = isReset ? "星跃密码重置验证码" : "星跃邮箱绑定验证码";
+  const action = isReset ? "重置账号密码" : "绑定账号邮箱";
+  const text = `您好，\n\n您正在${action}，验证码：${code}\n\n验证码 ${AUTH_CODE_TTL_MINUTES} 分钟内有效，最多尝试 ${AUTH_CODE_MAX_ATTEMPTS} 次，仅可使用一次。\n如非本人操作，请忽略本邮件，您的账号不会被更改。\n\n星跃`;
+  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.7;color:#1f2937;padding:8px 4px">
+  <p>您好，</p>
+  <p>您正在${action}，验证码为：</p>
+  <p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;margin:16px 0">${code}</p>
+  <p>验证码 ${AUTH_CODE_TTL_MINUTES} 分钟内有效，最多尝试 ${AUTH_CODE_MAX_ATTEMPTS} 次，仅可使用一次。</p>
+  <p style="color:#6b7280">如非本人操作，请忽略本邮件，您的账号不会被更改。</p>
+  <p style="color:#6b7280">星跃</p>
+</div>`;
+  return { subject, text, html };
+}
+__name(authCodeEmailContent, "authCodeEmailContent");
+async function passwordForgotRoute(req, env, url, ctx) {
+  const db = env.DB;
+  if (req.method !== "POST")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const email = normalizeEmail(body.email);
+  if (!validEmail(email))
+    return fail2("邮箱格式不正确", 400);
+  const okResponse = json({ ok: true, data: { sent: true } });
+  let allowed = false;
+  try {
+    allowed = await authEmailRateLimitOk(db, env, { scope: "password-forgot", userId: null, email });
+  } catch (e) {
+    if (e?.code === "SECRET_NOT_CONFIGURED")
+      throw e;
+  }
+  if (!allowed)
+    return okResponse;
+  const row = await db.prepare(
+    `SELECT e.user_id, u.status FROM app_user_emails e
+       JOIN app_users u ON u.id = e.user_id
+      WHERE e.email = ? AND e.verified = 1`
+  ).bind(email).first();
+  if (!row || row.status !== "active")
+    return okResponse;
+  try {
+    const issued = await issueAuthCode(db, env, { userId: row.user_id, purpose: "password_reset", email });
+    const content = authCodeEmailContent("password_reset", issued.code);
+    await sendAuthEmail(env, { to: email, ...content });
+  } catch (e) {
+    try {
+      console.error(`[auth] password forgot email failed request=${ctx?.requestId || "-"} code=${String(e?.message || "Error").slice(0, 120)}`);
+    } catch {
+    }
+  }
+  return okResponse;
+}
+__name(passwordForgotRoute, "passwordForgotRoute");
+async function passwordResetRoute(req, env, url, ctx) {
+  const db = env.DB;
+  if (req.method !== "POST")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const email = normalizeEmail(body.email);
+  const code = s(body.code, 6);
+  const next = String(body.new_password ?? "");
+  if (!validEmail(email))
+    return fail2("邮箱格式不正确", 400);
+  if (!/^\d{6}$/.test(code))
+    return fail2("验证码需为 6 位数字", 400);
+  if (next.length < 10 || next.length > 200)
+    return fail2("新密码长度需为 10-200 位", 400);
+  const account = await db.prepare(
+    `SELECT e.user_id, u.status FROM app_user_emails e
+       JOIN app_users u ON u.id = e.user_id
+      WHERE e.email = ? AND e.verified = 1`
+  ).bind(email).first();
+  if (!account || account.status !== "active")
+    return fail2("验证码无效或已过期，请重新获取", 400, { code: "AUTH_CODE_INVALID" });
+  const row = await matchAuthCode(db, env, { userId: account.user_id, purpose: "password_reset", email, code });
+  if (!row)
+    return fail2("验证码无效或已过期，请重新获取", 400, { code: "AUTH_CODE_INVALID" });
+  const hash = await hashPassword(next);
+  const userCtx = { actorId: account.user_id, effectiveId: account.user_id, requestId: ctx?.requestId || "" };
+  let results;
+  try {
+    results = await db.batch([
+      assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ? AND status = 'active')", [account.user_id]),
+      db.prepare("UPDATE app_auth_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL AND attempts < ?").bind(row.id, AUTH_CODE_MAX_ATTEMPTS),
+      db.prepare("UPDATE app_users SET password_hash = ?, failed_login_count = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'active'").bind(hash, account.user_id),
+      db.prepare("UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL").bind(account.user_id),
+      auditStmt(db, userCtx, {
+        action: "auth.password.reset",
+        targetType: "user",
+        targetId: account.user_id,
+        detail: "通过邮箱验证码重置密码，全部会话已撤销"
+      })
+    ]);
+  } catch (e) {
+    if (/assert-failed|malformed JSON/i.test(String(e?.message || "")))
+      return fail2("账号状态已变化，请重新获取验证码", 409, { code: "ACCOUNT_STATE_CHANGED" });
+    throw e;
+  }
+  if (!results[1]?.meta?.changes)
+    return fail2("验证码已失效，请重新获取", 409, { code: "AUTH_CODE_INVALID" });
+  return json({ ok: true, data: { reset: true, sessions_revoked: true } });
+}
+__name(passwordResetRoute, "passwordResetRoute");
+async function userEmailBindRoute(req, env, url, ctx) {
+  if (req.method !== "POST")
+    return fail2("接口不存在", 404);
+  if (!ctx || ctx.legacy)
+    return fail2("未登录", 401);
+  if (ctx.actorId !== ctx.effectiveId)
+    return fail2("需要本人登录会话", 403, { code: "SELF_SESSION_REQUIRED" });
+  if (url.pathname === "/api/user/email/bind/start")
+    return userEmailBindStart(req, env, ctx);
+  if (url.pathname === "/api/user/email/bind/confirm")
+    return userEmailBindConfirm(req, env, ctx);
+  return fail2("接口不存在", 404);
+}
+__name(userEmailBindRoute, "userEmailBindRoute");
+async function userEmailBindStart(req, env, ctx) {
+  const db = env.DB;
+  const body = await readJson(req);
+  const email = normalizeEmail(body.email);
+  if (!validEmail(email))
+    return fail2("邮箱格式不正确", 400);
+  const userId = ctx.actorId;
+  const bound = await db.prepare("SELECT user_id, verified FROM app_user_emails WHERE email = ?").bind(email).first();
+  if (bound && bound.user_id !== userId)
+    return fail2("该邮箱已被其他账号绑定", 409, { code: "EMAIL_ALREADY_BOUND" });
+  if (bound && bound.user_id === userId && Number(bound.verified) === 1)
+    return json({ ok: true, data: { email, already_bound: true, verified: true } });
+  let allowed = false;
+  try {
+    allowed = await authEmailRateLimitOk(db, env, { scope: "email-bind", userId, email });
+  } catch (e) {
+    if (e?.code === "SECRET_NOT_CONFIGURED")
+      throw e;
+  }
+  if (!allowed)
+    return fail2("验证码发送过于频繁，请稍后再试", 429, { code: "EMAIL_RATE_LIMITED" });
+  const issued = await issueAuthCode(db, env, { userId, purpose: "bind_email", email });
+  const content = authCodeEmailContent("bind_email", issued.code);
+  try {
+    await sendAuthEmail(env, { to: email, ...content });
+  } catch (e) {
+    await db.prepare("UPDATE app_auth_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL").bind(issued.id).run().catch(() => {
+    });
+    if (String(e?.message || "") === "RESEND_API_KEY_NOT_CONFIGURED")
+      return fail2("邮件服务未配置，请联系管理员", 503, { code: "EMAIL_SERVICE_NOT_CONFIGURED" });
+    return fail2("验证码邮件发送失败，请稍后重试", 502, { code: "EMAIL_SEND_FAILED" });
+  }
+  return json({ ok: true, data: { email, sent: true, expires_in_minutes: AUTH_CODE_TTL_MINUTES } });
+}
+__name(userEmailBindStart, "userEmailBindStart");
+async function userEmailBindConfirm(req, env, ctx) {
+  const db = env.DB;
+  const body = await readJson(req);
+  const email = normalizeEmail(body.email);
+  const code = s(body.code, 6);
+  if (!validEmail(email))
+    return fail2("邮箱格式不正确", 400);
+  if (!/^\d{6}$/.test(code))
+    return fail2("验证码需为 6 位数字", 400);
+  const userId = ctx.actorId;
+  const bound = await db.prepare("SELECT user_id FROM app_user_emails WHERE email = ?").bind(email).first();
+  if (bound && bound.user_id !== userId)
+    return fail2("该邮箱已被其他账号绑定", 409, { code: "EMAIL_ALREADY_BOUND" });
+  const row = await matchAuthCode(db, env, { userId, purpose: "bind_email", email, code });
+  if (!row)
+    return fail2("验证码无效或已过期，请重新获取", 400, { code: "AUTH_CODE_INVALID" });
+  let results;
+  try {
+    results = await userBatch(db, ctx, [
+      db.prepare("UPDATE app_auth_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL AND attempts < ?").bind(row.id, AUTH_CODE_MAX_ATTEMPTS),
+      db.prepare(
+        `INSERT INTO app_user_emails(user_id, email, verified, created_at, updated_at)
+         VALUES(?,?,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           email = excluded.email, verified = 1, updated_at = CURRENT_TIMESTAMP`
+      ).bind(userId, email),
+      auditStmt(db, ctx, {
+        action: "auth.email.bind",
+        targetType: "user",
+        targetId: userId,
+        after: { email, verified: true },
+        detail: "用户通过邮箱验证码完成邮箱绑定"
+      })
+    ]);
+  } catch (e) {
+    if (/UNIQUE|constraint/i.test(String(e?.message || "")))
+      return fail2("该邮箱已被其他账号绑定", 409, { code: "EMAIL_ALREADY_BOUND" });
+    throw e;
+  }
+  if (!results[0]?.meta?.changes)
+    return fail2("验证码已失效，请重新获取", 409, { code: "AUTH_CODE_INVALID" });
+  return json({ ok: true, data: { email, verified: true } });
+}
+__name(userEmailBindConfirm, "userEmailBindConfirm");
 async function readJson(req, { allowEmpty = false, maxBytes = MAX_BODY, requireContentType = false } = {}) {
   const ct = req.headers.get("content-type") || "";
   if (requireContentType && !ct || ct && !/^application\/json(?:\s*;|$)/i.test(ct)) {
@@ -3645,6 +3973,7 @@ function buildNodeListQuery(ctx, params) {
              CASE WHEN ovr.override_value IS NOT NULL THEN CAST(ovr.override_value AS INTEGER) ELSE n.port END AS port,
              COALESCE(ovt.override_value, n.tier) AS tier,
              CASE WHEN ove.override_value IS NOT NULL THEN CAST(ove.override_value AS INTEGER) ELSE n.enabled END AS enabled,
+             COALESCE(ova.override_value, '1') AS app_visible,
              n.last_seen AS last_seen, n.created_at AS created_at, n.updated_at AS updated_at
         FROM node_records n
         JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ?
@@ -3654,13 +3983,14 @@ function buildNodeListQuery(ctx, params) {
         LEFT JOIN node_overrides ovr ON ovr.user_id = ? AND ovr.node_id = n.id AND ovr.field_name = 'port'
         LEFT JOIN node_overrides ovt ON ovt.user_id = ? AND ovt.node_id = n.id AND ovt.field_name = 'tier'
         LEFT JOIN node_overrides ove ON ove.user_id = ? AND ove.node_id = n.id AND ove.field_name = 'enabled'
+        LEFT JOIN node_overrides ova ON ova.user_id = ? AND ova.node_id = n.id AND ova.field_name = 'app_visible'
       UNION ALL
-      SELECT m.id, 'manual', NULL, '', m.name, m.protocol, m.server, m.port, m.tier, m.enabled,
+      SELECT m.id, 'manual', NULL, '', m.name, m.protocol, m.server, m.port, m.tier, m.enabled, NULL,
              m.updated_at, m.created_at, m.updated_at
         FROM user_manual_nodes m WHERE m.user_id = ?
     )`;
   const uid = ctx.effectiveId;
-  const binds = [uid, uid, uid, uid, uid, uid, uid, uid];
+  const binds = [uid, uid, uid, uid, uid, uid, uid, uid, uid];
   const where = [];
   const whereBinds = [];
   if (s(params.source_id, 80)) {
@@ -4110,6 +4440,12 @@ function validateOverrideValue(field, raw) {
         return { error: "enabled \u53EA\u80FD\u662F 0/1 \u6216\u5E03\u5C14\u503C" };
       return { value: v };
     }
+    case "app_visible": {
+      const v = raw === true || raw === 1 || raw === "1" ? "1" : raw === false || raw === 0 || raw === "0" ? "0" : null;
+      if (v === null)
+        return { error: "app_visible \u53EA\u80FD\u662F 0/1 \u6216\u5E03\u5C14\u503C" };
+      return { value: v };
+    }
     default:
       return { error: "\u8BE5\u5B57\u6BB5\u4E0D\u5141\u8BB8\u8986\u76D6" };
   }
@@ -4118,6 +4454,10 @@ __name(validateOverrideValue, "validateOverrideValue");
 async function userGroupsRoute(req, env, url, ctx) {
   const db = env.DB;
   const method = req.method;
+  // 1.4.72：VIP 到期后节点分组只读；续费后恢复。
+  if (method !== "GET" && !(ctx.isSuper && ctx.actorId === ctx.effectiveId) && !await vipActiveNow(db, ctx.effectiveId)) {
+    return fail2("\u540E\u53F0 VIP \u5DF2\u8FC7\u671F\uFF0C\u5F53\u524D\u53EA\u80FD\u67E5\u770B\u5206\u7EC4\uFF0C\u4E0D\u80FD\u65B0\u5EFA\u6216\u4FEE\u6539\u3002\u7EED\u8D39\u540E\u7ACB\u5373\u6062\u590D\u3002", 403, { code: "VIP_REQUIRED" });
+  }
   const seg = url.pathname.split("/").filter(Boolean);
   if (seg.length === 3 && method === "GET") {
     const rows3 = await db.prepare(
@@ -4197,6 +4537,23 @@ async function userGroupsRoute(req, env, url, ctx) {
     return json({ ok: true, data: { id: groupId } });
   }
   if (seg.length === 5 && seg[4] === "members") {
+    if (method === "GET") {
+      const rows = await db.prepare(
+        `SELECT m.node_kind, m.node_id,
+                COALESCE(n.name, mn.name) AS name,
+                COALESCE(n.protocol, mn.protocol) AS protocol,
+                COALESCE(n.server, mn.server) AS server,
+                COALESCE(n.port, mn.port) AS port,
+                COALESCE(n.enabled, mn.enabled, 1) AS enabled,
+                n.source_name AS source_name
+           FROM node_group_members m
+           LEFT JOIN node_records n ON m.node_kind = 'subscription' AND n.id = m.node_id
+           LEFT JOIN user_manual_nodes mn ON m.node_kind = 'manual' AND mn.id = m.node_id
+          WHERE m.user_id = ? AND m.group_id = ?
+          ORDER BY name ASC`
+      ).bind(ctx.effectiveId, groupId).all();
+      return json({ ok: true, data: rows.results || [] });
+    }
     if (method === "POST") {
       const body = await readJson(req);
       const kind = s(body.node_kind, 20);
@@ -4317,7 +4674,13 @@ async function superRoute(req, env, url, ctx) {
       const total = await db.prepare("SELECT COUNT(*) AS total FROM app_users").first();
       const rows3 = await db.prepare(
         `SELECT u.id, u.username, u.display_name, u.role, u.status, u.created_at, u.last_login_at,
-                (SELECT COUNT(*) FROM source_ownership so WHERE so.user_id = u.id) AS source_count
+                (SELECT COUNT(*) FROM source_ownership so WHERE so.user_id = u.id) AS source_count,
+                (SELECT e.email FROM app_user_emails e WHERE e.user_id = u.id AND e.verified = 1 LIMIT 1) AS email,
+                (SELECT MAX(a.ends_at) FROM admin_vip_activations a WHERE a.user_id = u.id) AS vip_until,
+                (SELECT COUNT(*) FROM app_cards c WHERE c.admin_user_id = u.id) AS card_total,
+                (SELECT COUNT(*) FROM app_cards c WHERE c.admin_user_id = u.id AND c.status = 'normal' AND c.activated_at IS NULL) AS card_pending,
+                (SELECT COUNT(*) FROM app_cards c WHERE c.admin_user_id = u.id AND c.status = 'inactive' AND c.inactive_reason = 'admin_vip_expired') AS card_inactive,
+                (SELECT COUNT(DISTINCT ent.device_id) FROM app_entitlements ent WHERE ent.admin_user_id = u.id AND ent.status = 'active' AND datetime(ent.expires_at) > datetime('now')) AS active_devices
            FROM app_users u ORDER BY u.created_at ASC LIMIT ? OFFSET ?`
       ).bind(paging.limit, paging.offset).all();
       return json({ ok: true, data: rows3.results || [], total: Number(total?.total || 0), limit: paging.limit, offset: paging.offset });
@@ -4347,6 +4710,54 @@ async function superRoute(req, env, url, ctx) {
         });
       return json({ ok: true, data: { id, username, role, trial_days: role === "user" ? VIP_TRIAL_DAYS : 0 } }, 201);
     }
+  }
+  if (seg[2] === "users" && seg.length === 5 && seg[4] === "vip" && method === "POST") {
+    const targetId = seg[3];
+    if (!validId(targetId))
+      return fail2("用户 ID 无效", 400);
+    const target = await db.prepare("SELECT id, username, display_name, status FROM app_users WHERE id = ?").bind(targetId).first();
+    if (!target)
+      return fail2("用户不存在", 404);
+    const body = await readJson(req);
+    const days = num(body.days, 0);
+    if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS)
+      return fail2("天数必须是 1-3650 的整数", 400);
+    const note = s(body.note, 100);
+    const cur = await db.prepare(
+      "SELECT MAX(ends_at) AS until FROM admin_vip_activations WHERE user_id = ?"
+    ).bind(targetId).first();
+    const baseMs = Math.max(vipMs(cur && cur.until) || 0, Date.now());
+    const endsMs = baseMs + days * 864e5;
+    const endsText = new Date(endsMs).toISOString().slice(0, 19).replace("T", " ");
+    const grantId = newId2();
+    await userBatch(db, ctx, [
+      db.prepare(
+        "INSERT INTO admin_vip_activations(id, user_id, card_id, days, kind, starts_at, ends_at) VALUES(?,?,NULL,?,'formal',CURRENT_TIMESTAMP,?)"
+      ).bind(grantId, targetId, days, endsText),
+      auditStmt(db, ctx, {
+        action: "super.user.vip.grant",
+        targetType: "user",
+        targetId,
+        before: { until: (cur && cur.until) || null },
+        after: { until: endsText, days },
+        detail: note ? `超管直接续费：${note}` : "超管直接续费"
+      })
+    ]);
+    let restored = 0;
+    try {
+      restored = await restoreCardsForAdmin(db, targetId);
+    } catch {
+      restored = 0;
+    }
+    if (restored > 0) {
+      await sendVipNotice(db, env, targetId, "restored", {
+        count: restored,
+        untilMs: endsMs,
+        graceMs: endsMs + VIP_GRACE_DAYS * 864e5
+      }).catch(() => {
+      });
+    }
+    return json({ ok: true, data: { user_id: targetId, username: target.username, until: endsText, days, restored_cards: restored } });
   }
   if (seg[2] === "users" && seg.length === 4 && method === "PUT") {
     const targetId = seg[3];
@@ -4407,6 +4818,42 @@ async function superRoute(req, env, url, ctx) {
       throw e;
     }
     return json({ ok: true, data: { id: targetId, status, role } });
+  }
+  if (seg[2] === "users" && seg.length === 5 && seg[4] === "password" && method === "PUT") {
+    const targetId = seg[3];
+    if (!validId(targetId))
+      return fail2("用户 ID 无效", 400);
+    const body = await readJson(req);
+    const next = String(body.new_password ?? "");
+    if (next.length < 10 || next.length > 200)
+      return fail2("新密码长度需为 10-200 位", 400);
+    const target = await db.prepare("SELECT id, role, status FROM app_users WHERE id = ?").bind(targetId).first();
+    if (!target)
+      return fail2("用户不存在", 404);
+    const hash = await hashPassword(next);
+    let results;
+    try {
+      results = await userBatch(db, ctx, [
+        assertStmt(db, "EXISTS (SELECT 1 FROM app_users WHERE id = ? AND role = ? AND status = ?)", [targetId, target.role, target.status]),
+        db.prepare("UPDATE app_users SET password_hash = ?, failed_login_count = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(hash, targetId),
+        db.prepare("UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL").bind(targetId),
+        auditStmt(db, ctx, {
+          action: "super.user.password.reset",
+          targetType: "user",
+          targetId,
+          before: { password_reset: false },
+          after: { password_reset: true },
+          detail: "超级管理员重置用户密码，全部会话已撤销（不记录密码内容）"
+        })
+      ]);
+    } catch (e) {
+      if (/assert-failed|malformed JSON/i.test(String(e?.message || "")))
+        return fail2("用户状态刚刚发生变化，请刷新后重试", 409, { code: "USER_STATE_CHANGED" });
+      throw e;
+    }
+    if (!results[1]?.meta?.changes)
+      return fail2("用户状态刚刚发生变化，请刷新后重试", 409, { code: "USER_STATE_CHANGED" });
+    return json({ ok: true, data: { id: targetId, password_reset: true, sessions_revoked: true } });
   }
   if (seg[2] === "users" && seg.length === 5 && seg[4] === "overview" && method === "GET") {
     const targetId = s(seg[3], 80);
@@ -5611,6 +6058,425 @@ function clientIp(req) {
   return s(req.headers.get("CF-Connecting-IP") || req.headers.get("x-forwarded-for") || "unknown", 60);
 }
 __name(clientIp, "clientIp");
+async function convertDomains(db) {
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'convert_domains'").first();
+    if (!row || !row.value)
+      return [];
+    const list = JSON.parse(row.value);
+    if (!Array.isArray(list))
+      return [];
+    return list.filter((x) => typeof x === "string" && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}$/i.test(x)).slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+__name(convertDomains, "convertDomains");
+function convertDomainFor(id, domains, fallback) {
+  if (!domains.length)
+    return fallback;
+  let n = 0;
+  for (const ch of String(id))
+    n = (n + ch.charCodeAt(0)) % 1e9;
+  return domains[n % domains.length];
+}
+__name(convertDomainFor, "convertDomainFor");
+async function superConvertDomainsRoute(req, env, ctx) {
+  const db = env.DB;
+  if (req.method === "GET") {
+    return json({ ok: true, data: { domains: await convertDomains(db) } });
+  }
+  if (req.method !== "PUT")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const raw = Array.isArray(body.domains) ? body.domains : [];
+  if (raw.length > 10)
+    return fail2("最多配置 10 个域名", 400);
+  const list = [];
+  for (const item of raw) {
+    const v = String(item || "").trim().replace(/\/+$/, "").toLowerCase();
+    if (!v)
+      continue;
+    if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}$/.test(v))
+      return fail2(`域名格式不正确：${v.slice(0, 80)}（需要 https://主机名，不能带路径）`, 400);
+    if (!list.includes(v))
+      list.push(v);
+  }
+  const before = await convertDomains(db);
+  await db.batch([
+    db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('convert_domains',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify(list)),
+    auditStmt(db, ctx, {
+      action: "super.convert_domains.update",
+      targetType: "settings",
+      targetId: "convert_domains",
+      before: { domains: before },
+      after: { domains: list },
+      detail: "转换订阅域名"
+    })
+  ]);
+  return json({ ok: true, data: { domains: list } });
+}
+__name(superConvertDomainsRoute, "superConvertDomainsRoute");
+function normalizeWebAd(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const rawItems = Array.isArray(src.items) ? src.items : (src.image || src.link || src.text ? [src] : []);
+  const items = [];
+  for (const item of rawItems.slice(0, 5)) {
+    const it = item && typeof item === "object" ? item : {};
+    const img = typeof it.image === "string" ? it.image.trim().slice(0, 500) : "";
+    const link = typeof it.link === "string" ? it.link.trim().slice(0, 500) : "";
+    const text = typeof it.text === "string" ? it.text.trim().slice(0, 200) : "";
+    if (img && !/^https?:\/\//i.test(img))
+      return { error: "广告图片必须是 http(s) 地址" };
+    if (link && !/^https?:\/\//i.test(link))
+      return { error: "广告链接必须是 http(s) 地址" };
+    if (!img && !link && !text)
+      continue;
+    items.push({ image: img, link, text });
+  }
+  return { value: { enabled: src.enabled === true || src.enabled === 1 || src.enabled === "1", items } };
+}
+__name(normalizeWebAd, "normalizeWebAd");
+async function webAdsConfig(db) {
+  const empty = { enabled: false, items: [] };
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'web_ads'").first();
+    if (!row || !row.value)
+      return { guest: { ...empty }, user: { ...empty } };
+    const parsed = JSON.parse(row.value);
+    const norm = (v) => {
+      const n = normalizeWebAd(v || {});
+      return n.value || { ...empty };
+    };
+    return { guest: norm(parsed.guest), user: norm(parsed.user) };
+  } catch {
+    return { guest: { ...empty }, user: { ...empty } };
+  }
+}
+__name(webAdsConfig, "webAdsConfig");
+async function superWebAdsRoute(req, env, ctx) {
+  const db = env.DB;
+  if (req.method === "GET")
+    return json({ ok: true, data: await webAdsConfig(db) });
+  if (req.method !== "PUT")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const guest = normalizeWebAd(body.guest);
+  if (guest.error)
+    return fail2(`未注册广告：${guest.error}`, 400);
+  const user = normalizeWebAd(body.user);
+  if (user.error)
+    return fail2(`注册用户广告：${user.error}`, 400);
+  const before = await webAdsConfig(db);
+  const next = { guest: guest.value, user: user.value };
+  await db.batch([
+    db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('web_ads',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify(next)),
+    auditStmt(db, ctx, {
+      action: "super.web_ads.update",
+      targetType: "settings",
+      targetId: "web_ads",
+      before,
+      after: next,
+      detail: "转换页广告（未注册 / 注册用户）"
+    })
+  ]);
+  return json({ ok: true, data: next });
+}
+__name(superWebAdsRoute, "superWebAdsRoute");
+function appAdSlot(raw, allowClose) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const image = typeof src.image === "string" ? src.image.trim().slice(0, 500) : "";
+  const link = typeof src.link === "string" ? src.link.trim().slice(0, 500) : "";
+  const text = typeof src.text === "string" ? src.text.trim().slice(0, 200) : "";
+  if (image && !/^https?:\/\//i.test(image))
+    return { error: "广告图片必须是 http(s) 地址" };
+  if (link && !/^https?:\/\//i.test(link))
+    return { error: "广告链接必须是 http(s) 地址" };
+  const enabled = src.enabled === true || src.enabled === 1 || src.enabled === "1";
+  const slot = { enabled, image, link, text };
+  if (allowClose) {
+    const c = src.close && typeof src.close === "object" ? src.close : {};
+    const mode = c.mode === "download" ? "download" : "seconds";
+    const seconds = Math.max(1, Math.min(30, Number(c.seconds) || 5));
+    slot.close = { mode, seconds };
+  }
+  return { value: slot };
+}
+__name(appAdSlot, "appAdSlot");
+function emptyAdminAd() {
+  return {
+    enabled: true,
+    popup_allowed: false,
+    node_allowed: true,
+    popup: { enabled: false, image: "", link: "", text: "", close: { mode: "seconds", seconds: 5 } },
+    node: { enabled: false, image: "", link: "", text: "" }
+  };
+}
+__name(emptyAdminAd, "emptyAdminAd");
+async function superAppAds(db) {
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'app_ads'").first();
+    const parsed = row && row.value ? JSON.parse(row.value) : {};
+    const popup = appAdSlot(parsed.popup, true).value;
+    const node = appAdSlot(parsed.node, false).value;
+    return { popup: popup || appAdSlot({}, true).value, node: node || appAdSlot({}, false).value };
+  } catch {
+    return { popup: appAdSlot({}, true).value, node: appAdSlot({}, false).value };
+  }
+}
+__name(superAppAds, "superAppAds");
+async function adminAppAd(db, adminId) {
+  const base = emptyAdminAd();
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(`app_ad_admin:${adminId}`).first();
+    if (!row || !row.value)
+      return base;
+    const parsed = JSON.parse(row.value);
+    return {
+      ...base,
+      enabled: parsed.enabled !== false,
+      popup_allowed: parsed.popup_allowed === true,
+      node_allowed: parsed.node_allowed !== false,
+      popup: appAdSlot(parsed.popup, true).value || base.popup,
+      node: appAdSlot(parsed.node, false).value || base.node
+    };
+  } catch {
+    return base;
+  }
+}
+__name(adminAppAd, "adminAppAd");
+async function superAppAdsRoute(req, env, ctx) {
+  const db = env.DB;
+  if (req.method === "GET")
+    return json({ ok: true, data: await superAppAds(db) });
+  if (req.method !== "PUT")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const popup = appAdSlot(body.popup, true);
+  if (popup.error)
+    return fail2(`弹窗广告：${popup.error}`, 400);
+  const node = appAdSlot(body.node, false);
+  if (node.error)
+    return fail2(`节点位广告：${node.error}`, 400);
+  const before = await superAppAds(db);
+  const next = { popup: popup.value, node: node.value };
+  await db.batch([
+    db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('app_ads',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(next)),
+    auditStmt(db, ctx, { action: "super.app_ads.update", targetType: "settings", targetId: "app_ads", before, after: next, detail: "APP 免费页超管广告" })
+  ]);
+  return json({ ok: true, data: next });
+}
+__name(superAppAdsRoute, "superAppAdsRoute");
+async function superAppAdAdminsRoute(req, env, ctx, url) {
+  const db = env.DB;
+  const seg = url.pathname.split("/").filter(Boolean);
+  if (seg.length === 4 && req.method === "GET") {
+    const users = await db.prepare("SELECT id, username, display_name, status FROM app_users WHERE role = 'user' ORDER BY created_at ASC LIMIT 500").all();
+    const rows = [];
+    for (const u of users.results || []) {
+      const ad = await adminAppAd(db, u.id);
+      rows.push({
+        id: u.id, username: u.username, display_name: u.display_name, status: u.status,
+        enabled: ad.enabled, popup_allowed: ad.popup_allowed, node_allowed: ad.node_allowed,
+        popup_ready: !!(ad.popup.image || ad.popup.text || ad.popup.link),
+        node_ready: !!(ad.node.image || ad.node.text || ad.node.link)
+      });
+    }
+    return json({ ok: true, data: rows });
+  }
+  if (seg.length === 5 && req.method === "PUT") {
+    const adminId = s(seg[4], 80);
+    if (!validId(adminId))
+      return fail2("管理员 ID 无效", 400);
+    const user = await db.prepare("SELECT id, username FROM app_users WHERE id = ? AND role = 'user'").bind(adminId).first();
+    if (!user)
+      return fail2("管理员不存在", 404);
+    const body = await readJson(req);
+    const cur = await adminAppAd(db, adminId);
+    const next = {
+      ...cur,
+      enabled: typeof body.enabled === "boolean" ? body.enabled : cur.enabled,
+      popup_allowed: typeof body.popup_allowed === "boolean" ? body.popup_allowed : cur.popup_allowed,
+      node_allowed: typeof body.node_allowed === "boolean" ? body.node_allowed : cur.node_allowed
+    };
+    await db.batch([
+      db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(`app_ad_admin:${adminId}`, JSON.stringify(next)),
+      auditStmt(db, ctx, { action: "super.app_ad_admin.update", targetType: "user", targetId: adminId, before: { enabled: cur.enabled, popup_allowed: cur.popup_allowed, node_allowed: cur.node_allowed }, after: { enabled: next.enabled, popup_allowed: next.popup_allowed, node_allowed: next.node_allowed }, detail: "管理员的 APP 广告权限" })
+    ]);
+    return json({ ok: true, data: { id: adminId, enabled: next.enabled, popup_allowed: next.popup_allowed, node_allowed: next.node_allowed } });
+  }
+  return fail2("接口不存在", 404);
+}
+__name(superAppAdAdminsRoute, "superAppAdAdminsRoute");
+async function userAppAdRoute(req, env, ctx) {
+  const db = env.DB;
+  if (req.method === "GET")
+    return json({ ok: true, data: await adminAppAd(db, ctx.effectiveId) });
+  if (req.method !== "PUT")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const cur = await adminAppAd(db, ctx.effectiveId);
+  const popup = appAdSlot(body.popup === void 0 ? cur.popup : body.popup, true);
+  if (popup.error)
+    return fail2(`弹窗广告：${popup.error}`, 400);
+  const node = appAdSlot(body.node === void 0 ? cur.node : body.node, false);
+  if (node.error)
+    return fail2(`节点位广告：${node.error}`, 400);
+  const next = { ...cur, popup: popup.value, node: node.value };
+  await db.batch([
+    db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(`app_ad_admin:${ctx.effectiveId}`, JSON.stringify(next)),
+    auditStmt(db, ctx, { action: "app_ad.update", targetType: "user", targetId: ctx.effectiveId, after: { popup: popup.value.enabled, node: node.value.enabled }, detail: "管理员自己的 APP 广告内容" })
+  ]);
+  return json({ ok: true, data: next });
+}
+__name(userAppAdRoute, "userAppAdRoute");
+var FREE_TIME_INITIAL_SECONDS = 5 * 3600;
+var FREE_TIME_REWARD_SECONDS = 5 * 3600;
+var FREE_TIME_DAILY_LIMIT = 2;
+function freeTimeDateKey() {
+  const d = new Date(Date.now() + 8 * 3600e3);
+  return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+__name(freeTimeDateKey, "freeTimeDateKey");
+function freeTimeKey(deviceId, adminId) {
+  return `free_time:${deviceId}:${adminId}`;
+}
+__name(freeTimeKey, "freeTimeKey");
+async function readFreeTime(db, deviceId, adminId) {
+  try {
+    const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(freeTimeKey(deviceId, adminId)).first();
+    const t = row && row.value ? Date.parse(row.value) : NaN;
+    return Number.isFinite(t) ? t : 0;
+  } catch {
+    return 0;
+  }
+}
+__name(readFreeTime, "readFreeTime");
+async function grantFreeTime(db, deviceId, adminId, seconds) {
+  const cur = await readFreeTime(db, deviceId, adminId);
+  const base = Math.max(cur, Date.now());
+  const next = base + seconds * 1e3;
+  await db.prepare(
+    "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+  ).bind(freeTimeKey(deviceId, adminId), new Date(next).toISOString()).run();
+  return next;
+}
+__name(grantFreeTime, "grantFreeTime");
+async function freeTimeState(db, deviceId, adminId) {
+  const until = await readFreeTime(db, deviceId, adminId);
+  const now = Date.now();
+  const day = freeTimeDateKey();
+  const countOf = async (kind) => {
+    try {
+      const row = await db.prepare("SELECT count FROM rate_limits WHERE bucket = ?").bind(`free:${kind}:${deviceId}:${adminId}:${day}`).first();
+      return Number(row?.count || 0);
+    } catch {
+      return 0;
+    }
+  };
+  return {
+    expires_at: until ? new Date(until).toISOString() : null,
+    remaining_seconds: Math.max(0, Math.floor((until - now) / 1000)),
+    initial_seconds: FREE_TIME_INITIAL_SECONDS,
+    reward_seconds: FREE_TIME_REWARD_SECONDS,
+    daily_limit: FREE_TIME_DAILY_LIMIT,
+    share_used_today: await countOf("share"),
+    ad_used_today: await countOf("ad")
+  };
+}
+__name(freeTimeState, "freeTimeState");
+async function freeTimeRoute(req, env, url) {
+  const db = env.DB;
+  if (req.method === "GET") {
+    const deviceId = s(url.searchParams.get("device_id"), 80);
+    const adminId = s(url.searchParams.get("admin_id"), 80);
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId) || !validId(adminId))
+      return fail2("设备或管理员标识无效", 400);
+    const cur = await readFreeTime(db, deviceId, adminId);
+    if (!cur)
+      await grantFreeTime(db, deviceId, adminId, FREE_TIME_INITIAL_SECONDS);
+    return json({ ok: true, data: await freeTimeState(db, deviceId, adminId) });
+  }
+  if (req.method !== "POST")
+    return fail2("接口不存在", 404);
+  const body = await readJson(req);
+  const kind = s(body.kind, 20);
+  if (!["share", "ad"].includes(kind))
+    return fail2("奖励类型无效", 400);
+  const device = s(body.device_id, 80);
+  const admin = s(body.admin_id, 80);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(device) || !validId(admin))
+    return fail2("设备或管理员标识无效", 400);
+  const day = freeTimeDateKey();
+  const bucket = `free:${kind}:${device}:${admin}:${day}`;
+  try {
+    const used = await db.prepare("SELECT count FROM rate_limits WHERE bucket = ?").bind(bucket).first();
+    if (Number(used?.count || 0) >= FREE_TIME_DAILY_LIMIT)
+      return fail2("今天的奖励次数已用完", 429, { code: "FREE_REWARD_LIMIT" });
+    await db.prepare(
+      `INSERT INTO rate_limits(bucket, count, updated_at) VALUES(?, 1, CURRENT_TIMESTAMP)
+       ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP`
+    ).bind(bucket).run();
+  } catch (e) {
+    return fail2("奖励暂时不可用，请稍后再试", 503);
+  }
+  await grantFreeTime(db, device, admin, FREE_TIME_REWARD_SECONDS);
+  return json({ ok: true, data: await freeTimeState(db, device, admin) });
+}
+__name(freeTimeRoute, "freeTimeRoute");
+async function appAdsRoute(req, env, url) {
+  const db = env.DB;
+  const deviceId = s(url.searchParams.get("device_id"), 80);
+  const adminId = s(url.searchParams.get("admin_id"), 80);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId))
+    return fail2("设备标识无效", 400);
+  const superAds = await superAppAds(db);
+  const out = { super: { popup: null, node: null }, admin: { popup: null, node: null } };
+  if (superAds.popup.enabled && (superAds.popup.image || superAds.popup.text || superAds.popup.link))
+    out.super.popup = superAds.popup;
+  if (superAds.node.enabled && (superAds.node.image || superAds.node.text || superAds.node.link))
+    out.super.node = superAds.node;
+  if (validId(adminId)) {
+    const ad = await adminAppAd(db, adminId);
+    if (ad.enabled) {
+      if (ad.popup_allowed && ad.popup.enabled && (ad.popup.image || ad.popup.text || ad.popup.link))
+        out.admin.popup = ad.popup;
+      if (ad.node_allowed && ad.node.enabled && (ad.node.image || ad.node.text || ad.node.link))
+        out.admin.node = ad.node;
+    }
+  }
+  return json({ ok: true, data: out });
+}
+__name(appAdsRoute, "appAdsRoute");
+async function convertAdsRoute(req, env) {
+  return json({ ok: true, data: await webAdsConfig(env.DB) });
+}
+__name(convertAdsRoute, "convertAdsRoute");
+/**
+ * Pick the subscription format from the client's User-Agent when the link has no ?t=.
+ * `available` are the formats that were generated for this link; the first usable one wins.
+ */
+function detectConvertTarget(userAgent, available) {
+  const has = (t) => available.includes(t);
+  const ua = String(userAgent || "").toLowerCase();
+  const rules = [
+    ["clash", /clash|mihomo|stash\b/],
+    ["singbox", /sing-box|singbox|sfa\/|sfi\/|sft\//],
+    ["surge", /surge/],
+    ["surfboard", /surfboard/],
+    ["loon", /loon/],
+    ["qx", /quantumult/],
+    ["v2ray", /shadowrocket|v2ray|nekobox|nekoray|swift|clash-verge/],
+    ["list", /v2rayng|v2raytun/]
+  ];
+  for (const [t, re] of rules) if (re.test(ua) && has(t)) return t;
+  return has("v2ray") ? "v2ray" : available[0] || "v2ray";
+}
+__name(detectConvertTarget, "detectConvertTarget");
 async function convertRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname.startsWith("/c/") && req.method === "GET") {
@@ -5633,7 +6499,12 @@ async function convertRoute(req, env, url, ctx) {
     } catch {
       return fail2("\u94FE\u63A5\u5185\u5BB9\u65E0\u6CD5\u89E3\u6790", 500);
     }
-    const t = s(url.searchParams.get("t"), 20) || "v2ray";
+    // One link for every client: an explicit ?t= still wins, otherwise the User-Agent picks the
+    // format. This is what lets a single shared link serve Clash, Shadowrocket, sing-box, ...
+    const explicitTarget = s(url.searchParams.get("t"), 20);
+    const t = CONVERT_TARGETS.has(explicitTarget)
+      ? explicitTarget
+      : detectConvertTarget(req.headers.get("user-agent"), Object.keys(data.formats || {}));
     if (!CONVERT_TARGETS.has(t))
       return fail2("\u4E0D\u652F\u6301\u7684\u683C\u5F0F", 400);
     const text = data.formats?.[t];
@@ -5686,7 +6557,16 @@ async function convertRoute(req, env, url, ctx) {
       `SELECT id, group_name, targets, hits, created_at, last_used_at, expires_at, revoked_at
          FROM convert_links WHERE owner_key = ? ORDER BY created_at DESC LIMIT 200`
     ).bind(ownerKey).all();
-    return json({ ok: true, data: rows3.results || [] });
+    const domains = await convertDomains(db);
+    const fallbackOrigin = new URL(req.url).origin;
+    const data = (rows3.results || []).map((r) => {
+      const base = convertDomainFor(r.id, domains, fallbackOrigin);
+      const links = {};
+      for (const t of String(r.targets || "").split(",").filter(Boolean))
+        links[t] = `${base}/c/${r.id}?t=${t}`;
+      return { ...r, links };
+    });
+    return json({ ok: true, data });
   }
   if (url.pathname.startsWith("/api/convert/links/") && url.pathname.endsWith("/revoke") && req.method === "POST") {
     const body = await readJson(req, { allowEmpty: true });
@@ -5741,6 +6621,26 @@ async function convertRoute(req, env, url, ctx) {
     const guestKey = s(req.headers.get("x-guest-key") || body.guest_key, 64);
     const ownerKey = await resolveOwnerKey(env, ownerId, guestKey);
     const sources = Array.isArray(body.sources) ? body.sources.filter((x) => typeof x === "string").slice(0, CONVERT_MAX_SOURCES) : [];
+    const sourceIds = Array.isArray(body.source_ids) ? body.source_ids.filter((x) => typeof x === "string" && validId(x)).slice(0, 20) : [];
+    if (sourceIds.length) {
+      if (!ownerId)
+        return fail2("使用已保存的订阅源需要登录", 401, { code: "LOGIN_REQUIRED" });
+      const ph = sourceIds.map(() => "?").join(",");
+      try {
+        const ownRows = await db.prepare(
+          `SELECT s.url FROM subscription_sources s
+             JOIN source_ownership so ON so.source_id = s.id AND so.user_id = ?
+            WHERE s.id IN (${ph}) AND s.enabled = 1
+              AND NOT EXISTS (SELECT 1 FROM source_approvals ap
+                               WHERE ap.source_id = s.id AND (ap.status IS NULL OR ap.status <> 'approved'))`
+        ).bind(ownerId, ...sourceIds).all();
+        for (const r of ownRows.results || []) {
+          if (typeof r.url === "string" && r.url && sources.length < CONVERT_MAX_SOURCES)
+            sources.push(r.url);
+        }
+      } catch {
+      }
+    }
     const manual = String(body.nodes || "").slice(0, CONVERT_MAX_TEXT);
     const targets = (Array.isArray(body.targets) ? body.targets : []).map((x) => s(x, 20)).filter((x) => CONVERT_TARGETS.has(x));
     if (!sources.length && !manual.trim())
@@ -5805,7 +6705,9 @@ async function convertRoute(req, env, url, ctx) {
         continue;
       seen.add(key);
       try {
-        nodes.push(parseNodeFull(key));
+        const parsedNode = parseNodeFull(key);
+        parsedNode.uri = key;
+        nodes.push(parsedNode);
       } catch {
       }
       if (nodes.length >= CONVERT_MAX_NODES)
@@ -5816,7 +6718,28 @@ async function convertRoute(req, env, url, ctx) {
     const filtered = applyNodeFilters(nodes, body.filters);
     if (!filtered.length)
       return fail2("\u8FC7\u6EE4\u540E\u6CA1\u6709\u5269\u4F59\u8282\u70B9\uFF0C\u8BF7\u653E\u5BBD\u6761\u4EF6", 400);
-    const finalNodes = filtered;
+    let finalNodes = filtered;
+    // Owner request (2026-12-05): VIP-only global name regex removal. Non-VIP callers are
+    // ignored instead of failing, so the page keeps working for them.
+    const rawRegex = s(body.exclude_regex, 500).trim();
+    let regexRemoved = 0;
+    if (rawRegex && ownerId) {
+      const vip = await vipStatus(db, ownerId);
+      if (vip.active) {
+        const patterns = rawRegex.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        let regex = null;
+        try {
+          regex = new RegExp(patterns.join("|"), "i");
+        } catch {
+          return fail2("\u6B63\u5219\u8868\u8FBE\u5F0F\u65E0\u6548", 400, { code: "INVALID_REGEX" });
+        }
+        const before = finalNodes.length;
+        finalNodes = finalNodes.filter((n) => !regex.test(String(n.name)));
+        regexRemoved = before - finalNodes.length;
+        if (!finalNodes.length)
+          return fail2("\u6B63\u5219\u8FC7\u6EE4\u540E\u6CA1\u6709\u5269\u4F59\u8282\u70B9", 400, { code: "REGEX_EMPTY_RESULT" });
+      }
+    }
     const formats = {};
     if (targets.includes("clash"))
       formats.clash = buildClash(finalNodes);
@@ -5834,6 +6757,22 @@ async function convertRoute(req, env, url, ctx) {
       formats.loon = buildLoon(finalNodes);
     if (targets.includes("qx"))
       formats.qx = buildQuantumultX(finalNodes);
+    if (body.parse_only === true) {
+      return json({
+        ok: true,
+        data: {
+          parse_only: true,
+          stats: {
+            sources: sources.length,
+            nodes: finalNodes.length,
+            skipped: uris.length - finalNodes.length,
+            regex_removed: regexRemoved
+          },
+          nodes: finalNodes.slice(0, 500).map((n) => ({ name: n.name, uri: n.uri || "" })),
+          sources: sourceInfo.map((x) => ({ ...x, url: maskSubscriptionUrl(x.url) }))
+        }
+      });
+    }
     const id = newId2().slice(0, 12);
     const rawGroup = s(body.group, 30);
     const groupName = rawGroup || "\u6211\u7684\u9ED8\u8BA4\u5206\u7EC4";
@@ -5854,10 +6793,13 @@ async function convertRoute(req, env, url, ctx) {
       ipHash,
       `+${CONVERT_TTL_DAYS} days`
     ).run();
-    const origin = new URL(req.url).origin;
+    const domains = await convertDomains(db);
+    const origin = convertDomainFor(id, domains, new URL(req.url).origin);
     const links = {};
     for (const t of targets)
       links[t] = `${origin}/c/${id}?t=${t}`;
+    // One address for every client: no ?t=, the server sniffs the User-Agent.
+    links.auto = `${origin}/c/${id}`;
     return json({
       ok: true,
       data: {
@@ -5865,7 +6807,8 @@ async function convertRoute(req, env, url, ctx) {
         links,
         expires_in_days: CONVERT_TTL_DAYS,
         group: groupName,
-        stats: { sources: sources.length, nodes: finalNodes.length, skipped: uris.length - finalNodes.length },
+        stats: { sources: sources.length, nodes: finalNodes.length, skipped: uris.length - finalNodes.length, regex_removed: regexRemoved },
+        nodes: finalNodes.slice(0, 500).map((n) => ({ name: n.name, uri: n.uri || "" })),
         sources: sourceInfo.map((x) => ({ ...x, url: maskSubscriptionUrl(x.url) }))
       }
     }, 201);
@@ -5955,11 +6898,129 @@ async function userVipRoute(req, env, url, ctx) {
         detail: cur.active ? "\u672A\u5230\u671F\u7EED\u8D39\uFF1A\u53E0\u52A0" : "\u5DF2\u5230\u671F/\u672A\u6FC0\u6D3B\uFF1A\u4ECE\u5F53\u524D\u8D77\u7B97"
       })
     ]);
-    return json({ ok: true, data: { ...await vipStatus(db, ctx.effectiveId), days } });
+    // 1.4.72：续费后立即恢复此前因 VIP 到期而失活的未激活卡密，邮件通知随后发出。
+    let restoredCards = 0;
+    try {
+      restoredCards = await restoreCardsForAdmin(db, ctx.effectiveId);
+    } catch {
+      restoredCards = 0;
+    }
+    const fresh = await vipStatus(db, ctx.effectiveId);
+    if (restoredCards > 0) {
+      const untilMs = vipMs(fresh.until);
+      await sendVipNotice(db, env, ctx.effectiveId, "restored", {
+        count: restoredCards,
+        untilMs,
+        graceMs: untilMs + VIP_GRACE_DAYS * 864e5
+      }).catch(() => {
+      });
+      await auditStmt(db, ctx, {
+        action: "app_cards.restored_on_renew",
+        targetType: "user",
+        targetId: ctx.effectiveId,
+        after: { restored: restoredCards },
+        detail: "\u7EED\u8D39\u540E\u7ACB\u5373\u6062\u590D\u672A\u6FC0\u6D3B\u5361\u5BC6"
+      }).run().catch(() => {
+      });
+    }
+    return json({ ok: true, data: { ...fresh, days, restored_cards: restoredCards } });
   }
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(userVipRoute, "userVipRoute");
+
+async function userVipImpactRoute(req, env, url, ctx) {
+  if (req.method !== "GET")
+    return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
+  const db = env.DB;
+  const userId = ctx.effectiveId;
+  let row;
+  try {
+    row = await db.prepare(
+      `SELECT
+         (SELECT MAX(ends_at) FROM admin_vip_activations WHERE user_id = ?) AS until,
+         (SELECT COUNT(*) FROM app_cards
+           WHERE admin_user_id = ? AND status = 'normal' AND COALESCE(manual_disabled, 0) = 0
+             AND activated_at IS NULL AND used_at IS NULL) AS pending_deactivate,
+         (SELECT COUNT(*) FROM app_cards
+           WHERE admin_user_id = ? AND status = 'inactive' AND inactive_reason = 'admin_vip_expired') AS inactive_cards,
+         (SELECT COUNT(*) FROM app_cards
+           WHERE admin_user_id = ? AND status = 'used') AS activated_cards,
+         (SELECT COUNT(DISTINCT device_id) FROM app_entitlements
+           WHERE admin_user_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')) AS active_devices,
+         (SELECT COUNT(*) FROM app_entitlements
+           WHERE admin_user_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')) AS active_entitlements`
+    ).bind(userId, userId, userId, userId, userId, userId).first();
+  } catch {
+    return fail2("\u4F1A\u5458\u5F71\u54CD\u9762\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", 503, { code: "VIP_IMPACT_UNAVAILABLE" });
+  }
+  const entry = await db.prepare(
+    "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?"
+  ).bind(userId).first().catch(() => null);
+  const untilMs = vipMs(row?.until);
+  const now = Date.now();
+  const hasVip = Number.isFinite(untilMs);
+  const active = hasVip && untilMs > now;
+  const graceMs = hasVip ? untilMs + VIP_GRACE_DAYS * 864e5 : null;
+  const gracePassed = hasVip && now >= graceMs;
+  const daysLeft = active ? Math.ceil((untilMs - now) / 864e5) : 0;
+  const configured = !!(entry && Number(entry.enabled) === 1);
+  const fallback = gracePassed || !configured || !entry?.url;
+  return json({
+    ok: true,
+    data: {
+      vip: {
+        active,
+        has_vip: hasVip,
+        until: row?.until || null,
+        grace_days: VIP_GRACE_DAYS,
+        grace_ends_at: hasVip ? new Date(graceMs).toISOString() : null,
+        days_left: daysLeft,
+        grace_passed: gracePassed
+      },
+      cards: {
+        pending_deactivate: Number(row?.pending_deactivate || 0),
+        inactive: Number(row?.inactive_cards || 0),
+        activated: Number(row?.activated_cards || 0)
+      },
+      users: {
+        active_devices: Number(row?.active_devices || 0),
+        active_entitlements: Number(row?.active_entitlements || 0)
+      },
+      purchase: {
+        configured,
+        enabled: !!(entry && Number(entry.enabled) === 1),
+        fallback_public: fallback,
+        public_url: fallback ? await purchasePublicUrl(db) : null
+      },
+      rules: {
+        grace_days: VIP_GRACE_DAYS,
+        read_only_after_expiry: true,
+        keep_activated_users: true
+      }
+    }
+  });
+}
+__name(userVipImpactRoute, "userVipImpactRoute");
+
+async function superMaintenanceRunRoute(req, env, ctx) {
+  const db = env.DB;
+  if (req.method !== "POST")
+    return fail2("接口不存在", 404);
+  const result = await runVipCardMaintenance(db, ctx, env);
+  const reminders = await runVipExpiryReminders(db, env);
+  const lifecycle = await runAccountLifecycle(db, env);
+  await auditStmt(db, ctx, {
+    action: "super.maintenance.run",
+    targetType: "maintenance",
+    targetId: "vip_cards",
+    after: { deactivated: result.deactivated, restored: result.restored, reminders_sent: reminders.sent },
+    detail: "超管手动运行到期维护与邮件提醒"
+  }).run().catch(() => {
+  });
+  return json({ ok: true, data: { deactivated: result.deactivated, restored: result.restored, reminders_sent: reminders.sent, archived_sources: lifecycle.archived_sources, disabled_admins: lifecycle.disabled_admins } });
+}
+__name(superMaintenanceRunRoute, "superMaintenanceRunRoute");
 async function superVipRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);
@@ -6006,13 +7067,30 @@ async function superVipRoute(req, env, url, ctx) {
     await userBatch(db, ctx, stmts);
     return json({ ok: true, data: { count, days, codes } }, 201);
   }
+  if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
+    const cardId = seg[3];
+    if (!validId(cardId))
+      return fail2("卡密 ID 无效", 400);
+    const row = await db.prepare("SELECT id, code, status FROM admin_vip_cards WHERE id = ?").bind(cardId).first();
+    if (!row)
+      return fail2("卡密不存在", 404);
+    if (row.status !== "unused")
+      return fail2("只有未使用的卡密可以停用", 409, { code: "VIP_CARD_NOT_UNUSED" });
+    await userBatch(db, ctx, [
+      assertStmt(db, "EXISTS (SELECT 1 FROM admin_vip_cards WHERE id = ? AND status = 'unused')", [cardId]),
+      db.prepare("UPDATE admin_vip_cards SET status = 'disabled' WHERE id = ? AND status = 'unused'").bind(cardId),
+      auditStmt(db, ctx, { action: "vip.card.disable", targetType: "vip_card", targetId: cardId, before: { status: "unused" }, after: { status: "disabled" } })
+    ]);
+    return json({ ok: true, data: { id: cardId, status: "disabled" } });
+  }
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(superVipRoute, "superVipRoute");
 var APP_CARD_BATCH_MAX = 300;
 var APP_CARD_STOCK_MAX = 5e3;
 var APP_CARD_TOTAL_MAX = 2e4;
-var VIP_GRACE_DAYS = 3;
+// 1.4.72：VIP 到期后统一宽限 7 天（未激活卡密失活、购卡入口转公共地址都以这个天数为准）。
+var VIP_GRACE_DAYS = 7;
 function appCardCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -6060,16 +7138,142 @@ async function restoreCardsForAdmin(db, userId) {
   return Number(res.meta?.changes || 0);
 }
 __name(restoreCardsForAdmin, "restoreCardsForAdmin");
-async function runVipCardMaintenance(db, ctx) {
+function vipMs(value) {
+  if (!value)
+    return NaN;
+  return Date.parse(sqliteTimeToIso(String(value)));
+}
+__name(vipMs, "vipMs");
+function vipBeijingText(ms) {
+  if (!Number.isFinite(ms))
+    return "-";
+  const d = new Date(ms + 8 * 3600 * 1e3);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+__name(vipBeijingText, "vipBeijingText");
+async function vipNoticeEmail(db, userId) {
+  try {
+    const row = await db.prepare(
+      "SELECT email FROM app_user_emails WHERE user_id = ? AND verified = 1 LIMIT 1"
+    ).bind(userId).first();
+    return row && row.email ? String(row.email) : null;
+  } catch {
+    return null;
+  }
+}
+__name(vipNoticeEmail, "vipNoticeEmail");
+async function claimVipMailSlot(db, kind, userId, bucket) {
+  const key = `vip_mail:${kind}:${userId}:${bucket}`.slice(0, 180);
+  try {
+    const res = await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO NOTHING"
+    ).bind(key, new Date().toISOString()).run();
+    return Number(res.meta?.changes || 0) > 0;
+  } catch {
+    return false;
+  }
+}
+__name(claimVipMailSlot, "claimVipMailSlot");
+function vipNoticeContent(kind, info) {
+  const untilText = vipBeijingText(info.untilMs);
+  const graceText = vipBeijingText(info.graceMs);
+  const link = "https://admin.xingchi.work/#/vip";
+  const wrap = (title, lines) => {
+    const text = `您好，${info.name ? " " + info.name : ""}\n\n${lines.join("\n")}\n\n后台入口：${link}\n\n—— 星跃`;
+    const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.7;color:#1f2937;padding:8px 4px">
+  <p>您好${info.name ? "，" + info.name : ""}：</p>
+  <p><b>${title}</b></p>
+  ${lines.map((l) => `<p>${l}</p>`).join("")}
+  <p style="margin-top:18px"><a href="${link}" style="color:#2563eb">${link}</a></p>
+  <p style="color:#6b7280;font-size:13px">如已续费或不是本人操作，请忽略本邮件。此邮件由系统自动发送。</p>
+</div>`;
+    return { text, html };
+  };
+  if (kind === "expiring") {
+    const subject = `星跃后台 VIP 将在 ${info.daysLeft} 天后到期`;
+    const c = wrap(subject, [
+      `到期时间：${untilText}（北京时间）`,
+      "到期后：仍可登录和查看已有数据，但不能新建分组、不能新建 APP 卡密；已激活卡密的用户不受影响。",
+      `到期后有 ${VIP_GRACE_DAYS} 天宽限期，宽限期到 ${graceText}；宽限期结束后，未激活卡密将失活，APP 上的购卡入口会转为公共地址。`,
+      "续费后相关限制立即解除，未激活卡密恢复可用。"
+    ]);
+    return { subject, ...c };
+  }
+  if (kind === "expired") {
+    const subject = "星跃后台 VIP 已到期（7 天宽限期内）";
+    const c = wrap(subject, [
+      `VIP 已于 ${untilText} 到期。`,
+      `现在仍可登录和查看历史记录，但已不能新建分组或卡密；宽限期到 ${graceText}。`,
+      "宽限期结束前续费，未激活卡密不会失活，购卡入口也不会转公共地址。"
+    ]);
+    return { subject, ...c };
+  }
+  if (kind === "deactivated") {
+    const subject = `星跃后台 VIP 宽限期已过：${info.count} 张未激活卡密已失活`;
+    const c = wrap(subject, [
+      `宽限期已于 ${graceText} 结束。`,
+      `本次有 ${info.count} 张未激活卡密失活，新用户暂时无法用这些卡密激活；已激活的用户不受影响。`,
+      "续费后台 VIP 后，这些卡密会立即自动恢复。"
+    ]);
+    return { subject, ...c };
+  }
+  const subject = `星跃后台 VIP 已恢复：${info.count} 张卡密恢复可用`;
+  const c = wrap(subject, [
+    "后台 VIP 已重新有效，相关限制已解除。",
+    info.count > 0 ? `${info.count} 张此前失活的未激活卡密已恢复，可继续发放和激活。` : "未激活卡密状态已检查。",
+    "APP 上的购卡入口会恢复为你自己配置的地址。"
+  ]);
+  return { subject, ...c };
+}
+__name(vipNoticeContent, "vipNoticeContent");
+async function sendVipNotice(db, env, userId, kind, info) {
+  if (!env || !env.RESEND_API_KEY)
+    return false;
+  const email = await vipNoticeEmail(db, userId);
+  if (!email)
+    return false;
+  const slot = kind === "deactivated" || kind === "restored" ? Math.floor(Date.now() / 864e5) : Math.floor((info.untilMs || Date.now()) / 864e5);
+  if (!await claimVipMailSlot(db, kind, userId, slot))
+    return false;
+  const content = vipNoticeContent(kind, info);
+  try {
+    await sendAuthEmail(env, { to: email, subject: content.subject, html: content.html, text: content.text });
+    return true;
+  } catch {
+    try {
+      await db.prepare("DELETE FROM app_settings WHERE key = ?").bind(`vip_mail:${kind}:${userId}:${slot}`.slice(0, 180)).run();
+    } catch {
+    }
+    return false;
+  }
+}
+__name(sendVipNotice, "sendVipNotice");
+async function runVipCardMaintenance(db, ctx, env) {
   const users = await db.prepare(
     `SELECT DISTINCT admin_user_id AS id FROM app_cards`
   ).all();
   let deactivated = 0, restored = 0;
   for (const u of users.results || []) {
     if (await vipActiveNow(db, u.id)) {
-      restored += await restoreCardsForAdmin(db, u.id);
+      const n = await restoreCardsForAdmin(db, u.id);
+      restored += n;
+      if (n > 0) {
+        const until = (await vipStatus(db, u.id)).until;
+        await sendVipNotice(db, env, u.id, "restored", { count: n, untilMs: vipMs(until), graceMs: vipMs(until) + VIP_GRACE_DAYS * 864e5 }).catch(() => {
+        });
+      }
     } else if (await vipExpiredOverGrace(db, u.id)) {
-      deactivated += await deactivateCardsForAdmin(db, u.id);
+      const n = await deactivateCardsForAdmin(db, u.id);
+      deactivated += n;
+      if (n > 0) {
+        const row = await db.prepare(
+          "SELECT MAX(ends_at) AS until FROM admin_vip_activations WHERE user_id = ?"
+        ).bind(u.id).first();
+        const untilMs = vipMs(row?.until);
+        await sendVipNotice(db, env, u.id, "deactivated", { count: n, untilMs, graceMs: untilMs + VIP_GRACE_DAYS * 864e5 }).catch(() => {
+        });
+      }
     }
   }
   if (deactivated || restored) {
@@ -6089,6 +7293,42 @@ async function runVipCardMaintenance(db, ctx) {
   return { deactivated, restored };
 }
 __name(runVipCardMaintenance, "runVipCardMaintenance");
+async function runVipExpiryReminders(db, env) {
+  if (!env || !db)
+    return { sent: 0 };
+  let rows;
+  try {
+    rows = await db.prepare(
+      `SELECT a.user_id AS id, MAX(a.ends_at) AS until, MIN(a.starts_at) AS started, u.username, u.display_name
+         FROM admin_vip_activations a
+         JOIN app_users u ON u.id = a.user_id
+        GROUP BY a.user_id`
+    ).all();
+  } catch {
+    return { sent: 0 };
+  }
+  const now = Date.now();
+  let sent = 0;
+  for (const u of rows.results || []) {
+    const untilMs = vipMs(u.until);
+    if (!Number.isFinite(untilMs))
+      continue;
+    const graceMs = untilMs + VIP_GRACE_DAYS * 864e5;
+    const name = u.display_name || u.username || "";
+    if (untilMs > now) {
+      const daysLeft = Math.ceil((untilMs - now) / 864e5);
+      const startedMs = vipMs(u.started);
+      const freshGrant = Number.isFinite(startedMs) && now - startedMs < 864e5;
+      if (!freshGrant && daysLeft <= VIP_GRACE_DAYS && await sendVipNotice(db, env, u.id, "expiring", { daysLeft, untilMs, graceMs, name }))
+        sent += 1;
+    } else if (now < graceMs) {
+      if (await sendVipNotice(db, env, u.id, "expired", { untilMs, graceMs, name }))
+        sent += 1;
+    }
+  }
+  return { sent };
+}
+__name(runVipExpiryReminders, "runVipExpiryReminders");
 async function userAppCardGroupsRoute(req, env, url, ctx) {
   const requiredTables = ["app_card_group_mappings", "app_card_group_admin_requests", "app_card_group_mapping_history"];
   let present;
@@ -6234,6 +7474,86 @@ __name(superAppCardGroupHistoryRoute, "superAppCardGroupHistoryRoute");
 async function userAppCardsRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);
+  if (url.pathname === "/api/user/app-cards/lookup" && req.method === "POST") {
+    const body = await readJson(req);
+    const code = s(body.code, 40).toUpperCase();
+    if (!/^[A-Z0-9]{8,24}$/.test(code))
+      return fail2("卡密格式不正确", 400);
+    const card = await db.prepare(
+      `SELECT id, code, days, status, manual_disabled, activated_at, used_at, expires_at, inactive_reason, created_at
+         FROM app_cards WHERE code = ? AND admin_user_id = ?`
+    ).bind(code, ctx.effectiveId).first();
+    if (!card)
+      return fail2("卡密不存在或不属于当前管理员", 404);
+    const ent = await db.prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'active' AND datetime(expires_at) > datetime('now') THEN 1 ELSE 0 END) AS active_devices
+         FROM app_entitlements WHERE card_id = ? AND admin_user_id = ?`
+    ).bind(card.id, ctx.effectiveId).first();
+    const mappings = await db.prepare(
+      `SELECT g.id, g.name, g.mode, g.enabled
+         FROM app_card_group_mappings m
+         JOIN app_groups g ON g.id = m.group_id AND g.admin_user_id = m.admin_user_id
+        WHERE m.card_id = ? AND m.admin_user_id = ? AND m.status = 'active'
+        ORDER BY g.sort ASC, g.created_at ASC`
+    ).bind(card.id, ctx.effectiveId).all();
+    const groups = [];
+    for (const g of mappings.results || []) {
+      const nodes = await db.prepare(
+        `SELECT n.id, n.name, n.protocol, n.enabled,
+                COALESCE(l.state, 'ok') AS lifecycle_state,
+                COALESCE(ova.override_value, '1') AS app_visible,
+                s.name AS source_name, s.enabled AS source_enabled
+           FROM app_group_sources gs
+           JOIN subscription_sources s ON s.id = gs.source_id
+           JOIN node_records n ON n.source_id = s.id
+           LEFT JOIN node_lifecycle l ON l.node_id = n.id
+           LEFT JOIN node_overrides ova ON ova.user_id = ? AND ova.node_id = n.id AND ova.field_name = 'app_visible'
+          WHERE gs.group_id = ?
+          ORDER BY n.name ASC LIMIT 200`
+      ).bind(ctx.effectiveId, g.id).all();
+      const list = (nodes.results || []).map((n) => ({
+        name: n.name,
+        protocol: n.protocol,
+        enabled: Number(n.enabled) === 1,
+        lifecycle_state: n.lifecycle_state,
+        app_visible: String(n.app_visible) !== "0",
+        source_name: n.source_name,
+        source_enabled: Number(n.source_enabled) === 1
+      }));
+      groups.push({
+        id: g.id,
+        name: g.name,
+        mode: g.mode,
+        enabled: Number(g.enabled) === 1,
+        node_count: list.length,
+        stale_count: list.filter((n) => n.lifecycle_state === "stale" || n.lifecycle_state === "disabled").length,
+        hidden_count: list.filter((n) => !n.app_visible).length,
+        nodes: list
+      });
+    }
+    await auditStmt(db, ctx, {
+      action: "app_card.lookup",
+      targetType: "app_card",
+      targetId: card.id,
+      after: { groups: groups.length },
+      detail: `按卡密查询分组（${String(code).slice(0, 4)}****）`
+    }).run().catch(() => {
+    });
+    return json({
+      ok: true,
+      data: {
+        card: {
+          id: card.id, code: card.code, days: Number(card.days) || 0, status: card.status,
+          manual_disabled: Number(card.manual_disabled) === 1,
+          activated_at: card.activated_at, used_at: card.used_at, expires_at: card.expires_at,
+          inactive_reason: card.inactive_reason, created_at: card.created_at
+        },
+        devices: { total: Number(ent?.total || 0), active: Number(ent?.active_devices || 0) },
+        groups
+      }
+    });
+  }
   if (seg.length === 3 && req.method === "GET") {
     const st = s(url.searchParams.get("status"), 20);
     const from = s(url.searchParams.get("from"), 20);
@@ -6390,15 +7710,51 @@ var LIFECYCLE_FIRST_DAYS = 30;
 var LIFECYCLE_INTERVAL_DAYS = 15;
 var LIFECYCLE_FAIL_STREAK = 3;
 var LIFECYCLE_OBSERVE_DAYS = 7;
-async function runNodeLifecycle(db, ctx) {
+async function sendStaleNodesNotice(db, env, adminId, items) {
+  if (!env || !env.RESEND_API_KEY || !items || !items.length)
+    return false;
+  const email = await vipNoticeEmail(db, adminId);
+  if (!email)
+    return false;
+  const bucket = Math.floor(Date.now() / 864e5);
+  if (!await claimVipMailSlot(db, "node_stale", adminId, bucket))
+    return false;
+  const delText = vipBeijingText(Date.now() + 30 * 864e5);
+  const list = items.slice(0, 20).map((x) => `- ${x.name || "未命名节点"}`).join("\n");
+  const subject = `星跃后台：${items.length} 个节点已停止下发，30 天后自动清理`;
+  const text = `您好，\n\n以下节点连续多次检查均不在订阅中，已被标记失效并停止下发到 APP：\n${list}${items.length > 20 ? `\n…等共 ${items.length} 个` : ""}\n\n如果 ${delText} 前仍未恢复，这些节点记录会被自动删除（订阅源会保留）。\n\n处理建议：检查订阅源是否正常，在后台重新同步；确认已失效可以忽略本邮件。\n\n—— 星跃`;
+  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.7;color:#1f2937;padding:8px 4px">
+  <p>您好，</p><p>以下节点连续多次检查均不在订阅中，已被标记失效并停止下发到 APP：</p>
+  <pre style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;white-space:pre-wrap;font-size:13px">${list}${items.length > 20 ? `\n…等共 ${items.length} 个` : ""}</pre>
+  <p>如果 <b>${delText}</b> 前仍未恢复，这些节点记录会被自动删除（订阅源会保留）。</p>
+  <p>处理建议：检查订阅源是否正常，在后台重新同步；确认已失效可以忽略本邮件。</p>
+  <p style="color:#6b7280;font-size:13px">—— 星跃</p></div>`;
+  try {
+    await sendAuthEmail(env, { to: email, subject, html, text });
+    return true;
+  } catch {
+    try { await db.prepare("DELETE FROM app_settings WHERE key = ?").bind(`vip_mail:node_stale:${adminId}:${bucket}`).run(); } catch {}
+    return false;
+  }
+}
+__name(sendStaleNodesNotice, "sendStaleNodesNotice");
+async function runNodeLifecycle(db, ctx, env) {
   const nodes = await db.prepare(
-    `SELECT n.id, n.source_id, n.created_at, n.last_seen,
+    `SELECT n.id, n.source_id, n.name, n.created_at, n.last_seen,
             l.state, l.fail_streak, l.observation_started_at, l.last_check_at
        FROM node_records n
        LEFT JOIN node_lifecycle l ON l.node_id = n.id
       WHERE n.enabled = 1`
   ).all();
+  let ownerBySource = /* @__PURE__ */ new Map();
+  try {
+    const owners = await db.prepare("SELECT source_id, user_id FROM source_ownership").all();
+    for (const o of owners.results || [])
+      ownerBySource.set(o.source_id, o.user_id);
+  } catch {
+  }
   let checked = 0, failed = 0, observing = 0, stale = 0;
+  const staleByAdmin = /* @__PURE__ */ new Map();
   for (const n of nodes.results || []) {
     const due = await db.prepare(
       `SELECT 1 AS ok WHERE
@@ -6470,6 +7826,12 @@ async function runNodeLifecycle(db, ctx) {
             WHERE node_id = ?`
         ).bind(streak, n.id).run();
         stale++;
+        const ownerId = ownerBySource.get(n.source_id);
+        if (ownerId) {
+          if (!staleByAdmin.has(ownerId))
+            staleByAdmin.set(ownerId, []);
+          staleByAdmin.get(ownerId).push({ name: n.name, source_id: n.source_id });
+        }
         await auditStmt(db, ctx || { actorId: "cron", effectiveId: null, requestId: "" }, {
           action: "node.lifecycle.stale",
           targetType: "node",
@@ -6484,6 +7846,10 @@ async function runNodeLifecycle(db, ctx) {
         ).bind(streak, n.id).run();
       }
     }
+  }
+  for (const [adminId, items] of staleByAdmin) {
+    await sendStaleNodesNotice(db, env, adminId, items).catch(() => {
+    });
   }
   let purged = 0;
   try {
@@ -6776,6 +8142,87 @@ async function appRedeemRoute(req, env, url, ctx) {
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(appRedeemRoute, "appRedeemRoute");
+async function sendLifecycleNotice(db, env, userId, kind, payload) {
+  if (!env || !env.RESEND_API_KEY)
+    return false;
+  const email = await vipNoticeEmail(db, userId);
+  if (!email)
+    return false;
+  const bucket = Math.floor(Date.now() / 864e5);
+  if (!await claimVipMailSlot(db, kind, userId, bucket))
+    return false;
+  const subject = kind === "source_archived"
+    ? "星跃后台：一个订阅源已停用超过 2 年并归档"
+    : "星跃后台：账号因长期未登录被停用";
+  const text = kind === "source_archived"
+    ? `您好，\n\n订阅源「${payload.name}」已停用超过 2 年，系统已把它从你的账号中归档，不再出现在订阅源列表。\n\n订阅源与节点数据仍保留在平台侧。如果还需要使用，请联系超级管理员恢复或重新添加。\n\n—— 星跃`
+    : `您好，\n\n账号「${payload.username}」已超过 1 年未登录且当前不是有效 VIP，系统已停用该账号。\n\n如需继续使用，请联系超级管理员重新启用，或续费为 VIP 后再登录。\n\n—— 星跃`;
+  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.7;color:#1f2937;padding:8px 4px">${text.split("\n").filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</div>`;
+  try {
+    await sendAuthEmail(env, { to: email, subject, html, text });
+    return true;
+  } catch {
+    try { await db.prepare("DELETE FROM app_settings WHERE key = ?").bind(`vip_mail:${kind}:${userId}:${bucket}`).run(); } catch {}
+    return false;
+  }
+}
+__name(sendLifecycleNotice, "sendLifecycleNotice");
+async function runAccountLifecycle(db, env) {
+  let archivedSources = 0, disabledAdmins = 0;
+  try {
+    const srcRows = await db.prepare(
+      `SELECT s.id, s.name, so.user_id
+         FROM subscription_sources s
+         JOIN source_ownership so ON so.source_id = s.id
+        WHERE s.enabled = 0 AND datetime(s.updated_at) <= datetime('now', '-730 days')`
+    ).all();
+    for (const row of srcRows.results || []) {
+      await db.batch([
+        db.prepare("DELETE FROM source_ownership WHERE source_id = ? AND user_id = ?").bind(row.id, row.user_id),
+        db.prepare("DELETE FROM app_group_sources WHERE source_id = ?").bind(row.id),
+        auditStmt(db, { actorId: "cron", effectiveId: null, requestId: "" }, {
+          action: "source.lifecycle.archive",
+          targetType: "source",
+          targetId: row.id,
+          after: { archived: true, owner: row.user_id },
+          detail: "停用超过 2 年，自动归档（数据保留）"
+        })
+      ]);
+      archivedSources++;
+      await sendLifecycleNotice(db, env, row.user_id, "source_archived", { name: row.name }).catch(() => {
+      });
+    }
+  } catch {
+  }
+  try {
+    const userRows = await db.prepare(
+      `SELECT u.id, u.username
+         FROM app_users u
+        WHERE u.role = 'user' AND u.status = 'active'
+          AND datetime(COALESCE(u.last_login_at, u.created_at)) <= datetime('now', '-365 days')
+          AND NOT EXISTS (SELECT 1 FROM admin_vip_activations a WHERE a.user_id = u.id AND datetime(a.ends_at) > datetime('now'))`
+    ).all();
+    for (const u of userRows.results || []) {
+      await db.batch([
+        db.prepare("UPDATE app_users SET status = 'disabled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'active'").bind(u.id),
+        db.prepare("UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL").bind(u.id),
+        auditStmt(db, { actorId: "cron", effectiveId: null, requestId: "" }, {
+          action: "user.lifecycle.disable",
+          targetType: "user",
+          targetId: u.id,
+          after: { status: "disabled" },
+          detail: "超过 1 年未登录且非 VIP，自动停用"
+        })
+      ]);
+      disabledAdmins++;
+      await sendLifecycleNotice(db, env, u.id, "account_disabled", { username: u.username }).catch(() => {
+      });
+    }
+  } catch {
+  }
+  return { archived_sources: archivedSources, disabled_admins: disabledAdmins };
+}
+__name(runAccountLifecycle, "runAccountLifecycle");
 async function runEntitlementMaintenance(db) {
   const expiryPredicate = `e.status='active' AND (
     datetime(e.expires_at) <= datetime('now')
@@ -7512,8 +8959,20 @@ __name(appPurchaseBodyRoute, "appPurchaseBodyRoute");
 async function userPurchaseEntryRoute(req, env, url, ctx) {
   const db = env.DB;
   const adminId = ctx.effectiveId;
+  if (req.method === "GET") {
+    const row = await db.prepare(
+      "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?"
+    ).bind(adminId).first();
+    if (!row) return json({ ok: true, data: { url: null, enabled: false, configured: false } });
+    return json({ ok: true, data: { url: row.url, enabled: Number(row.enabled) === 1, configured: true } });
+  }
   if (req.method !== "PUT")
     return fail2("接口不存在", 404);
+  const vipRow = await db.prepare(
+    "SELECT 1 AS ok FROM admin_vip_activations WHERE user_id = ? AND datetime(ends_at) > datetime('now') LIMIT 1"
+  ).bind(adminId).first();
+  if (!vipRow)
+    return fail2("需要有效的 VIP 会员才能配置购卡入口", 403, { code: "VIP_REQUIRED" });
   const body = await readJson(req);
   const claimed = s(body.admin_user_id, 80);
   if (claimed && claimed !== adminId)
@@ -7654,9 +9113,16 @@ async function groupNodeList(db, groupId) {
   const rows3 = await db.prepare(
     `SELECT s.name AS source_name, n.id, n.name, n.protocol, n.server, n.port, n.uri, n.tier
        FROM app_group_sources gs
+       JOIN app_groups g ON g.id = gs.group_id
        JOIN subscription_sources s ON s.id = gs.source_id
        JOIN node_records n ON n.source_id = s.id
-      WHERE gs.group_id = ? AND s.enabled = 1 AND n.enabled = 1
+       LEFT JOIN node_overrides ove ON ove.user_id = g.admin_user_id AND ove.node_id = n.id AND ove.field_name = 'enabled'
+       LEFT JOIN node_overrides ova ON ova.user_id = g.admin_user_id AND ova.node_id = n.id AND ova.field_name = 'app_visible'
+       LEFT JOIN node_lifecycle nl ON nl.node_id = n.id
+      WHERE gs.group_id = ? AND s.enabled = 1
+        AND COALESCE(ove.override_value, n.enabled) = 1
+        AND COALESCE(ova.override_value, '1') <> '0'
+        AND COALESCE(nl.state, 'ok') NOT IN ('stale', 'disabled')
         AND NOT EXISTS (SELECT 1 FROM source_approvals a WHERE a.source_id = s.id AND a.status <> 'approved')
       ORDER BY n.name ASC, n.id ASC LIMIT 2001`
   ).bind(groupId).all();
@@ -9307,6 +10773,11 @@ async function userStats(db, userId) {
   const cards = await db.prepare(
     `SELECT status, COUNT(*) AS n FROM app_cards WHERE admin_user_id = ? GROUP BY status`
   ).bind(userId).all();
+  const devices = await db.prepare(
+    `SELECT COUNT(DISTINCT device_id) AS total,
+            COUNT(DISTINCT CASE WHEN status = 'active' AND datetime(expires_at) > datetime('now') THEN device_id END) AS active
+       FROM app_entitlements WHERE admin_user_id = ?`
+  ).bind(userId).first();
   return {
     sources: Number(sources?.n || 0),
     nodes: {
@@ -9315,7 +10786,11 @@ async function userStats(db, userId) {
       stale: Number(nodes?.stale || 0)
     },
     groups: groups.results || [],
-    cards: cards.results || []
+    cards: cards.results || [],
+    app_users: {
+      total: Number(devices?.total || 0),
+      active: Number(devices?.active || 0)
+    }
   };
 }
 __name(userStats, "userStats");
@@ -9389,6 +10864,30 @@ async function staleNodesRoute(req, env, url, ctx) {
   return json({ ok: true, data: rows3.results || [] });
 }
 __name(staleNodesRoute, "staleNodesRoute");
+async function userAppUsersRoute(req, env, url, ctx) {
+  if (req.method !== "GET")
+    return fail2("接口不存在", 404);
+  const db = env.DB;
+  const rows = await db.prepare(
+    `SELECT e.device_id,
+            MAX(CASE WHEN e.status = 'active' AND datetime(e.expires_at) > datetime('now') THEN 1 ELSE 0 END) AS active,
+            MAX(e.expires_at) AS expires_at,
+            MIN(e.starts_at) AS first_at,
+            MAX(e.created_at) AS last_at,
+            COUNT(DISTINCT e.card_id) AS card_count,
+            (SELECT c.code FROM app_entitlements e2
+               JOIN app_cards c ON c.id = e2.card_id
+              WHERE e2.admin_user_id = e.admin_user_id AND e2.device_id = e.device_id
+              ORDER BY e2.created_at DESC LIMIT 1) AS last_card
+       FROM app_entitlements e
+      WHERE e.admin_user_id = ?
+      GROUP BY e.device_id
+      ORDER BY last_at DESC
+      LIMIT 500`
+  ).bind(ctx.effectiveId).all();
+  return json({ ok: true, data: rows.results || [] });
+}
+__name(userAppUsersRoute, "userAppUsersRoute");
 async function statsRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname === "/api/user/stats" && req.method === "GET") {
@@ -9814,6 +11313,16 @@ var Worker_default = {
     }
     const ctxWithReq = { ...ctx || { actorId: null, effectiveId: null, isSuper: false, legacy: false }, requestId: requestId(req) };
     try {
+      if (url.pathname === "/api/app/free-time") {
+        if (!env.DB)
+          return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+        return withCors(await freeTimeRoute(req, env, url));
+      }
+      if (url.pathname === "/api/app/ads" && req.method === "GET") {
+        if (!env.DB)
+          return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+        return withCors(await appAdsRoute(req, env, url));
+      }
       if (url.pathname === "/api/app/nodes" || url.pathname === "/api/app/free") {
         return withCors(fail2("\u65E7\u7248\u8282\u70B9\u8BA2\u9605\u63A5\u53E3\u5DF2\u505C\u7528", 410, { code: "LEGACY_SUBSCRIPTION_DISABLED" }));
       }
@@ -9872,6 +11381,9 @@ var Worker_default = {
           return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
         return withCors(await appRedeemRoute(req, env, url, null));
       }
+      if (url.pathname === "/api/convert/ads" && req.method === "GET") {
+        return withCors(await convertAdsRoute(req, env));
+      }
       if (url.pathname === "/api/convert" && req.method === "POST" || url.pathname === "/api/convert/groups" || url.pathname.startsWith("/api/convert/links") || url.pathname === "/api/convert/groups/rename") {
         return withCors(await convertRoute(req, env, url, null));
       }
@@ -9879,7 +11391,7 @@ var Worker_default = {
         if (url.pathname === "/api/auth/bootstrap") {
           if (!ctx || !ctx.isSuper || !ctx.legacy)
             return withCors(fail2("\u9700\u8981 ADMIN_TOKEN", 401));
-        } else if (url.pathname !== "/api/auth/login" && url.pathname !== "/api/auth/register") {
+        } else if (url.pathname !== "/api/auth/login" && url.pathname !== "/api/auth/register" && url.pathname !== "/api/auth/password/forgot" && url.pathname !== "/api/auth/password/reset") {
           if (!ctx)
             return withCors(fail2("\u672A\u767B\u5F55\u6216\u4F1A\u8BDD\u5DF2\u5931\u6548", 401));
         }
@@ -9923,6 +11435,9 @@ var Worker_default = {
         }
         if (url.pathname.startsWith("/api/user/node-groups"))
           return withCors(await userGroupsRoute(req, env, url, ctxWithReq));
+        if (url.pathname === "/api/user/vip/impact") {
+          return withCors(await userVipImpactRoute(req, env, url, ctxWithReq));
+        }
         if (url.pathname === "/api/user/vip" || url.pathname === "/api/user/vip/activate") {
           return withCors(await userVipRoute(req, env, url, ctxWithReq));
         }
@@ -9935,11 +11450,20 @@ var Worker_default = {
         if (url.pathname === "/api/user/stale-nodes") {
           return withCors(await staleNodesRoute(req, env, url, ctxWithReq));
         }
+        if (url.pathname === "/api/user/app-ad") {
+          return withCors(await userAppAdRoute(req, env, ctxWithReq));
+        }
+        if (url.pathname === "/api/user/app-users") {
+          return withCors(await userAppUsersRoute(req, env, url, ctxWithReq));
+        }
         if (url.pathname === "/api/user/stats" || url.pathname === "/api/user/app-cards/export") {
           return withCors(url.pathname.endsWith("/export") ? await exportRoute(req, env, url, ctxWithReq) : await statsRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname.startsWith("/api/user/downloads")) {
           return withCors(await userDownloadsRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname === "/api/user/email/bind/start" || url.pathname === "/api/user/email/bind/confirm") {
+          return withCors(await userEmailBindRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname === "/api/user/share-code") {
           return withCors(await userShareCodeRoute(req, env, url, ctxWithReq));
@@ -10025,6 +11549,31 @@ var Worker_default = {
           return withCors(fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403));
         return withCors(await superNodeLifecycleRoute(req, env, url, ctxWithReq));
       }
+      if (url.pathname === "/api/super/app-ads/admins" || url.pathname.startsWith("/api/super/app-ads/admins/")) {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId)
+          return withCors(fail2("需要本人登录的超级管理员会话", 403));
+        return withCors(await superAppAdAdminsRoute(req, env, ctxWithReq, url));
+      }
+      if (url.pathname === "/api/super/app-ads") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId)
+          return withCors(fail2("需要本人登录的超级管理员会话", 403));
+        return withCors(await superAppAdsRoute(req, env, ctxWithReq));
+      }
+      if (url.pathname === "/api/super/web-ads") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId)
+          return withCors(fail2("需要本人登录的超级管理员会话", 403));
+        return withCors(await superWebAdsRoute(req, env, ctxWithReq));
+      }
+      if (url.pathname === "/api/super/convert-domains") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId)
+          return withCors(fail2("需要本人登录的超级管理员会话", 403));
+        return withCors(await superConvertDomainsRoute(req, env, ctxWithReq));
+      }
+      if (url.pathname === "/api/super/maintenance/run" && req.method === "POST") {
+        if (!ctx || !ctx.isSuper || ctx.legacy || ctx.actorId !== ctx.effectiveId)
+          return withCors(fail2("需要本人登录的超级管理员会话", 403));
+        return withCors(await superMaintenanceRunRoute(req, env, ctxWithReq));
+      }
       if (url.pathname.startsWith("/api/super/vip-cards")) {
         if (!ctx)
           return withCors(fail2("\u672A\u767B\u5F55\u6216\u4F1A\u8BDD\u5DF2\u5931\u6548", 401));
@@ -10104,13 +11653,18 @@ var Worker_default = {
       requestId: `cron-${event?.cron || "manual"}-${Date.now()}`
     };
     try {
-      await Promise.resolve().then(() => runVipCardMaintenance(db, cronCtx)).catch(() => {
+      await Promise.resolve().then(() => runVipCardMaintenance(db, cronCtx, env)).catch(() => {
       });
-      await Promise.resolve().then(() => runNodeLifecycle(db, cronCtx)).catch(() => {
+      await Promise.resolve().then(() => runVipExpiryReminders(db, env)).catch(() => {
+      });
+      await Promise.resolve().then(() => runNodeLifecycle(db, cronCtx, env)).catch(() => {
+      });
+      await Promise.resolve().then(() => runAccountLifecycle(db, env)).catch(() => {
       });
       await Promise.resolve().then(() => runEntitlementMaintenance(db)).catch(() => {
       });
-      if (sources.length) {
+      // 1.4.72：Cron 默认只跑会员/卡密维护与提醒，不自动批量同步订阅源；需要时把 CRON_SYNC 设为 1。
+      if (String(env.CRON_SYNC || "") === "1" && sources.length) {
         const run = await runSync(db, sources, { actorUserId: null, triggerKind: "scheduled", ctx: cronCtx, env });
         await db.prepare("INSERT INTO admin_audit(action, detail) VALUES('nodes.sync.scheduled', ?)").bind(JSON.stringify({ total: run.total, success: run.success, failed: run.failed, busy: run.busy })).run().catch(() => {
         });
