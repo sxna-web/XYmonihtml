@@ -1,0 +1,209 @@
+diff -ruN a/app/src/main/AndroidManifest.xml work/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml	2026-12-04 21:26:24.719265634 +0800
++++ b/app/src/main/AndroidManifest.xml	2026-12-04 23:19:24.267263048 +0800
+@@ -353,6 +353,10 @@
+         <activity
+             android:name="io.nekohasekai.sagernet.starjump.TutorialActivity"
+             android:exported="false" />
++
++        <activity
++            android:name="io.nekohasekai.sagernet.starjump.UpdateActivity"
++            android:exported="false" />
+     </application>
+ 
+ </manifest>
+\ No newline at end of file
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt	2026-12-04 20:38:22.947266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt	2026-12-04 23:19:24.267263048 +0800
+@@ -36,7 +36,8 @@
+             prefs.edit().putString("update_prompt_day", day).apply()
+             activity.runOnUiThread {
+                 if (activity.isFinishing) return@runOnUiThread
+-                val version = info.optString("version")
++                // The Worker returns `version_name`; keep `version` as a fallback for old servers.
++                val version = info.optString("version_name").ifBlank { info.optString("version") }
+                 val notes = info.optString("notes")
+                 val url = info.optString("url")
+                 val message = buildString {
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	2026-12-04 23:19:20.063263050 +0800
+@@ -0,0 +1,138 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.content.Intent
++import android.graphics.Typeface
++import android.net.Uri
++import android.os.Bundle
++import android.util.TypedValue
++import android.view.View
++import android.widget.Button
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import android.widget.TextView
++import androidx.appcompat.app.AppCompatActivity
++import io.nekohasekai.sagernet.BuildConfig
++import org.json.JSONObject
++
++/**
++ * "版本与下载" page (owner roadmap 2026-12-04).
++ *
++ * Shows the installed version and asks the existing `/api/app/version` endpoint for the latest
++ * release. Nothing is downloaded inside the app: the button opens the administrator's download
++ * URL in the browser, so the APK is still installed by the user through the normal Android flow.
++ *
++ * The page never blocks: a failed check only prints the retry hint, because the startup dialog in
++ * [StarJumpUpdate] remains responsible for force updates.
++ */
++class UpdateActivity : AppCompatActivity() {
++
++    private lateinit var status: TextView
++    private lateinit var notes: TextView
++    private lateinit var download: Button
++
++    private var downloadUrl = ""
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++
++        val root = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            val pad = dp(20)
++            setPadding(pad, pad, pad, pad)
++        }
++
++        root.addView(TextView(this).apply {
++            text = "版本与下载"
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
++            typeface = Typeface.DEFAULT_BOLD
++            setPadding(0, 0, 0, dp(12))
++        })
++
++        root.addView(TextView(this).apply {
++            text = "当前版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）"
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++        })
++
++        status = TextView(this).apply {
++            text = "正在检查最新版本…"
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            setPadding(0, dp(12), 0, dp(4))
++        }
++        root.addView(status)
++
++        notes = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
++            setPadding(0, dp(4), 0, dp(12))
++            visibility = View.GONE
++        }
++        root.addView(notes)
++
++        download = Button(this).apply {
++            text = "下载最新版"
++            visibility = View.GONE
++            setOnClickListener { openDownload() }
++        }
++        root.addView(download)
++
++        root.addView(Button(this).apply {
++            text = "重新检查"
++            setOnClickListener { checkLatest() }
++        })
++
++        root.addView(TextView(this).apply {
++            text = "下载后需要在浏览器中打开安装；系统可能要求允许安装未知来源应用。"
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
++            setPadding(0, dp(16), 0, 0)
++        })
++
++        setContentView(ScrollView(this).apply { addView(root) })
++        checkLatest()
++    }
++
++    private fun checkLatest() {
++        status.text = "正在检查最新版本…"
++        notes.visibility = View.GONE
++        download.visibility = View.GONE
++        downloadUrl = ""
++        val prefs = getSharedPreferences("starjump", MODE_PRIVATE)
++        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
++            ?: StarJumpApi.PREFERRED_BASE
++        Thread {
++            val info = runCatching { StarJumpApi.version(base, BuildConfig.VERSION_CODE) }.getOrNull()
++            runOnUiThread { if (!isFinishing) render(info) }
++        }.start()
++    }
++
++    private fun render(info: JSONObject?) {
++        if (info == null) {
++            status.text = "检查失败，请稍后重试"
++            return
++        }
++        val latest = info.optString("version_name").ifBlank { info.optString("version") }
++        if (!info.optBoolean("update")) {
++            status.text = if (latest.isBlank()) "已是最新版本" else "已是最新版本（$latest）"
++            return
++        }
++        val force = info.optBoolean("force")
++        status.text = buildString {
++            append("发现新版本 ")
++            append(latest.ifBlank { "（未命名）" })
++            if (force) append(" · 强制更新")
++        }
++        val detail = info.optString("notes")
++        if (detail.isNotBlank()) {
++            notes.text = detail
++            notes.visibility = View.VISIBLE
++        }
++        downloadUrl = info.optString("url")
++        download.visibility = if (downloadUrl.isNotBlank()) View.VISIBLE else View.GONE
++    }
++
++    private fun openDownload() {
++        if (downloadUrl.isBlank()) return
++        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
++    }
++
++    private fun dp(value: Int): Int =
++        (resources.displayMetrics.density * value + 0.5f).toInt()
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 21:26:06.527265641 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 23:19:24.267263048 +0800
+@@ -382,6 +382,10 @@
+                 startActivity(Intent(this, io.nekohasekai.sagernet.starjump.ActivationActivity::class.java))
+                 return true
+             }
++            R.id.nav_update -> {
++                startActivity(Intent(this, io.nekohasekai.sagernet.starjump.UpdateActivity::class.java))
++                return true
++            }
+             R.id.nav_tutorial -> {
+                 startActivity(Intent(this, io.nekohasekai.sagernet.starjump.TutorialActivity::class.java))
+                 return true
+diff -ruN a/app/src/main/res/menu/main_drawer_menu.xml work/app/src/main/res/menu/main_drawer_menu.xml
+--- a/app/src/main/res/menu/main_drawer_menu.xml	2026-12-04 20:38:22.631266734 +0800
++++ b/app/src/main/res/menu/main_drawer_menu.xml	2026-12-04 23:19:24.267263048 +0800
+@@ -39,6 +39,10 @@
+             android:icon="@drawable/ic_action_settings"
+             android:title="@string/nav_card" />
+         <item
++            android:id="@+id/nav_update"
++            android:icon="@drawable/ic_baseline_update_24"
++            android:title="@string/nav_update" />
++        <item
+             android:id="@+id/nav_tutorial"
+             android:icon="@drawable/ic_action_description"
+             android:title="@string/nav_tutorial" />
+diff -ruN a/app/src/main/res/values/strings.xml work/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml	2026-12-04 21:26:15.895265638 +0800
++++ b/app/src/main/res/values/strings.xml	2026-12-04 23:19:24.267263048 +0800
+@@ -581,6 +581,7 @@
+     <string name="starjump_connection_success">星跃节点连接成功，延迟：%1$d 毫秒</string>
+     <string name="starjump_live_connectivity_check">检测当前连通</string>
+     <string name="starjump_keep_alive">后台保活</string>
++    <string name="nav_update">版本与下载</string>
+ 
+     <string name="sj_activate_title">激活卡密</string>
+     <string name="sj_activate_hint">输入管理员给你的 16 位卡密，激活后可自动同步节点。</string>
