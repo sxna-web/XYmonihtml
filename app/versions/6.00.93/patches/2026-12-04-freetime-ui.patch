@@ -1,0 +1,115 @@
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-04 13:07:33.056611428 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-04 16:44:55.224606453 +0800
+@@ -3,6 +3,9 @@
+ import android.content.Intent
+ import android.net.Uri
+ import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import org.json.JSONObject
+ import android.view.View
+ import android.text.InputType
+ import android.widget.Button
+@@ -34,6 +37,11 @@
+         statusText = findViewById(R.id.statusText)
+         expireText = findViewById(R.id.expireText)
+         linkBox = findViewById(R.id.linkBox)
++        // Owner request: free group time and share/ad rewards live on the activation page for now.
++        linkBox.addView(MaterialButton(this).apply {
++            text = "免费时长 / 加时"
++            setOnClickListener { showFreeTime() }
++        })
+ 
+         findViewById<Button>(R.id.activateBtn).setOnClickListener { doActivate() }
+         // Owner request (2026-12-02): the admin/free-group entry moved to the top right and is
+@@ -255,6 +263,90 @@
+             }
+         }.start()
+     }
++
++    private fun adminId(): String = prefs.getString("admin_user_id", "").orEmpty()
++
++    private fun showFreeTime() {
++        val admin = adminId()
++        if (admin.isBlank()) {
++            toast("请先激活卡密或领取免费分组")
++            return
++        }
++        Thread {
++            val info = StarJumpApi.freeTime(base(), deviceId(), admin)
++            runOnUiThread {
++                if (info == null) toast("免费时长读取失败，请稍后重试") else renderFreeTime(info)
++            }
++        }.start()
++    }
++
++    private fun renderFreeTime(info: JSONObject) {
++        val remaining = info.optLong("remaining_seconds", 0L)
++        val shareUsed = info.optInt("share_used_today", 0)
++        val adUsed = info.optInt("ad_used_today", 0)
++        val limit = info.optInt("daily_limit", 2)
++        val text = if (remaining > 0)
++            "剩余 ${remaining / 3600} 小时 ${(remaining % 3600) / 60} 分钟"
++        else "免费时长已用完"
++        MaterialAlertDialogBuilder(this)
++            .setTitle("免费时长")
++            .setMessage("$text\n\n分享或看广告可各加 5 小时；今天分享 $shareUsed/$limit，广告 $adUsed/$limit。")
++            .setPositiveButton("分享 +5 小时") { _, _ -> doShare() }
++            .setNeutralButton("看广告 +5 小时") { _, _ -> showRewardedAd() }
++            .setNegativeButton("关闭", null)
++            .show()
++    }
++
++    private fun doShare() {
++        val shareText = "我在用星跃，免费节点很好用：https://admin.xingchi.work/dl/starjump-6.00.93-run3.apk"
++        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
++            type = "text/plain"
++            putExtra(Intent.EXTRA_TEXT, shareText)
++        }, "分享星跃"))
++        claimReward("share")
++    }
++
++    private fun showRewardedAd() {
++        val dialog = MaterialAlertDialogBuilder(this)
++            .setTitle("广告")
++            .setMessage("广告播放中，5 秒后可领取奖励")
++            .setCancelable(false)
++            .setPositiveButton("领取 +5 小时", null)
++            .create()
++        dialog.show()
++        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
++        button.isEnabled = false
++        val handler = Handler(Looper.getMainLooper())
++        var left = 5
++        val tick = object : Runnable {
++            override fun run() {
++                left -= 1
++                if (left > 0) {
++                    dialog.setMessage("广告播放中，$left 秒后可领取")
++                    handler.postDelayed(this, 1000L)
++                } else {
++                    button.isEnabled = true
++                    button.text = "领取 +5 小时"
++                }
++            }
++        }
++        handler.postDelayed(tick, 1000L)
++        button.setOnClickListener {
++            dialog.dismiss()
++            claimReward("ad")
++        }
++    }
++
++    private fun claimReward(kind: String) {
++        val admin = adminId()
++        if (admin.isBlank()) return
++        Thread {
++            val info = StarJumpApi.freeTimeReward(base(), deviceId(), admin, kind)
++            runOnUiThread {
++                if (info == null) toast("领取失败，今天的次数可能已用完") else renderFreeTime(info)
++            }
++        }.start()
++    }
+ 
+     private fun checkUpdate() {
+         Thread {
