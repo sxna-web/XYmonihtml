@@ -339,3 +339,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-04-app-693-device-checks.md`；vivo V2301A / Android 16，run16 包。
 - 已确认 08 菜单顺序+浅紫底、09 版本与下载页、05 检测入口、07 通知按钮与常驻。
 - 待手动：05 离线横幅/自动切换、06 节点广告（需后台配置）、07 划掉任务保活、电池优化弹窗。
+
+
+## 2026-12-05｜APP 6.00.93 patch 10：后台保活引导
+
+- 记录：`docs/handoffs/sessions/2026-12-05-app-693-keepalive-guide.md`；提交 `ea33264`。
+- 真机：vivo 划掉任务＝强制停止，补丁 07 的自动拉起无法执行；改为引导用户开「始终开启 VPN / 自启动 / 电池白名单」。
+- run17 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-keepalive2.apk`（SHA-256 `69bcc30f…c5d8b2f`）。
