@@ -47,11 +47,17 @@
 - 本地按 CI 步骤复现：解压原始 `starjump-6.00.93-dev-a2-run49-source.zip`，顺序应用 `01..05` → 全部干净应用；`patch -p1 --fuzz=0` 对 05 单独验证零偏移。
 - 新增单测 `StarJumpOfflineStatusTest`（5 项）已写入补丁，但本机没有 JDK/Android SDK，**未在本机运行**；CI 工作流只跑 `assembleOssRelease`，不跑单测。
 - 未执行：真机安装、连接后断网/恢复实测、自动切换实测、横幅实测。
-- CI 构建：run `47336407032`（head `9ee96c8`）——结果见下方补记。
+- CI 构建：run `47336407032`（head `9ee96c8`）SUCCESS；随后因加入产物发布步骤重建 run `47338492544`（run_number 11，head `b0278b3`）SUCCESS。
 
-## 6. 构建结果（补记）
+## 6. 构建结果
 
-- 待填。
+- 工作流：`StarJump 6.00.93 Signed APK`，run `47338492544`（run_number 11，head `b0278b3`），Build + Sign 两个 job 全部 success。
+- 构建步骤：Extract 源码 → 应用 01–05 补丁 → LibCore AAR（缓存命中）→ `assembleOssRelease` → aapt 校验 `com.xingyue.app / 6.00.93 / 星跃` → 上传 → 签名 + `apksigner verify` v2 → 发布。
+- 签名产物：`starjump-6.00.93-dev-a2-run11-arm64-v8a.apk`，17,208,000 bytes，SHA-256 `68a31026842ea1298b3b4170581a1cf7da1cbab4d9b9f3806a4cc343c1d41791`。
+- 交付：已复制到手机 `Download/DSH-Go/starjump-6.00.93-livecheck-offline.apk`；同时自动推送到仓库 `artifacts/starjump-693` 分支（匿名可下载，走 git 协议）。
+- APK 内容抽查（解包 dex/resources.arsc）：`StarJumpConnectivity` / `StarJumpOfflineStatus` / `StarJumpOfflineBanner` 类名存在，「连通正常」「实时连通检测失败」「已切换到同地区可用节点」「点此重试」字符串存在，`检测当前连通` 存在于 resources.arsc。
+- 说明：首次 run `47336407032` 的 `gh release create` 步骤显示 success 但线上未生成 Release（`app-6.00.93-run10` 404）；因此新增「Publish APK to artifacts branch」步骤，改由 git 分支交付，Release 步骤保留但未依赖。
+- 仍未执行：真机安装与断网/切换/横幅实测。
 
 ## 7. 回滚
 

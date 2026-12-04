@@ -298,4 +298,5 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 分支 `ai/app-693-ads`，补丁提交 `59c0f16` / 横幅修正 `9ee96c8`；新增 `patches/05-live-check-and-offline-cache.patch`。
 - 内容：连上后真实 URL 复查（前台每 60s，连续 2 次失败按同地区→最低延迟切换）；同步失败保留旧数据 + 「离线/同步失败 · 数据来自 X 前」横幅 + 联网自动重试 + 手动「检测当前连通」菜单。
 - 无 Worker/D1/接口改动。
-- 构建：run `47336407032`（head `9ee96c8`），结果待补记；本机无 JDK，未本地编译；未真机验证。
+- 构建：run `47338492544`（run_number 11，head `b0278b3`）Build+Sign 全 success；APK 在 `Download/DSH-Go/starjump-6.00.93-livecheck-offline.apk`，并推送到 `artifacts/starjump-693` 分支；本机无 JDK，未本地编译；未真机验证。
+- 交付链路：`gh release create` 实际未生成 Release（run10 404），改为 workflow 推送 APK 到 `artifacts/starjump-693` 分支供匿名下载。
