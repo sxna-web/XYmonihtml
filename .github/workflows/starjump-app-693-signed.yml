@@ -36,6 +36,17 @@ jobs:
           test -f "$RUNNER_TEMP/project/run"
           echo "project_dir=$RUNNER_TEMP/project" >> "$GITHUB_ENV"
 
+      - name: Apply 6.00.93 patches
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for p in "$GITHUB_WORKSPACE"/app/versions/6.00.93/patches/*.patch; do
+            echo "Applying $p"
+            patch -p1 < "$p"
+          done
+
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: actions/setup-go@v5
