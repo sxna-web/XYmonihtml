@@ -1,0 +1,46 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	2026-12-05 01:51:39.484548961 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	2026-12-05 02:24:17.352548214 +0800
+@@ -32,11 +32,13 @@
+      *  - `expired` means the card's own validity period ended; a new card is needed.
+      */
+     fun activationMessage(code: String?, fallback: String?): String? = when (code) {
+-        "CARD_INACTIVE" ->
+-            "卡密已失活：管理员后台到期超过 7 天，未激活的卡密暂停使用。管理员续费后会自动恢复，可稍后再试或联系管理员。"
+-        "CARD_DISABLED" -> "卡密已被管理员停用，请联系管理员。"
+-        "CARD_EXPIRED" -> "卡密已过期（是卡密有效期到期，不是失活），请更换卡密。"
+-        "CARD_USED" -> "卡密已被使用，且不在本设备的激活记录中。"
++        // Owner rule (2026-12-05): the end user only needs a short, actionable line. The detailed
++        // reason (admin backend expired > 7 days / who to contact) belongs to the admin console
++        // and the administrator emails, not to this screen.
++        "CARD_INACTIVE" -> "卡密已失活，可稍后再试或请联系管理员处理"
++        "CARD_EXPIRED" -> "卡密已过期，请更换卡密"
++        "CARD_DISABLED" -> "卡密已停用，请联系管理员处理"
++        "CARD_USED" -> "卡密已被使用"
+         else -> fallback
+     }
+ 
+diff -ruN a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt work/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt
+--- a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	2026-12-05 01:51:42.728548960 +0800
++++ b/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	2026-12-05 02:24:17.352548214 +0800
+@@ -42,12 +42,14 @@
+ 
+     @Test
+     fun inactiveAndExpiredStayDifferentConcepts() {
+-        val inactive = StarJumpEntitlementCodes.activationMessage("CARD_INACTIVE", "x").orEmpty()
+-        val expired = StarJumpEntitlementCodes.activationMessage("CARD_EXPIRED", "x").orEmpty()
+-        assertTrue(inactive.contains("失活"))
+-        assertTrue(inactive.contains("续费后会自动恢复"))
+-        assertTrue(expired.contains("过期"))
+-        assertNotEquals(inactive, expired)
++        assertEquals(
++            "卡密已失活，可稍后再试或请联系管理员处理",
++            StarJumpEntitlementCodes.activationMessage("CARD_INACTIVE", "x")
++        )
++        assertEquals(
++            "卡密已过期，请更换卡密",
++            StarJumpEntitlementCodes.activationMessage("CARD_EXPIRED", "x")
++        )
+     }
+ 
+     @Test
