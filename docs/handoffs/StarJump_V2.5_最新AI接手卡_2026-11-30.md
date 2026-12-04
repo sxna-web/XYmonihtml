@@ -332,3 +332,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-04-app-693-update-page.md`；提交 `7307f60`。
 - 侧边栏「版本与下载」→ 当前版本、最新版本/说明、浏览器下载、重新检查；修复更新弹窗 `version_name` 字段。
 - run16 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-updatepage.apk`（SHA-256 `1e99134f…8cc18cd3`）。
+
+
+## 2026-12-04｜APP 6.00.93 真机验收（部分）
+
+- 记录：`docs/handoffs/sessions/2026-12-04-app-693-device-checks.md`；vivo V2301A / Android 16，run16 包。
+- 已确认 08 菜单顺序+浅紫底、09 版本与下载页、05 检测入口、07 通知按钮与常驻。
+- 待手动：05 离线横幅/自动切换、06 节点广告（需后台配置）、07 划掉任务保活、电池优化弹窗。
