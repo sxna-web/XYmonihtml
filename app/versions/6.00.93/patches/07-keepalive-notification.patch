@@ -1,0 +1,335 @@
+diff -ruN a/app/src/main/AndroidManifest.xml work/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml	2026-12-04 20:38:22.747266734 +0800
++++ b/app/src/main/AndroidManifest.xml	2026-12-04 21:26:24.719265634 +0800
+@@ -327,6 +327,11 @@
+             tools:node="remove" />
+ 
+         <receiver
++            android:name="io.nekohasekai.sagernet.StarJumpRestartReceiver"
++            android:exported="false"
++            android:process=":bg" />
++
++        <receiver
+             android:name="io.nekohasekai.sagernet.BootReceiver"
+             android:enabled="false"
+             android:exported="true"
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/StarJumpRestartReceiver.kt work/app/src/main/java/io/nekohasekai/sagernet/StarJumpRestartReceiver.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/StarJumpRestartReceiver.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/StarJumpRestartReceiver.kt	2026-12-04 21:25:56.183265645 +0800
+@@ -0,0 +1,29 @@
++package io.nekohasekai.sagernet
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import io.nekohasekai.sagernet.database.DataStore
++import io.nekohasekai.sagernet.ktx.Logs
++import io.nekohasekai.sagernet.starjump.StarJumpKeepAlive
++
++/**
++ * Restart hook for background keep-alive (owner request 2026-12-04).
++ *
++ * Scheduled from the service's `onTaskRemoved`: when the user swipes the app away, Android may
++ * reclaim the process right after. Three seconds later this receiver asks the service to start
++ * again; if the service is still alive the request is a no-op (BaseService.onStartCommand returns
++ * immediately when its state is not Stopped), so a live tunnel is never disturbed.
++ *
++ * It never starts anything unless keep-alive is on and a node is selected, and it never asks for
++ * VPN permission itself — the normal VpnRequestActivity flow still applies.
++ */
++class StarJumpRestartReceiver : BroadcastReceiver() {
++
++    override fun onReceive(context: Context, intent: Intent) {
++        if (!StarJumpKeepAlive.isEnabled(context)) return
++        if (DataStore.selectedProxy <= 0L) return
++        runCatching { SagerNet.startService() }
++            .onFailure { Logs.w("Keep-alive restart failed", it) }
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/bg/ProxyService.kt work/app/src/main/java/io/nekohasekai/sagernet/bg/ProxyService.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/ProxyService.kt	2026-12-04 20:38:22.687266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/ProxyService.kt	2026-12-04 21:26:00.899265643 +0800
+@@ -21,6 +21,11 @@
+             .apply { acquire() }
+     }
+ 
++    override fun onTaskRemoved(rootIntent: Intent?) {
++        runCatching { io.nekohasekai.sagernet.starjump.StarJumpKeepAlive.onTaskRemoved(this) }
++        super.onTaskRemoved(rootIntent)
++    }
++
+     override fun onBind(intent: Intent) = super.onBind(intent)
+     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+         super<BaseService.Interface>.onStartCommand(intent, flags, startId)
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt work/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt	2026-12-04 20:38:22.691266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt	2026-12-04 21:26:06.527265641 +0800
+@@ -118,6 +118,9 @@
+         .setContentTitle(title)
+         .setOnlyAlertOnce(true)
+         .setContentIntent(SagerNet.configureIntent(service))
++        // Owner request (2026-12-04): the tunnel notification is the app's keep-alive anchor; it
++        // must not be dismissed by a swipe while the service is running.
++        .setOngoing(true)
+         .setSmallIcon(R.drawable.ic_service_active)
+         .setCategory(NotificationCompat.CATEGORY_SERVICE)
+         .setPriority(if (visible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN)
+@@ -167,6 +170,13 @@
+             ).setShowsUserInterface(false).build()
+             it.addAction(switchAction)
+ 
++            val restartAction = NotificationCompat.Action.Builder(
++                0, "重连", PendingIntent.getBroadcast(
++                    service, 0, Intent(Action.RELOAD).setPackage(service.packageName), flags
++                )
++            ).setShowsUserInterface(false).build()
++            it.addAction(restartAction)
++
+             val resetUpstreamAction = NotificationCompat.Action.Builder(
+                 0, service.getString(R.string.reset_connections),
+                 PendingIntent.getBroadcast(
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/bg/VpnService.kt work/app/src/main/java/io/nekohasekai/sagernet/bg/VpnService.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/VpnService.kt	2026-12-04 20:38:22.691266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/VpnService.kt	2026-12-04 21:26:00.899265643 +0800
+@@ -57,6 +57,12 @@
+         super.killProcesses()
+     }
+ 
++    override fun onTaskRemoved(rootIntent: Intent?) {
++        // Owner request (2026-12-04): swiping the app away must not silently drop the tunnel.
++        runCatching { io.nekohasekai.sagernet.starjump.StarJumpKeepAlive.onTaskRemoved(this) }
++        super.onTaskRemoved(rootIntent)
++    }
++
+     override fun onBind(intent: Intent) = when (intent.action) {
+         SERVICE_INTERFACE -> super<BaseVpnService>.onBind(intent)
+         else -> super<BaseService.Interface>.onBind(intent)
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt	2026-12-04 21:26:51.559265624 +0800
+@@ -0,0 +1,139 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.app.Activity
++import android.app.AlarmManager
++import android.app.PendingIntent
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.os.Build
++import android.os.PowerManager
++import android.provider.Settings
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import io.nekohasekai.sagernet.BootReceiver
++import io.nekohasekai.sagernet.Key
++import io.nekohasekai.sagernet.StarJumpRestartReceiver
++import io.nekohasekai.sagernet.database.DataStore
++import io.nekohasekai.sagernet.ktx.Logs
++import java.io.File
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * Background keep-alive for the tunnel (owner request 2026-12-04).
++ *
++ * The foreground service already survives most cases; what it lacked was a recovery path after
++ * the task is swiped away or the process is reclaimed, and a way to get the app out of the
++ * system's battery optimisation whitelist. Rules:
++ *
++ *  - the switch is stored in a file, not SharedPreferences, because the `:bg` service process
++ *    also reads it and must not depend on another process' preference cache;
++ *  - enabled by default: a VPN client that stops when the screen goes off is not usable;
++ *  - enabling it also turns on boot persistence (the existing BootReceiver checks that flag);
++ *  - removal from recents schedules one restart 3s later; if the service is still alive the
++ *    restart is a no-op, so this cannot create a restart loop.
++ */
++object StarJumpKeepAlive {
++
++    private const val FLAG_FILE = "starjump_keep_alive"
++    private const val RESTART_REQUEST = 7301
++    private const val RESTART_DELAY_MILLIS = 3_000L
++
++    fun isEnabled(context: Context): Boolean = runCatching {
++        val file = File(context.applicationContext.filesDir, FLAG_FILE)
++        if (!file.exists()) return@runCatching true
++        file.readText().trim() != "0"
++    }.getOrDefault(true)
++
++    fun setEnabled(context: Context, enabled: Boolean) {
++        val app = context.applicationContext
++        runCatching {
++            File(app.filesDir, FLAG_FILE).writeText(if (enabled) "1" else "0")
++        }
++        if (enabled) enableBootStart()
++    }
++
++    /**
++     * Boot persistence is the existing `persistAcrossReboot` switch. Keep-alive turning it on is
++     * intentional and is shown in the toggle wording; turning keep-alive off never forces it off.
++     */
++    private fun enableBootStart() {
++        runCatching {
++            if (!DataStore.persistAcrossReboot) {
++                // The boot switch is the existing read-only `persistAcrossReboot` property; it is
++                // backed by the same preference the settings screen writes, so write it directly.
++                DataStore.configurationStore.putBoolean(Key.PERSIST_ACROSS_REBOOT, true)
++                BootReceiver.enabled = true
++            }
++        }.onFailure { Logs.w("Keep-alive could not enable boot start", it) }
++    }
++
++    /** Called from the service's `onTaskRemoved`; runs in the `:bg` process. */
++    fun onTaskRemoved(context: Context) {
++        if (!isEnabled(context)) return
++        if (DataStore.selectedProxy <= 0L) return
++        scheduleRestart(context)
++    }
++
++    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
++        return runCatching {
++            val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
++            power.isIgnoringBatteryOptimizations(context.packageName)
++        }.getOrDefault(true)
++    }
++
++    /**
++     * One-time-per-day hint after the first successful connection. The system dialog is the only
++     * reliable way to leave the optimization list; we never pretend the app can toggle it itself.
++     */
++    fun maybePromptBatteryOptimization(activity: Activity) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
++        if (!isEnabled(activity)) return
++        if (isIgnoringBatteryOptimizations(activity)) return
++        val prefs = activity.getSharedPreferences("starjump", Context.MODE_PRIVATE)
++        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
++        if (prefs.getString("keep_alive_prompt", "") == day) return
++        prefs.edit().putString("keep_alive_prompt", day).apply()
++        runCatching {
++            MaterialAlertDialogBuilder(activity)
++                .setTitle("保持后台连接")
++                .setMessage("系统可能为了省电断开星跃。建议允许星跃忽略电池优化，锁屏和切到后台时连接更稳定。")
++                .setPositiveButton("去设置") { _, _ ->
++                    runCatching {
++                        activity.startActivity(
++                            Intent(
++                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
++                                Uri.parse("package:${activity.packageName}")
++                            )
++                        )
++                    }
++                }
++                .setNegativeButton("以后再说", null)
++                .show()
++        }
++    }
++
++    private fun scheduleRestart(context: Context) {
++        runCatching {
++            val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
++            val intent = Intent(context, StarJumpRestartReceiver::class.java)
++                .setPackage(context.packageName)
++            val immutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++                PendingIntent.FLAG_IMMUTABLE
++            } else 0
++            val pending = PendingIntent.getBroadcast(
++                context,
++                RESTART_REQUEST,
++                intent,
++                PendingIntent.FLAG_UPDATE_CURRENT or immutable
++            )
++            alarm.set(
++                AlarmManager.RTC_WAKEUP,
++                System.currentTimeMillis() + RESTART_DELAY_MILLIS,
++                pending
++            )
++        }.onFailure { Logs.w("Keep-alive restart could not be scheduled", it) }
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 21:11:44.195265970 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 21:26:15.899265638 +0800
+@@ -43,6 +43,7 @@
+ import io.nekohasekai.sagernet.Key
+ import io.nekohasekai.sagernet.R
+ import io.nekohasekai.sagernet.starjump.StarJumpConnectivity
++import io.nekohasekai.sagernet.starjump.StarJumpKeepAlive
+ import io.nekohasekai.sagernet.starjump.StarJumpNodeLiveStatus
+ import io.nekohasekai.sagernet.bg.AutoNodeStartup
+ import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler
+@@ -194,6 +195,8 @@
+ 
+         if (!select) {
+             toolbar.inflateMenu(R.menu.add_profile_menu)
++            toolbar.menu.findItem(R.id.action_keep_alive)?.title =
++                if (StarJumpKeepAlive.isEnabled(requireContext())) "后台保活：开" else "后台保活：关"
+             toolbar.setOnMenuItemClickListener(this)
+         } else {
+             toolbar.setTitle(titleRes)
+@@ -651,6 +654,20 @@
+                 urlTest()
+             }
+ 
++            R.id.action_keep_alive -> {
++                // Owner request (2026-12-04): keep the tunnel alive after the task is removed
++                // and across a reboot; the switch is a plain on/off, no hidden defaults.
++                val context = requireContext()
++                val next = !StarJumpKeepAlive.isEnabled(context)
++                StarJumpKeepAlive.setEnabled(context, next)
++                toolbar.menu.findItem(R.id.action_keep_alive)?.title =
++                    if (next) "后台保活：开" else "后台保活：关"
++                snackbar(
++                    if (next) "后台保活已开启：划掉任务或重启后会恢复连接"
++                    else "后台保活已关闭"
++                ).show()
++            }
++
+             R.id.action_connection_live_check -> {
+                 // Owner request (2026-12-04): verify the tunnel actually carries traffic now,
+                 // instead of trusting a measurement taken before the connection came up.
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 21:26:06.527265641 +0800
+@@ -58,6 +58,7 @@
+ import io.nekohasekai.sagernet.ktx.readableMessage
+ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+ import io.nekohasekai.sagernet.starjump.StarJumpConnectivity
++import io.nekohasekai.sagernet.starjump.StarJumpKeepAlive
+ import io.nekohasekai.sagernet.starjump.StarJumpUpdate
+ import moe.matsuri.nb4a.utils.Util
+ import kotlinx.coroutines.launch
+@@ -405,6 +406,9 @@
+         // Owner request (2026-12-04): a connected tunnel is verified with a real URL test, not
+         // trusted from the (possibly old) startup result. Every state change funnels through here.
+         runCatching { StarJumpConnectivity.onServiceState(state) }
++        if (state == BaseService.State.Connected) {
++            runCatching { StarJumpKeepAlive.maybePromptBatteryOptimization(this) }
++        }
+     }
+ 
+     override fun snackbarInternal(text: CharSequence): Snackbar {
+diff -ruN a/app/src/main/res/menu/add_profile_menu.xml work/app/src/main/res/menu/add_profile_menu.xml
+--- a/app/src/main/res/menu/add_profile_menu.xml	2026-12-04 20:40:12.183266692 +0800
++++ b/app/src/main/res/menu/add_profile_menu.xml	2026-12-04 21:26:15.895265638 +0800
+@@ -98,6 +98,9 @@
+         android:id="@+id/action_connection_live_check"
+         android:title="@string/starjump_live_connectivity_check" />
+     <item
++        android:id="@+id/action_keep_alive"
++        android:title="@string/starjump_keep_alive" />
++    <item
+         android:id="@+id/action_connection_test_clear_results"
+         android:title="@string/connection_test_clear_results" />
+     <item
+diff -ruN a/app/src/main/res/values/strings.xml work/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml	2026-12-04 20:40:12.183266692 +0800
++++ b/app/src/main/res/values/strings.xml	2026-12-04 21:26:15.895265638 +0800
+@@ -580,6 +580,7 @@
+     <string name="subscription_recovery_public_key_summary">Pin a separate offline RSA public key. It can authorize an emergency replacement of the online signing key if that key is compromised. Keep its private key offline.</string>
+     <string name="starjump_connection_success">星跃节点连接成功，延迟：%1$d 毫秒</string>
+     <string name="starjump_live_connectivity_check">检测当前连通</string>
++    <string name="starjump_keep_alive">后台保活</string>
+ 
+     <string name="sj_activate_title">激活卡密</string>
+     <string name="sj_activate_hint">输入管理员给你的 16 位卡密，激活后可自动同步节点。</string>
