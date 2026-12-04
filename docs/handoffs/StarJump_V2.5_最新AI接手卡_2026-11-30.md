@@ -325,3 +325,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-04-app-693-menu-order.md`；提交 `2c010d4`。
 - 前三项：网络连通性测试 / 从剪贴板导入 / 扫描二维码（浅紫文字底色）→ 添加服务器配置（子菜单去掉前两项，其余不变）→ 其余原顺序。
 - run15 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-menu.apk`（SHA-256 `a9414e0c…144493f`）。
+
+
+## 2026-12-04｜APP 6.00.93 patch 09：版本与下载页
+
+- 记录：`docs/handoffs/sessions/2026-12-04-app-693-update-page.md`；提交 `7307f60`。
+- 侧边栏「版本与下载」→ 当前版本、最新版本/说明、浏览器下载、重新检查；修复更新弹窗 `version_name` 字段。
+- run16 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-updatepage.apk`（SHA-256 `1e99134f…8cc18cd3`）。
