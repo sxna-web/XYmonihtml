@@ -1,0 +1,35 @@
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-04 13:07:33.056611428 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-04 15:27:03.336608235 +0800
+@@ -311,6 +311,32 @@
+         }
+     }
+ 
++    fun freeTime(base: String, deviceId: String, adminId: String): JSONObject? {
++        return try {
++            val url = "$base/api/app/free-time?device_id=${enc(deviceId)}&admin_id=${enc(adminId)}"
++            val (status, text) = open(url, "GET", null)
++            if (status != 200) null else JSONObject(text).optJSONObject("data")
++        } catch (e: Exception) { null }
++    }
++
++    fun freeTimeReward(base: String, deviceId: String, adminId: String, kind: String): JSONObject? {
++        return try {
++            val body = JSONObject().put("kind", kind).put("device_id", deviceId).put("admin_id", adminId)
++            val (status, text) = open("$base/api/app/free-time", "POST", body.toString())
++            if (status != 200) null else JSONObject(text).optJSONObject("data")
++        } catch (e: Exception) { null }
++    }
++
++    fun ads(base: String, deviceId: String, adminId: String): JSONObject? {
++        return try {
++            val url = "$base/api/app/ads?device_id=${enc(deviceId)}&admin_id=${enc(adminId)}"
++            val (status, text) = open(url, "GET", null)
++            if (status != 200) null else JSONObject(text).optJSONObject("data")
++        } catch (e: Exception) { null }
++    }
++
++    private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
++
+     fun version(base: String, current: Int): JSONObject? {
+         return try {
+             val (status, text) = open("$base/api/app/version?platform=android&current=$current", "GET", null)
