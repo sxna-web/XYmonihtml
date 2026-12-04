@@ -374,3 +374,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 侧边栏「分享给朋友」：下载地址 + 管理员编号，系统分享面板。
 - **业务概念（重要）**：失活 = 未激活卡密因管理员后台到期超 7 天被暂停，续费后自动恢复；过期 = 卡密自身有效期到。APP 已按此分开提示。
 - run22 SUCCESS；`xingyue-6.00.96.apk`（SHA-256 `ef566c1a…9ee6215fe`）。
+
+
+## 2026-12-05｜APP 6.00.97：卡密短提示（补丁 13）+ 全量链接
+
+- 记录：`docs/handoffs/sessions/2026-12-05-app-693-short-card-messages.md`；提交 `9e88de4`。
+- 用户端：失活「卡密已失活，可稍后再试或请联系管理员处理」；过期「卡密已过期，请更换卡密」；详细原因只在后台/邮件。
+- 最新包：`xingyue-6.00.97.apk`（SHA-256 `cd3e186a…b91402f`）。
+- 链接：后台 https://admin.xingchi.work/ · API https://api.xingchi.work/health · 最新包 https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk · 产物分支 https://github.com/sxna-web/XYmonihtml/tree/artifacts/starjump-693
