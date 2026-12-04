@@ -366,3 +366,11 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-05-app-693-card-inactive.md`；提交 `68da858`。
 - 服务端 `code` 贯穿到策略：授权类错误 → `WAIT_FOR_USER`；横幅/启动提示「授权已失效 · 节点停止更新 · 点此续费」并可直达续费。
 - run21 SUCCESS；`xingyue-6.00.95.apk`（SHA-256 `1a9cbc56…ad9132b`）。
+
+
+## 2026-12-05｜APP 6.00.96：分享入口 + 卡密语义修正（补丁 12）
+
+- 记录：`docs/handoffs/sessions/2026-12-05-app-693-share-and-card-semantics.md`；提交 `22abd58`。
+- 侧边栏「分享给朋友」：下载地址 + 管理员编号，系统分享面板。
+- **业务概念（重要）**：失活 = 未激活卡密因管理员后台到期超 7 天被暂停，续费后自动恢复；过期 = 卡密自身有效期到。APP 已按此分开提示。
+- run22 SUCCESS；`xingyue-6.00.96.apk`（SHA-256 `ef566c1a…9ee6215fe`）。
