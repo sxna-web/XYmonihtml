@@ -270,3 +270,32 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - commit `1a0b413`；Signed APK run 48 = **6.00.92**（`15629930780`，源码 `15630215439`）。
 - 徽标只留状态；上下行在卡片底部行，已连接节点绿色。
 - 下一步：公共包购卡入口（Worker 公开按编号查询 + App 接入）。
+
+
+## 2026-12-03｜后台 1.4.72 / Worker VIP 规则批次
+
+- 最新会话记录：`docs/handoffs/sessions/2026-12-03-admin-1.4.72-vip-rules.md`。
+- 当前候选：后台 1.4.72（只读模式、到期影响面板、超管用户实时列表）；Worker 7 天宽限、续费立即恢复、到期/失活/恢复邮件、超管用户字段。
+- 状态：**已部署** Worker + Pages（admin.xingchi.work 已显示 V1.4.72）；未提交 git；邮件/Cron 未实测。
+- 续费闭环已接真实接口：管理员用管理员 VIP 卡密在 VIP 页续费；超管可生成/查看真实卡密。
+- 原线上无 Cron；已加每日 09:00（北京）维护+提醒任务，`CRON_SYNC=0`。首次执行 2026-12-04 09:00。
+- 超管工具：用户列表可直接加 VIP；管理员 VIP 卡密可停用未使用卡；「运行到期维护」可立即触发失活/恢复与邮件；总后台可审核待审核订阅源；单页转换已接真实 `/api/convert`，超管可配置多域名轮换。
+- 后台 APP 卡密页已接真实 Worker 数据（列表/生成/禁用/删除/导出，VIP 过期只读）；APP 用户、设备、订阅源、节点、节点分组、概览实时条已接真实数据；图表与转换统计仍本地演示。
+- 下一步：部署 Worker + Pages 并验证 `/api/user/vip/impact`、`/api/super/users`；补 APP 失活卡密提示。
+
+
+## 2026-12-04｜APP 6.00.93 免费时长/弹窗广告/更新（patch 01–04）
+
+- 分支 `ai/app-693-ads`；93 源码 ZIP + `patches/01-update-check … 04-popup-ad` + `.github/workflows/starjump-app-693-signed.yml`。
+- 已实现：强/软更新弹窗；免费时长/分享+5h/广告+5h（每天各 2 次）；免费页弹窗广告（管理员优先、超管兜底、倒计时或下载关闭）。
+- Signed APK run 8 已产出（构建 run `47317664799`），APK 直链 `https://admin.xingchi.work/dl/starjump-6.00.93-ads.apk`。
+- 细节见 `docs/handoffs/sessions/2026-12-03-admin-1.4.72-vip-rules.md` 第 28 节。
+
+
+## 2026-12-04｜APP 6.00.93 patch 05：真实连通检测 + 离线缓存（当前批次）
+
+- 最新会话记录：`docs/handoffs/sessions/2026-12-04-app-693-live-check-offline-cache.md`。
+- 分支 `ai/app-693-ads`，补丁提交 `59c0f16` / 横幅修正 `9ee96c8`；新增 `patches/05-live-check-and-offline-cache.patch`。
+- 内容：连上后真实 URL 复查（前台每 60s，连续 2 次失败按同地区→最低延迟切换）；同步失败保留旧数据 + 「离线/同步失败 · 数据来自 X 前」横幅 + 联网自动重试 + 手动「检测当前连通」菜单。
+- 无 Worker/D1/接口改动。
+- 构建：run `47336407032`（head `9ee96c8`），结果待补记；本机无 JDK，未本地编译；未真机验证。
