@@ -300,3 +300,12 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 无 Worker/D1/接口改动。
 - 构建：run `47338492544`（run_number 11，head `b0278b3`）Build+Sign 全 success；APK 在 `Download/DSH-Go/starjump-6.00.93-livecheck-offline.apk`，并推送到 `artifacts/starjump-693` 分支；本机无 JDK，未本地编译；未真机验证。
 - 交付链路：`gh release create` 实际未生成 Release（run10 404），改为 workflow 推送 APK 到 `artifacts/starjump-693` 分支供匿名下载。
+
+
+## 2026-12-04｜APP 6.00.93 patch 06：免费分组节点位广告
+
+- 记录：`docs/handoffs/sessions/2026-12-04-app-693-node-ad.md`；分支 `ai/app-693-ads`，提交 `07e2169`。
+- 免费分组页新增紧凑节点位广告（管理员优先、超管兜底、10 分钟缓存、当天可关、点击打开链接）；免费判断用 `starjump_remote_group_map.mode == "free"`。
+- run13 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-nodead.apk`（SHA-256 `1d60f49c…d56866e`）。
+- 工作流新增：失败时把 Gradle 日志推到 `artifacts/starjump-693-logs` 分支（本机无 GitHub 令牌）。
+- 下一步：剩余路线里仅剩 后台保活+自动切换+通知栏、APP 下载页、真实环境 VIP/邮件验证；另需真机验收 05/06。
