@@ -1,0 +1,91 @@
+diff -ruN a/app/src/main/AndroidManifest.xml work/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml	2026-12-04 23:19:24.267263048 +0800
++++ b/app/src/main/AndroidManifest.xml	2026-12-05 00:05:08.359262001 +0800
+@@ -276,6 +276,7 @@
+             android:name="io.nekohasekai.sagernet.bg.ProxyService"
+             android:exported="false"
+             android:foregroundServiceType="systemExempted"
++            android:stopWithTask="false"
+             android:process=":bg"
+             tools:ignore="ForegroundServicePermission" />
+ 
+@@ -283,6 +284,7 @@
+             android:name="io.nekohasekai.sagernet.bg.VpnService"
+             android:exported="false"
+             android:foregroundServiceType="systemExempted"
++            android:stopWithTask="false"
+             android:label="@string/app_name"
+             android:permission="android.permission.BIND_VPN_SERVICE"
+             android:process=":bg"
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt	2026-12-04 21:26:51.559265624 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpKeepAlive.kt	2026-12-05 00:05:08.355262001 +0800
+@@ -115,6 +115,54 @@
+         }
+     }
+ 
++    /**
++     * Setup guide (owner report 2026-12-04: swiping the task away killed the whole process, so the
++     * 3s restart could not run — the ROM treats the swipe as a force stop).
++     *
++     * No app can restart itself after a force stop, so the switch must send the user to the three
++     * system switches that actually keep the service alive. The dialog is informational only and
++     * never claims the app can toggle those itself.
++     */
++    fun showSetupGuide(activity: Activity) {
++        runCatching {
++            MaterialAlertDialogBuilder(activity)
++                .setTitle("后台保活怎么才有效")
++                .setMessage(
++                    "划掉任务后要自动恢复，需要系统放行：\n\n" +
++                        "1. 允许星跃忽略电池优化\n" +
++                        "2. 应用信息 → 耗电管理/自启动，允许后台运行\n" +
++                        "3. 系统 VPN 设置里给星跃打开「始终开启 VPN」\n\n" +
++                        "另外：最近任务里把星跃卡片下拉锁定，可以避免被一键清理。\n\n" +
++                        "部分系统把「划掉任务」等同于强制停止，这种情况下任何应用都无法自己恢复，只能靠上面三项。"
++                )
++                .setPositiveButton("电池优化") { _, _ -> openBatterySettings(activity) }
++                .setNeutralButton("VPN 设置") { _, _ -> openVpnSettings(activity) }
++                .setNegativeButton("知道了", null)
++                .show()
++        }
++    }
++
++    private fun openBatterySettings(activity: Activity) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
++        runCatching {
++            activity.startActivity(
++                Intent(
++                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
++                    Uri.parse("package:${activity.packageName}")
++                )
++            )
++        }.onFailure {
++            runCatching { activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
++        }
++    }
++
++    private fun openVpnSettings(activity: Activity) {
++        runCatching { activity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
++            .onFailure {
++                runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
++            }
++    }
++
+     private fun scheduleRestart(context: Context) {
+         runCatching {
+             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 22:45:01.563263835 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-05 00:05:08.359262001 +0800
+@@ -665,8 +665,9 @@
+                 StarJumpKeepAlive.setEnabled(context, next)
+                 toolbar.menu.findItem(R.id.action_keep_alive)?.title =
+                     if (next) "后台保活：开" else "后台保活：关"
++                if (next) StarJumpKeepAlive.showSetupGuide(requireActivity())
+                 snackbar(
+-                    if (next) "后台保活已开启：划掉任务或重启后会恢复连接"
++                    if (next) "后台保活已开启"
+                     else "后台保活已关闭"
+                 ).show()
+             }
