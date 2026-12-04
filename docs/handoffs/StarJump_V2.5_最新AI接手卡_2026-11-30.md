@@ -353,3 +353,9 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-05-app-naming-convention.md`；提交 `0d453ce`。
 - 以后每个补丁先改 `app/versions/6.00.93/release-version.txt`（VERSION_NAME +0.01、VERSION_CODE +1），产物叫 `xingyue-<版本>.apk`，Release 标签同名；源码导出包用 `xingyue-<版本>-source.zip`。
 - 当前最新：`xingyue-6.00.94.apk`（run20，SHA-256 `665b229a…4ee21b8e`）。
+
+
+## 2026-12-05｜后台保活：用户决定不再处理
+
+- 真机（vivo V2301A / Android 16）按引导设置后划掉任务仍不恢复；用户放弃该功能。
+- 保留补丁 07/10 现状，不再投入；不要把「保活」列为待办。
