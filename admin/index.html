@@ -12544,7 +12544,7 @@ registerPage('v1-converter', () => {
           const stat = d.stats || {};
           const universal = links.auto || links[keys[0]] || '';
           const nodeList = Array.isArray(d.nodes) ? d.nodes : [];
-          const nodeText = nodeList.map(n => n.uri || n.name || '').filter(Boolean).join('\n');
+          const nodeCopyText = nodeList.map(n => n.uri || n.name || '').filter(Boolean).join('\n');
           get('[data-c1-result]').innerHTML = `<div class="card cv-result-card" style="margin-top:14px">
   <div class="cv-result-head"><span class="cv-result-ico">${ico('check-circle')}</span><div class="cv-result-headtext"><h3>订阅已生成</h3><p><b data-nav="v1-groups" class="linklike">${esc(d.group || '')}</b> · 保留 ${stat.nodes || 0} 个节点 · ${d.expires_in_days || 0} 天有效期（访问自动续期）</p></div>${badge('Worker', 'accent')}</div>
   <div class="cv-result-body">
@@ -12552,11 +12552,11 @@ registerPage('v1-converter', () => {
     <div class="cv-result-sec"><div class="cv-result-label">通用订阅链接<span class="cv-result-tag">所有客户端自适应</span></div><div class="cv-result-link"><input class="input mono cv-result-linkinput" readonly value="${attr(universal)}"><button class="btn primary cv-result-copy" data-copy-real="${attr(universal)}">${ico('copy')}复制</button></div><div class="tiny faint">Clash / Mihomo、小火箭、V2Ray、sing-box、Surge、Loon、Quantumult X 都用这一条。</div></div>
     ${keys.length ? `<details class="v1-fold"><summary>${ico('sliders')}按格式单独取链接（${keys.length}）<span>一般不需要</span></summary><div class="v1-fold-body">${keys.map(t => `<div class="cv-result-sec"><div class="cv-result-label">${esc(fmtName(t))}<span class="cv-result-tag">订阅链接</span></div><div class="cv-result-link"><input class="input mono cv-result-linkinput" readonly value="${attr(links[t])}"><button class="btn cv-result-copy" data-copy-real="${attr(links[t])}">${ico('copy')}复制</button></div></div>`).join('')}</div></details>` : ''}
     <div class="row" style="margin-top:10px;gap:8px"><button class="btn" data-copy-real="${attr(universal)}">${ico('copy')}复制第一条</button><button class="btn" data-nav="v1-groups">${ico('layers')}查看分组</button><span class="tiny faint">可直接粘贴到 Clash / 小火箭等客户端</span></div>
-    ${nodeList.length ? `<div class="cv-result-sec"><div class="cv-result-label">本次节点数据（${nodeList.length}）<span class="cv-result-tag">可复制</span></div><textarea class="textarea mono" rows="7" readonly data-node-list>${esc(nodeText)}</textarea><div class="row" style="margin-top:6px"><button class="btn sm" data-copy-nodes>${ico('copy')}复制所有节点</button><span class="tiny faint">共 ${nodeList.length} 条节点链接</span></div></div>` : ''}
+    ${nodeList.length ? `<div class="cv-result-sec"><div class="cv-result-label">本次节点数据（${nodeList.length}）<span class="cv-result-tag">可复制</span></div><textarea class="textarea mono" rows="7" readonly data-node-list>${esc(nodeCopyText)}</textarea><div class="row" style="margin-top:6px"><button class="btn sm" data-copy-nodes>${ico('copy')}复制所有节点</button><span class="tiny faint">共 ${nodeList.length} 条节点链接</span></div></div>` : ''}
     ${Array.isArray(d.sources) && d.sources.some(x => x.error) ? `<div class="notice warn" style="margin-top:10px">${ico('alert')}<div>部分订阅抓取失败：${d.sources.filter(x => x.error).slice(0, 3).map(x => esc(x.error)).join('；')}</div></div>` : ''}
   </div></div>`;
           get('[data-c1-result]').querySelectorAll('[data-copy-real]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copyReal, '订阅链接已复制')));
-          get('[data-c1-result]').querySelector('[data-copy-nodes]')?.addEventListener('click', () => copyText(nodeText, '已复制 ' + nodeList.length + ' 条节点'));
+          get('[data-c1-result]').querySelector('[data-copy-nodes]')?.addEventListener('click', () => copyText(nodeCopyText, '已复制 ' + nodeList.length + ' 条节点'));
           addLog({ module: 'V1 转换服务', type: '真实转换', target: body.filename, after: `${stat.nodes || 0} 个节点 · ${keys.length} 种格式`, result: '成功' });
           toast('已生成订阅链接', 'success', 3000);
         } catch (e) {
