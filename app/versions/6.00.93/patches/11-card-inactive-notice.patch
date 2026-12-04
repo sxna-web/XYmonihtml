@@ -1,0 +1,295 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-04 20:38:22.951266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-05 01:37:52.688549276 +0800
+@@ -49,7 +49,13 @@
+ 
+     data class ResolveResult(val ok: Boolean, val adminUserId: String?, val adminName: String?, val freeEnabled: Boolean, val error: String?)
+     data class LinkItem(val title: String, val url: String)
+-    data class CatalogResult(val ok: Boolean, val catalog: StarJumpCatalogV2?, val error: String?)
++    data class CatalogResult(
++        val ok: Boolean,
++        val catalog: StarJumpCatalogV2?,
++        val error: String?,
++        /** Stable server code (`ENTITLEMENT_EXPIRED`, `ENTITLEMENT_EXPIRY_PENDING`, ...). */
++        val errorCode: String? = null
++    )
+ 
+     /** A parsed HTTP response is not applicable unless every completeness gate passes. */
+     internal fun catalogResult(parsed: StarJumpCatalogV2): CatalogResult =
+@@ -220,8 +226,10 @@
+             val body = credentialsJson(deviceId, tokens).put("schema_version", 2)
+             val (status, text) = open("$base/api/app/groups/snapshot", "POST", body.toString())
+             if (status != 200) {
+-                val error = runCatching { JSONObject(text).optString("error", "目录同步失败") }.getOrDefault("目录同步失败")
+-                CatalogResult(false, null, error)
++                val json = runCatching { JSONObject(text) }.getOrNull()
++                val error = json?.optString("error")?.takeIf { it.isNotBlank() } ?: "目录同步失败"
++                val code = json?.optString("code")?.takeIf { it.isNotBlank() }
++                CatalogResult(false, null, error, code)
+             } else {
+                 catalogResult(StarJumpCatalogV2.parseResponse(text))
+             }
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSync.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSync.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSync.kt	2026-12-04 20:38:22.691266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSync.kt	2026-12-05 01:37:52.688549276 +0800
+@@ -37,6 +37,7 @@
+     fun classifyRejection(code: String): StarJumpSyncDisposition = when {
+         code == "INVALID_DEVICE_ID" -> StarJumpSyncDisposition.WAIT_FOR_USER
+         code.startsWith("ENTITLEMENT_") -> StarJumpSyncDisposition.WAIT_FOR_USER
++        StarJumpEntitlementCodes.isRejection(code) -> StarJumpSyncDisposition.WAIT_FOR_USER
+         code == "CATALOG_FETCH_FAILED" -> StarJumpSyncDisposition.RETRY
+         code == "CATALOG_PREFLIGHT_FAILED" -> StarJumpSyncDisposition.RETRY
+         code == "OWNERSHIP_STORE_UNAVAILABLE" -> StarJumpSyncDisposition.RETRY
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinator.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinator.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinator.kt	2026-12-04 20:38:22.695266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncCoordinator.kt	2026-12-05 01:37:52.688549276 +0800
+@@ -67,7 +67,12 @@
+             return PreparationResult.Rejected("INVALID_DEVICE_ID")
+         }
+         if (!response.ok || response.catalog == null) {
+-            return PreparationResult.Rejected("CATALOG_FETCH_FAILED")
++            // Owner request (2026-12-05): an invalid/disabled card must be reported as such,
++            // not as a generic network failure, so the APP can tell the user to renew.
++            val code = response.errorCode
++            return PreparationResult.Rejected(
++                if (StarJumpEntitlementCodes.isRejection(code)) code!! else "CATALOG_FETCH_FAILED"
++            )
+         }
+ 
+         val credentialAdminIds = credentials.entitlements
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpCatalogSyncRunner.kt	2026-12-05 01:38:00.600549273 +0800
+@@ -55,7 +55,9 @@
+         // fetch failure keeps the previous nodes visible and marks how old they are.
+         when {
+             outcome.committed -> StarJumpOfflineStatus.recordSuccess(context)
+-            outcome.code == "CATALOG_FETCH_FAILED" -> StarJumpOfflineStatus.recordFailure(context)
++            outcome.code == "CATALOG_FETCH_FAILED" ||
++                StarJumpEntitlementCodes.isRejection(outcome.code) ->
++                StarJumpOfflineStatus.recordFailure(context, outcome.code)
+         }
+         return outcome
+     }
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	2026-12-05 01:37:56.264549275 +0800
+@@ -0,0 +1,33 @@
++package io.nekohasekai.sagernet.starjump
++
++/**
++ * Stable server codes that mean "this device's card is no longer valid" (owner request
++ * 2026-12-05). They must never be treated as a transient network failure: retrying cannot fix a
++ * disabled or expired card, and the user needs a clear "renew / contact the administrator" hint.
++ *
++ *  - `ENTITLEMENT_EXPIRY_PENDING`: the card was disabled or expired and the server is refusing a
++ *    snapshot until its maintenance pass finishes (this is what a manually disabled card returns);
++ *  - `ENTITLEMENT_EXPIRED`: every entitlement of this device is no longer current;
++ *  - `INCOMPLETE_ENTITLEMENT_SET`: a locally stored token no longer matches the server's rows;
++ *  - `CARD_INACTIVE` / `CARD_DISABLED`: the activation endpoint's refusal for that card.
++ */
++internal object StarJumpEntitlementCodes {
++
++    private val rejections = setOf(
++        "ENTITLEMENT_EXPIRY_PENDING",
++        "ENTITLEMENT_EXPIRED",
++        "INCOMPLETE_ENTITLEMENT_SET",
++        "CARD_INACTIVE",
++        "CARD_DISABLED"
++    )
++
++    fun isRejection(code: String?): Boolean = code != null && code in rejections
++
++    /** The short line shown instead of the offline banner text. */
++    fun noticeText(code: String?): String = when {
++        StarJumpEntitlementCodes.isRejection(code) ->
++            "授权已失效 · 节点停止更新 · 点此续费"
++
++        else -> ""
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-04 20:38:22.695266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-05 01:38:12.084549269 +0800
+@@ -80,6 +80,17 @@
+                     activity.startActivity(Intent(activity, ActivationActivity::class.java))
+                 }
+                 .show()
++        } else if (StarJumpOfflineStatus.state(activity).let {
++                it.stale && StarJumpEntitlementCodes.isRejection(it.reason)
++            }
++        ) {
++            // Owner request (2026-12-05): the server refused the snapshot because the card was
++            // disabled/expired even though the local record still looks current. Say so plainly.
++            Snackbar.make(root, "卡密已失效，节点已停止更新", Snackbar.LENGTH_LONG)
++                .setAction("续费") {
++                    activity.startActivity(Intent(activity, ActivationActivity::class.java))
++                }
++                .show()
+         } else {
+             val soonest = active.minOrNull() ?: return
+             if (soonest <= 3) {
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpOfflineStatus.kt	2026-12-05 01:38:00.600549273 +0800
+@@ -24,9 +24,13 @@
+     private const val PREFS = "starjump"
+     private const val KEY_LAST_SUCCESS = "catalog_last_success_at"
+     private const val KEY_STALE = "catalog_stale"
++    private const val KEY_REASON = "catalog_stale_reason"
+ 
+-    /** [stale] means the last refresh failed and the visible list is the last synced data. */
+-    data class State(val stale: Boolean, val lastSuccessAt: Long)
++    /**
++     * [stale] means the last refresh failed and the visible list is the last synced data;
++     * [reason] keeps the stable server code (null for a network failure).
++     */
++    data class State(val stale: Boolean, val lastSuccessAt: Long, val reason: String? = null)
+ 
+     private val listeners = CopyOnWriteArrayList<(State) -> Unit>()
+     private val loaded = AtomicBoolean(false)
+@@ -50,13 +54,13 @@
+ 
+     /** A snapshot was committed (foreground runner or the `:bg` broadcast). */
+     fun recordSuccess(context: Context) {
+-        publish(context, State(stale = false, lastSuccessAt = System.currentTimeMillis()))
++        publish(context, State(stale = false, lastSuccessAt = System.currentTimeMillis(), reason = null))
+     }
+ 
+     /** The refresh failed for a transient reason; the previously synced data stays visible. */
+-    fun recordFailure(context: Context) {
++    fun recordFailure(context: Context, code: String? = null) {
+         val current = state(context)
+-        publish(context, current.copy(stale = true))
++        publish(context, current.copy(stale = true, reason = code))
+     }
+ 
+     /** Best-effort: used only to choose between "离线" and "同步失败" wording. */
+@@ -74,6 +78,7 @@
+             prefs(context).edit()
+                 .putBoolean(KEY_STALE, next.stale)
+                 .putLong(KEY_LAST_SUCCESS, next.lastSuccessAt)
++                .putString(KEY_REASON, next.reason)
+                 .apply()
+         }
+         for (listener in listeners) {
+@@ -86,7 +91,8 @@
+         val stored = runCatching { prefs(context) }.getOrNull() ?: return
+         state = State(
+             stale = stored.getBoolean(KEY_STALE, false),
+-            lastSuccessAt = stored.getLong(KEY_LAST_SUCCESS, 0L)
++            lastSuccessAt = stored.getLong(KEY_LAST_SUCCESS, 0L),
++            reason = stored.getString(KEY_REASON, null)
+         )
+     }
+ 
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt work/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt	2026-12-04 20:40:12.179266692 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/StarJumpOfflineBanner.kt	2026-12-05 01:38:05.016549272 +0800
+@@ -1,6 +1,7 @@
+ package io.nekohasekai.sagernet.widget
+ 
+ import android.content.Context
++import android.content.Intent
+ import android.graphics.drawable.GradientDrawable
+ import android.text.TextUtils
+ import android.util.AttributeSet
+@@ -8,7 +9,9 @@
+ import android.view.Gravity
+ import android.view.View
+ import android.widget.TextView
++import io.nekohasekai.sagernet.starjump.ActivationActivity
+ import io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncRunner
++import io.nekohasekai.sagernet.starjump.StarJumpEntitlementCodes
+ import io.nekohasekai.sagernet.starjump.StarJumpOfflineStatus
+ import io.nekohasekai.sagernet.starjump.StarJumpStartupStatus
+ 
+@@ -46,7 +49,22 @@
+             setStroke(dp(1), COLOR_STROKE)
+         }
+         visibility = View.GONE
+-        setOnClickListener { retry() }
++        setOnClickListener {
++            // An invalid card cannot be fixed by retrying: send the user to the activation page.
++            if (StarJumpEntitlementCodes.isRejection(
++                    StarJumpOfflineStatus.state(context).reason
++                )
++            ) {
++                runCatching {
++                    context.startActivity(
++                        Intent(context, ActivationActivity::class.java)
++                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++                    )
++                }
++            } else {
++                retry()
++            }
++        }
+     }
+ 
+     override fun onAttachedToWindow() {
+@@ -68,6 +86,10 @@
+             return
+         }
+         visibility = View.VISIBLE
++        if (StarJumpEntitlementCodes.isRejection(state.reason)) {
++            text = StarJumpEntitlementCodes.noticeText(state.reason)
++            return
++        }
+         val prefix = if (StarJumpOfflineStatus.isNetworkAvailable(context)) "同步失败" else "离线"
+         text = if (state.lastSuccessAt <= 0L) {
+             "$prefix · 还没有同步到节点 · 点此重试"
+diff -ruN a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt work/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt
+--- a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	2026-12-05 01:38:12.100549269 +0800
+@@ -0,0 +1,50 @@
++package io.nekohasekai.sagernet.starjump
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * Pins the "card no longer valid" classification (2026-12-05): a disabled card must never be
++ * retried like a network failure, and must produce the renew hint instead of the offline text.
++ */
++class StarJumpEntitlementCodesTest {
++
++    @Test
++    fun serverRejectionsAreRecognised() {
++        assertTrue(StarJumpEntitlementCodes.isRejection("ENTITLEMENT_EXPIRY_PENDING"))
++        assertTrue(StarJumpEntitlementCodes.isRejection("ENTITLEMENT_EXPIRED"))
++        assertTrue(StarJumpEntitlementCodes.isRejection("INCOMPLETE_ENTITLEMENT_SET"))
++        assertTrue(StarJumpEntitlementCodes.isRejection("CARD_INACTIVE"))
++        assertTrue(StarJumpEntitlementCodes.isRejection("CARD_DISABLED"))
++    }
++
++    @Test
++    fun networkAndUnknownCodesStayTransient() {
++        assertFalse(StarJumpEntitlementCodes.isRejection(null))
++        assertFalse(StarJumpEntitlementCodes.isRejection("CATALOG_FETCH_FAILED"))
++        assertFalse(StarJumpEntitlementCodes.isRejection("something lower"))
++    }
++
++    @Test
++    fun rejectionWaitsForTheUser() {
++        assertEquals(
++            StarJumpSyncDisposition.WAIT_FOR_USER,
++            StarJumpCatalogSyncPolicy.classifyRejection("ENTITLEMENT_EXPIRY_PENDING")
++        )
++        assertEquals(
++            StarJumpSyncDisposition.RETRY,
++            StarJumpCatalogSyncPolicy.classifyRejection("CATALOG_FETCH_FAILED")
++        )
++    }
++
++    @Test
++    fun rejectionShowsTheRenewHint() {
++        assertEquals(
++            "授权已失效 · 节点停止更新 · 点此续费",
++            StarJumpEntitlementCodes.noticeText("CARD_INACTIVE")
++        )
++        assertEquals("", StarJumpEntitlementCodes.noticeText("CATALOG_FETCH_FAILED"))
++    }
++}
