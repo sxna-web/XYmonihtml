@@ -1,0 +1,202 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-04 20:38:22.955266734 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-05 01:51:39.488548961 +0800
+@@ -144,7 +144,8 @@
+                     StarJumpCatalogSyncScheduler.requestImmediate(this)
+                     goHomeSoon()
+                 } else {
+-                    statusText.text = r.error ?: getString(R.string.sj_activate_failed)
++                    statusText.text = StarJumpEntitlementCodes.activationMessage(r.errorCode, r.error)
++                        ?: getString(R.string.sj_activate_failed)
+                 }
+             }
+         }.start()
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-05 01:37:52.688549276 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-05 01:51:39.484548961 +0800
+@@ -44,7 +44,9 @@
+         val cardId: String?,
+         val expiresAt: String?,
+         val days: Int,
+-        val error: String?
++        val error: String?,
++        /** Stable server code (`CARD_INACTIVE`, `CARD_DISABLED`, `CARD_EXPIRED`, ...). */
++        val errorCode: String? = null
+     )
+ 
+     data class ResolveResult(val ok: Boolean, val adminUserId: String?, val adminName: String?, val freeEnabled: Boolean, val error: String?)
+@@ -145,7 +147,11 @@
+                         ?: data.optString("card_id").takeIf { it.isNotBlank() && it != "null" },
+                     ent.optString("expires_at"), data.optInt("days"), null)
+             } else {
+-                RedeemResult(false, null, null, null, null, null, 0, json.optString("error", "激活失败"))
++                RedeemResult(
++                    false, null, null, null, null, null, 0,
++                    json.optString("error", "激活失败"),
++                    json.optString("code").takeIf { it.isNotBlank() }
++                )
+             }
+         } catch (e: Exception) {
+             RedeemResult(false, null, null, null, null, null, 0, "网络错误：" + (e.message ?: "未知"))
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	2026-12-05 01:37:56.264549275 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt	2026-12-05 01:51:39.484548961 +0800
+@@ -23,6 +23,23 @@
+ 
+     fun isRejection(code: String?): Boolean = code != null && code in rejections
+ 
++    /**
++     * Activation-time wording (owner note 2026-12-05): "失活" is not "过期".
++     *
++     *  - `inactive` means an *unactivated* card was suspended because that administrator's own
++     *    backend VIP expired for more than 7 days. It is restored automatically when the
++     *    administrator renews, so the user should retry later instead of buying a new card;
++     *  - `expired` means the card's own validity period ended; a new card is needed.
++     */
++    fun activationMessage(code: String?, fallback: String?): String? = when (code) {
++        "CARD_INACTIVE" ->
++            "卡密已失活：管理员后台到期超过 7 天，未激活的卡密暂停使用。管理员续费后会自动恢复，可稍后再试或联系管理员。"
++        "CARD_DISABLED" -> "卡密已被管理员停用，请联系管理员。"
++        "CARD_EXPIRED" -> "卡密已过期（是卡密有效期到期，不是失活），请更换卡密。"
++        "CARD_USED" -> "卡密已被使用，且不在本设备的激活记录中。"
++        else -> fallback
++    }
++
+     /** The short line shown instead of the offline banner text. */
+     fun noticeText(code: String?): String = when {
+         StarJumpEntitlementCodes.isRejection(code) ->
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt work/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt	1970-01-01 08:00:00.000000000 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt	2026-12-05 01:51:32.660548964 +0800
+@@ -0,0 +1,58 @@
++package io.nekohasekai.sagernet.starjump
++
++import android.app.Activity
++import android.content.Intent
++import android.widget.Toast
++import io.nekohasekai.sagernet.BuildConfig
++
++/**
++ * "分享给朋友" (owner request 2026-12-05): the drawer entry shares one text message with the
++ * app's download link and, when the device is bound, the administrator code so the recipient can
++ * claim the free group. Nothing secret is included: the admin code is already the sharing code the
++ * user would type themselves, and no card, token or device id is sent.
++ *
++ * The download link comes from the existing `/api/app/version` configuration; if that is not
++ * configured yet the API base is used as a fallback so sharing still works.
++ */
++object StarJumpShareApp {
++
++    fun share(activity: Activity) {
++        val prefs = activity.getSharedPreferences("starjump", Activity.MODE_PRIVATE)
++        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
++            ?: StarJumpApi.PREFERRED_BASE
++        val adminCode = prefs.getString("admin_code", "").orEmpty()
++        Thread {
++            val info = runCatching { StarJumpApi.version(base, BuildConfig.VERSION_CODE) }
++                .getOrNull()
++            val link = info?.optString("url")?.takeIf { it.isNotBlank() } ?: base
++            val version = info?.optString("version_name")?.takeIf { it.isNotBlank() }
++                ?: BuildConfig.VERSION_NAME
++            val text = buildString {
++                append("星跃 App 下载：").append(link)
++                if (version.isNotBlank()) append("\n当前版本：").append(version)
++                if (adminCode.isNotBlank()) {
++                    append("\n管理员编号：").append(adminCode)
++                    append("（在 App 里绑定后可领免费分组）")
++                }
++            }
++            activity.runOnUiThread {
++                if (activity.isFinishing) return@runOnUiThread
++                runCatching { sendText(activity, text) }.onFailure {
++                    Toast.makeText(activity, "没有可用的分享应用", Toast.LENGTH_SHORT).show()
++                }
++            }
++        }.start()
++    }
++
++    private fun sendText(activity: Activity, text: String) {
++        val send = Intent(Intent.ACTION_SEND).apply {
++            type = "text/plain"
++            putExtra(Intent.EXTRA_TEXT, text)
++            putExtra(Intent.EXTRA_SUBJECT, "星跃 App")
++        }
++        val chooser = Intent.createChooser(send, "分享星跃 App").apply {
++            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++        }
++        activity.startActivity(chooser)
++    }
++}
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-04 23:19:24.267263048 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-05 01:51:29.228548965 +0800
+@@ -386,6 +386,10 @@
+                 startActivity(Intent(this, io.nekohasekai.sagernet.starjump.UpdateActivity::class.java))
+                 return true
+             }
++            R.id.nav_share -> {
++                io.nekohasekai.sagernet.starjump.StarJumpShareApp.share(this)
++                return true
++            }
+             R.id.nav_tutorial -> {
+                 startActivity(Intent(this, io.nekohasekai.sagernet.starjump.TutorialActivity::class.java))
+                 return true
+diff -ruN a/app/src/main/res/menu/main_drawer_menu.xml work/app/src/main/res/menu/main_drawer_menu.xml
+--- a/app/src/main/res/menu/main_drawer_menu.xml	2026-12-04 23:19:24.267263048 +0800
++++ b/app/src/main/res/menu/main_drawer_menu.xml	2026-12-05 01:51:29.228548965 +0800
+@@ -43,6 +43,10 @@
+             android:icon="@drawable/ic_baseline_update_24"
+             android:title="@string/nav_update" />
+         <item
++            android:id="@+id/nav_share"
++            android:icon="@drawable/ic_social_share"
++            android:title="@string/nav_share" />
++        <item
+             android:id="@+id/nav_tutorial"
+             android:icon="@drawable/ic_action_description"
+             android:title="@string/nav_tutorial" />
+diff -ruN a/app/src/main/res/values/strings.xml work/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml	2026-12-04 23:19:24.267263048 +0800
++++ b/app/src/main/res/values/strings.xml	2026-12-05 01:51:29.228548965 +0800
+@@ -582,6 +582,7 @@
+     <string name="starjump_live_connectivity_check">检测当前连通</string>
+     <string name="starjump_keep_alive">后台保活</string>
+     <string name="nav_update">版本与下载</string>
++    <string name="nav_share">分享给朋友</string>
+ 
+     <string name="sj_activate_title">激活卡密</string>
+     <string name="sj_activate_hint">输入管理员给你的 16 位卡密，激活后可自动同步节点。</string>
+diff -ruN a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt work/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt
+--- a/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	2026-12-05 01:38:12.100549269 +0800
++++ b/app/src/test/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodesTest.kt	2026-12-05 01:51:42.728548960 +0800
+@@ -2,6 +2,7 @@
+ 
+ import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotEquals
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+ 
+@@ -40,6 +41,22 @@
+     }
+ 
+     @Test
++    fun inactiveAndExpiredStayDifferentConcepts() {
++        val inactive = StarJumpEntitlementCodes.activationMessage("CARD_INACTIVE", "x").orEmpty()
++        val expired = StarJumpEntitlementCodes.activationMessage("CARD_EXPIRED", "x").orEmpty()
++        assertTrue(inactive.contains("失活"))
++        assertTrue(inactive.contains("续费后会自动恢复"))
++        assertTrue(expired.contains("过期"))
++        assertNotEquals(inactive, expired)
++    }
++
++    @Test
++    fun unknownActivationCodeFallsBackToTheServerText() {
++        assertEquals("server text", StarJumpEntitlementCodes.activationMessage(null, "server text"))
++        assertEquals("server text", StarJumpEntitlementCodes.activationMessage("SOMETHING_ELSE", "server text"))
++    }
++
++    @Test
+     fun rejectionShowsTheRenewHint() {
+         assertEquals(
+             "授权已失效 · 节点停止更新 · 点此续费",
