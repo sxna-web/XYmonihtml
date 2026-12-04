@@ -6642,7 +6642,18 @@ async function convertRoute(req, env, url, ctx) {
       }
     }
     const manual = String(body.nodes || "").slice(0, CONVERT_MAX_TEXT);
-    const targets = (Array.isArray(body.targets) ? body.targets : []).map((x) => s(x, 20)).filter((x) => CONVERT_TARGETS.has(x));
+    const requestedTargets = (Array.isArray(body.targets) ? body.targets : []).map((x) => s(x, 20)).filter((x) => CONVERT_TARGETS.has(x));
+    // Owner rule (2026-12-05): only a VIP administrator may generate several formats at once.
+    // Everyone else is limited to one target, the same rule the page enforces in its checkboxes.
+    let targets = requestedTargets;
+    if (requestedTargets.length > 1) {
+      let vipOk = false;
+      if (ownerId) {
+        const vs = await vipStatus(db, ownerId);
+        vipOk = !!vs.active;
+      }
+      if (!vipOk) targets = requestedTargets.slice(0, 1);
+    }
     if (!sources.length && !manual.trim())
       return fail2("\u8BF7\u63D0\u4F9B\u8BA2\u9605\u94FE\u63A5\u6216\u8282\u70B9", 400);
     if (!targets.length)

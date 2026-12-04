@@ -1,0 +1,16 @@
+name = "starjump-api-staging"
+main = "backend/worker/live/starjump-api-staging-2026-12-03-purchase.js"
+compatibility_date = "2026-11-22"
+
+[vars]
+ADMIN_ORIGIN = "https://admin.xingchi.work"
+ALLOW_REGISTRATION = "1"
+CRON_SYNC = "0"
+DIAGNOSTICS = "0"
+IMPERSONATION_TTL_MINUTES = "30"
+SESSION_TTL_HOURS = "168"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "starjump-staging"
+database_id = "18f422d4-7a4e-4a39-bca7-eada3a493454"

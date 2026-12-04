@@ -382,3 +382,12 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 用户端：失活「卡密已失活，可稍后再试或请联系管理员处理」；过期「卡密已过期，请更换卡密」；详细原因只在后台/邮件。
 - 最新包：`xingyue-6.00.97.apk`（SHA-256 `cd3e186a…b91402f`）。
 - 链接：后台 https://admin.xingchi.work/ · API https://api.xingchi.work/health · 最新包 https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk · 产物分支 https://github.com/sxna-web/XYmonihtml/tree/artifacts/starjump-693
+
+
+## 2026-12-05｜后台转换页改造已上线
+
+- 记录：`docs/handoffs/sessions/2026-12-05-admin-converter-batch.md`。
+- Worker 已部署：单链接 UA 自适应、VIP 正则、parse_only、nodes 返回；非 VIP 服务端也只保留一种格式。
+- Pages 已部署：通用链接、节点框+复制全部、分组入口、单选限制、线上版本发布面板、帮助中心「超管」。
+- D1 `releases` 已写入 6.00.97（625）与 `xingyue-latest` 直链；APP 分享/更新已指向最新包。
+- 未验证：VIP 真机正则/多选。

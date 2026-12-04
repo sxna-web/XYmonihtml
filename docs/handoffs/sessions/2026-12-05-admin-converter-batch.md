@@ -1,7 +1,7 @@
 # 2026-12-05｜后台转换批次：单链接自适应、VIP 正则、只解析、结果节点、线上版本配置
 
 - 分支 `ai/room-apply`，提交见 git log（本批未部署）
-- 状态：**代码完成，等 Cloudflare 登录后部署 Worker + Pages**
+- 状态：**已部署 Worker + Pages（2026-12-05 06:20 前后）**，线上验证通过
 
 ## 1. 用户要求
 
@@ -36,10 +36,16 @@
 - 未部署；已在本地 http + 接口拦截下用 Playwright 验证：VIP 多选（9 个框）、非 VIP 单选且提示、正则框 VIP 可用/非 VIP 禁用、结果页「通用订阅链接 + 节点多行框 + 复制所有节点 + 分组入口」、只解析节点返回 2 条节点、无 console/pageerror。
 - 期间修复一处 `nodeText` 变量遮蔽导致的「Cannot access before initialization」（提交 `fix(admin)`）。
 
-## 4. 部署待办（登录后）
+## 4. 部署与线上验证（已完成）
 
-1. 建 `wrangler.toml`（name=starjump-api-staging、main=该 JS、D1 binding DB）；
-2. `wrangler deploy`；
-3. `wrangler pages deploy admin --project-name <项目>`；
-4. 线上验证：`/api/app/version` 返回新 release；`/c/<id>` 不同 UA 返回不同格式；`parse_only`；正则（VIP 账号）。
-5. 在后台「线上版本」发布：`https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk`，version_name=6.00.97，version_code=700。
+- 通过 Cloudflare OAuth 登录（wrangler 3.114），新建 `wrangler.toml`：`name=starjump-api-staging`、`main=backend/worker/live/...purchase.js`、`compatibility_date=2026-11-22`、`DB=starjump-staging`、原 6 个明文变量；密钥 `ADMIN_TOKEN/RESEND_API_KEY/SESSION_PEPPER` 部署后仍在（已核对 bindings 10 项）。
+- `wrangler deploy` 成功，Current Version `30e25bda-…`。
+- `wrangler pages deploy /tmp/pages-deploy --project-name starjump-admin --branch main` 成功（只传 index.html，51MB 的 dl/ 旧 APK 未上传）。
+- 线上验证：
+  - `POST /api/convert {parse_only:true}` → 200，返回 nodes；
+  - 生成 `targets=[clash,v2ray]` → `links` 含 `auto`；`/c/<id>` Clash UA 返回 YAML、Shadowrocket UA 返回 Base64；
+  - 游客请求 3 种格式 → 服务端只保留 1 种（`clash` + `auto`）；
+  - `admin.xingchi.work` 已含「通用订阅链接」「线上版本（APP 实际读取）」「注册 VIP 管理员开启多选转换类型」等新代码；
+  - Playwright 线上游客转换：结果卡片/通用链接/节点框/复制全部均出现，无 console 错误。
+- 线上版本：D1 `releases` 原为空；已插入 `rel_6_00_97`（version_code=625、version_name=6.00.97、url=`https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk`、force=0、active=1）。`/api/app/version` 现返回该 URL（current=625 时 update=false，620 时 update=true）。
+- 待验证：VIP 账号的正则过滤与多选（需要真实 VIP 会话）。
