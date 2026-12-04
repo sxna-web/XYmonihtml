@@ -346,3 +346,10 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - 记录：`docs/handoffs/sessions/2026-12-05-app-693-keepalive-guide.md`；提交 `ea33264`。
 - 真机：vivo 划掉任务＝强制停止，补丁 07 的自动拉起无法执行；改为引导用户开「始终开启 VPN / 自启动 / 电池白名单」。
 - run17 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-keepalive2.apk`（SHA-256 `69bcc30f…c5d8b2f`）。
+
+
+## 2026-12-05｜产物命名规范（6.00.94 起）
+
+- 记录：`docs/handoffs/sessions/2026-12-05-app-naming-convention.md`；提交 `0d453ce`。
+- 以后每个补丁先改 `app/versions/6.00.93/release-version.txt`（VERSION_NAME +0.01、VERSION_CODE +1），产物叫 `xingyue-<版本>.apk`，Release 标签同名；源码导出包用 `xingyue-<版本>-source.zip`。
+- 当前最新：`xingyue-6.00.94.apk`（run20，SHA-256 `665b229a…4ee21b8e`）。
