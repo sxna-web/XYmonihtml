@@ -309,3 +309,12 @@ DEV-A2尚未重建。不要要求用户重复上传源码；恢复副本已在�
 - run13 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-nodead.apk`（SHA-256 `1d60f49c…d56866e`）。
 - 工作流新增：失败时把 Gradle 日志推到 `artifacts/starjump-693-logs` 分支（本机无 GitHub 令牌）。
 - 下一步：剩余路线里仅剩 后台保活+自动切换+通知栏、APP 下载页、真实环境 VIP/邮件验证；另需真机验收 05/06。
+
+
+## 2026-12-04｜APP 6.00.93 patch 07：后台保活 + 通知栏
+
+- 记录：`docs/handoffs/sessions/2026-12-04-app-693-keepalive-notification.md`；分支 `ai/app-693-ads`，提交 `778e4de`。
+- 保活：文件开关（默认开）、`onTaskRemoved` 3 秒后 AlarmManager 拉起（`StarJumpRestartReceiver`）、开保活自动打开开机自启、连接后每日电池优化白名单提示。
+- 通知：不可滑掉（`setOngoing`）、新增「重连」动作；节点页菜单「后台保活：开/关」。
+- 构建 run14 SUCCESS；APK `Download/DSH-Go/starjump-6.00.93-keepalive.apk`（SHA-256 `e58950d5…a239f2`）。
+- 下一步：真机验收 05/06/07；剩余路线只剩 APP 下载页与真实环境 VIP/邮件验证。
