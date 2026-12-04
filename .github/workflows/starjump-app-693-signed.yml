@@ -22,6 +22,8 @@ jobs:
     name: Build 6.00.93 unsigned
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -96,7 +98,32 @@ jobs:
       - name: Assemble ARM64
         env: { BUILD_PLUGIN: none }
         working-directory: ${{ env.project_dir }}
-        run: ./gradlew --no-daemon app:assembleOssRelease
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon app:assembleOssRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logpub"
+          if [ -s "$RUNNER_TEMP/build.log" ]; then
+            grep -a -n -i -E "error:|e: |> Task .*FAILED|FAILURE:|What went wrong|Caused by|Unresolved reference|e: file" "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/logpub/build.log" || true
+            tail -c 300000 "$RUNNER_TEMP/build.log" >> "$RUNNER_TEMP/logpub/build.log"
+          else
+            echo "no build log captured" > "$RUNNER_TEMP/logpub/build.log"
+          fi
+          cd "$RUNNER_TEMP/logpub"
+          git init -q .
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add build.log
+          git commit -qm "build log run ${{ github.run_number }}"
+          git push --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/artifacts/starjump-693-logs
 
       - name: Verify APK
         id: package

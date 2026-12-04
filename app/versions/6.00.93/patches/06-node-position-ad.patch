@@ -88,7 +88,7 @@ diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpAds.kt wo
  }
 diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt work/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 20:40:12.179266692 +0800
-+++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 21:07:17.883266072 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-04 21:11:44.195265970 +0800
 @@ -103,6 +103,7 @@
  import io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity
  import io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity
@@ -129,7 +129,7 @@ diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.k
 +            }
 +            runOnDefaultDispatcher {
 +                val free = runCatching {
-+                    SagerDatabase.starJumpDynamicCatalogDao()
++                    SagerDatabase.instance.starJumpDynamicCatalogDao()
 +                        .groupModeByLocalId(proxyGroup.id) == "free"
 +                }.getOrDefault(false)
 +                onMainDispatcher {
