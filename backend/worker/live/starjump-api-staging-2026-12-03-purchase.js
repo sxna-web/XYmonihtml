@@ -5175,10 +5175,22 @@ async function superRoute(req, env, url, ctx) {
     const row = await db.prepare("SELECT payload, group_name, owner_user_id, owner_key, created_at, expires_at FROM convert_links WHERE id = ?").bind(id).first();
     if (!row)
       return fail2("\u94FE\u63A5\u4E0D\u5B58\u5728", 404);
+    if (row.deleted_at)
+      return fail2("\u94FE\u63A5\u5DF2\u5220\u9664", 410);
     let data;
     try {
-      data = await openJson(env, row.payload);
-    } catch {
+      let sealedPayload = row.payload;
+      if (row.payload_hash) {
+        const shared = await db.prepare(
+          "SELECT payload FROM convert_payloads WHERE hash = ?"
+        ).bind(row.payload_hash).first();
+        if (!shared)
+          return fail2("\u94FE\u63A5\u5185\u5BB9\u4E0D\u5B58\u5728", 410);
+        sealedPayload = shared.payload;
+      }
+      data = await openJson(env, sealedPayload);
+    } catch (e) {
+      console.error("convert link decode failed", id, row.payload_hash || "legacy", e && e.message);
       return fail2("\u65E0\u6CD5\u89E3\u5BC6\u8BE5\u8BB0\u5F55", 500);
     }
     const reveal = url.searchParams.get("reveal") === "1";
@@ -6456,6 +6468,60 @@ async function convertAdsRoute(req, env) {
   return json({ ok: true, data: await webAdsConfig(env.DB) });
 }
 __name(convertAdsRoute, "convertAdsRoute");
+/** Per-admin storage budget (owner rule 2026-12-05). */
+const STORAGE_WARN_BYTES = 30 * 1024 * 1024;
+const STORAGE_CLEAN_BYTES = 35 * 1024 * 1024;
+const STORAGE_CLEAN_TARGET_BYTES = 5 * 1024 * 1024;
+
+/** Sum this administrator's live conversion payloads (shared payloads counted once). */
+async function refreshAdminStorage(db, adminId) {
+  if (!adminId) return 0;
+  const row = await db.prepare(
+    `SELECT
+       COALESCE((SELECT SUM(size_bytes) FROM convert_payloads WHERE hash IN (
+          SELECT DISTINCT payload_hash FROM convert_links
+           WHERE owner_user_id = ? AND payload_hash IS NOT NULL AND deleted_at IS NULL
+       )),0)
+       + COALESCE((SELECT SUM(LENGTH(payload)) FROM convert_links
+           WHERE owner_user_id = ? AND payload_hash IS NULL AND deleted_at IS NULL),0) AS bytes`
+  ).bind(adminId, adminId).first();
+  const bytes = Number(row?.bytes || 0);
+  await db.prepare(
+    `INSERT INTO admin_storage_usage(admin_id, bytes, updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+     ON CONFLICT(admin_id) DO UPDATE SET bytes = excluded.bytes, updated_at = CURRENT_TIMESTAMP`
+  ).bind(adminId, bytes).run().catch(() => {});
+  return bytes;
+}
+
+/** Hard-delete the oldest links until at least [targetBytes] is freed (auto-cleanup only). */
+async function pruneAdminStorage(db, adminId, targetBytes) {
+  const rows = await db.prepare(
+    `SELECT id, size_bytes, COALESCE(LENGTH(payload),0) AS legacy_size
+       FROM convert_links
+      WHERE owner_user_id = ? AND deleted_at IS NULL
+      ORDER BY COALESCE(last_used_at, created_at) ASC, created_at ASC
+      LIMIT 500`
+  ).bind(adminId).all().catch(() => ({ results: [] }));
+  let freed = 0;
+  for (const row of rows.results || []) {
+    await db.prepare("DELETE FROM convert_links WHERE id = ?").bind(row.id).run().catch(() => {
+    });
+    freed += Number(row.size_bytes || 0) || Number(row.legacy_size || 0);
+    if (freed >= targetBytes) break;
+  }
+  await db.prepare(
+    "DELETE FROM convert_payloads WHERE hash NOT IN (SELECT payload_hash FROM convert_links WHERE payload_hash IS NOT NULL)"
+  ).run().catch(() => {
+  });
+  await db.prepare(
+    `UPDATE admin_storage_usage SET cleaned_at = CURRENT_TIMESTAMP, warned_at = CURRENT_TIMESTAMP
+      WHERE admin_id = ?`
+  ).bind(adminId).run().catch(() => {
+  });
+  await refreshAdminStorage(db, adminId);
+  return freed;
+}
+
 /**
  * Pick the subscription format from the client's User-Agent when the link has no ?t=.
  * `available` are the formats that were generated for this link; the first usable one wins.
@@ -6484,7 +6550,7 @@ async function convertRoute(req, env, url, ctx) {
     if (!/^[A-Za-z0-9]{6,40}$/.test(id))
       return fail2("\u94FE\u63A5\u65E0\u6548", 404);
     const row = await db.prepare(
-      "SELECT payload, expires_at, revoked_at FROM convert_links WHERE id = ?"
+      "SELECT payload, payload_hash, expires_at, revoked_at, deleted_at FROM convert_links WHERE id = ?"
     ).bind(id).first();
     if (!row)
       return fail2("\u94FE\u63A5\u4E0D\u5B58\u5728\u6216\u5DF2\u5931\u6548", 404);
@@ -6493,10 +6559,22 @@ async function convertRoute(req, env, url, ctx) {
     const expired = await db.prepare("SELECT 1 AS ok WHERE datetime(?) <= datetime('now')").bind(row.expires_at).first();
     if (expired)
       return fail2("\u94FE\u63A5\u5DF2\u8FC7\u671F", 410);
+    if (row.deleted_at)
+      return fail2("\u94FE\u63A5\u5DF2\u5220\u9664", 410);
     let data;
     try {
-      data = await openJson(env, row.payload);
-    } catch {
+      let sealedPayload = row.payload;
+      if (row.payload_hash) {
+        const shared = await db.prepare(
+          "SELECT payload FROM convert_payloads WHERE hash = ?"
+        ).bind(row.payload_hash).first();
+        if (!shared)
+          return fail2("\u94FE\u63A5\u5185\u5BB9\u4E0D\u5B58\u5728", 410);
+        sealedPayload = shared.payload;
+      }
+      data = await openJson(env, sealedPayload);
+    } catch (e) {
+      console.error("convert link decode failed", id, row.payload_hash || "legacy", e && e.message);
       return fail2("\u94FE\u63A5\u5185\u5BB9\u65E0\u6CD5\u89E3\u6790", 500);
     }
     // One link for every client: an explicit ?t= still wins, otherwise the User-Agent picks the
@@ -6553,9 +6631,13 @@ async function convertRoute(req, env, url, ctx) {
     } catch {
     }
     const ownerKey = await resolveOwnerKey(env, ownerId, s(url.searchParams.get("guest_key"), 64));
+    const trashOnly = url.searchParams.get("trash") === "1";
     const rows3 = await db.prepare(
-      `SELECT id, group_name, targets, hits, created_at, last_used_at, expires_at, revoked_at
-         FROM convert_links WHERE owner_key = ? ORDER BY created_at DESC LIMIT 200`
+      `SELECT id, group_name, targets, hits, created_at, last_used_at, expires_at, revoked_at,
+              deleted_at, size_bytes
+         FROM convert_links WHERE owner_key = ? AND ` +
+        (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL") +
+        ` ORDER BY created_at DESC LIMIT 200`
     ).bind(ownerKey).all();
     const domains = await convertDomains(db);
     const fallbackOrigin = new URL(req.url).origin;
@@ -6588,6 +6670,33 @@ async function convertRoute(req, env, url, ctx) {
       return json({ ok: true, data: { id, already: true } });
     await db.prepare("UPDATE convert_links SET revoked_at = CURRENT_TIMESTAMP WHERE id = ?").bind(id).run();
     return json({ ok: true, data: { id, revoked: true } });
+  }
+  if ((url.pathname.startsWith("/api/convert/links/") && url.pathname.endsWith("/delete")) || (url.pathname.startsWith("/api/convert/links/") && url.pathname.endsWith("/restore"))) {
+    const body = await readJson(req, { allowEmpty: true });
+    let ownerId = null;
+    try {
+      const m = await resolveSession(req, env);
+      if (m && !m.legacy)
+        ownerId = m.effectiveId;
+    } catch {
+    }
+    const ownerKey = await resolveOwnerKey(env, ownerId, s(req.headers.get("x-guest-key") || body.guest_key, 64));
+    const parts = url.pathname.split("/").filter(Boolean);
+    const id = s(parts[3], 40);
+    const action = s(parts[4], 10);
+    if (!/^[A-Za-z0-9]{6,40}$/.test(id))
+      return fail2("\u94FE\u63A5 ID \u65E0\u6548", 400);
+    const row = await db.prepare("SELECT id, owner_key FROM convert_links WHERE id = ?").bind(id).first();
+    if (!row || row.owner_key !== ownerKey)
+      return fail2("\u94FE\u63A5\u4E0D\u5B58\u5728", 404);
+    if (action === "delete") {
+      await db.prepare("UPDATE convert_links SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?").bind(id).run();
+      await refreshAdminStorage(db, ownerId);
+      return json({ ok: true, data: { id, deleted: true, restore_days: 7 } });
+    }
+    await db.prepare("UPDATE convert_links SET deleted_at = NULL WHERE id = ?").bind(id).run();
+    await refreshAdminStorage(db, ownerId);
+    return json({ ok: true, data: { id, restored: true } });
   }
   if (url.pathname === "/api/convert/groups/rename" && req.method === "POST") {
     const body = await readJson(req);
@@ -6784,19 +6893,74 @@ async function convertRoute(req, env, url, ctx) {
         }
       });
     }
-    const id = newId2().slice(0, 12);
     const rawGroup = s(body.group, 30);
     const groupName = rawGroup || "\u6211\u7684\u9ED8\u8BA4\u5206\u7EC4";
     if (!/^[\u4e00-\u9fa5A-Za-z0-9 _-]{1,30}$/.test(groupName)) {
       return fail2("\u5206\u7EC4\u540D\u53EA\u80FD\u662F 1-30 \u4F4D\u4E2D\u82F1\u6587/\u6570\u5B57/\u7A7A\u683C/\u4E0B\u5212\u7EBF", 400);
     }
     const meta = { filename: s(body.filename, 60) || "starjump", userinfo, owner: ownerId };
+    const payloadObj = { formats, meta, sources: sourceInfo };
+    // Content-addressed: identical formats/filename/userinfo reuse one stored payload.
+    const contentKey = await sha256Hex3(JSON.stringify({
+      t: [...targets].sort(),
+      f: meta.filename,
+      u: userinfo || "",
+      fm: formats
+    }));
+    // Same administrator + same content: reuse the existing link unless a new one is forced.
+    if (ownerId && body.force_new !== true) {
+      const existing = await db.prepare(
+        `SELECT id FROM convert_links
+          WHERE owner_user_id = ? AND payload_hash = ? AND deleted_at IS NULL
+            AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')
+          ORDER BY created_at DESC LIMIT 1`
+      ).bind(ownerId, contentKey).first();
+      if (existing) {
+        await db.prepare(
+          "UPDATE convert_links SET expires_at = datetime('now', ?), last_used_at = CURRENT_TIMESTAMP WHERE id = ?"
+        ).bind(`+${CONVERT_TTL_DAYS} days`, existing.id).run().catch(() => {
+        });
+        const domains0 = await convertDomains(db);
+        const origin0 = convertDomainFor(existing.id, domains0, new URL(req.url).origin);
+        const links0 = { auto: `${origin0}/c/${existing.id}` };
+        for (const t of targets) links0[t] = `${origin0}/c/${existing.id}?t=${t}`;
+        const used0 = ownerId ? await refreshAdminStorage(db, ownerId) : 0;
+        return json({
+          ok: true,
+          data: {
+            id: existing.id,
+            links: links0,
+            reused: true,
+            expires_in_days: CONVERT_TTL_DAYS,
+            group: groupName,
+            stats: { sources: sources.length, nodes: finalNodes.length, skipped: uris.length - finalNodes.length, regex_removed: regexRemoved },
+            nodes: finalNodes.slice(0, 500).map((n) => ({ name: n.name, uri: n.uri || "" })),
+            storage: { used_bytes: used0, warn: used0 >= STORAGE_WARN_BYTES, limit_bytes: STORAGE_CLEAN_BYTES },
+            sources: sourceInfo.map((x) => ({ ...x, url: maskSubscriptionUrl(x.url) }))
+          }
+        }, 200);
+      }
+    }
+    let cleanedBytes = 0;
+    if (ownerId) {
+      const usedBefore = await refreshAdminStorage(db, ownerId);
+      if (usedBefore >= STORAGE_CLEAN_BYTES)
+        cleanedBytes = await pruneAdminStorage(db, ownerId, STORAGE_CLEAN_TARGET_BYTES);
+    }
+    const sealed = await sealJson(env, payloadObj);
+    const sizeBytes = new TextEncoder().encode(sealed).length;
     await db.prepare(
-      `INSERT INTO convert_links(id, payload, targets, group_name, owner_user_id, owner_key, ip_hash, expires_at)
-       VALUES(?,?,?,?,?,?,?,datetime('now', ?))`
+      "INSERT OR IGNORE INTO convert_payloads(hash, payload, size_bytes) VALUES(?,?,?)"
+    ).bind(contentKey, sealed, sizeBytes).run();
+    const id = newId2().slice(0, 12);
+    await db.prepare(
+      `INSERT INTO convert_links(id, payload, payload_hash, size_bytes, targets, group_name, owner_user_id, owner_key, ip_hash, expires_at)
+       VALUES(?,?,?,?,?,?,?,?,?,datetime('now', ?))`
     ).bind(
       id,
-      await sealJson(env, { formats, meta, sources: sourceInfo }),
+      "",
+      contentKey,
+      sizeBytes,
       targets.join(","),
       groupName,
       ownerId,
@@ -6804,6 +6968,7 @@ async function convertRoute(req, env, url, ctx) {
       ipHash,
       `+${CONVERT_TTL_DAYS} days`
     ).run();
+    const storageUsed = ownerId ? await refreshAdminStorage(db, ownerId) : 0;
     const domains = await convertDomains(db);
     const origin = convertDomainFor(id, domains, new URL(req.url).origin);
     const links = {};
@@ -6816,8 +6981,10 @@ async function convertRoute(req, env, url, ctx) {
       data: {
         id,
         links,
+        reused: false,
         expires_in_days: CONVERT_TTL_DAYS,
         group: groupName,
+        storage: { used_bytes: storageUsed, warn: storageUsed >= STORAGE_WARN_BYTES, cleaned_bytes: cleanedBytes, limit_bytes: STORAGE_CLEAN_BYTES },
         stats: { sources: sources.length, nodes: finalNodes.length, skipped: uris.length - finalNodes.length, regex_removed: regexRemoved },
         nodes: finalNodes.slice(0, 500).map((n) => ({ name: n.name, uri: n.uri || "" })),
         sources: sourceInfo.map((x) => ({ ...x, url: maskSubscriptionUrl(x.url) }))
@@ -10907,6 +11074,21 @@ async function statsRoute(req, env, url, ctx) {
   if (url.pathname === "/api/user/stats/series" && req.method === "GET") {
     return json({ ok: true, data: await userStatsSeries(db, ctx.effectiveId, url) });
   }
+  if (url.pathname === "/api/user/storage" && req.method === "GET") {
+    const used = await refreshAdminStorage(db, ctx.effectiveId);
+    const row = await db.prepare("SELECT warned_at, cleaned_at FROM admin_storage_usage WHERE admin_id = ?").bind(ctx.effectiveId).first();
+    return json({
+      ok: true,
+      data: {
+        used_bytes: used,
+        warn: used >= STORAGE_WARN_BYTES,
+        warn_bytes: STORAGE_WARN_BYTES,
+        limit_bytes: STORAGE_CLEAN_BYTES,
+        warned_at: row?.warned_at || null,
+        cleaned_at: row?.cleaned_at || null
+      }
+    });
+  }
   if (url.pathname === "/api/super/stats" && req.method === "GET") {
     return json({ ok: true, data: await superStats(db) });
   }
@@ -11499,6 +11681,9 @@ var Worker_default = {
         if (url.pathname === "/api/user/stats/series" && req.method === "GET") {
           return withCors(await statsRoute(req, env, url, ctxWithReq));
         }
+        if (url.pathname === "/api/user/storage") {
+          return withCors(await statsRoute(req, env, url, ctxWithReq));
+        }
         if (url.pathname === "/api/user/stats" || url.pathname === "/api/user/app-cards/export") {
           return withCors(url.pathname.endsWith("/export") ? await exportRoute(req, env, url, ctxWithReq) : await statsRoute(req, env, url, ctxWithReq));
         }
@@ -11701,6 +11886,16 @@ var Worker_default = {
       await Promise.resolve().then(() => runVipExpiryReminders(db, env)).catch(() => {
       });
       await Promise.resolve().then(() => runNodeLifecycle(db, cronCtx, env)).catch(() => {
+      });
+      // Owner rule (2026-12-05): recycle-bin items older than 7 days are hard-deleted here.
+      await Promise.resolve().then(async () => {
+        await db.prepare(
+          "DELETE FROM convert_links WHERE deleted_at IS NOT NULL AND datetime(deleted_at) <= datetime('now','-7 days')"
+        ).run();
+        await db.prepare(
+          "DELETE FROM convert_payloads WHERE hash NOT IN (SELECT payload_hash FROM convert_links WHERE payload_hash IS NOT NULL)"
+        ).run();
+      }).catch(() => {
       });
       await Promise.resolve().then(() => runAccountLifecycle(db, env)).catch(() => {
       });
