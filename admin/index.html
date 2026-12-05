@@ -12783,11 +12783,15 @@ registerPage('v1-converter', () => {
           const out = await sjApiFetch('/api/user/storage', { timeout: 15000 });
           const d = (out && out.data) || {};
           const used = Number(d.used_bytes || 0);
-          const limit = Number(d.limit_bytes || 36700160);
-          const pct = Math.min(100, Math.round(used / limit * 100));
-          const mb = (n) => (n / 1048576).toFixed(1);
+          const limit = Number(d.limit_bytes || 1048576);
+          const pct = Math.min(100, Math.round(used / Math.max(limit, 1) * 100));
+          const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+          const tier = d.tier || 'registered';
           const tone = pct >= 100 ? 'bad' : pct >= 85 ? 'warn' : 'good';
-          box.innerHTML = `<div class="notice ${tone === 'good' ? 'info' : tone}">${ico('database')}<div style="width:100%"><div class="row between"><span>存储用量 <b>${mb(used)} MB</b> / ${mb(limit)} MB</span><span class="tiny faint">${pct}%</span></div><div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${tone === 'good' ? '#2563eb' : tone === 'warn' ? '#d97706' : '#dc2626'}"></div></div><div class="tiny faint" style="margin-top:4px">超过 30 MB 会提醒，35 MB 自动清理最久未使用的转换数据。</div></div></div>`;
+          const tip = tier === 'vip'
+            ? `VIP 额度 ${size(limit)}；超过 ${size(limit * 0.85)} 提醒，${size(limit)} 自动清理最久未使用的转换数据。`
+            : `注册用户额度 1 MB、最多 ${Number(d.max_nodes || 500)} 个节点；超额会先删最旧节点数据，升级 VIP 可到 30 MB。`;
+          box.innerHTML = `<div class="notice ${tone === 'good' ? 'info' : tone}">${ico('database')}<div style="width:100%"><div class="row between"><span>${tier === 'vip' ? 'VIP' : '注册用户'}存储 <b>${size(used)}</b> / ${size(limit)}${tier !== 'vip' ? ` · 节点 ${Number(d.node_count || 0)} / ${Number(d.max_nodes || 500)}` : ''}</span><span class="tiny faint">${pct}%</span></div><div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${tone === 'good' ? '#2563eb' : tone === 'warn' ? '#d97706' : '#dc2626'}"></div></div><div class="tiny faint" style="margin-top:4px">${tip}${tier !== 'vip' ? ' <a href="#/v1-access">升级 VIP</a>' : ''}</div></div></div>`;
         } catch (e) { box.innerHTML = ''; }
       };
       if (!guest) {

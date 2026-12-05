@@ -6473,6 +6473,26 @@ const STORAGE_WARN_BYTES = 30 * 1024 * 1024;
 const STORAGE_CLEAN_BYTES = 35 * 1024 * 1024;
 const STORAGE_CLEAN_TARGET_BYTES = 5 * 1024 * 1024;
 
+const GUEST_QUOTA_BYTES = 500 * 1024;
+const REGISTERED_QUOTA_BYTES = 1024 * 1024;
+const REGISTERED_MAX_NODES = 500;
+
+/** Quota tier for one administrator: VIP uses the 30/35 MB budget, others are much smaller. */
+async function adminQuotaTier(db, adminId) {
+  if (!adminId)
+    return { tier: "guest", warn: GUEST_QUOTA_BYTES, clean: GUEST_QUOTA_BYTES, maxNodes: 0 };
+  const vip = await vipStatus(db, adminId);
+  if (vip.active)
+    return { tier: "vip", warn: STORAGE_WARN_BYTES, clean: STORAGE_CLEAN_BYTES, maxNodes: 0 };
+  return { tier: "registered", warn: Math.floor(REGISTERED_QUOTA_BYTES * 0.8), clean: REGISTERED_QUOTA_BYTES, maxNodes: REGISTERED_MAX_NODES };
+}
+async function adminNodeBytes(db, adminId) {
+  const row = await db.prepare(
+    "SELECT COALESCE(SUM(LENGTH(n.uri)),0) AS bytes FROM node_records n " +
+    "JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ?"
+  ).bind(adminId).first().catch(() => ({ bytes: 0 }));
+  return Number(row?.bytes || 0);
+}
 /** Sum this administrator's live conversion payloads (shared payloads counted once). */
 async function refreshAdminStorage(db, adminId) {
   if (!adminId) return 0;
@@ -6485,7 +6505,8 @@ async function refreshAdminStorage(db, adminId) {
        + COALESCE((SELECT SUM(LENGTH(payload)) FROM convert_links
            WHERE owner_user_id = ? AND payload_hash IS NULL AND deleted_at IS NULL),0) AS bytes`
   ).bind(adminId, adminId).first();
-  const bytes = Number(row?.bytes || 0);
+  const nodeBytes = await adminNodeBytes(db, adminId);
+  const bytes = Number(row?.bytes || 0) + nodeBytes;
   await db.prepare(
     `INSERT INTO admin_storage_usage(admin_id, bytes, updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
      ON CONFLICT(admin_id) DO UPDATE SET bytes = excluded.bytes, updated_at = CURRENT_TIMESTAMP`
@@ -6493,6 +6514,62 @@ async function refreshAdminStorage(db, adminId) {
   return bytes;
 }
 
+/**
+ * Owner rule (2026-12-05): over-quota accounts lose their oldest node data first, then the
+ * oldest conversion links. Called by the cron and before creating a conversion link.
+ */
+async function enforceAdminQuota(db, adminId) {
+  if (!adminId) return { trimmed_nodes: 0, freed_bytes: 0 };
+  const tier = await adminQuotaTier(db, adminId);
+  let trimmedNodes = 0;
+  if (tier.maxNodes > 0) {
+    const rows = await db.prepare(
+      "SELECT n.id FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? " +
+      "ORDER BY n.updated_at ASC LIMIT 2000"
+    ).bind(adminId).all().catch(() => ({ results: [] }));
+    const total = (rows.results || []).length;
+    if (total > tier.maxNodes) {
+      const drop = (rows.results || []).slice(0, total - tier.maxNodes);
+      for (const row of drop) {
+        await db.prepare("DELETE FROM node_records WHERE id = ?").bind(row.id).run().catch(() => {
+        });
+      }
+      trimmedNodes = drop.length;
+    }
+  }
+  const used = await refreshAdminStorage(db, adminId);
+  let freed = 0;
+  if (used >= tier.clean) {
+    freed = await pruneAdminStorage(db, adminId, Math.max(used - Math.floor(tier.clean * 0.8), 1024));
+    await db.prepare("UPDATE admin_storage_usage SET warned_at = CURRENT_TIMESTAMP WHERE admin_id = ?").bind(adminId).run().catch(() => {
+    });
+  } else if (used >= tier.warn) {
+    await db.prepare("UPDATE admin_storage_usage SET warned_at = COALESCE(warned_at, CURRENT_TIMESTAMP) WHERE admin_id = ?").bind(adminId).run().catch(() => {
+    });
+  }
+  return { trimmed_nodes: trimmedNodes, freed_bytes: freed, tier: tier.tier };
+}
+async function guestStorageBytes(db, ownerKey) {
+  const row = await db.prepare(
+    "SELECT COALESCE(SUM(CASE WHEN payload_hash IS NULL THEN LENGTH(payload) ELSE size_bytes END),0) AS bytes " +
+    "FROM convert_links WHERE owner_key = ? AND deleted_at IS NULL"
+  ).bind(ownerKey).first().catch(() => ({ bytes: 0 }));
+  return Number(row?.bytes || 0);
+}
+async function pruneGuestStorage(db, ownerKey, target) {
+  const rows = await db.prepare(
+    "SELECT id FROM convert_links WHERE owner_key = ? AND deleted_at IS NULL " +
+    "ORDER BY created_at ASC LIMIT 200"
+  ).bind(ownerKey).all().catch(() => ({ results: [] }));
+  let freed = 0;
+  for (const row of rows.results || []) {
+    await db.prepare("DELETE FROM convert_links WHERE id = ?").bind(row.id).run().catch(() => {
+    });
+    freed++;
+    if (freed >= target) break;
+  }
+  return freed;
+}
 /** Hard-delete the oldest links until at least [targetBytes] is freed (auto-cleanup only). */
 async function pruneAdminStorage(db, adminId, targetBytes) {
   const rows = await db.prepare(
@@ -6942,10 +7019,20 @@ async function convertRoute(req, env, url, ctx) {
       }
     }
     let cleanedBytes = 0;
+    let storageLimit = GUEST_QUOTA_BYTES;
+    let storageTier = "guest";
     if (ownerId) {
-      const usedBefore = await refreshAdminStorage(db, ownerId);
-      if (usedBefore >= STORAGE_CLEAN_BYTES)
-        cleanedBytes = await pruneAdminStorage(db, ownerId, STORAGE_CLEAN_TARGET_BYTES);
+      const enforced = await enforceAdminQuota(db, ownerId);
+      cleanedBytes = enforced.freed_bytes;
+      storageTier = enforced.tier || "registered";
+      storageLimit = (await adminQuotaTier(db, ownerId)).clean;
+    } else {
+      const guestBytes = await guestStorageBytes(db, ownerKey);
+      if (guestBytes >= GUEST_QUOTA_BYTES) {
+        await pruneGuestStorage(db, ownerKey, 20);
+        cleanedBytes = Math.max(guestBytes - await guestStorageBytes(db, ownerKey), 0);
+      }
+      storageLimit = GUEST_QUOTA_BYTES;
     }
     const sealed = await sealJson(env, payloadObj);
     const sizeBytes = new TextEncoder().encode(sealed).length;
@@ -7013,7 +7100,7 @@ async function convertRoute(req, env, url, ctx) {
         conv_group_id: targetGroupId,
         expires_in_days: CONVERT_TTL_DAYS,
         group: groupName,
-        storage: { used_bytes: storageUsed, warn: storageUsed >= STORAGE_WARN_BYTES, cleaned_bytes: cleanedBytes, limit_bytes: STORAGE_CLEAN_BYTES },
+        storage: { used_bytes: storageUsed, warn: storageUsed >= storageLimit * 0.8, cleaned_bytes: cleanedBytes, limit_bytes: storageLimit, tier: storageTier },
         stats: { sources: sources.length, nodes: finalNodes.length, skipped: uris.length - finalNodes.length, regex_removed: regexRemoved },
         nodes: finalNodes.slice(0, 500).map((n) => ({ name: n.name, uri: n.uri || "" })),
         sources: sourceInfo.map((x) => ({ ...x, url: maskSubscriptionUrl(x.url) }))
@@ -11357,14 +11444,21 @@ async function statsRoute(req, env, url, ctx) {
   }
   if (url.pathname === "/api/user/storage" && req.method === "GET") {
     const used = await refreshAdminStorage(db, ctx.effectiveId);
+    const tier = await adminQuotaTier(db, ctx.effectiveId);
+    const nodeCount = await db.prepare(
+      "SELECT COUNT(*) AS n FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ?"
+    ).bind(ctx.effectiveId).first().catch(() => ({ n: 0 }));
     const row = await db.prepare("SELECT warned_at, cleaned_at FROM admin_storage_usage WHERE admin_id = ?").bind(ctx.effectiveId).first();
     return json({
       ok: true,
       data: {
         used_bytes: used,
-        warn: used >= STORAGE_WARN_BYTES,
-        warn_bytes: STORAGE_WARN_BYTES,
-        limit_bytes: STORAGE_CLEAN_BYTES,
+        warn: used >= tier.warn,
+        warn_bytes: tier.warn,
+        limit_bytes: tier.clean,
+        tier: tier.tier,
+        max_nodes: tier.maxNodes,
+        node_count: Number(nodeCount?.n || 0),
         warned_at: row?.warned_at || null,
         cleaned_at: row?.cleaned_at || null
       }
@@ -12182,6 +12276,17 @@ var Worker_default = {
       await Promise.resolve().then(() => runVipExpiryReminders(db, env)).catch(() => {
       });
       await Promise.resolve().then(() => runNodeLifecycle(db, cronCtx, env)).catch(() => {
+      });
+      // Owner rule (2026-12-05): tier quotas are enforced daily (nodes first, then old links).
+      await Promise.resolve().then(async () => {
+        const owners = await db.prepare(
+          "SELECT DISTINCT user_id AS id FROM source_ownership UNION SELECT DISTINCT owner_user_id FROM convert_links WHERE owner_user_id IS NOT NULL"
+        ).all();
+        for (const row of owners.results || []) {
+          await enforceAdminQuota(db, row.id).catch(() => {
+          });
+        }
+      }).catch(() => {
       });
       // Owner rule (2026-12-05): recycle-bin items older than 7 days are hard-deleted here.
       await Promise.resolve().then(async () => {
