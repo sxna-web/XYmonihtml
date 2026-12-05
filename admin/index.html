@@ -4440,6 +4440,12 @@ async function sjApiLoadConvSeries(root) {
     if (!labels.length) return;
     box.innerHTML = barChart(labels, values, { caption: '来自 Worker convert_links，按创建日期统计。' });
     if (sub) sub.textContent = Number(d.total || 0) + ' 次';
+    const nodesBox = root.querySelector('[data-ops-nodes]');
+    const cardsBox = root.querySelector('[data-ops-cards]');
+    const opsSub = root.querySelector('[data-ops-chart-sub]');
+    if (nodesBox) nodesBox.innerHTML = barChart(labels, Array.isArray(d.nodes) ? d.nodes : [], { caption: `新增 ${Number(d.node_total || 0)} 个节点` });
+    if (cardsBox) cardsBox.innerHTML = barChart(labels, Array.isArray(d.cards) ? d.cards : [], { caption: `生成 ${Number(d.card_total || 0)} / 激活 ${Number(d.activation_total || 0)}` });
+    if (opsSub) opsSub.textContent = `节点 ${Number(d.node_total || 0)} · 卡密 ${Number(d.card_total || 0)}`;
   } catch (e) {
     if (sub) sub.textContent = '读取失败';
   }
@@ -4555,6 +4561,10 @@ registerPage('dashboard', () => {
         <div class="card-head"><h3>${ico('chart')} 近 7 天转换</h3><span class="sub" data-conv-chart-sub>${SJ_HOSTED ? '读取中…' : sum(weekValues) + ' 次'}</span></div>
         <div class="card-body" data-conv-chart>${barChart(week.map(k => k.slice(5)), weekValues, { caption: '按转换记录创建时间统计，包含成功与失败。' })}</div>
       </div>
+      ${SJ_HOSTED ? `<div class="card" data-ops-chart-card>
+        <div class="card-head"><h3>${ico('server')} 节点与卡密（近 7 天）</h3><span class="sub" data-ops-chart-sub>读取中…</span></div>
+        <div class="card-body"><div class="grid grid-2"><div><div class="tiny faint" style="margin-bottom:6px">新增节点</div><div data-ops-nodes></div></div><div><div class="tiny faint" style="margin-bottom:6px">生成 / 激活卡密</div><div data-ops-cards></div></div></div></div>
+      </div>` : ''}
       <div class="card">
         <div class="card-head"><h3>${ico('shield')} 系统状态</h3>${badge(openDiag ? openDiag + ' 项待处理' : '运行正常', openDiag ? 'warn' : 'good', true)}</div>
         <div class="card-body" style="display:flex;flex-direction:column;gap:9px">

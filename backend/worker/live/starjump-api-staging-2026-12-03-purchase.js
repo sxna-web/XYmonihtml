@@ -11515,18 +11515,44 @@ async function userStatsSeries(db, userId, url) {
       WHERE owner_user_id = ? AND created_at >= datetime('now', ?)
       GROUP BY d`
   ).bind(userId, `-${days} days`).all().catch(() => ({ results: [] }));
-  const byDay = /* @__PURE__ */ new Map();
-  for (const row of rows.results || []) byDay.set(String(row.d), Number(row.n || 0));
+  const nodeRows = await db.prepare(
+    "SELECT date(n.created_at) AS d, COUNT(*) AS n FROM node_records n " +
+    "JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? " +
+    "WHERE n.created_at >= datetime('now', ?) GROUP BY d"
+  ).bind(userId, `-${days} days`).all().catch(() => ({ results: [] }));
+  const cardRows = await db.prepare(
+    "SELECT date(created_at) AS d, COUNT(*) AS n FROM app_cards " +
+    "WHERE admin_user_id = ? AND created_at >= datetime('now', ?) GROUP BY d"
+  ).bind(userId, `-${days} days`).all().catch(() => ({ results: [] }));
+  const actRows = await db.prepare(
+    "SELECT date(created_at) AS d, COUNT(*) AS n FROM app_entitlements " +
+    "WHERE admin_user_id = ? AND created_at >= datetime('now', ?) GROUP BY d"
+  ).bind(userId, `-${days} days`).all().catch(() => ({ results: [] }));
+  const mapOf = (r) => {
+    const m = new Map();
+    for (const row of r.results || []) m.set(String(row.d), Number(row.n || 0));
+    return m;
+  };
+  const byDay = mapOf(rows), byNode = mapOf(nodeRows), byCard = mapOf(cardRows), byAct = mapOf(actRows);
   const labels = [];
-  const conversions = [];
+  const conversions = [], nodes = [], cards = [], activations = [];
   const now2 = /* @__PURE__ */ new Date();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now2.getTime() - i * 864e5);
     const key = d.toISOString().slice(0, 10);
     labels.push(key.slice(5));
     conversions.push(byDay.get(key) || 0);
+    nodes.push(byNode.get(key) || 0);
+    cards.push(byCard.get(key) || 0);
+    activations.push(byAct.get(key) || 0);
   }
-  return { days, labels, conversions, total: conversions.reduce((a, b) => a + b, 0) };
+  return {
+    days, labels, conversions, nodes, cards, activations,
+    total: conversions.reduce((a, b) => a + b, 0),
+    node_total: nodes.reduce((a, b) => a + b, 0),
+    card_total: cards.reduce((a, b) => a + b, 0),
+    activation_total: activations.reduce((a, b) => a + b, 0)
+  };
 }
 __name(userStatsSeries, "userStatsSeries");
 async function exportRoute(req, env, url, ctx) {
