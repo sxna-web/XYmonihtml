@@ -6525,6 +6525,63 @@ async function refreshAdminStorage(db, adminId) {
 }
 
 /**
+ * Owner rule (2026-12-05): a conversion keeps its inputs. Subscription URLs are saved to the
+ * administrator's own source list (deduplicated) and every converted node is written to the
+ * built-in "conversion import" source, which is what the default group (all nodes) shows.
+ */
+async function saveConversionSources(db, adminId, urls) {
+  if (!adminId) return 0;
+  let saved = 0;
+  for (const rawUrl of urls || []) {
+    try {
+      const existing = await db.prepare(
+        "SELECT s.id FROM subscription_sources s JOIN source_ownership so ON so.source_id = s.id AND so.user_id = ? WHERE s.url = ? LIMIT 1"
+      ).bind(adminId, rawUrl).first();
+      if (existing) continue;
+      const id = newId2().slice(0, 12);
+      await db.prepare(
+        "INSERT INTO subscription_sources(id, name, url, tier, enabled, priority, remark) VALUES(?,?,?,?,1,50,?)"
+      ).bind(id, "转换自动保存", rawUrl, "free", "订阅转换时自动保存").run();
+      await db.prepare("INSERT OR IGNORE INTO source_ownership(source_id, user_id) VALUES(?,?)").bind(id, adminId).run().catch(() => {
+      });
+      saved++;
+    } catch {
+    }
+  }
+  return saved;
+}
+async function archiveConvertedToDefault(db, adminId, nodes) {
+  if (!adminId || !nodes || !nodes.length) return 0;
+  const sourceId = `conv-${String(adminId).slice(0, 20)}`;
+  try {
+    const existing = await db.prepare("SELECT id FROM subscription_sources WHERE id = ?").bind(sourceId).first();
+    if (!existing) {
+      await db.prepare(
+        "INSERT INTO subscription_sources(id, name, url, tier, enabled, priority, remark) VALUES(?,?,?,?,1,50,?)"
+      ).bind(sourceId, "转换导入", "", "free", "订阅转换自动归档，默认分组可见").run();
+      await db.prepare("INSERT OR IGNORE INTO source_ownership(source_id, user_id) VALUES(?,?)").bind(sourceId, adminId).run().catch(() => {
+      });
+    }
+    let written = 0;
+    for (const n of nodes.slice(0, 500)) {
+      const uri = n.uri || "";
+      if (!uri) continue;
+      const fingerprint = (await sha256Hex3(uri)).slice(0, 32);
+      const id = `cv-${fingerprint.slice(0, 20)}`;
+      await db.prepare(
+        "INSERT INTO node_records(id, source_id, source_name, name, protocol, server, port, uri, fingerprint, tier, enabled, last_seen) " +
+        "VALUES(?,?,?,?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP) " +
+        "ON CONFLICT(source_id, fingerprint) DO UPDATE SET name = excluded.name, uri = excluded.uri, enabled = 1, updated_at = CURRENT_TIMESTAMP"
+      ).bind(id, sourceId, "转换导入", s(n.name, 120), s(n.protocol, 20), s(n.server, 200), Number(n.port) || 0, uri, fingerprint, "free").run().catch(() => {
+      });
+      written++;
+    }
+    return written;
+  } catch {
+    return 0;
+  }
+}
+/**
  * Owner rule (2026-12-05): over-quota accounts lose their oldest node data first, then the
  * oldest conversion links. Called by the cron and before creating a conversion link.
  */
@@ -7088,6 +7145,10 @@ async function convertRoute(req, env, url, ctx) {
       ipHash,
       `+${CONVERT_TTL_DAYS} days`
     ).run();
+    if (ownerId) {
+      await saveConversionSources(db, ownerId, sources).catch(() => 0);
+      await archiveConvertedToDefault(db, ownerId, finalNodes).catch(() => 0);
+    }
     let batchId = "";
     let targetGroupId = "";
     if (ownerId) {

@@ -188,11 +188,11 @@ body.dark .vip-chip{color:#fcd34d;background:rgba(245,158,11,.12)}
 .avatar.lg{width:52px;height:52px;font-size:17px}
 .user-btn{display:flex;align-items:center;gap:7px;padding:3px;border-radius:999px;border:1px solid transparent;background:transparent}
 .user-btn:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
-#vip-banner{display:none;align-items:center;gap:10px;padding:9px 22px;background:linear-gradient(90deg,#fff7ed,#fffbeb);border-bottom:1px solid #fed7aa;color:#9a3412;font-size:12.5px}
+#vip-banner{display:none;align-items:center;gap:8px;padding:3px 14px;background:linear-gradient(90deg,#fff7ed,#fffbeb);border-bottom:1px solid #fed7aa;color:#9a3412;font-size:11.5px;line-height:1.5}
 body.dark #vip-banner{background:rgba(154,52,18,.18);color:#fdba74;border-color:rgba(251,146,60,.22)}
 #vip-banner.show{display:flex}
-#vip-banner svg{width:16px;height:16px;flex:none}
-#vip-banner .btn{margin-left:auto;flex:none;height:30px;min-height:30px;padding:0 10px;font-size:11.5px;background:#fff}
+#vip-banner svg{width:14px;height:14px;flex:none}
+#vip-banner .btn{margin-left:auto;flex:none;height:22px;min-height:22px;padding:0 8px;font-size:11px;background:#fff}
 #vip-banner .btn.primary{background:linear-gradient(180deg,var(--accent),var(--accent-2));color:#fff;border-color:transparent}
 #impersonate-bar{display:none;align-items:center;gap:8px;padding:8px 22px;background:color-mix(in srgb,var(--accent) 9%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));font-size:12px;color:var(--accent)}
 #impersonate-bar.show{display:flex}
@@ -1354,6 +1354,9 @@ html,body{max-width:100%;overflow-x:hidden}
   line-height:1.25!important;font-size:11.5px!important;overflow-wrap:anywhere!important;
 }
 #view .dt-select-tools .btn:active{transform:translateY(1px) scale(.975)!important}
+/* 列表行分隔线（2026-12-05）：分组/批次等长表格太挤，补一条浅线 */
+.table tbody tr + tr td { border-top:1px solid rgba(0,0,0,.07); }
+.table tbody tr:hover td { background:rgba(37,99,235,.04); }
 /* APP 卡密筛选：第一排排序/状态/批次；第二排管理员/生成起/激活起；第三排到期至 */
 #dt-cards .dt-toolbar .dt-filters{
   grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important;
@@ -3864,7 +3867,7 @@ const MENU = [
   ] },
   { id: 'shares', label: '分享管理', icon: 'share', items: [
     { id: 'shares', label: '外部订阅分享', icon: 'share', path: 'shares' },
-    { id: 'app-shares', label: 'APP 授权分享', icon: 'smartphone', path: 'app-shares' },
+    { id: 'app-shares', label: '星跃 APP 授权管理', icon: 'smartphone', path: 'app-shares' },
     { id: 'share-records', label: '分享记录', icon: 'scroll', path: 'share-records' }
   ] },
   { id: 'app', label: 'APP 管理', icon: 'smartphone', items: [
@@ -3903,7 +3906,7 @@ const PAGE_META = {
   'conv-plans': ['转换方案', '节点转换'], 'filter-rules': ['过滤规则', '节点转换'], 'conv-groups': ['转换分组', '节点转换'],
   templates: ['转换模板', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
-  shares: ['外部订阅分享', '分享管理'], 'app-shares': ['APP 授权分享', '分享管理'], 'share-records': ['分享记录', '分享管理'],
+  shares: ['外部订阅分享', '分享管理'], 'app-shares': ['星跃 APP 授权管理', '分享管理'], 'share-records': ['分享记录', '分享管理'],
   app: ['APP 概览', 'APP 管理'], cards: ['激活卡密', 'APP 管理'], users: ['APP 用户', 'APP 管理'], devices: ['设备管理', 'APP 管理'],
   versions: ['APP 版本管理', 'APP 管理'], 'update-config': ['APP 更新配置', 'APP 管理'],
   'stats-users': ['用户统计', '数据统计'], 'stats-activation': ['激活统计', '数据统计'], 'stats-devices': ['设备统计', '数据统计'],
@@ -4026,10 +4029,10 @@ function renderTopbar() {
   const banner = $('#vip-banner');
   if (admin && !admin._guest && !isMaster(admin) && !vipActive(admin)) {
     banner.classList.add('show');
-    banner.innerHTML = `${ico('alert')}<div><b>后台 VIP 已过期</b> · 现在只能查看卡密、用户和历史记录，不能新建分组或卡密；<b>7 天宽限期</b>后未激活卡密会失活、购卡入口转公共地址，续费后立即恢复。原有数据不会被删除。</div><button class="btn" data-act="nav:vip">查看 VIP</button><button class="btn primary" data-act="vip.renew">续期</button>`;
+    banner.innerHTML = `${ico('alert')}<div><b>VIP 已过期</b> · 当前只读，7 天宽限后未激活卡密失活</div><button class="btn primary" data-act="nav:vip">详情 / 续期</button>`;
   } else if (admin && !admin._guest && !isMaster(admin) && vipDays(admin) <= 7) {
     banner.classList.add('show');
-    banner.innerHTML = `${ico('clock')}<div>后台 VIP 仅剩 <b>${Math.max(vipDays(admin), 0)} 天</b>。到期后转为只读，并有 7 天宽限期；宽限期结束未激活卡密失活、购卡入口转公共。</div><button class="btn" data-act="nav:vip">详情</button>`;
+    banner.innerHTML = `${ico('clock')}<div>后台 VIP 剩 <b>${Math.max(vipDays(admin), 0)} 天</b>，到期只读（7 天宽限）</div><button class="btn primary" data-act="nav:vip">详情 / 续期</button>`;
   } else banner.classList.remove('show');
   const imp = $('#impersonate-bar');
   const impersonator = CFG.impersonator ? adminById(CFG.impersonator) : null;
@@ -4073,7 +4076,7 @@ function renderRightSidebar() {
   const admin = currentAdmin();
   const recent = (CFG.recentPages || []).filter(p => p.path && (isMenuItemAvailable(MENU_MAP[p.path]) || ['v1-access','v1-help'].includes(p.path))).slice(0,8);
   const guest = !!admin?._guest;
-  const quick = guest ? [['v1-converter','基础节点转换','shuffle'],['v1-batches','我的转换批次','history'],['v1-groups','节点分组管理','layers'],['v1-access','注册 / 登录','user-plus'],['v1-help','使用说明','info']] : [['v1-converter','节点转换','shuffle'],['v1-batches','转换批次','history'],['v1-groups','节点分组管理','layers'],['subs','订阅源管理','rss'],['conv-history','转换历史','history'],['nodes','节点管理','server'],['cards','APP 卡密','key'],['app-shares','APP 授权分享','smartphone'],['settings','系统设置','settings']].filter(x => isMenuItemAvailable(MENU_MAP[x[0]]));
+  const quick = guest ? [['v1-converter','基础节点转换','shuffle'],['v1-batches','我的转换批次','history'],['v1-groups','节点分组管理','layers'],['v1-access','注册 / 登录','user-plus'],['v1-help','使用说明','info']] : [['v1-converter','节点转换','shuffle'],['v1-batches','转换批次','history'],['v1-groups','节点分组管理','layers'],['subs','订阅源管理','rss'],['conv-history','转换历史','history'],['nodes','节点管理','server'],['cards','APP 卡密','key'],['app-shares','星跃 APP 授权管理','smartphone'],['settings','系统设置','settings']].filter(x => isMenuItemAvailable(MENU_MAP[x[0]]));
   el.innerHTML = `<div class="rb-head"><b>${ico('panel-right')} 快捷工具</b><button class="icon-btn" data-act="workspace.panel" aria-label="关闭快捷工具侧栏">${ico('x')}</button></div><div class="rb-scroll">
     ${guest ? `<section class="rb-section"><div class="rb-title">${ico('sparkles')} 注册与 VIP 权益</div><div class="rb-list"><div class="rb-empty"><b>注册普通账号</b><br>获得独立工作空间，保留自己的转换历史，并使用注册用户开放的功能。<br><br><b>成为有效 VIP</b><br>开放订阅源、节点、分组、过滤方案、模板、分享和相关管理功能。APP 卡密、用户及授权操作还需对应 APP 权限。<br><br>注册不等于 VIP；是否获得 7 天体验取决于体验卡池库存。</div><button class="rb-link" data-nav="v1-access">${ico('user-plus')}<span>立即注册 / 登录</span>${ico('chevron-right')}</button></div></section>` : ''}
     <section class="rb-section"><div class="rb-title">${ico('zap')} 常用入口</div><div class="rb-list">${quick.map(x=>`<button class="rb-link" data-nav="${x[0]}">${ico(x[2])}<span>${esc(x[1])}</span>${ico('chevron-right')}</button>`).join('')}</div></section>
@@ -7400,7 +7403,7 @@ function openAppShareForm(share) {
     const payload = { userId, adminId: isNew ? currentAdmin().id : s.adminId, scopeType: scopeSel.value, groupIds: scopeSel.value === 'group' ? ids : [], nodeIds: scopeSel.value === 'nodes' ? ids : [], expireAt: endOfDate(modal.el.querySelector('[data-as-expire]').value), enabled: modal.el.querySelector('[data-as-enabled]').checked, note: modal.el.querySelector('[data-as-note]').value.trim() };
     if (isNew) DB.appShares.unshift({ ...s, ...payload, lastUsedAt: null, createdAt: new Date().toISOString() });
     else Object.assign(s, payload);
-    addLog({ module: 'APP 授权分享', type: isNew ? '创建 APP 授权' : '编辑 APP 授权', target: userId, after: `${payload.scopeType} · ${fmtDate(payload.expireAt)}` });
+    addLog({ module: '星跃 APP 授权管理', type: isNew ? '创建 APP 授权' : '编辑 APP 授权', target: userId, after: `${payload.scopeType} · ${fmtDate(payload.expireAt)}` });
     saveDB(); modal.close(); refreshCurrent(); toast(isNew ? 'APP 授权已创建' : '授权已保存', 'success');
   });
 }
@@ -7415,7 +7418,7 @@ function openAppShareRenew(s) {
       const before = fmtDate(s.expireAt);
       if (v.mode === 'date') { if (!v.date) throw new Error('请选择日期'); s.expireAt = endOfDate(v.date); }
       else s.expireAt = addDays(Math.max(new Date(s.expireAt).getTime(), now()), Number(v.mode));
-      addLog({ module: 'APP 授权分享', type: '授权续期', target: s.userId, before, after: fmtDate(s.expireAt) });
+      addLog({ module: '星跃 APP 授权管理', type: '授权续期', target: s.userId, before, after: fmtDate(s.expireAt) });
       saveDB(); refreshCurrent(); toast('APP 授权已续期至 ' + fmtDate(s.expireAt), 'success');
     }
   });
@@ -7424,7 +7427,7 @@ registerPage('app-shares', (query) => {
   tableQuery('app-shares', query.q);
   const autoNew = consumeNewQuery(query);
   return {
-    html: pageHead('APP 授权分享', '按 APP 用户设置可用节点或分组、有效期和设备范围。与外部订阅分享是两套独立机制。', `<button class="btn primary" data-as-act="new">${ico('plus')}创建授权</button>`) +
+    html: pageHead('星跃 APP 授权管理', '按 APP 用户设置可用节点或分组、有效期和设备范围。与外部订阅分享是两套独立机制。', `<button class="btn primary" data-as-act="new">${ico('plus')}创建授权</button>`) +
       noteBox('同一 APP 用户可能关联多个管理员，授权修改只应影响当前管理员的授权关系。该绑定规则待 APK 源码核实，当前为本地隔离。', 'info', 'info') +
       `<div id="dt-app-shares"></div>`,
     mount: root => {
@@ -7449,7 +7452,7 @@ registerPage('app-shares', (query) => {
           if (!requireOwnRecord(s)) return;
           if (act === 'edit') openAppShareForm(s);
           if (act === 'renew') openAppShareRenew(s);
-          if (act === 'toggle') { if (!requireAppPerm('启停 APP 授权')) return; s.enabled = !s.enabled; saveDB(); addLog({ module: 'APP 授权分享', type: s.enabled ? '启用授权' : '停用授权', target: s.userId }); refreshCurrent(); toast(s.enabled ? '授权已启用' : '授权已停用', 'success'); }
+          if (act === 'toggle') { if (!requireAppPerm('启停 APP 授权')) return; s.enabled = !s.enabled; saveDB(); addLog({ module: '星跃 APP 授权管理', type: s.enabled ? '启用授权' : '停用授权', target: s.userId }); refreshCurrent(); toast(s.enabled ? '授权已启用' : '授权已停用', 'success'); }
           if (act === 'detail') {
             const user = visibleUsers().find(u => u.userId === s.userId);
             openDrawer({ title: 'APP 授权详情', subtitle: s.userId + ' · ' + adminName(s.adminId), body: `${kvList([['授权 ID', `<span class="mono">${esc(s.id)}</span>`], ['APP 用户', esc(s.userId)], ['所属管理员', esc(adminName(s.adminId))], ['授权范围', esc(s.scopeType === 'group' ? (s.groupIds || []).map(groupName).join('、') : (s.nodeIds || []).length + ' 个节点')], ['有效期', fmtDate(s.expireAt)], ['状态', badge(s.enabled ? '启用' : '停用', s.enabled ? 'good' : '')], ['最近使用', s.lastUsedAt ? fmtDT(s.lastUsedAt) : '—'], ['用户状态', user ? userStatusLabel(userStatus(user)) : '—'], ['备注', esc(s.note || '—')]])}<div class="detail-section"><h4>授权记录</h4><div class="timeline"><div class="tl-item"><span class="tl-dot good"></span><div class="tl-top"><b>创建授权</b><span class="tl-time">${fmtDT(s.createdAt)}</span></div><div class="tl-sub">${esc(adminName(s.adminId))} · ${esc(s.scopeType === 'group' ? '节点分组' : '指定节点')}</div></div><div class="tl-item"><span class="tl-dot"></span><div class="tl-top"><b>最近使用</b><span class="tl-time">${s.lastUsedAt ? fmtDT(s.lastUsedAt) : '—'}</span></div><div class="tl-sub">本地使用记录，不代表真实在线</div></div></div></div><div class="note" style="margin-top:10px">${ico('info')}<div>授权记录为本地数据。真实生效范围需 APK 与服务端校验；绑定规则待源码核实。</div></div>`, footer: `<button class="btn" data-nav="users?q=${encodeURIComponent(s.userId)}" data-drawer-close>${ico('user')}查看用户</button><button class="btn primary" data-close>关闭</button>`, onMount: (el, close) => { el.querySelector('[data-close]')?.addEventListener('click', close); el.querySelectorAll('[data-drawer-close]').forEach(b => b.addEventListener('click', close)); } });
@@ -7458,7 +7461,7 @@ registerPage('app-shares', (query) => {
             const devices = scopedByAdmin(DB.devices).filter(d => d.userId === s.userId && d.status !== 'unbound');
             openDrawer({ title: '用户设备', subtitle: s.userId + ' · ' + devices.length + ' 台', body: devices.map(d => `<div class="rule-card"><span class="r-ico">${ico('monitor')}</span><div class="r-main"><b>${esc(d.name)}</b><span>${esc(d.deviceId)} · ${esc(d.type)} · ${d.status === 'active' ? '正常' : d.status === 'disabled' ? '已禁用' : '已解绑'}</span></div>${badge(d.status === 'active' ? '活跃' : '非活跃', d.status === 'active' ? 'good' : '')}</div>`).join('') || '<div class="empty">暂无绑定设备</div>' });
           }
-          if (act === 'delete') confirmDialog({ title: '删除 APP 授权？', message: `将删除对 ${esc(s.userId)} 的授权记录，不影响其他管理员的独立授权。`, danger: true, confirmText: '删除授权' }).then(ok => { if (!ok) return; if (!requireAppPerm('删除 APP 授权') || !requireOwnRecord(DB.appShares.find(x => x.id === s.id))) { toast('权限已变化，未删除授权', 'warn'); return; } Repo.remove('appShares', s.id); saveDB(); addLog({ module: 'APP 授权分享', type: '删除 APP 授权', target: s.userId }); refreshCurrent(); toast('授权已删除', 'success'); });
+          if (act === 'delete') confirmDialog({ title: '删除 APP 授权？', message: `将删除对 ${esc(s.userId)} 的授权记录，不影响其他管理员的独立授权。`, danger: true, confirmText: '删除授权' }).then(ok => { if (!ok) return; if (!requireAppPerm('删除 APP 授权') || !requireOwnRecord(DB.appShares.find(x => x.id === s.id))) { toast('权限已变化，未删除授权', 'warn'); return; } Repo.remove('appShares', s.id); saveDB(); addLog({ module: '星跃 APP 授权管理', type: '删除 APP 授权', target: s.userId }); refreshCurrent(); toast('授权已删除', 'success'); });
         }
       });
       if (autoNew) setTimeout(() => openAppShareForm(null), 180);
@@ -7860,7 +7863,7 @@ function hostedCardsPage(query) {
   return {
     html: pageHead('APP 卡密', '真实 Worker 卡密（当前管理员范围）。用户激活后才开始计算有效期；VIP 到期满 7 天后未激活卡密会自动失活，续费后立即恢复。', `<button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
-      noteBox('本页数据来自 <span class="mono">GET /api/user/app-cards</span>；生成、禁用、删除都走 Worker 并写审计。VIP 到期后只读；宽限 7 天后未激活卡密失活，续费立即恢复。', 'info') +
+      noteBox('本页数据来自 <span class="mono">GET /api/user/app-cards</span>；生成、禁用、删除都走 Worker 并写审计。<span style="border-bottom:2px solid #dc2626">VIP 到期后只读；宽限 7 天后未激活卡密失活，续费立即恢复。</span>', 'info') +
       `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {
@@ -10797,7 +10800,7 @@ registerPage('v1-overview', () => {
       ['cards','卡密管理','APP 卡密生成、筛选与授权','key'],
       ['users','APP 用户','用户身份、状态与授权关系','users'],
       ['devices','设备管理','设备绑定与状态','monitor'],
-      ['app-shares','APP 授权分享','APP 用户可获取的分组授权','smartphone'],
+      ['app-shares','星跃 APP 授权管理','APP 用户可获取的分组授权','smartphone'],
       ['v1-share-manager','分享管理','普通链接、星链接与 APP 接入分享','share'],
       ['v1-app-downloads','星跃 APP 下载','下载地址与购买入口','download']
     ]},
@@ -12639,7 +12642,7 @@ registerPage('v1-converter', () => {
       <div class="card"><div class="card-head"><h3>${ico('shuffle')} 转换设置</h3><span class="sub">Clash / V2Ray / 小火箭 / 更多</span></div><div class="card-body">
         <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f, i) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${i === 0 ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
         <div class="field"><label>输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="4" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
-        <div class="row v1-conv-actions"><button class="btn primary" data-c1-quick>${ico('zap')}使用默认设置生成</button><button class="btn" data-c1-parse>${ico('search')}只解析节点</button><span class="tiny faint">文件名、模板、下载限制都在下方“更多设置”</span></div>
+        <div class="row v1-conv-actions"><button class="btn primary" data-c1-quick>${ico('zap')}使用默认设置生成</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><span class="tiny faint">文件名、模板、下载限制都在下方“更多设置”</span></div>
         <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span>默认折叠</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
         <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
         <div class="field full"><label>转换到节点分组 ${vip ? '<span class="badge accent">VIP</span>' : ''}</label><div class="row" style="gap:8px;align-items:flex-start"><select class="select" data-c1-group-select style="max-width:320px"><option value="">默认分组（全部节点，不可分享）</option></select><button class="btn sm" data-nav="v1-groups">${ico('layers')}管理分组</button></div><div class="hint">转换成功后，本次节点会归档到所选分组；默认分组只做全量视图。</div></div>
@@ -12655,7 +12658,7 @@ registerPage('v1-converter', () => {
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
         <div data-storage-bar style="margin-top:10px"></div>
-        <div class="row v1-generate-row" style="margin-top:12px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('search')}仅解析节点</button><button class="btn" data-c1-library>${ico('server')}载入节点库</button><button class="btn" data-c1-sources>${ico('rss')}载入订阅源</button><span class="tiny faint">${SJ_HOSTED ? '真实生成：链接由 Worker 保存，超期自动失效' : '生成不会写入生产；结果保存在本地转换记录中'}</span></div>
+        <div class="row v1-generate-row" style="margin-top:12px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn" data-c1-library>${ico('server')}载入节点库</button><button class="btn" data-c1-sources>${ico('rss')}载入订阅源</button><span class="tiny faint">${SJ_HOSTED ? '真实生成：链接由 Worker 保存，超期自动失效' : '生成不会写入生产；结果保存在本地转换记录中'}</span></div>
       </div></div>
       <div data-c1-result></div>`,
     mount: root => {
@@ -12730,8 +12733,59 @@ registerPage('v1-converter', () => {
           toast(msg, 'error', 6500);
         } finally { btn.disabled = false; btn.innerHTML = oldLabel; }
       };
+      const openNodeStorage = async () => {
+        const inputEl = get('[data-c1-input]');
+        const lines = String(inputEl.value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        const urls = lines.filter(l => /^https?:\/\//i.test(l));
+        const nodeText = lines.filter(l => !/^https?:\/\//i.test(l)).join('\n');
+        if (!urls.length && !nodeText.trim() && !state.sourceIds.length) { toast('请先在输入框粘贴订阅或节点', 'warn'); return; }
+        const btn = get('[data-c1-parse]');
+        const oldLabel = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '解析中…';
+        let nodes = [];
+        try {
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets: ['v2ray'], parse_only: true };
+          const out = await sjApiFetch('/api/convert', { method: 'POST', body, timeout: 90000 });
+          nodes = (out && out.data && Array.isArray(out.data.nodes)) ? out.data.nodes : [];
+        } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        finally { btn.disabled = false; btn.innerHTML = oldLabel; }
+        if (!nodes.length) { toast('没有解析到节点', 'warn'); return; }
+        let groups = [];
+        try {
+          const gout = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
+          groups = Array.isArray(gout && gout.data) ? gout.data : [];
+        } catch (e) { toast('分组读取失败', 'error'); return; }
+        const custom = groups.filter(g => Number(g.is_default) !== 1).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'));
+        const defaultGroup = groups.find(g => Number(g.is_default) === 1) || { name: '我的默认分组' };
+        const row = (g) => `<label class="checkline" data-store-row="${attr(g.name)}" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-store-group="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`;
+        const modal = openModal({
+          title: '节点储存', subtitle: `已解析 ${nodes.length} 个节点；默认分组会自动保存全部节点`, size: 'md',
+          body: `<div class="notice info" style="margin-bottom:8px">${ico('layers')}<div><b>默认分组 ✅ </b>${esc(defaultGroup.name)} — 转换生成的节点都会自动进这里（不可分享）。勾选下面的分组可再复制一份。</div></div>
+            <input class="input" data-store-search placeholder="搜索分组名称" style="margin-bottom:8px">
+            <div style="max-height:320px;overflow:auto" data-store-list>${custom.map(row).join('') || '<div class="empty">还没有自建分组，可先去分组页新建</div>'}</div>`,
+          footer: `<button class="btn" data-modal-close>取消</button><button class="btn primary" data-store-save>保存到所选分组</button>`
+        });
+        const search = modal.el.querySelector('[data-store-search]');
+        if (search) search.addEventListener('input', () => {
+          const q = search.value.trim().toLowerCase();
+          modal.el.querySelectorAll('[data-store-row]').forEach(el => { el.style.display = !q || String(el.dataset.storeRow || '').toLowerCase().includes(q) ? '' : 'none'; });
+        });
+        modal.el.querySelector('[data-store-save]').addEventListener('click', async () => {
+          const picked = [...modal.el.querySelectorAll('[data-store-group]:checked')].map(x => x.dataset.storeGroup);
+          if (!picked.length) { toast('默认分组已自动保存；如需另存请勾选一个分组', 'warn', 3000); return; }
+          let ok = 0;
+          for (const gid of picked) {
+            try {
+              await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(gid)}/nodes`, { method: 'POST', body: { nodes }, timeout: 30000 });
+              ok++;
+            } catch (e) { /* keep going */ }
+          }
+          toast(ok ? `已保存到 ${ok} 个分组（默认分组已自动保存）` : '保存失败', ok ? 'success' : 'error');
+          if (ok) modal.close();
+        });
+      };
       get('[data-c1-parse]').addEventListener('click', () => {
-        if (SJ_HOSTED) { parseOnlyHosted(); return; }
+        if (SJ_HOSTED) { if (guest) { parseOnlyHosted(); } else { openNodeStorage(); } return; }
         const r = parsed();
         const placeholderCount = r.nodes.filter(n => n.simulated).length;
         const phNote = placeholderCount ? `<br><span class="tiny">其中 <b>${placeholderCount}</b> 个为订阅源占位节点（本地模拟，未真实抓取）。</span>` : '';
@@ -12782,11 +12836,10 @@ registerPage('v1-converter', () => {
           <div style="font-weight:700;font-size:13px;margin-bottom:6px">${title}</div>
           <ul style="margin:0;padding-left:16px;font-size:12px;line-height:1.8">${items.map(x => `<li>${x}</li>`).join('')}</ul>
           ${note ? `<div class="tiny faint" style="margin-top:6px">${note}</div>` : ''}</div>`;
-        box.innerHTML = `<div class="row" style="gap:10px;align-items:stretch;flex-wrap:wrap">
+        box.innerHTML = `<details class="v1-fold" style="margin-left:0"><summary>${ico('crown')}高级功能与 VIP 权益 <span>点击展开</span></summary><div class="v1-fold-body"><div class="row" style="gap:10px;align-items:stretch;flex-wrap:wrap">
           ${card('免费可用', 'free', ['单格式转换', '只解析节点', '默认分组查看', '500 KB 存储'])}
-          ${card(vip ? 'VIP 已解锁' : 'VIP 专属', 'vip', ['多格式同时生成，只给一个链接', '全局正则过滤节点（香港|HK 等）', '分组 / 批次 / 备注标签', '分组动态分享链接', '30 MB 存储与自动清理'], vip ? '当前账号已生效' : '升级后这些功能自动打开，不用找超管授权')}
-          ${card('超管专属', 'master', ['购买入口与备用链接', 'APP 广告与配额', '跨管理员操作'], '涉及资金与越权，仍由超管掌握')}
-        </div>${vip ? '' : `<div class="notice info" style="margin-top:10px">${ico('crown')}<div><b>想同时生成 V2Ray 和小火箭、按名称批量去节点？</b> 这些都在 VIP 里，<a href="#/v1-access">升级 VIP</a> 后立即生效。</div></div>`}`;
+          ${card(vip ? 'VIP 已解锁' : 'VIP 专属', 'vip', ['多格式同时生成，只给一个链接', '全局正则过滤节点（香港|HK 等）', '分组 / 批次 / 备注标签', '分组动态分享链接', '30 MB 存储与自动清理'], vip ? '当前账号已生效' : '升级后自动打开，无需申请')}
+        </div>${vip ? '' : `<div class="notice info" style="margin-top:8px">${ico('crown')}<div><b>想同时生成 V2Ray 和小火箭、按名称批量去节点？</b> 升级 VIP 后立即生效，<a href="#/v1-access">去升级</a>。</div></div>`}</div></details>`;
       };
       renderVipGuide();
       const loadConvGroups = async () => {
