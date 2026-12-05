@@ -2219,10 +2219,20 @@ async function routeAuth(req, env, url, ctx) {
     const exists = await db.prepare("SELECT id FROM app_users WHERE username = ?").bind(username).first();
     if (exists)
       return fail2("\u7528\u6237\u540D\u4E0D\u53EF\u7528", 409);
+    // Owner rule (2026-12-05): clearing the browser or switching browsers must not reset the
+    // guest allowance or allow unlimited accounts. Registration is capped per client IP.
+    const regIpHash = await sha256Hex3(`${clientIp(req)}|${env.SESSION_PEPPER || ""}`);
+    const regLimit = Math.max(1, num(env.REGISTER_IP_DAILY_LIMIT, 3));
+    const regRecent = await db.prepare(
+      "SELECT COUNT(*) AS n FROM register_ip_log WHERE ip_hash = ? AND created_at > datetime('now','-1 day')"
+    ).bind(regIpHash).first().catch(() => ({ n: 0 }));
+    if (Number(regRecent?.n || 0) >= regLimit)
+      return fail2("\u540C\u4E00\u7F51\u7EDC\u4ECA\u5929\u6CE8\u518C\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u8BF7\u660E\u5929\u518D\u8BD5\u6216\u8054\u7CFB\u7BA1\u7406\u5458", 429, { code: "REGISTER_IP_LIMITED" });
     const id = newId2();
     const hash = await hashPassword(password);
     await db.batch([
       db.prepare("INSERT INTO app_users(id, username, display_name, password_hash, role, status) VALUES(?,?,?,?,?,?)").bind(id, username, s(body.display_name, 60), hash, "user", "active"),
+      db.prepare("INSERT INTO register_ip_log(ip_hash, user_id) VALUES(?,?)").bind(regIpHash, id),
       auditStmt(db, { actorId: id, effectiveId: id, requestId: ctx.requestId }, {
         action: "auth.register",
         targetType: "user",
@@ -6549,6 +6559,27 @@ async function enforceAdminQuota(db, adminId) {
   }
   return { trimmed_nodes: trimmedNodes, freed_bytes: freed, tier: tier.tier };
 }
+async function guestStorageBytesByIp(db, ipHash) {
+  const row = await db.prepare(
+    "SELECT COALESCE(SUM(CASE WHEN payload_hash IS NULL THEN LENGTH(payload) ELSE size_bytes END),0) AS bytes " +
+    "FROM convert_links WHERE owner_user_id IS NULL AND ip_hash = ? AND deleted_at IS NULL"
+  ).bind(ipHash).first().catch(() => ({ bytes: 0 }));
+  return Number(row?.bytes || 0);
+}
+async function pruneGuestStorageByIp(db, ipHash, target) {
+  const rows = await db.prepare(
+    "SELECT id FROM convert_links WHERE owner_user_id IS NULL AND ip_hash = ? AND deleted_at IS NULL " +
+    "ORDER BY created_at ASC LIMIT 200"
+  ).bind(ipHash).all().catch(() => ({ results: [] }));
+  let freed = 0;
+  for (const row of rows.results || []) {
+    await db.prepare("DELETE FROM convert_links WHERE id = ?").bind(row.id).run().catch(() => {
+    });
+    freed++;
+    if (freed >= target) break;
+  }
+  return freed;
+}
 async function guestStorageBytes(db, ownerKey) {
   const row = await db.prepare(
     "SELECT COALESCE(SUM(CASE WHEN payload_hash IS NULL THEN LENGTH(payload) ELSE size_bytes END),0) AS bytes " +
@@ -7027,10 +7058,12 @@ async function convertRoute(req, env, url, ctx) {
       storageTier = enforced.tier || "registered";
       storageLimit = (await adminQuotaTier(db, ownerId)).clean;
     } else {
-      const guestBytes = await guestStorageBytes(db, ownerKey);
+      // Guests are tracked per client IP, not just per browser key: clearing cookies or
+      // switching browsers must not hand out a fresh 500 KB allowance.
+      const guestBytes = await guestStorageBytesByIp(db, ipHash);
       if (guestBytes >= GUEST_QUOTA_BYTES) {
-        await pruneGuestStorage(db, ownerKey, 20);
-        cleanedBytes = Math.max(guestBytes - await guestStorageBytes(db, ownerKey), 0);
+        await pruneGuestStorageByIp(db, ipHash, 20);
+        cleanedBytes = Math.max(guestBytes - await guestStorageBytesByIp(db, ipHash), 0);
       }
       storageLimit = GUEST_QUOTA_BYTES;
     }
