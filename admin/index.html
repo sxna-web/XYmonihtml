@@ -12636,17 +12636,14 @@ registerPage('v1-converter', () => {
     html: pageHead(guest ? '免费基础转换' : '订阅转换服务', guest ? '访客仅可使用基础转换；生成结果自动保存到自己的默认分组和批次记录。' : '粘贴节点，选择格式，直接生成。模板、下载限制、DNS/UDP、链式和远程规则放在下方，默认折叠。', `<button class="btn" data-nav="v1-help">${ico('info')}怎么用</button>${guest ? `<button class="btn" data-nav="v1-groups">${ico('layers')}节点分组管理</button><button class="btn" data-nav="v1-batches">${ico('history')}我的批次</button><button class="btn primary" data-nav="v1-access">${ico('user-plus')}注册账号</button>` : `<button class="btn" data-nav="convert">${ico('layout')}高级工作区</button>`}`) +
       (guest ? `<div class="notice info" style="margin-bottom:12px"><div><b>我的默认分组：</b>${esc(defaultGroup?.name || '我的默认分组')} · 转换成功后自动归档；你只能查看、复制自己生成的节点和批次。</div></div>` : '') +
       `${SJ_HOSTED
-        ? `<div class="notice info">${ico('shield-check')}<div><b>真实转换：</b>订阅地址由 Worker 服务端抓取，节点解析后生成真实订阅链接；链接长期有效（730 天不访问才会失效，每次访问自动续期），域名由超管配置。</div></div>`
+        ? `<div class="notice info" style="padding:6px 10px">${ico('shield-check')}<div class="tiny">服务端抓取并生成真实订阅链接；730 天不访问才失效，每次访问自动续期。</div></div>`
         : `<div class="notice warn">${ico('alert')}<div><b>前端效果：</b>不请求 momobaby、不抓取外部订阅、不运行 subconverter；真实配置需 Worker/转换内核。</div></div>`}
       <div class="v1-quick-steps"><span><b>1</b> 粘贴节点</span><span><b>2</b> 选格式</span><span><b>3</b> 生成并复制</span><span class="tiny faint">高级项默认收起</span></div>
       <div class="card"><div class="card-head"><h3>${ico('shuffle')} 转换设置</h3><span class="sub">Clash / V2Ray / 小火箭 / 更多</span></div><div class="card-body">
         <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f, i) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${i === 0 ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
-        <div class="field"><label>输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="4" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
-        <div class="row v1-conv-actions"><button class="btn primary" data-c1-quick>${ico('zap')}使用默认设置生成</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><span class="tiny faint">文件名、模板、下载限制都在下方“更多设置”</span></div>
+        <div class="field"><label>输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="3" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
         <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span>默认折叠</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
         <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
-        <div class="field full"><label>转换到节点分组 ${vip ? '<span class="badge accent">VIP</span>' : ''}</label><div class="row" style="gap:8px;align-items:flex-start"><select class="select" data-c1-group-select style="max-width:320px"><option value="">默认分组（全部节点，不可分享）</option></select><button class="btn sm" data-nav="v1-groups">${ico('layers')}管理分组</button></div><div class="hint">转换成功后，本次节点会归档到所选分组；默认分组只做全量视图。</div></div>
-        <div class="field full"><label>批次备注 / 标签</label><div class="form-grid"><input class="input" data-c1-note placeholder="例如：香港主力 12 月批次"><input class="input" data-c1-tags placeholder="标签：备用, 移动"></div></div>
         </div></div></details>
         <div class="row" style="gap:12px;margin:4px 0 9px"><label class="checkline"><input type="checkbox" data-c1-dns ${vip ? '' : 'disabled'}> DNS 防泄漏 <span class="badge ${vip ? 'accent' : 'warn'}">${vip ? 'VIP' : 'VIP'}</span></label><label class="checkline"><input type="checkbox" data-c1-udp ${vip ? '' : 'disabled'}> 屏蔽 UDP</label><label class="checkline"><input type="checkbox" data-c1-chain ${vip ? '' : 'disabled'}> 启用链式代理</label><label class="checkline"><input type="checkbox" data-c1-onlynodes> 仅解析节点信息（QX）</label></div>
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
@@ -12657,8 +12654,15 @@ registerPage('v1-converter', () => {
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
-        <div data-storage-bar style="margin-top:10px"></div>
-        <div class="row v1-generate-row" style="margin-top:12px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn" data-c1-library>${ico('server')}载入节点库</button><button class="btn" data-c1-sources>${ico('rss')}载入订阅源</button><span class="tiny faint">${SJ_HOSTED ? '真实生成：链接由 Worker 保存，超期自动失效' : '生成不会写入生产；结果保存在本地转换记录中'}</span></div>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
+          <span class="tiny muted">转换到分组</span>
+          <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">默认分组（全部节点，不可分享）</option></select>
+          <button class="btn sm" data-nav="v1-groups">${ico('layers')}管理</button>
+          <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
+          <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
+        </div>
+        <div data-storage-bar style="margin-top:4px"></div>
+        <div class="row v1-generate-row" style="margin-top:8px;gap:8px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn sm" data-c1-library>${ico('server')}载入节点库</button><button class="btn sm" data-c1-sources>${ico('rss')}载入订阅源</button></div>
       </div></div>
       <div data-c1-result></div>`,
     mount: root => {
@@ -13055,7 +13059,7 @@ registerPage('v1-converter', () => {
           } });
         };
       };
-      get('[data-c1-quick]').addEventListener('click', () => { get('[data-c1-generate]').click(); });
+      get('[data-c1-quick]')?.addEventListener('click', () => { get('[data-c1-generate]').click(); });
       get('[data-c1-generate]').addEventListener('click', build);
       get('[data-c1-onlynodes]').addEventListener('change', () => {});
     }
