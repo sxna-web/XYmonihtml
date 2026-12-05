@@ -11321,7 +11321,7 @@ function hostedConvGroupsPage() {
             <td>${isDefault ? '<span class="tiny faint">—</span>' : esc((g.created_at || '').slice(0, 10))}</td>
             <td><div class="row" style="gap:6px">
               <button class="btn sm" data-cg-nodes="${attr(g.id)}">查看节点</button>
-              ${isDefault ? '' : `<button class="btn sm" data-cg-edit="${attr(g.id)}">编辑</button><button class="btn sm ghost" data-cg-del="${attr(g.id)}">删除</button>`}
+              ${isDefault ? '' : `<button class="btn sm" data-cg-share="${attr(g.id)}">分享</button><button class="btn sm" data-cg-edit="${attr(g.id)}">编辑</button><button class="btn sm ghost" data-cg-del="${attr(g.id)}">删除</button>`}
             </div></td></tr>`;
         }).join('');
         root.querySelector('[data-cg-list]').innerHTML = `<div class="card"><div class="card-head"><h3>${ico('layers')} 分组列表</h3><span class="sub">${groups.length} 个</span></div>
@@ -11329,6 +11329,7 @@ function hostedConvGroupsPage() {
         root.querySelectorAll('[data-cg-nodes]').forEach(b => b.addEventListener('click', () => openNodes(b.dataset.cgNodes)));
         root.querySelectorAll('[data-cg-edit]').forEach(b => b.addEventListener('click', () => openEdit(b.dataset.cgEdit)));
         root.querySelectorAll('[data-cg-del]').forEach(b => b.addEventListener('click', () => removeGroup(b.dataset.cgDel)));
+        root.querySelectorAll('[data-cg-share]').forEach(b => b.addEventListener('click', () => openShare(b.dataset.cgShare)));
       };
       const groupOf = id => state.groups.find(g => g.id === id) || null;
       const openNodes = async (id) => {
@@ -11373,6 +11374,40 @@ function hostedConvGroupsPage() {
             load();
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });
+      };
+      const openShare = (id) => {
+        const g = groupOf(id);
+        if (!g) return;
+        const modal = openModal({
+          title: '分享分组', subtitle: `${g.name} · 订阅链接会随分组节点变化自动更新`, size: 'lg',
+          body: '<div data-sharebox><div class="empty">正在读取分享链接…</div></div>',
+          footer: '<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-share-new>新建分享链接</button>'
+        });
+        const box = modal.el.querySelector('[data-sharebox]');
+        const draw = (rows) => {
+          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">撤销</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
+          box.querySelectorAll('[data-share-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.shareCopy, '分享链接已复制')));
+          box.querySelectorAll('[data-share-revoke]').forEach(b => b.addEventListener('click', async () => {
+            if (!(await confirmDialog({ title: '撤销这条分享链接？', message: '撤销后客户端立即拉取失败，且不能恢复。', danger: true, confirmText: '撤销' }))) return;
+            try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares/${encodeURIComponent(b.dataset.shareRevoke)}`, { method: 'DELETE', timeout: 15000 }); toast('已撤销', 'success'); load(); }
+            catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+        };
+        const load = async () => {
+          try {
+            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { timeout: 15000 });
+            draw(Array.isArray(out && out.data) ? out.data : []);
+          } catch (e) { box.innerHTML = `<div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div>`; }
+        };
+        modal.el.querySelector('[data-share-new]').addEventListener('click', async () => {
+          try {
+            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { method: 'POST', body: {}, timeout: 15000 });
+            const url = out && out.data && out.data.url;
+            if (url) copyText(url, '分享链接已创建并复制');
+            load();
+          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        });
+        load();
       };
       const openEdit = (id) => {
         const g = groupOf(id); if (!g) return;

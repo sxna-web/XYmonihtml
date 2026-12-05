@@ -11124,6 +11124,65 @@ async function convGroupOwned(db, adminId, groupId) {
     "SELECT * FROM admin_node_groups WHERE id = ? AND admin_user_id = ?"
   ).bind(groupId, adminId).first();
 }
+async function convGroupShareNodes(db, groupId) {
+  const rows = await db.prepare(
+    "SELECT uri, name FROM admin_node_group_items WHERE group_id = ? ORDER BY added_at DESC LIMIT 1000"
+  ).bind(groupId).all().catch(() => ({ results: [] }));
+  const nodes = [];
+  for (const row of rows.results || []) {
+    if (!row.uri) continue;
+    try {
+      const n = parseNodeFull(row.uri);
+      n.uri = row.uri;
+      if (row.name) n.name = s(row.name, 120);
+      nodes.push(n);
+    } catch {
+    }
+  }
+  return nodes;
+}
+async function convShareRoute(req, env, url) {
+  const db = env.DB;
+  const token = s(url.pathname.slice(3), 40);
+  if (!/^[A-Za-z0-9]{6,40}$/.test(token))
+    return fail2("\u5206\u4EAB\u94FE\u63A5\u65E0\u6548", 404);
+  const share = await db.prepare(
+    "SELECT * FROM conv_group_shares WHERE token = ? AND enabled = 1"
+  ).bind(token).first();
+  if (!share)
+    return fail2("\u5206\u4EAB\u94FE\u63A5\u5DF2\u5931\u6548", 410);
+  const group = await db.prepare(
+    "SELECT id, name, shareable FROM admin_node_groups WHERE id = ?"
+  ).bind(share.group_id).first();
+  if (!group)
+    return fail2("\u5206\u7EC4\u4E0D\u5B58\u5728", 404);
+  if (Number(group.shareable) !== 1)
+    return fail2("\u8BE5\u5206\u7EC4\u5DF2\u7981\u6B62\u5206\u4EAB", 403);
+  const nodes = await convGroupShareNodes(db, share.group_id);
+  if (!nodes.length)
+    return fail2("\u5206\u7EC4\u5185\u6CA1\u6709\u53EF\u7528\u8282\u70B9", 404);
+  const t = detectConvertTarget(req.headers.get("user-agent"), ["clash", "v2ray", "singbox", "list"]);
+  let text;
+  if (t === "clash") text = buildClash(nodes);
+  else if (t === "singbox") text = buildSingbox(nodes);
+  else if (t === "list") text = buildNodeList(nodes);
+  else text = buildV2rayBase64(nodes);
+  await db.prepare(
+    "UPDATE conv_group_shares SET hits = hits + 1, last_used_at = CURRENT_TIMESTAMP WHERE id = ?"
+  ).bind(share.id).run().catch(() => {
+  });
+  const ext = t === "clash" ? ".yaml" : t === "singbox" ? ".json" : ".txt";
+  return new Response(text, {
+    status: 200,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "content-disposition": `inline; filename="${s(group.name, 40) || "starjump"}-${t}${ext}"`,
+      "cache-control": "no-store",
+      "profile-update-interval": "24"
+    }
+  });
+}
+
 async function convGroupsRoute(req, env, url, ctx) {
   const db = env.DB;
   const adminId = ctx.effectiveId;
@@ -11184,6 +11243,28 @@ async function convGroupsRoute(req, env, url, ctx) {
     ).run();
     return json({ ok: true, data: { id: groupId, name } });
   }
+  if (tail === "shares") {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\u5206\u7EC4\u4E0D\u5B58\u5728", 404);
+    if (Number(group.is_default) === 1) return fail2("\u9ED8\u8BA4\u5206\u7EC4\u4E0D\u80FD\u5206\u4EAB", 400);
+    if (req.method === "GET") {
+      const rows = await db.prepare(
+        "SELECT id, token, note, enabled, hits, created_at, last_used_at FROM conv_group_shares WHERE group_id = ? ORDER BY created_at DESC"
+      ).bind(groupId).all().catch(() => ({ results: [] }));
+      const origin = new URL(req.url).origin;
+      return json({ ok: true, data: (rows.results || []).map((r) => ({ ...r, url: `${origin}/s/${r.token}` })) });
+    }
+    if (req.method === "POST") {
+      if (Number(group.shareable) !== 1) return fail2("\u8BE5\u5206\u7EC4\u4E0D\u5141\u8BB8\u5206\u4EAB", 403);
+      const body = await readJson(req, { allowEmpty: true }).catch(() => ({}));
+      const id = newId2().slice(0, 12);
+      await db.prepare(
+        "INSERT INTO conv_group_shares(id, group_id, admin_user_id, token, note) VALUES(?,?,?,?,?)"
+      ).bind(id, groupId, adminId, id, s(body && body.note, 60)).run();
+      const origin = new URL(req.url).origin;
+      return json({ ok: true, data: { id, token: id, url: `${origin}/s/${id}` } }, 201);
+    }
+  }
   if (tail === "nodes" && req.method === "GET") {
     const group = await convGroupOwned(db, adminId, groupId);
     if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
@@ -11229,6 +11310,14 @@ async function convGroupsRoute(req, env, url, ctx) {
       added++;
     }
     return json({ ok: true, data: { id: groupId, added } });
+  }
+  if (tail === "shares" && parts[5] && req.method === "DELETE") {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\u5206\u7EC4\u4E0D\u5B58\u5728", 404);
+    await db.prepare(
+      "UPDATE conv_group_shares SET enabled = 0 WHERE id = ? AND group_id = ? AND admin_user_id = ?"
+    ).bind(s(parts[5], 40), groupId, adminId).run();
+    return json({ ok: true, data: { revoked: true } });
   }
   if (tail === "nodes" && nodeKey && req.method === "DELETE") {
     const group = await convGroupOwned(db, adminId, groupId);
@@ -11699,6 +11788,15 @@ var Worker_default = {
         legacy_admin_token: "restricted",
         features: ["multi_user", "overrides", "groups", "audit_events", "sync_staging", "password_change"]
       }));
+    }
+    if (url.pathname.startsWith("/s/") && req.method === "GET") {
+      if (!env.DB)
+        return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+      try {
+        return withCors(await convShareRoute(req, env, url));
+      } catch {
+        return withCors(fail2("\u5206\u4EAB\u94FE\u63A5\u5904\u7406\u5931\u8D25", 500));
+      }
     }
     if (url.pathname.startsWith("/c/") && req.method === "GET") {
       if (!env.DB)
