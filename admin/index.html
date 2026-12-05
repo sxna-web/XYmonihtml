@@ -11555,6 +11555,56 @@ function sjBatchesKpisHtml() {
   const hits = rows.reduce((a, x) => a + x.hits, 0);
   return `<div class="kpis"><div class="kpi"><span>转换链接</span><b>${rows.length}</b><small>最近 200 条</small></div><div class="kpi"><span>有效</span><b style="color:var(--good)">${active}</b><small>可直接订阅</small></div><div class="kpi"><span>撤销 / 过期</span><b style="color:var(--bad)">${dead}</b><small>不能继续使用</small></div><div class="kpi"><span>总访问</span><b>${hits}</b><small>累计点击</small></div></div>`;
 }
+async function sjApiLoadConvBatches(root) {
+  const host = root.querySelector('[data-conv-batches]');
+  if (!host) return;
+  try {
+    const [bout, gout] = await Promise.all([
+      sjApiFetch('/api/user/conv-batches', { timeout: 20000 }),
+      sjApiFetch('/api/user/conv-groups', { timeout: 15000 }).catch(() => null)
+    ]);
+    const rows = Array.isArray(bout && bout.data) ? bout.data : [];
+    const groups = Array.isArray(gout && gout.data) ? gout.data : [];
+    const nameOf = id => (groups.find(g => g.id === id) || {}).name || '默认分组';
+    host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('history')} 批次记录</h3><span class="sub">${rows.length} 条</span></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>批次</th><th>分组</th><th>节点</th><th>备注 / 标签</th><th>时间</th><th>操作</th></tr></thead><tbody>
+      ${rows.map(b => `<tr><td class="mono tiny">${esc(b.id)}</td><td>${esc(nameOf(b.group_id))}</td><td>${Number(b.node_count || 0)}</td><td>${esc(b.note || '')}${b.tags ? `<div class="tiny faint">${esc(b.tags)}</div>` : ''}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td><td><button class="btn sm ghost" data-cb-del="${attr(b.id)}">删除</button></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有批次记录，转换一次就会出现</div></td></tr>'}
+      </tbody></table></div></div>`;
+    host.querySelectorAll('[data-cb-del]').forEach(b => b.addEventListener('click', async () => {
+      if (!(await confirmDialog({ title: '删除批次记录？', message: '只删除这条批次记录，节点和订阅链接不受影响。', danger: true, confirmText: '删除' }))) return;
+      try {
+        await sjApiFetch('/api/user/conv-batches/' + encodeURIComponent(b.dataset.cbDel), { method: 'DELETE', timeout: 15000 });
+        toast('批次记录已删除', 'success');
+        sjApiLoadConvBatches(root);
+      } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+    }));
+  } catch (e) {
+    host.innerHTML = `<div class="notice warn">${ico('alert')}<div>批次记录读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+  }
+}
+async function sjApiLoadTrash(root) {
+  const host = root.querySelector('[data-batches-table]');
+  if (!host) return;
+  host.innerHTML = '<div class="card card-pad"><div class="empty">正在读取回收站…</div></div>';
+  try {
+    const out = await sjApiFetch('/api/convert/links?trash=1', { timeout: 20000 });
+    const rows = Array.isArray(out && out.data) ? out.data : [];
+    host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('trash')} 回收站</h3><span class="sub">${rows.length} 条 · 7 天后自动彻底删除</span></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>分组</th><th>删除时间</th><th>操作</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td class="mono tiny">${esc(r.id)}</td><td>${esc(r.group_name || '')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td><button class="btn sm" data-trash-restore="${attr(r.id)}">恢复</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">回收站是空的</div></td></tr>'}
+      </tbody></table></div>
+      <div class="card-body"><button class="btn" data-batches-refresh>${ico('refresh')}返回批次列表</button></div></div>`;
+    host.querySelectorAll('[data-trash-restore]').forEach(b => b.addEventListener('click', async () => {
+      try {
+        await sjApiFetch('/api/convert/links/' + encodeURIComponent(b.dataset.trashRestore) + '/restore', { method: 'POST', body: {}, timeout: 15000 });
+        toast('已恢复', 'success');
+        sjApiLoadBatches(root);
+      } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+    }));
+  } catch (e) {
+    host.innerHTML = `<div class="card card-pad"><div class="notice bad">回收站读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+  }
+}
 async function sjApiLoadBatches(root) {
   if (SJ_BATCHES.loading) return;
   SJ_BATCHES.loading = true;
@@ -11620,15 +11670,25 @@ function sjRenderBatchesTable(root) {
 }
 function hostedBatchesPage() {
   return {
-    html: pageHead('转换批次记录', '真实 Worker 转换链接：每次生成都会保存，链接默认长期有效（730 天不访问才失效，访问自动续期）。', `<button class="btn" data-batches-refresh>${ico('refresh')}刷新</button><button class="btn primary" data-nav="v1-converter">${ico('shuffle')}继续转换</button>`) +
+    html: pageHead('转换批次记录', '真实 Worker 转换链接：每次生成都会保存，链接默认长期有效（730 天不访问才失效，访问自动续期）。', `<button class="btn" data-batches-trash>${ico('trash')}回收站</button><button class="btn" data-batches-refresh>${ico('refresh')}刷新</button><button class="btn primary" data-nav="v1-converter">${ico('shuffle')}继续转换</button>`) +
+      `<div data-conv-batches style="margin-bottom:14px"></div>` +
       `<div data-hosted-batch-kpis><div class="kpis"><div class="kpi"><span>转换链接</span><b>…</b><small>正在读取</small></div></div></div>` +
       noteBox('数据来自 <span class="mono">GET /api/convert/links</span>；撤销后链接立即失效。这里只显示当前管理员自己的链接。', 'info') +
       `<div data-batches-table><div class="card card-pad"><div class="empty">正在读取转换链接…</div></div></div>`,
     mount: root => {
+      if (currentAdmin() && currentAdmin()._guest) {
+        const host = root.querySelector('[data-batches-table]');
+        if (host) host.innerHTML = `<div class="card card-pad"><div class="empty">${ico('user-plus')}<b>注册后可查看自己的转换批次</b><span>访客转换记录保存在本机；注册管理员后，批次、分组与链接都会在服务端保存。</span><button class="btn primary" data-nav="v1-access">注册 / 登录</button></div></div>`;
+        const kpis = root.querySelector('[data-hosted-batch-kpis]');
+        if (kpis) kpis.innerHTML = '';
+        return;
+      }
       root.addEventListener('click', e => {
-        if (e.target.closest('[data-batches-retry]') || e.target.closest('[data-batches-refresh]')) { sjApiLoadBatches(root); return; }
+        if (e.target.closest('[data-batches-retry]') || e.target.closest('[data-batches-refresh]')) { sjApiLoadBatches(root); sjApiLoadConvBatches(root); return; }
+        if (e.target.closest('[data-batches-trash]')) { sjApiLoadTrash(root); return; }
       });
       sjApiLoadBatches(root);
+      sjApiLoadConvBatches(root);
     }
   };
 }
