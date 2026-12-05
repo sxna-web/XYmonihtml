@@ -10904,12 +10904,41 @@ async function statsRoute(req, env, url, ctx) {
   if (url.pathname === "/api/user/stats" && req.method === "GET") {
     return json({ ok: true, data: await userStats(db, ctx.effectiveId) });
   }
+  if (url.pathname === "/api/user/stats/series" && req.method === "GET") {
+    return json({ ok: true, data: await userStatsSeries(db, ctx.effectiveId, url) });
+  }
   if (url.pathname === "/api/super/stats" && req.method === "GET") {
     return json({ ok: true, data: await superStats(db) });
   }
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(statsRoute, "statsRoute");
+/**
+ * Daily series for the dashboard charts (owner request 2026-12-05): the page used to draw local
+ * demo numbers. Only this administrator's own conversion links are counted.
+ */
+async function userStatsSeries(db, userId, url) {
+  const days = Math.max(7, Math.min(30, Number(url.searchParams.get("days")) || 14));
+  const rows = await db.prepare(
+    `SELECT date(created_at) AS d, COUNT(*) AS n
+       FROM convert_links
+      WHERE owner_user_id = ? AND created_at >= datetime('now', ?)
+      GROUP BY d`
+  ).bind(userId, `-${days} days`).all().catch(() => ({ results: [] }));
+  const byDay = /* @__PURE__ */ new Map();
+  for (const row of rows.results || []) byDay.set(String(row.d), Number(row.n || 0));
+  const labels = [];
+  const conversions = [];
+  const now2 = /* @__PURE__ */ new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now2.getTime() - i * 864e5);
+    const key = d.toISOString().slice(0, 10);
+    labels.push(key.slice(5));
+    conversions.push(byDay.get(key) || 0);
+  }
+  return { days, labels, conversions, total: conversions.reduce((a, b) => a + b, 0) };
+}
+__name(userStatsSeries, "userStatsSeries");
 async function exportRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname === "/api/user/app-cards/export" && req.method === "GET") {
@@ -11466,6 +11495,9 @@ var Worker_default = {
         }
         if (url.pathname === "/api/user/app-users") {
           return withCors(await userAppUsersRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname === "/api/user/stats/series" && req.method === "GET") {
+          return withCors(await statsRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname === "/api/user/stats" || url.pathname === "/api/user/app-cards/export") {
           return withCors(url.pathname.endsWith("/export") ? await exportRoute(req, env, url, ctxWithReq) : await statsRoute(req, env, url, ctxWithReq));
