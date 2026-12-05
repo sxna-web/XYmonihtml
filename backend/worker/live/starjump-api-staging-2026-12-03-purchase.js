@@ -6968,6 +6968,33 @@ async function convertRoute(req, env, url, ctx) {
       ipHash,
       `+${CONVERT_TTL_DAYS} days`
     ).run();
+    let batchId = "";
+    let targetGroupId = "";
+    if (ownerId) {
+      const requestedGroup = s(body.group_id, 40);
+      let groupRow = null;
+      if (requestedGroup) groupRow = await convGroupOwned(db, ownerId, requestedGroup);
+      targetGroupId = groupRow ? groupRow.id : await ensureDefaultConvGroup(db, ownerId);
+      batchId = newId2().slice(0, 12);
+      await db.prepare(
+        "INSERT INTO conversion_batches(id, admin_user_id, group_id, note, tags, node_count, link_id) VALUES(?,?,?,?,?,?,?)"
+      ).bind(batchId, ownerId, targetGroupId, s(body.note, 120), s(body.tags, 120), finalNodes.length, id).run().catch(() => {
+      });
+      if (groupRow && Number(groupRow.is_default) !== 1) {
+        for (const n of finalNodes.slice(0, 500)) {
+          const uri = n.uri || "";
+          if (!uri) continue;
+          const key = (await sha256Hex3(uri)).slice(0, 16);
+          await db.prepare(
+            "INSERT OR IGNORE INTO admin_node_group_items(group_id, node_id, uri, name, batch_id) VALUES(?,?,?,?,?)"
+          ).bind(targetGroupId, key, uri, s(n.name, 120), batchId).run().catch(() => {
+          });
+        }
+      }
+      await db.prepare("UPDATE convert_links SET group_id = ?, note = ? WHERE id = ?")
+        .bind(targetGroupId, s(body.note, 120), id).run().catch(() => {
+        });
+    }
     const storageUsed = ownerId ? await refreshAdminStorage(db, ownerId) : 0;
     const domains = await convertDomains(db);
     const origin = convertDomainFor(id, domains, new URL(req.url).origin);
@@ -6982,6 +7009,8 @@ async function convertRoute(req, env, url, ctx) {
         id,
         links,
         reused: false,
+        batch_id: batchId,
+        conv_group_id: targetGroupId,
         expires_in_days: CONVERT_TTL_DAYS,
         group: groupName,
         storage: { used_bytes: storageUsed, warn: storageUsed >= STORAGE_WARN_BYTES, cleaned_bytes: cleanedBytes, limit_bytes: STORAGE_CLEAN_BYTES },
@@ -11066,6 +11095,169 @@ async function userAppUsersRoute(req, env, url, ctx) {
   return json({ ok: true, data: rows.results || [] });
 }
 __name(userAppUsersRoute, "userAppUsersRoute");
+/* ===== 转换分组 / 批次（owner rule 2026-12-05） ===== */
+function convGroupNameValid(name) {
+  return /^[\u4e00-\u9fa5A-Za-z0-9 _-]{1,30}$/.test(name);
+}
+async function ensureDefaultConvGroup(db, adminId) {
+  const existing = await db.prepare(
+    "SELECT id FROM admin_node_groups WHERE admin_user_id = ? AND is_default = 1 LIMIT 1"
+  ).bind(adminId).first();
+  if (existing) return existing.id;
+  const id = newId2().slice(0, 12);
+  await db.prepare(
+    "INSERT INTO admin_node_groups(id, admin_user_id, name, is_default, shareable) VALUES(?,?,?,1,0)"
+  ).bind(id, adminId, "\u6211\u7684\u9ED8\u8BA4\u5206\u7EC4").run();
+  return id;
+}
+async function ownedNodeRows(db, adminId, q, limit) {
+  const like = q ? "%" + q + "%" : null;
+  const rows = await db.prepare(
+    "SELECT n.id, n.name, n.uri, n.protocol, n.server, n.port " +
+    "FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? " +
+    "WHERE n.enabled = 1 AND (? IS NULL OR n.name LIKE ?) ORDER BY n.updated_at DESC LIMIT ?"
+  ).bind(adminId, like, like, Math.min(Number(limit) || 500, 1000)).all().catch(() => ({ results: [] }));
+  return rows.results || [];
+}
+async function convGroupOwned(db, adminId, groupId) {
+  return db.prepare(
+    "SELECT * FROM admin_node_groups WHERE id = ? AND admin_user_id = ?"
+  ).bind(groupId, adminId).first();
+}
+async function convGroupsRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const adminId = ctx.effectiveId;
+  const parts = url.pathname.split("/").filter(Boolean);
+  const groupId = parts[3] || "";
+  const tail = parts[4] || "";
+  const nodeKey = parts[5] || "";
+  if (url.pathname === "/api/user/conv-groups" && req.method === "GET") {
+    const defId = await ensureDefaultConvGroup(db, adminId);
+    const rows = await db.prepare(
+      "SELECT g.*, (SELECT COUNT(*) FROM admin_node_group_items i WHERE i.group_id = g.id) AS node_count " +
+      "FROM admin_node_groups g WHERE g.admin_user_id = ? ORDER BY g.is_default DESC, g.created_at ASC"
+    ).bind(adminId).all().catch(() => ({ results: [] }));
+    const owned = await db.prepare(
+      "SELECT COUNT(*) AS n FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? WHERE n.enabled = 1"
+    ).bind(adminId).first().catch(() => ({ n: 0 }));
+    const data = (rows.results || []).map((g) => ({
+      ...g,
+      node_count: Number(g.is_default) === 1 ? Number(owned?.n || 0) : Number(g.node_count || 0)
+    }));
+    if (!data.some((g) => g.id === defId)) data.unshift({ id: defId, name: "\u6211\u7684\u9ED8\u8BA4\u5206\u7EC4", is_default: 1, node_count: Number(owned?.n || 0) });
+    return json({ ok: true, data });
+  }
+  if (url.pathname === "/api/user/conv-groups" && req.method === "POST") {
+    const body = await readJson(req);
+    const name = s(body.name, 30);
+    if (!convGroupNameValid(name)) return fail2("\\u5206\\u7EC4\\u540D\\u53EA\\u80FD\\u662F 1-30 \\u4F4D\\u4E2D\\u82F1\\u6587/\\u6570\\u5B57/\\u7A7A\\u683C/\\u4E0B\\u5212\\u7EBF", 400);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM admin_node_groups WHERE admin_user_id = ? AND is_default = 0").bind(adminId).first();
+    if (Number(count?.n || 0) >= 30) return fail2("\\u5206\\u7EC4\\u6570\\u5DF2\\u8FBE\\u4E0A\\u9650\\uFF0830 \\u4E2A\\uFF09", 400, { code: "GROUP_LIMIT" });
+    const dup = await db.prepare("SELECT id FROM admin_node_groups WHERE admin_user_id = ? AND name = ?").bind(adminId, name).first();
+    if (dup) return fail2("\\u540C\\u540D\\u5206\\u7EC4\\u5DF2\\u5B58\\u5728", 409, { code: "GROUP_NAME_EXISTS" });
+    const id = newId2().slice(0, 12);
+    await db.prepare(
+      "INSERT INTO admin_node_groups(id, admin_user_id, name, note, tags, is_default, shareable) VALUES(?,?,?,?,?,0,1)"
+    ).bind(id, adminId, name, s(body.note, 120), s(body.tags, 120)).run();
+    return json({ ok: true, data: { id, name } }, 201);
+  }
+  if (groupId && url.pathname === "/api/user/conv-groups/" + groupId && ["PUT", "DELETE"].includes(req.method)) {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
+    if (req.method === "DELETE") {
+      if (Number(group.is_default) === 1) return fail2("\\u9ED8\\u8BA4\\u5206\\u7EC4\\u4E0D\\u80FD\\u5220\\u9664", 400);
+      await db.prepare("DELETE FROM admin_node_group_items WHERE group_id = ?").bind(groupId).run().catch(() => {});
+      await db.prepare("DELETE FROM admin_node_groups WHERE id = ?").bind(groupId).run();
+      return json({ ok: true, data: { id: groupId, deleted: true } });
+    }
+    const body = await readJson(req);
+    const name = body.name === void 0 ? group.name : s(body.name, 30);
+    if (!convGroupNameValid(name)) return fail2("\\u5206\\u7EC4\\u540D\\u4E0D\\u5408\\u6CD5", 400);
+    await db.prepare(
+      "UPDATE admin_node_groups SET name = ?, note = ?, tags = ?, shareable = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+    ).bind(
+      name,
+      body.note === void 0 ? group.note : s(body.note, 120),
+      body.tags === void 0 ? group.tags : s(body.tags, 120),
+      body.shareable === void 0 ? Number(group.shareable) : (body.shareable ? 1 : 0),
+      groupId
+    ).run();
+    return json({ ok: true, data: { id: groupId, name } });
+  }
+  if (tail === "nodes" && req.method === "GET") {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
+    const q = s(url.searchParams.get("q"), 60);
+    if (Number(group.is_default) === 1) {
+      const nodes = await ownedNodeRows(db, adminId, q, url.searchParams.get("limit"));
+      return json({ ok: true, data: { group, nodes, virtual_default: true } });
+    }
+    const like = q ? "%" + q + "%" : null;
+    const nodes = await db.prepare(
+      "SELECT node_id AS id, COALESCE(name, '') AS name, COALESCE(uri, '') AS uri, batch_id " +
+      "FROM admin_node_group_items WHERE group_id = ? AND (? IS NULL OR name LIKE ?) ORDER BY added_at DESC LIMIT ?"
+    ).bind(groupId, like, like, Math.min(Number(url.searchParams.get("limit")) || 500, 1000)).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: { group, nodes: nodes.results || [] } });
+  }
+  if (tail === "nodes" && req.method === "POST") {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
+    if (Number(group.is_default) === 1) return fail2("\\u9ED8\\u8BA4\\u5206\\u7EC4\\u662F\\u5168\\u91CF\\u89C6\\u56FE\\uFF0C\\u4E0D\\u9700\\u8981\\u6DFB\\u52A0\\u8282\\u70B9", 400);
+    const body = await readJson(req);
+    const ids = Array.isArray(body.node_ids) ? body.node_ids.filter((x) => typeof x === "string").slice(0, 500) : [];
+    const manual = Array.isArray(body.nodes) ? body.nodes.slice(0, 500) : [];
+    let added = 0;
+    if (ids.length) {
+      const owned = await ownedNodeRows(db, adminId, null, 1000);
+      const map = new Map(owned.map((n) => [n.id, n]));
+      for (const nid of ids) {
+        const n = map.get(nid);
+        if (!n) continue;
+        await db.prepare(
+          "INSERT OR IGNORE INTO admin_node_group_items(group_id, node_id, uri, name, batch_id) VALUES(?,?,?,?,?)"
+        ).bind(groupId, nid, n.uri || "", s(n.name, 120), s(body.batch_id, 40) || null).run().catch(() => {});
+        added++;
+      }
+    }
+    for (const n of manual) {
+      const uri = s(n && n.uri, 800);
+      if (!uri) continue;
+      const key = (await sha256Hex3(uri)).slice(0, 16);
+      await db.prepare(
+        "INSERT OR IGNORE INTO admin_node_group_items(group_id, node_id, uri, name, batch_id) VALUES(?,?,?,?,?)"
+      ).bind(groupId, key, uri, s(n && n.name, 120), s(body.batch_id, 40) || null).run().catch(() => {});
+      added++;
+    }
+    return json({ ok: true, data: { id: groupId, added } });
+  }
+  if (tail === "nodes" && nodeKey && req.method === "DELETE") {
+    const group = await convGroupOwned(db, adminId, groupId);
+    if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
+    if (Number(group.is_default) === 1) return fail2("\\u9ED8\\u8BA4\\u5206\\u7EC4\\u4E0D\\u53EF\\u4FEE\\u6539", 400);
+    await db.prepare("DELETE FROM admin_node_group_items WHERE group_id = ? AND node_id = ?").bind(groupId, nodeKey).run();
+    return json({ ok: true, data: { removed: true } });
+  }
+  return fail2("\\u63A5\\u53E3\\u4E0D\\u5B58\\u5728", 404);
+}
+async function convBatchesRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const adminId = ctx.effectiveId;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (url.pathname === "/api/user/conv-batches" && req.method === "GET") {
+    const rows = await db.prepare(
+      "SELECT b.*, l.targets, l.hits, l.expires_at, l.deleted_at FROM conversion_batches b " +
+      "LEFT JOIN convert_links l ON l.id = b.link_id WHERE b.admin_user_id = ? ORDER BY b.created_at DESC LIMIT 200"
+    ).bind(adminId).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: rows.results || [] });
+  }
+  if (parts[3] && req.method === "DELETE") {
+    const id = s(parts[3], 40);
+    await db.prepare("DELETE FROM conversion_batches WHERE id = ? AND admin_user_id = ?").bind(id, adminId).run();
+    return json({ ok: true, data: { id, deleted: true } });
+  }
+  return fail2("\\u63A5\\u53E3\\u4E0D\\u5B58\\u5728", 404);
+}
+
 async function statsRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname === "/api/user/stats" && req.method === "GET") {
@@ -11698,6 +11890,12 @@ var Worker_default = {
         }
         if (url.pathname === "/api/user/purchase-entry") {
           return withCors(await userPurchaseEntryRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname.startsWith("/api/user/conv-groups")) {
+          return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname.startsWith("/api/user/conv-batches")) {
+          return withCors(await convBatchesRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname.startsWith("/api/user/app-groups")) {
           return withCors(await userAppGroupsRoute(req, env, url, ctxWithReq));

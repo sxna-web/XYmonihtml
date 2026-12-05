@@ -11295,7 +11295,136 @@ function v1DeleteGroup(group) {
     saveDB(); refreshCurrent(); toast('分组已删除，原始节点保留', 'success');
   });
 }
+/* ===== 真实节点分组（owner rule 2026-12-05） ===== */
+function hostedConvGroupsPage() {
+  return {
+    html: pageHead('节点分组管理', '默认分组保存全部节点、不可分享；其它分组放挑选出来的节点，可在转换时作为目标分组，也可用于分享。', '<button class="btn primary" data-cg-new>新建分组</button>') +
+      '<div data-cg-kpis class="kpis"></div><div data-cg-list><div class="card card-pad"><div class="empty">正在读取分组…</div></div></div>',
+    mount: root => {
+      const state = { groups: [] };
+      const fmt = n => Number(n || 0);
+      const render = () => {
+        const groups = state.groups;
+        const totalNodes = groups.filter(g => fmt(g.is_default) === 1).reduce((a, g) => a + fmt(g.node_count), 0);
+        const custom = groups.filter(g => fmt(g.is_default) !== 1);
+        root.querySelector('[data-cg-kpis]').innerHTML =
+          `<div class="kpi"><span>分组总数</span><b>${groups.length}</b><small>含默认分组</small></div>` +
+          `<div class="kpi"><span>全部节点</span><b>${totalNodes}</b><small>默认分组视图</small></div>` +
+          `<div class="kpi"><span>自建分组</span><b>${custom.length}</b><small>可分享</small></div>` +
+          `<div class="kpi"><span>空分组</span><b>${custom.filter(g => fmt(g.node_count) === 0).length}</b><small>可删除</small></div>`;
+        const rows = groups.map(g => {
+          const isDefault = fmt(g.is_default) === 1;
+          return `<tr>
+            <td><b>${esc(g.name)}</b>${isDefault ? ' <span class="badge">默认</span>' : ''}<div class="tiny faint">${esc(g.note || '')}${g.tags ? ' · ' + esc(g.tags) : ''}</div></td>
+            <td>${fmt(g.node_count)}</td>
+            <td>${isDefault ? '<span class="tiny faint">全量视图</span>' : (fmt(g.shareable) === 1 ? '<span class="badge good">可分享</span>' : '<span class="badge">不可分享</span>')}</td>
+            <td>${isDefault ? '<span class="tiny faint">—</span>' : esc((g.created_at || '').slice(0, 10))}</td>
+            <td><div class="row" style="gap:6px">
+              <button class="btn sm" data-cg-nodes="${attr(g.id)}">查看节点</button>
+              ${isDefault ? '' : `<button class="btn sm" data-cg-edit="${attr(g.id)}">编辑</button><button class="btn sm ghost" data-cg-del="${attr(g.id)}">删除</button>`}
+            </div></td></tr>`;
+        }).join('');
+        root.querySelector('[data-cg-list]').innerHTML = `<div class="card"><div class="card-head"><h3>${ico('layers')} 分组列表</h3><span class="sub">${groups.length} 个</span></div>
+          <div class="table-wrap"><table class="table"><thead><tr><th>分组</th><th>节点数</th><th>分享</th><th>创建</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="5"><div class="empty">还没有分组</div></td></tr>'}</tbody></table></div></div>`;
+        root.querySelectorAll('[data-cg-nodes]').forEach(b => b.addEventListener('click', () => openNodes(b.dataset.cgNodes)));
+        root.querySelectorAll('[data-cg-edit]').forEach(b => b.addEventListener('click', () => openEdit(b.dataset.cgEdit)));
+        root.querySelectorAll('[data-cg-del]').forEach(b => b.addEventListener('click', () => removeGroup(b.dataset.cgDel)));
+      };
+      const groupOf = id => state.groups.find(g => g.id === id) || null;
+      const openNodes = async (id) => {
+        const group = groupOf(id);
+        if (!group) return;
+        const isDefault = fmt(group.is_default) === 1;
+        const modal = openModal({
+          title: group.name, subtitle: isDefault ? '默认分组包含全部节点；选择后可复制到自建分组' : '分组内节点', size: 'lg',
+          body: '<div data-cg-nodebox><div class="empty">正在读取节点…</div></div>',
+          footer: isDefault ? `<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-cg-copy>复制选中节点</button>` : '<button class="btn" data-modal-close>关闭</button>'
+        });
+        const box = modal.el.querySelector('[data-cg-nodebox]');
+        const loadNodes = async (q) => {
+          try {
+            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/nodes?limit=500${q ? '&q=' + encodeURIComponent(q) : ''}`, { timeout: 20000 });
+            const nodes = (out && out.data && out.data.nodes) || [];
+            const opts = state.groups.filter(g => fmt(g.is_default) !== 1).map(g => `<option value="${attr(g.id)}">${esc(g.name)}</option>`).join('');
+            box.innerHTML = `<div class="row" style="margin-bottom:8px"><input class="input" data-cg-search placeholder="搜索节点名称" value="${attr(q || '')}"><span class="tiny faint">${nodes.length} 个节点</span></div>
+              ${isDefault ? `<div class="row" style="margin-bottom:8px;gap:8px"><select class="select" data-cg-target style="max-width:220px">${opts || '<option value="">先新建一个分组</option>'}</select><span class="tiny faint">把勾选的节点复制到目标分组</span></div>` : ''}
+              <div style="max-height:420px;overflow:auto">${nodes.map(n => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-node="${attr(n.id)}" data-cg-uri="${attr(n.uri || '')}" data-cg-name="${attr(n.name || '')}"><span style="flex:1;min-width:0"><b>${esc(n.name || '(未命名)')}</b><div class="tiny faint mono" style="word-break:break-all">${esc((n.uri || '').slice(0, 60))}</div></span>${isDefault ? '' : `<button class="btn sm ghost" data-cg-rm="${attr(n.id)}">移除</button>`}</label>`).join('') || '<div class="empty">没有节点</div>'}</div>`;
+            const search = box.querySelector('[data-cg-search]');
+            if (search) search.addEventListener('keydown', e => { if (e.key === 'Enter') loadNodes(search.value.trim()); });
+            box.querySelectorAll('[data-cg-rm]').forEach(b => b.addEventListener('click', async () => {
+              try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/nodes/${encodeURIComponent(b.dataset.cgRm)}`, { method: 'DELETE', timeout: 15000 }); toast('已移除', 'success'); loadNodes(search ? search.value.trim() : ''); }
+              catch (e) { toast(sjApiErrorText(e), 'error'); }
+            }));
+          } catch (e) { box.innerHTML = `<div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div>`; }
+        };
+        loadNodes('');
+        const copyBtn = modal.el.querySelector('[data-cg-copy]');
+        if (copyBtn) copyBtn.addEventListener('click', async () => {
+          const target = modal.el.querySelector('[data-cg-target]')?.value;
+          if (!target) return toast('请先选择或新建目标分组', 'warn');
+          const picked = [...modal.el.querySelectorAll('[data-cg-node]:checked')];
+          if (!picked.length) return toast('请先勾选节点', 'warn');
+          try {
+            await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(target)}/nodes`, {
+              method: 'POST', timeout: 30000,
+              body: { nodes: picked.map(x => ({ id: x.dataset.cgNode, uri: x.dataset.cgUri, name: x.dataset.cgName })) }
+            });
+            toast(`已复制 ${picked.length} 个节点`, 'success');
+            load();
+          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        });
+      };
+      const openEdit = (id) => {
+        const g = groupOf(id); if (!g) return;
+        const modal = openModal({ title: '编辑分组', body: `<div class="field"><label>名称</label><input class="input" data-cg-name value="${attr(g.name)}"></div><div class="field"><label>备注</label><input class="input" data-cg-note value="${attr(g.note || '')}"></div><div class="field"><label>标签</label><input class="input" data-cg-tags value="${attr(g.tags || '')}"></div><label class="checkline"><input type="checkbox" data-cg-shareable ${fmt(g.shareable) === 1 ? 'checked' : ''}> 允许分享</label>`, footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-save>保存</button>' });
+        modal.el.querySelector('[data-cg-save]').addEventListener('click', async () => {
+          try {
+            await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}`, { method: 'PUT', timeout: 15000, body: {
+              name: modal.el.querySelector('[data-cg-name]').value.trim(),
+              note: modal.el.querySelector('[data-cg-note]').value.trim(),
+              tags: modal.el.querySelector('[data-cg-tags]').value.trim(),
+              shareable: modal.el.querySelector('[data-cg-shareable]').checked
+            }});
+            modal.close(); toast('已保存', 'success'); load();
+          } catch (e) { toast(sjApiErrorText(e), 'error'); }
+        });
+      };
+      const removeGroup = async (id) => {
+        const g = groupOf(id); if (!g) return;
+        if (!(await confirmDialog({ title: '删除分组？', message: `将删除「${g.name}」以及分组内的节点引用（节点本身不会删除）。`, danger: true, confirmText: '删除' }))) return;
+        try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}`, { method: 'DELETE', timeout: 15000 }); toast('已删除', 'success'); load(); }
+        catch (e) { toast(sjApiErrorText(e), 'error'); }
+      };
+      const openNew = () => {
+        const modal = openModal({ title: '新建分组', body: '<div class="field"><label>名称</label><input class="input" data-cg-name placeholder="例如：香港主力"></div><div class="field"><label>备注</label><input class="input" data-cg-note placeholder="可选"></div><div class="field"><label>标签</label><input class="input" data-cg-tags placeholder="可选，逗号分隔"></div>', footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>创建</button>' });
+        modal.el.querySelector('[data-cg-create]').addEventListener('click', async () => {
+          try {
+            await sjApiFetch('/api/user/conv-groups', { method: 'POST', timeout: 15000, body: {
+              name: modal.el.querySelector('[data-cg-name]').value.trim(),
+              note: modal.el.querySelector('[data-cg-note]').value.trim(),
+              tags: modal.el.querySelector('[data-cg-tags]').value.trim()
+            }});
+            modal.close(); toast('分组已创建', 'success'); load();
+          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        });
+      };
+      root.querySelector('[data-cg-new]').addEventListener('click', openNew);
+      const load = async () => {
+        try {
+          const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
+          state.groups = Array.isArray(out && out.data) ? out.data : [];
+          render();
+        } catch (e) {
+          root.querySelector('[data-cg-list]').innerHTML = `<div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div>`;
+        }
+      };
+      load();
+    }
+  };
+}
+
 registerPage('v1-groups', () => {
+  if (SJ_HOSTED && !(currentAdmin() && currentAdmin()._guest)) return hostedConvGroupsPage();
   ensureV1Data();
   const rows = tenantRows(DB.v1.backupGroups);
   if (currentAdmin()?._guest) {
@@ -12406,7 +12535,10 @@ registerPage('v1-converter', () => {
         <div class="field"><label>输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="4" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
         <div class="row v1-conv-actions"><button class="btn primary" data-c1-quick>${ico('zap')}使用默认设置生成</button><button class="btn" data-c1-parse>${ico('search')}只解析节点</button><span class="tiny faint">文件名、模板、下载限制都在下方“更多设置”</span></div>
         <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span>默认折叠</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
-        <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div></div></div></details>
+        <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
+        <div class="field full"><label>转换到节点分组 ${vip ? '<span class="badge accent">VIP</span>' : ''}</label><div class="row" style="gap:8px;align-items:flex-start"><select class="select" data-c1-group-select style="max-width:320px"><option value="">默认分组（全部节点，不可分享）</option></select><button class="btn sm" data-nav="v1-groups">${ico('layers')}管理分组</button></div><div class="hint">转换成功后，本次节点会归档到所选分组；默认分组只做全量视图。</div></div>
+        <div class="field full"><label>批次备注 / 标签</label><div class="form-grid"><input class="input" data-c1-note placeholder="例如：香港主力 12 月批次"><input class="input" data-c1-tags placeholder="标签：备用, 移动"></div></div>
+        </div></div></details>
         <div class="row" style="gap:12px;margin:4px 0 9px"><label class="checkline"><input type="checkbox" data-c1-dns ${vip ? '' : 'disabled'}> DNS 防泄漏 <span class="badge ${vip ? 'accent' : 'warn'}">${vip ? 'VIP' : 'VIP'}</span></label><label class="checkline"><input type="checkbox" data-c1-udp ${vip ? '' : 'disabled'}> 屏蔽 UDP</label><label class="checkline"><input type="checkbox" data-c1-chain ${vip ? '' : 'disabled'}> 启用链式代理</label><label class="checkline"><input type="checkbox" data-c1-onlynodes> 仅解析节点信息（QX）</label></div>
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
         <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span>${vip ? 'VIP 已开放' : 'VIP 专属/部分待接入'}</span></summary><div class="v1-advanced-body">
@@ -12415,6 +12547,7 @@ registerPage('v1-converter', () => {
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
+        <div data-storage-bar style="margin-top:10px"></div>
         <div class="row v1-generate-row" style="margin-top:12px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('search')}仅解析节点</button><button class="btn" data-c1-library>${ico('server')}载入节点库</button><button class="btn" data-c1-sources>${ico('rss')}载入订阅源</button><span class="tiny faint">${SJ_HOSTED ? '真实生成：链接由 Worker 保存，超期自动失效' : '生成不会写入生产；结果保存在本地转换记录中'}</span></div>
       </div></div>
       <div data-c1-result></div>`,
@@ -12535,6 +12668,37 @@ registerPage('v1-converter', () => {
         get('[data-c1-rulevis]').querySelectorAll('[data-c1-delrule]').forEach(b => b.addEventListener('click', () => { ruleDraft.splice(Number(b.dataset.c1Delrule), 1); renderRules(); }));
       }
       renderRules();
+      const loadConvGroups = async () => {
+        if (!SJ_HOSTED) return;
+        const sel = get('[data-c1-group-select]');
+        if (!sel) return;
+        try {
+          const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
+          const rows = Array.isArray(out && out.data) ? out.data : [];
+          sel.innerHTML = '<option value="">默认分组（全部节点，不可分享）</option>' + rows
+            .filter(g => Number(g.is_default) !== 1)
+            .map(g => `<option value="${attr(g.id)}">${esc(g.name)}（${Number(g.node_count || 0)} 个节点）</option>`).join('');
+        } catch (e) { /* selector stays with default */ }
+      };
+      const loadStorageBar = async () => {
+        if (!SJ_HOSTED) return;
+        const box = root.querySelector('[data-storage-bar]');
+        if (!box) return;
+        try {
+          const out = await sjApiFetch('/api/user/storage', { timeout: 15000 });
+          const d = (out && out.data) || {};
+          const used = Number(d.used_bytes || 0);
+          const limit = Number(d.limit_bytes || 36700160);
+          const pct = Math.min(100, Math.round(used / limit * 100));
+          const mb = (n) => (n / 1048576).toFixed(1);
+          const tone = pct >= 100 ? 'bad' : pct >= 85 ? 'warn' : 'good';
+          box.innerHTML = `<div class="notice ${tone === 'good' ? 'info' : tone}">${ico('database')}<div style="width:100%"><div class="row between"><span>存储用量 <b>${mb(used)} MB</b> / ${mb(limit)} MB</span><span class="tiny faint">${pct}%</span></div><div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${tone === 'good' ? '#2563eb' : tone === 'warn' ? '#d97706' : '#dc2626'}"></div></div><div class="tiny faint" style="margin-top:4px">超过 30 MB 会提醒，35 MB 自动清理最久未使用的转换数据。</div></div></div>`;
+        } catch (e) { box.innerHTML = ''; }
+      };
+      if (!guest) {
+        loadConvGroups();
+        loadStorageBar();
+      }
       const last = { content: '', link: '', format, filename: '' };
       const buildReal = async () => {
         const inputEl = get('[data-c1-input]');
@@ -12551,7 +12715,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_id: (get('[data-c1-group-select]')?.value || ''), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;
