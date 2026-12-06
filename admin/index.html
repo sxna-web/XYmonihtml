@@ -3894,7 +3894,6 @@ const MENU = [
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
     { id: 'cards', label: '星跃 APP 卡密', icon: 'key', path: 'cards' },
     { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
-    { id: 'versions', label: 'APP 版本管理', icon: 'package', path: 'versions', masterOnly: true },
     { id: 'update-config', label: 'APP 更新配置', icon: 'download', path: 'update-config', masterOnly: true }
   ] },
   { id: 'stats', label: '数据统计', icon: 'chart', items: [
@@ -3911,7 +3910,6 @@ const MENU = [
     { id: 'permissions', label: '权限管理', icon: 'shield', path: 'permissions', masterOnly: true },
     { id: 'vip', label: '后台 VIP', icon: 'crown', path: 'vip' },
     { id: 'logs', label: '操作日志', icon: 'scroll', path: 'logs' },
-    { id: 'tasks', label: '任务中心', icon: 'task', path: 'tasks' },
     { id: 'diagnostics', label: '故障诊断', icon: 'bug', path: 'diagnostics' },
     { id: 'settings', label: '系统设置', icon: 'settings', path: 'settings' },
     { id: 'theme', label: '主题与外观', icon: 'palette', path: 'theme' }
@@ -8902,7 +8900,8 @@ function openVersionForm(v) {
   });
 }
 registerPage('versions', () => {
-  return {
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('update-config') };  return {
     html: pageHead('APP 版本管理', '管理 APK 版本、下载地址、更新说明和强制更新设置。', `<button class="btn primary" data-ver-act="new">${ico('plus')}新增版本</button>`) +
       noteBox('版本信息仅用于本地记录，不提供真实 APK 下载或签名校验。', 'info') +
       `<div id="dt-versions"></div>`,
@@ -10239,7 +10238,8 @@ registerPage('logs', () => {
 
 /* ================= 任务中心 ================= */
 registerPage('tasks', () => {
-  const tasks = visibleTasks();
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('dashboard') };  const tasks = visibleTasks();
   const running = tasks.filter(t => t.status === 'running').length;
   const failed = tasks.filter(t => t.status === 'failed').length;
   const success = tasks.filter(t => t.status === 'success').length;
