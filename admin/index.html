@@ -3556,7 +3556,12 @@ function buildOutput(nodes, format, opts, template) {
 function toast(msg, type, ms) {
   const root = $('#toast-root');
   if (!root) return;
-  while (root.children.length >= 4) root.firstElementChild.remove();
+  // Owner rule (2026-12-07): keep feedback visible but never fill the screen — at most 3 toasts,
+  // and an identical message already on screen is not repeated.
+  for (const el of root.children) {
+    if (el.textContent.trim() === String(msg).trim()) return;
+  }
+  while (root.children.length >= 3) root.firstElementChild.remove();
   const el = document.createElement('div');
   el.className = 'toast ' + (type || 'info');
   const icons = { success: 'check-circle', error: 'x-circle', warn: 'alert', info: 'info' };
@@ -8042,11 +8047,11 @@ async function sjEnableCard(c, root) {
 }
 async function sjDeleteCard(c, root) {
   if (!requireVip('删除卡密')) return;
-  const ok = await confirmDialog({ title: '删除未激活卡密？', message: `将删除未激活卡密 <b class="mono">${esc(c.code)}</b>，不可恢复。`, danger: true, confirmText: '删除' });
+  const ok = await confirmDialog({ title: '删除这张卡密？', message: `卡密 <b class="mono">${esc(c.code)}</b> 将进入回收站（15 天）。<br><br>该卡密用户的本地节点会在 <b>1 小时内</b>自动清理，下次同步生效。`, danger: true, confirmText: '删除' });
   if (!ok) return;
   try {
     await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id), { method: 'DELETE', timeout: 15000 });
-    toast('卡密已删除', 'success');
+    toast('卡密已删除；该用户的本地节点将在 1 小时内清理', 'success', 4200);
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
 }
@@ -8083,7 +8088,7 @@ async function sjBulkCardAction(list, act, root) {
   if (!list.length) return;
   const meta = {
     disable: { title: '批量停更卡密？', msg: `${list.length} 张卡密停更后不再下发更新；已下载到本地的节点仍可继续使用。`, confirm: '停更', danger: true },
-    delete: { title: '批量删除到回收站？', msg: `${list.length} 张卡密会移到回收站，15 天后自动彻底删除，期间可恢复。`, confirm: '删除', danger: true },
+    delete: { title: '批量删除到回收站？', msg: `${list.length} 张卡密会移到回收站（15 天内可恢复）；对应用户的本地节点将在 1 小时内清理。`, confirm: '删除', danger: true },
     restore: { title: '批量恢复卡密？', msg: `${list.length} 张卡密将从回收站恢复。`, confirm: '恢复' },
     purge: { title: '批量彻底删除？', msg: `${list.length} 张卡密将被永久删除，无法恢复。`, confirm: '彻底删除', danger: true }
   }[act];
@@ -8259,7 +8264,7 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('星跃 APP 卡密', '', `<button class="btn" data-cards-refresh>${ico('refresh')}刷新</button><button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('星跃 APP 卡密', '', `<button class="btn" data-cards-refresh>${ico('refresh')}同步</button><button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
       `<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
         <div class="marquee-bar" data-card-marquee style="flex:1;margin-bottom:0"><span class="track">卡密按管理员隔离，激活后才计时 · 停更＝停止下发更新，已下载节点仍可用 · 删除＝进回收站保留 15 天，期间可恢复 · VIP 到期满 7 天未激活会失活，续费立即恢复 · 点击展开详情</span></div>
@@ -8281,7 +8286,7 @@ function hostedCardsPage(query) {
       if (mqb) mqb.addEventListener('click', toggleMarquee);
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
-        if (e.target.closest('[data-cards-refresh]')) { SJ_CARDS.loading = false; sjApiLoadCards(root); return; }
+        if (e.target.closest('[data-cards-refresh]')) { SJ_CARDS.loading = false; sjApiLoadCards(root); toast('卡密已同步', 'success', 1800); return; }
         if (e.target.closest('[data-cards-trash]')) { SJ_CARDS.trash = !SJ_CARDS.trash; sjApiLoadCards(root); return; }
         if (e.target.closest('[data-cards-new]')) { sjOpenCardGenerate(root); return; }
         if (e.target.closest('[data-cards-retry]')) { sjApiLoadCards(root); return; }
@@ -12629,7 +12634,7 @@ function hostedMyUsersPage() {
           const btn = e.target.closest('[data-mu-sync]');
           const restore = sjBusy(btn, '同步中…');
           sjApiFetch('/api/user/catalog-sync', { method: 'POST', body: {}, timeout: 15000 })
-            .then(() => toast('已通知 APP 重新同步（回到 APP 或 15 分钟内生效）', 'success', 6000))
+            .then(() => toast('已同步到星跃 APP（回到 APP 或 15 分钟内生效）', 'success', 4000))
             .catch(err => toast(sjApiErrorText(err), 'error', 5000))
             .finally(() => { restore(); load(); });
         }
