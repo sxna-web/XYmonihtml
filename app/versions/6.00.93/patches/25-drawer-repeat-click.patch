@@ -1,0 +1,31 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 01:03:29.674998976 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 04:09:17.774994724 +0800
+@@ -109,7 +109,7 @@
+     private fun uncheckDrawerActions(activity: Activity) {
+         val navigation = activity.findViewById<NavigationView>(R.id.nav_view)
+             ?: activity.findViewById(R.id.nav_view_black) ?: return
+-        for (id in intArrayOf(R.id.nav_card, R.id.nav_tutorial, R.id.nav_share)) {
++        for (id in intArrayOf(R.id.nav_card, R.id.nav_tutorial, R.id.nav_share, R.id.nav_update)) {
+             navigation.menu.findItem(id)?.apply {
+                 isCheckable = false
+                 // Also clear a persisted checked state, otherwise the old state still makes the
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 03:44:54.942995282 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 04:09:17.774994724 +0800
+@@ -343,10 +343,11 @@
+     }
+ 
+     override fun onNavigationItemSelected(item: MenuItem): Boolean {
+-        if (item.isChecked) binding.drawerLayout.closeDrawers() else {
+-            return displayFragmentWithId(item.itemId)
+-        }
+-        return true
++        // Owner fix (2026-12-07): NavigationView kept the tapped row checked, so the second tap
++        // only closed the drawer instead of opening the same page again. Always run the action.
++        item.isCheckable = false
++        item.isChecked = false
++        return displayFragmentWithId(item.itemId)
+     }
+ 
+ 
