@@ -7472,55 +7472,6 @@ async function superVipRoute(req, env, url, ctx) {
     await userBatch(db, ctx, stmts);
     return json({ ok: true, data: { count, days, codes, batch_id: batchId, groups: groupNames } }, 201);
   }
-  if (seg.length === 5 && seg[4] === "restore" && req.method === "POST") {
-    const id = s(seg[3], 80);
-    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
-    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
-    await db.prepare("UPDATE app_cards SET deleted_at = NULL WHERE id = ?").bind(id).run();
-    return json({ ok: true, data: { id, restored: true } });
-  }
-  if (seg.length === 5 && seg[4] === "purge" && req.method === "DELETE") {
-    const id = s(seg[3], 80);
-    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
-    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
-    if (!card.deleted_at) return fail2("\u8BF7\u5148\u5220\u9664\u5230\u56DE\u6536\u7AD9\u518D\u5F7B\u5E95\u5220\u9664", 409);
-    await userBatch(db, ctx, [
-      db.prepare("DELETE FROM app_card_group_mappings WHERE card_id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
-      db.prepare("DELETE FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
-      auditStmt(db, ctx, { action: "app_card.purge", targetType: "app_card", targetId: id, after: { purged: true } })
-    ]);
-    return json({ ok: true, data: { id, purged: true } });
-  }
-  if (seg.length === 4 && seg[3] === "groups" && req.method === "POST") {
-    const body = await readJson(req);
-    const cardIds = Array.isArray(body.card_ids) ? [...new Set(body.card_ids.filter((x) => typeof x === "string"))].slice(0, 500) : [];
-    const groupIds = Array.isArray(body.group_ids) ? [...new Set(body.group_ids.filter((x) => typeof x === "string"))].slice(0, 20) : [];
-    if (!cardIds.length) return fail2("\u8BF7\u5148\u9009\u62E9\u5361\u5BC6", 400);
-    const owned = await db.prepare(
-      "SELECT id FROM app_cards WHERE admin_user_id = ? AND id IN (" + cardIds.map(() => "?").join(",") + ")"
-    ).bind(ctx.effectiveId, ...cardIds).all();
-    const ownedIds = new Set((owned.results || []).map((r) => r.id));
-    if (!ownedIds.size) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
-    const appGroupIds = [];
-    for (const gid of groupIds) {
-      const cg = await convGroupOwned(db, ctx.effectiveId, gid);
-      if (!cg || Number(cg.is_default) === 1) continue;
-      appGroupIds.push(await ensureAppGroupForConvGroup(db, ctx.effectiveId, cg));
-    }
-    let changed = 0;
-    for (const cid of ownedIds) {
-      await db.prepare("UPDATE app_card_group_mappings SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(cid, ctx.effectiveId).run().catch(() => {
-      });
-      for (const agid of appGroupIds) {
-        await db.prepare(
-          "INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')"
-        ).bind(newId2(), cid, ctx.effectiveId, agid).run().catch(() => {
-        });
-      }
-      changed++;
-    }
-    return json({ ok: true, data: { cards: changed, groups: appGroupIds.length } });
-  }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const cardId = seg[3];
     if (!validId(cardId))
@@ -8175,6 +8126,55 @@ async function userAppCardsRoute(req, env, url, ctx) {
       })
     ]);
     return json({ ok: true, data: { id, deleted: true, restore_days: 15 } });
+  }
+  if (seg.length === 5 && seg[4] === "restore" && req.method === "POST") {
+    const id = s(seg[3], 80);
+    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    await db.prepare("UPDATE app_cards SET deleted_at = NULL WHERE id = ?").bind(id).run();
+    return json({ ok: true, data: { id, restored: true } });
+  }
+  if (seg.length === 5 && seg[4] === "purge" && req.method === "DELETE") {
+    const id = s(seg[3], 80);
+    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    if (!card.deleted_at) return fail2("\u8BF7\u5148\u5220\u9664\u5230\u56DE\u6536\u7AD9\u518D\u5F7B\u5E95\u5220\u9664", 409);
+    await userBatch(db, ctx, [
+      db.prepare("DELETE FROM app_card_group_mappings WHERE card_id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      db.prepare("DELETE FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      auditStmt(db, ctx, { action: "app_card.purge", targetType: "app_card", targetId: id, after: { purged: true } })
+    ]);
+    return json({ ok: true, data: { id, purged: true } });
+  }
+  if (seg.length === 4 && seg[3] === "groups" && req.method === "POST") {
+    const body = await readJson(req);
+    const cardIds = Array.isArray(body.card_ids) ? [...new Set(body.card_ids.filter((x) => typeof x === "string"))].slice(0, 500) : [];
+    const groupIds = Array.isArray(body.group_ids) ? [...new Set(body.group_ids.filter((x) => typeof x === "string"))].slice(0, 20) : [];
+    if (!cardIds.length) return fail2("\u8BF7\u5148\u9009\u62E9\u5361\u5BC6", 400);
+    const owned = await db.prepare(
+      "SELECT id FROM app_cards WHERE admin_user_id = ? AND id IN (" + cardIds.map(() => "?").join(",") + ")"
+    ).bind(ctx.effectiveId, ...cardIds).all();
+    const ownedIds = new Set((owned.results || []).map((r) => r.id));
+    if (!ownedIds.size) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const appGroupIds = [];
+    for (const gid of groupIds) {
+      const cg = await convGroupOwned(db, ctx.effectiveId, gid);
+      if (!cg || Number(cg.is_default) === 1) continue;
+      appGroupIds.push(await ensureAppGroupForConvGroup(db, ctx.effectiveId, cg));
+    }
+    let changed = 0;
+    for (const cid of ownedIds) {
+      await db.prepare("UPDATE app_card_group_mappings SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(cid, ctx.effectiveId).run().catch(() => {
+      });
+      for (const agid of appGroupIds) {
+        await db.prepare(
+          "INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')"
+        ).bind(newId2(), cid, ctx.effectiveId, agid).run().catch(() => {
+        });
+      }
+      changed++;
+    }
+    return json({ ok: true, data: { cards: changed, groups: appGroupIds.length } });
   }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const id = s(seg[3], 80);
