@@ -11727,6 +11727,34 @@ async function convGroupsRoute(req, env, url, ctx) {
   }
   return fail2("\\u63A5\\u53E3\\u4E0D\\u5B58\\u5728", 404);
 }
+async function convSharesRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const adminId = ctx.effectiveId;
+  const parts = url.pathname.split("/").filter(Boolean);
+  const id = parts[3] ? s(parts[3], 40) : "";
+  const action = parts[4] ? s(parts[4], 20) : "";
+  if (!id && req.method === "GET") {
+    const rows = await db.prepare(
+      "SELECT s.id, s.token, s.group_id, g.name AS group_name, s.enabled, s.hits, s.created_at, s.last_used_at " +
+      "FROM conv_group_shares s LEFT JOIN admin_node_groups g ON g.id = s.group_id " +
+      "WHERE s.admin_user_id = ? ORDER BY s.created_at DESC LIMIT 300"
+    ).bind(adminId).all().catch(() => ({ results: [] }));
+    const origin = new URL(req.url).origin;
+    return json({ ok: true, data: (rows.results || []).map((r) => ({ ...r, url: `${origin}/s/${r.token}` })) });
+  }
+  if (id && (action === "enable" || action === "disable") && req.method === "POST") {
+    const enabled = action === "enable" ? 1 : 0;
+    await db.prepare(
+      "UPDATE conv_group_shares SET enabled = ? WHERE id = ? AND admin_user_id = ?"
+    ).bind(enabled, id, adminId).run();
+    return json({ ok: true, data: { id, enabled: enabled === 1 } });
+  }
+  if (id && !action && req.method === "DELETE") {
+    await db.prepare("DELETE FROM conv_group_shares WHERE id = ? AND admin_user_id = ?").bind(id, adminId).run();
+    return json({ ok: true, data: { id, deleted: true } });
+  }
+  return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
+}
 async function convBatchesRoute(req, env, url, ctx) {
   const db = env.DB;
   const adminId = ctx.effectiveId;
@@ -12455,6 +12483,9 @@ var Worker_default = {
         }
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname.startsWith("/api/user/conv-shares")) {
+          return withCors(await convSharesRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname.startsWith("/api/user/conv-batches")) {
           return withCors(await convBatchesRoute(req, env, url, ctxWithReq));

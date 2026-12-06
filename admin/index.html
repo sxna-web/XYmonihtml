@@ -3872,16 +3872,13 @@ const MENU = [
     { id: 'subs', label: '订阅源管理', icon: 'rss', path: 'subs' },
     { id: 'nodes', label: '节点管理', icon: 'server', path: 'nodes' },
     { id: 'node-groups', label: '节点分组', icon: 'layers', path: 'node-groups' },
+    { id: 'shares', label: '组分享管理', icon: 'share', path: 'shares' },
     { id: 'sync-records', label: '同步记录', icon: 'refresh', path: 'sync-records' }
-  ] },
-  { id: 'shares', label: '分享管理', icon: 'share', items: [
-    { id: 'shares', label: '外部订阅分享', icon: 'share', path: 'shares' },
-    { id: 'app-shares', label: '我的用户', icon: 'smartphone', path: 'app-shares' },
-    { id: 'share-records', label: '分享记录', icon: 'scroll', path: 'share-records' }
   ] },
   { id: 'app', label: 'APP 管理', icon: 'smartphone', items: [
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
     { id: 'cards', label: '激活卡密', icon: 'key', path: 'cards' },
+    { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
     { id: 'users', label: 'APP 用户', icon: 'users', path: 'users' },
     { id: 'devices', label: '设备管理', icon: 'monitor', path: 'devices' },
     { id: 'versions', label: 'APP 版本管理', icon: 'package', path: 'versions', masterOnly: true },
@@ -3915,7 +3912,7 @@ const PAGE_META = {
   'conv-plans': ['转换方案', '节点转换'], 'filter-rules': ['过滤规则', '节点转换'], 'conv-groups': ['转换分组', '节点转换'],
   templates: ['转换模板', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
-  shares: ['外部订阅分享', '分享管理'], 'app-shares': ['我的用户', 'APP 用户'], 'share-records': ['分享记录', '分享管理'],
+  shares: ['组分享管理', '订阅与节点'], 'app-shares': ['我的用户', 'APP 管理'],
   app: ['APP 概览', 'APP 管理'], cards: ['激活卡密', 'APP 管理'], users: ['APP 用户', 'APP 管理'], devices: ['设备管理', 'APP 管理'],
   versions: ['APP 版本管理', 'APP 管理'], 'update-config': ['APP 更新配置', 'APP 管理'],
   'stats-users': ['用户统计', '数据统计'], 'stats-activation': ['激活统计', '数据统计'], 'stats-devices': ['设备统计', '数据统计'],
@@ -7329,7 +7326,57 @@ function openShareStats(s) {
     }
   });
 }
+function hostedGroupSharesPage() {
+  return {
+    html: pageHead('组分享管理', '从分组生成、发给第三方代理的订阅链接；与星跃 APP 无关。启停、删除都会立即影响拉取。', '<button class="btn primary" data-nav="v1-groups">去分组页创建分享</button>') +
+      '<div data-gs-table><div class="card card-pad"><div class="empty">正在读取分享链接…</div></div></div>',
+    mount: root => {
+      const load = async () => {
+        const host = root.querySelector('[data-gs-table]');
+        try {
+          const out = await sjApiFetch('/api/user/conv-shares', { timeout: 20000 });
+          const rows = Array.isArray(out && out.data) ? out.data : [];
+          host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('share')} 分享链接</h3><span class="sub">${rows.length} 条</span></div>
+            <div class="table-wrap"><table class="table table-lg"><thead><tr><th>分组</th><th>链接</th><th>状态</th><th>访问</th><th>创建 / 最近</th><th>操作</th></tr></thead><tbody>
+            ${rows.map(r => `<tr>
+              <td><b>${esc(r.group_name || '分组已删除')}</b></td>
+              <td class="mono tiny" style="word-break:break-all;max-width:280px">${esc(r.url)}</td>
+              <td>${Number(r.enabled) === 1 ? '<span class="badge good">启用</span>' : '<span class="badge bad">已停用</span>'}</td>
+              <td>${Number(r.hits || 0)}<div class="tiny faint">${esc((r.last_used_at || '未使用').slice(0, 16))}</div></td>
+              <td class="tiny">${esc((r.created_at || '').slice(0, 16))}</td>
+              <td><div class="row" style="gap:6px;flex-wrap:wrap">
+                <button class="btn sm" data-gs-copy="${attr(r.url)}">复制</button>
+                <button class="btn sm" data-gs-toggle="${attr(r.id)}" data-on="${Number(r.enabled) === 1 ? 1 : 0}">${Number(r.enabled) === 1 ? '停用' : '启用'}</button>
+                <button class="btn sm ghost" data-gs-del="${attr(r.id)}">删除</button>
+              </div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有分享链接；到「节点分组」里点某个分组的「分享」创建</div></td></tr>'}
+            </tbody></table></div></div>`;
+          host.querySelectorAll('[data-gs-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.gsCopy, '分享链接已复制')));
+          host.querySelectorAll('[data-gs-toggle]').forEach(b => b.addEventListener('click', async () => {
+            const on = b.dataset.on === '1';
+            try {
+              await sjApiFetch('/api/user/conv-shares/' + encodeURIComponent(b.dataset.gsToggle) + (on ? '/disable' : '/enable'), { method: 'POST', body: {}, timeout: 15000 });
+              toast(on ? '已停用' : '已启用', 'success');
+              load();
+            } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+          host.querySelectorAll('[data-gs-del]').forEach(b => b.addEventListener('click', async () => {
+            if (!(await confirmDialog({ title: '删除分享链接？', message: '删除后客户端立即无法拉取，且不可恢复。', danger: true, confirmText: '删除' }))) return;
+            try {
+              await sjApiFetch('/api/user/conv-shares/' + encodeURIComponent(b.dataset.gsDel), { method: 'DELETE', timeout: 15000 });
+              toast('已删除', 'success');
+              load();
+            } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+        } catch (e) {
+          host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+        }
+      };
+      load();
+    }
+  };
+}
 registerPage('shares', (query) => {
+  if (SJ_HOSTED) return hostedGroupSharesPage();
   tableQuery('shares', query.q);
   const autoNew = consumeNewQuery(query);
   return {
