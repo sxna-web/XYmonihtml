@@ -23,8 +23,18 @@
 - 线上页面包含分组选择与批次字段。
 - 未验证：真实生成带分组卡密（需登录）、APP 端按分组显示。
 
-## 未完成（第二批）
+## 第二批（APP 下发，已上线）
 
-- **APP 下发**：`appCatalogV2Response` 目前仍按 `app_group_sources`（订阅源级）取节点，新 `app_group_node_items` 尚未并入；需要在目录构建里 UNION 这部分 URI 并解析为节点。
-- 卡密详情「按卡密查分组」仍走旧 app_groups 结构，需展示星跃分组。
-- 同一卡密绑定多分组时 APP 端命名（星跃1..n）规则待联调。
+- `groupNodeList()` 在原有 `app_group_sources` 节点之外，合并 `app_group_node_items` 的 URI：
+  - 用 `parseNodeFull` 解析出协议/服务器/端口；
+  - 节点 id 用 `gi-<sha256(uri) 前16位>`，`source_name` 标为「星跃分组」；
+  - 按 URI 去重，上限 2000。
+- 因此卡密 → `app_card_group_mappings` → `app_groups` → 分组的节点会随目录下发，APP 显示该卡密关联的分组。
+- 「按卡密查分组」结果新增批次号与星跃分组名称。
+
+## 未验证 / 注意
+
+- 需要真机验证：生成一张绑定分组的卡密 → APP 激活 → 分组与节点是否出现。
+- 旧卡密（6 张）没有 `app_card_group_mappings`，不会显示新分组；需要重新生成或补绑。
+- APP 端分组命名（星跃1..n）沿用原有逻辑，待真机确认顺序。
+- `app_groups` 以分组名去重（同名星跃分组会复用），改名不会自动同步。

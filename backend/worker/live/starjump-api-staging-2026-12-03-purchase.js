@@ -9607,7 +9607,34 @@ async function groupNodeList(db, groupId) {
       ORDER BY n.name ASC, n.id ASC LIMIT 2001`
   ).bind(groupId).all();
   const results = rows3.results || [];
-  return { nodes: results.slice(0, 2e3), complete: results.length <= 2e3 };
+  // Owner rule (2026-12-06): node-level groups created from the admin's Star groups also feed
+  // the APP catalog. They live as raw URIs, so parse them here and keep the same node shape.
+  const extra = await db.prepare(
+    "SELECT uri, name FROM app_group_node_items WHERE group_id = ? LIMIT 1000"
+  ).bind(groupId).all().catch(() => ({ results: [] }));
+  const seen = new Set(results.map((n) => n.uri));
+  const merged = results.slice();
+  for (const item of extra.results || []) {
+    if (!item.uri || seen.has(item.uri)) continue;
+    let parsed = null;
+    try {
+      parsed = parseNodeFull(item.uri);
+    } catch {
+      continue;
+    }
+    merged.push({
+      id: "gi-" + (await sha256Hex3(item.uri)).slice(0, 16),
+      name: s(item.name, 120) || parsed.name || "",
+      protocol: parsed.protocol || "",
+      server: parsed.server || "",
+      port: Number(parsed.port) || 0,
+      uri: item.uri,
+      tier: "free",
+      source_name: "\u661F\u8DC3\u5206\u7EC4"
+    });
+    seen.add(item.uri);
+  }
+  return { nodes: merged.slice(0, 2e3), complete: merged.length <= 2e3 };
 }
 __name(groupNodeList, "groupNodeList");
 async function superAppGroupsRoute(req, env, url, ctx) {
