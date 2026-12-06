@@ -1,0 +1,23 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 02:18:39.346997256 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 03:44:54.794995282 +0800
+@@ -500,10 +500,16 @@
+         runCatching {
+             val prefs = getSharedPreferences("starjump", MODE_PRIVATE)
+             val now = System.currentTimeMillis()
+-            if (now - prefs.getLong("last_resume_catalog_sync", 0L) > 120_000L) {
++            if (now - prefs.getLong("last_resume_catalog_sync", 0L) > 180_000L) {
+                 prefs.edit().putLong("last_resume_catalog_sync", now).apply()
+-                io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.ensurePeriodic(this)
+-                io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.requestImmediate(this)
++                // Delay so this cannot race the startup fetch/test/connect chain: replacing the
++                // node list mid-test made every node look like a timeout (6.01.02 report).
++                android.os.Handler(mainLooper).postDelayed({
++                    if (!io.nekohasekai.sagernet.database.DataStore.isRunningTest()) {
++                        io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.ensurePeriodic(this)
++                        io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.requestImmediate(this)
++                    }
++                }, 10_000L)
+             }
+         }
+         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
