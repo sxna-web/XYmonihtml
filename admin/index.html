@@ -1368,7 +1368,11 @@ html,body{max-width:100%;overflow-x:hidden}
 .table-lg tbody td:first-child { box-shadow: inset 3px 0 0 #2563eb33; }
 .table-lg tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .marquee-bar{overflow:hidden;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12px;color:#1d4ed8;cursor:pointer;margin-bottom:8px}
+.marquee-bar{display:flex;align-items:center}
 .marquee-bar .track{display:inline-block;padding-left:100%;animation:marquee 22s linear infinite}
+.fold-arrow{margin-left:auto;font-size:16px;line-height:1;color:var(--muted)}
+summary{position:relative}
+summary .fold-arrow{font-size:16px;font-weight:700}
 .marquee-bar:hover .track{animation-play-state:paused}
 @keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 .marquee-detail{display:none;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:12px;line-height:1.7}
@@ -8133,14 +8137,26 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('星跃 APP 卡密', '卡密按管理员隔离，激活后才计时；VIP 到期满 7 天未激活自动失活，续费立即恢复，删除的卡密进回收站保留 15 天。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('星跃 APP 卡密', '', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
-      `<div class="marquee-bar" data-card-marquee><span class="track">卡密按管理员隔离，激活后才计时 · 停更＝停止下发更新，已下载节点仍可用 · 删除＝进回收站保留 15 天，期间可恢复 · VIP 到期满 7 天未激活会失活，续费立即恢复 · 点击展开详情</span></div>
+      `<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+        <div class="marquee-bar" data-card-marquee style="flex:1;margin-bottom:0"><span class="track">卡密按管理员隔离，激活后才计时 · 停更＝停止下发更新，已下载节点仍可用 · 删除＝进回收站保留 15 天，期间可恢复 · VIP 到期满 7 天未激活会失活，续费立即恢复 · 点击展开详情</span></div>
+        <button class="btn sm" data-card-marquee-toggle style="flex:none" aria-label="展开说明">▾</button>
+      </div>
       <div class="marquee-detail" data-card-marquee-detail><b>停更</b>：服务端不再向该卡密下发更新；已经下载到本地的节点仍可继续使用，直到客户端重新拉取；可随时恢复更新。<br><b>删除</b>：卡密移到回收站保留 15 天，期间可恢复；恢复后 APP 下次拉取会重新加载节点。删除无法远程清除已经下载到本地的节点配置。<br><b>失活</b>：VIP 到期满 7 天且卡密未激活时自动失活，续费后立即恢复；已激活用户不受影响。</div>` +
             `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
+      const toggleMarquee = () => {
+        const d = root.querySelector('[data-card-marquee-detail]');
+        const b = root.querySelector('[data-card-marquee-toggle]');
+        if (!d) return;
+        d.classList.toggle('show');
+        if (b) b.textContent = d.classList.contains('show') ? '▴' : '▾';
+      };
       const mq = root.querySelector('[data-card-marquee]');
-      if (mq) mq.addEventListener('click', () => { const d = root.querySelector('[data-card-marquee-detail]'); if (d) d.classList.toggle('show'); });
+      if (mq) mq.addEventListener('click', toggleMarquee);
+      const mqb = root.querySelector('[data-card-marquee-toggle]');
+      if (mqb) mqb.addEventListener('click', toggleMarquee);
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
         if (e.target.closest('[data-cards-trash]')) { SJ_CARDS.trash = !SJ_CARDS.trash; sjApiLoadCards(root); return; }
@@ -13134,12 +13150,12 @@ registerPage('v1-converter', () => {
       <div class="card"><div class="card-head"><h3>${ico('shuffle')} 转换设置</h3><span class="sub">Clash / V2Ray / 小火箭 / 更多</span></div><div class="card-body">
         <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f, i) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${i === 0 ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
         <div class="card" style="margin:8px 0;background:var(--surface);box-shadow:none"><div class="card-body" style="padding:10px 12px"><div class="field" style="margin:0"><label style="font-size:14px;color:var(--accent);font-weight:700">输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="3" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div></div></div>
-        <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span style="margin-left:auto;color:#94a3b8">▾</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
+        <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span class="fold-arrow">▾</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
         <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
         </div></div></details>
         <div class="row" style="gap:12px;margin:4px 0 9px"><label class="checkline"><input type="checkbox" data-c1-dns ${vip ? '' : 'disabled'}> DNS 防泄漏 <span class="badge ${vip ? 'accent' : 'warn'}">${vip ? 'VIP' : 'VIP'}</span></label><label class="checkline"><input type="checkbox" data-c1-udp ${vip ? '' : 'disabled'}> 屏蔽 UDP</label><label class="checkline"><input type="checkbox" data-c1-chain ${vip ? '' : 'disabled'}> 启用链式代理</label><label class="checkline"><input type="checkbox" data-c1-onlynodes> 仅解析节点信息（QX）</label></div>
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
-        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span><span style="margin-left:auto;color:#94a3b8">▾</span></summary><div class="v1-advanced-body">
+        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span><span class="fold-arrow">▾</span></summary><div class="v1-advanced-body">
           <div class="field" style="margin-bottom:8px">
             <label style="font-size:14px;color:#6d28d9;font-weight:700">全局去掉匹配节点（正则） <span class="badge accent">VIP</span></label>
             <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="min-height:58px;border-color:#c4b5fd" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
