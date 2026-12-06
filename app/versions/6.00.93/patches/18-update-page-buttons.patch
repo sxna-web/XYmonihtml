@@ -1,0 +1,68 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	2026-12-07 00:16:47.446222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	2026-12-07 00:59:19.230999072 +0800
+@@ -29,8 +29,10 @@
+     private lateinit var status: TextView
+     private lateinit var notes: TextView
+     private lateinit var download: Button
++    private lateinit var updateNewest: Button
+ 
+     private var downloadUrl = ""
++    private var pendingOpen = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+@@ -79,12 +81,32 @@
+             setOnClickListener { checkLatest() }
+         })
+ 
++        // Owner request (2026-12-07): a dedicated update button under "重新检查".
++        updateNewest = Button(this).apply {
++            text = "更新到最新版本"
++            setOnClickListener {
++                if (downloadUrl.isNotBlank()) {
++                    openDownload()
++                } else {
++                    pendingOpen = true
++                    checkLatest()
++                }
++            }
++        }
++        root.addView(updateNewest)
++
+         root.addView(TextView(this).apply {
+             text = "下载后需要在浏览器中打开安装；系统可能要求允许安装未知来源应用。"
+             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+             setPadding(0, dp(16), 0, 0)
+         })
+ 
++        root.addView(Button(this).apply {
++            text = "返回"
++            setPadding(0, dp(16), 0, 0)
++            setOnClickListener { finish() }
++        })
++
+         setContentView(ScrollView(this).apply { addView(root) })
+         checkLatest()
+     }
+@@ -110,7 +132,8 @@
+         }
+         val latest = info.optString("version_name").ifBlank { info.optString("version") }
+         if (!info.optBoolean("update")) {
+-            status.text = if (latest.isBlank()) "已是最新版本" else "已是最新版本（$latest）"
++            status.text = if (latest.isBlank()) "已有最新版本" else "已有最新版本（$latest）"
++            pendingOpen = false
+             return
+         }
+         val force = info.optBoolean("force")
+@@ -126,6 +149,10 @@
+         }
+         downloadUrl = info.optString("url")
+         download.visibility = if (downloadUrl.isNotBlank()) View.VISIBLE else View.GONE
++        if (pendingOpen && downloadUrl.isNotBlank()) {
++            pendingOpen = false
++            openDownload()
++        }
+     }
+ 
+     private fun openDownload() {
