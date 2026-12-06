@@ -10131,7 +10131,43 @@ function openLogDetail(l) {
     onMount: (el, close) => el.querySelector('[data-copy-log]')?.addEventListener('click', () => copyText(`${fmtDT(l.time)} ${l.actor} ${l.type} ${l.target || ''} ${l.result}`, '日志摘要已复制'))
   });
 }
+function hostedLogsPage() {
+  return {
+    html: pageHead('操作日志', '只显示当前管理员产生的审计记录；超管可查看全部。', '<button class="btn" data-log-refresh>刷新</button>') +
+      '<div data-log-table><div class="card card-pad"><div class="empty">正在读取日志…</div></div></div>',
+    mount: root => {
+      let rows = [];
+      const render = () => {
+        const host = root.querySelector('[data-log-table]');
+        host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('scroll')} 审计记录</h3><span class="sub">${rows.length} 条</span></div>
+          <div class="card-body" style="padding-bottom:8px"><input class="input" data-log-search placeholder="搜索动作或详情" style="margin-bottom:4px"></div>
+          <div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>动作</th><th>详情</th></tr></thead><tbody>
+          ${rows.map(r => `<tr data-log-row><td class="tiny">${esc((r.created_at || '').slice(0, 16))}</td><td class="mono tiny">${esc(r.action || '')}</td><td class="tiny">${esc(String(r.detail || '').slice(0, 180))}</td></tr>`).join('') || '<tr><td colspan="3"><div class="empty">还没有日志</div></td></tr>'}
+          </tbody></table></div></div>`;
+      };
+      const load = async () => {
+        try {
+          const out = await sjApiFetch('/api/user/audit-logs?limit=200', { timeout: 20000 });
+          rows = Array.isArray(out && out.data) ? out.data : [];
+          render();
+        } catch (e) {
+          root.querySelector('[data-log-table]').innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+        }
+      };
+      root.addEventListener('click', e => { if (e.target.closest('[data-log-refresh]')) load(); });
+      root.addEventListener('input', e => {
+        if (!e.target.matches('[data-log-search]')) return;
+        const q = String(e.target.value || '').toLowerCase();
+        root.querySelectorAll('[data-log-row]').forEach(tr => {
+          tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+      });
+      load();
+    }
+  };
+}
 registerPage('logs', () => {
+  if (SJ_HOSTED) return hostedLogsPage();
   const logs = visibleLogs();
   const modules = uniq(logs.map(l => l.module));
   const actors = uniq(logs.map(l => l.actor));

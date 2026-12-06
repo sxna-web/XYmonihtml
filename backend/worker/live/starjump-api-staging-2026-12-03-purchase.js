@@ -12686,7 +12686,14 @@ var Worker_default = {
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
         }
-        if (url.pathname === "/api/user/free-group") {
+        if (url.pathname === "/api/user/audit-logs" && req.method === "GET") {
+    const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit")) || 100));
+    const rows = ctx.isSuper && ctx.actorId === ctx.effectiveId
+      ? await db.prepare("SELECT id, action, detail, created_at FROM admin_audit_events ORDER BY id DESC LIMIT ?").bind(limit).all()
+      : await db.prepare("SELECT id, action, detail, created_at FROM admin_audit_events WHERE actor_user_id = ? ORDER BY id DESC LIMIT ?").bind(ctx.effectiveId, limit).all();
+    return json({ ok: true, data: rows.results || [] });
+  }
+  if (url.pathname === "/api/user/free-group") {
           return withCors(await freeGroupRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname.startsWith("/api/user/conv-shares")) {
