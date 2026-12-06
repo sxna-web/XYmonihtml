@@ -13542,6 +13542,7 @@ registerPage('v1-converter', () => {
           <div class="field"><label>批次备注</label><input class="input" data-c1-note placeholder="可选"></div>
           <div class="field"><label>标签</label><input class="input" data-c1-tags placeholder="可选，逗号分隔"></div>
         </div></div></details>
+        <label class="checkline" style="margin:2px 0 4px"><input type="checkbox" data-c1-force-refresh> 强制刷新订阅源<span class="tiny faint">（忽略 5 分钟缓存；节点全超时时勾选重试）</span></label>
         <div class="row v1-generate-row" style="margin-top:8px;gap:8px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn sm" data-c1-library>${ico('server')}载入节点库</button><button class="btn sm" data-c1-sources>${ico('rss')}载入订阅源</button></div>
       </div></div>
       <div data-c1-result></div>`,
@@ -13802,7 +13803,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), rename_nodes: !!get('[data-c1-rename]')?.checked, rename_template: (get('[data-c1-rename-template]')?.value || '').trim(), group_ids: [...state.selectedGroups], note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), force_refresh: !!get('[data-c1-force-refresh]')?.checked, rename_nodes: !!get('[data-c1-rename]')?.checked, rename_template: (get('[data-c1-rename-template]')?.value || '').trim(), group_ids: [...state.selectedGroups], note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;

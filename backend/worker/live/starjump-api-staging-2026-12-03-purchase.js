@@ -2962,10 +2962,16 @@ async function resolveOwnConvertLink(db, env, rawUrl) {
     return null;
   }
 }
-async function fetchSubscriptionCached(url) {
+async function fetchSubscriptionCached(url, forceRefresh) {
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const key = (() => { try { return new Request(url); } catch { return null; } })();
-  if (cache && key) {
+  if (forceRefresh && cache && key) {
+    try {
+      await cache.delete(key);
+    } catch {
+    }
+  }
+  if (cache && key && !forceRefresh) {
     try {
       const hit = await cache.match(key);
       if (hit) return { text: await hit.text(), quota: null };
@@ -7094,7 +7100,7 @@ async function convertRoute(req, env, url, ctx) {
         // Owner fix (2026-12-07): upstream subscriptions often rotate nodes per request, which made
         // two links converted minutes apart behave differently. Cache the fetch for 5 minutes so a
         // repeated conversion sees the same node set.
-        const fetched = ownText ? { text: ownText, quota: null } : await fetchSubscriptionCached(rawUrl);
+        const fetched = ownText ? { text: ownText, quota: null } : await fetchSubscriptionCached(rawUrl, body.force_refresh === true);
         const parsed = await parseSubscription(fetched.text, { id: "convert", name: "convert", tier: "free" });
         uris.push(...parsed.nodes.map((n) => n.uri));
         sourceInfo.push({ url: rawUrl, nodes: parsed.nodes.length });
