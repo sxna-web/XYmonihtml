@@ -6148,7 +6148,7 @@ function hostedSubsPage(query) {
   return {
     html: pageHead('订阅源管理', '真实 Worker 订阅源：手动同步会由服务端抓取并解析节点。普通管理员新增/改地址后需超管审核才能启用。', `<button class="btn" data-subs-live-new>${ico('plus')}添加订阅源</button>`) +
       `<div data-hosted-source-kpis><div class="kpis"><div class="kpi"><span>订阅源</span><b>…</b><small>正在读取</small></div></div></div>` +
-      noteBox('地址由服务端保存并在列表中打码；编辑时不改打码地址就保留原地址。同步走 <span class="mono">POST /api/user/sources/:id/sync</span>。', 'info') +
+      noteBox('地址由服务端保存、列表打码；停更同步后再手动恢复即可。系统每天 09:00 自动同步一次（每个源最多 24 小时一次），也可点「同步」立即拉取。', 'info') +
       `<div data-sources-table><div class="card card-pad"><div class="empty">正在读取 Worker 订阅源…</div></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {

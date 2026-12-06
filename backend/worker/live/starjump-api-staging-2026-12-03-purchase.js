@@ -12761,11 +12761,21 @@ var Worker_default = {
       });
       await Promise.resolve().then(() => runEntitlementMaintenance(db)).catch(() => {
       });
-      // 1.4.72：Cron 默认只跑会员/卡密维护与提醒，不自动批量同步订阅源；需要时把 CRON_SYNC 设为 1。
-      if (String(env.CRON_SYNC || "") === "1" && sources.length) {
-        const run = await runSync(db, sources, { actorUserId: null, triggerKind: "scheduled", ctx: cronCtx, env });
-        await db.prepare("INSERT INTO admin_audit(action, detail) VALUES('nodes.sync.scheduled', ?)").bind(JSON.stringify({ total: run.total, success: run.success, failed: run.failed, busy: run.busy })).run().catch(() => {
+      // Owner rule (2026-12-06): automatic sync is on by default and runs at most once per
+      // 24 hours per source (the query above already carries last_attempt_at). Set CRON_SYNC=0
+      // to switch the automatic run off; manual sync in the console is unaffected.
+      if (String(env.CRON_SYNC || "1") !== "0" && sources.length) {
+        const cutoff = Date.now() - 24 * 3600 * 1000;
+        const due = sources.filter((row) => {
+          if (!row.last_attempt_at) return true;
+          const t = Date.parse(String(row.last_attempt_at).replace(" ", "T") + "Z");
+          return !Number.isFinite(t) || t <= cutoff;
         });
+        if (due.length) {
+          const run = await runSync(db, due, { actorUserId: null, triggerKind: "scheduled", ctx: cronCtx, env });
+          await db.prepare("INSERT INTO admin_audit(action, detail) VALUES('nodes.sync.scheduled', ?)").bind(JSON.stringify({ due: due.length, total: run.total, success: run.success, failed: run.failed, busy: run.busy })).run().catch(() => {
+          });
+        }
       }
     } catch {
     }
