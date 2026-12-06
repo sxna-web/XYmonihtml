@@ -11369,8 +11369,8 @@ function v1DeleteGroup(group) {
 /* ===== 真实节点分组（owner rule 2026-12-05） ===== */
 function hostedConvGroupsPage() {
   return {
-    html: pageHead('节点分组管理', '默认分组保存全部节点、不可分享；其它分组放挑选出来的节点，可在转换时作为目标分组，也可用于分享。', '<button class="btn primary" data-cg-new>新建分组</button>') +
-      `<div class="notice info" style="margin-bottom:12px">${ico('layers')}<div><b>怎么用：</b>在默认分组里挑选节点 → 复制到自建分组 → 转换时选择该分组；分组设为「允许分享」后可生成动态订阅链接，增删节点自动更新。</div></div>` +
+    html: pageHead('节点分组管理', '节点仓库（原默认分组）自动收纳每次转换的节点、不可分享；其它分组从仓库里挑节点，可在转换时作为目标分组或分享。', '<button class="btn primary" data-cg-new>新建分组</button>') +
+      `<div class="notice info" style="margin-bottom:12px">${ico('layers')}<div><b>怎么用：</b>节点仓库里挑选节点 → 复制到自建分组 → 转换时选择该分组；分组设为「允许分享」后可生成动态订阅链接，增删节点自动更新。</div></div>` +
       '<div data-cg-kpis class="kpis"></div><div data-cg-list><div class="card card-pad"><div class="empty">正在读取分组…</div></div></div>',
     mount: root => {
       const state = { groups: [] };
@@ -11380,14 +11380,14 @@ function hostedConvGroupsPage() {
         const totalNodes = groups.filter(g => fmt(g.is_default) === 1).reduce((a, g) => a + fmt(g.node_count), 0);
         const custom = groups.filter(g => fmt(g.is_default) !== 1);
         root.querySelector('[data-cg-kpis]').innerHTML =
-          `<div class="kpi"><span>分组总数</span><b>${groups.length}</b><small>含默认分组</small></div>` +
-          `<div class="kpi"><span>全部节点</span><b>${totalNodes}</b><small>默认分组视图</small></div>` +
+          `<div class="kpi"><span>分组总数</span><b>${groups.length}</b><small>含节点仓库</small></div>` +
+          `<div class="kpi"><span>全部节点</span><b>${totalNodes}</b><small>节点仓库视图</small></div>` +
           `<div class="kpi"><span>自建分组</span><b>${custom.length}</b><small>可分享</small></div>` +
           `<div class="kpi"><span>空分组</span><b>${custom.filter(g => fmt(g.node_count) === 0).length}</b><small>可删除</small></div>`;
         const rows = groups.map(g => {
           const isDefault = fmt(g.is_default) === 1;
           return `<tr>
-            <td><b>${esc(g.name)}</b>${isDefault ? ' <span class="badge">默认</span>' : ''}<div class="tiny faint">${esc(g.note || '')}${g.tags ? ' · ' + esc(g.tags) : ''}</div></td>
+            <td><b>${esc(g.name)}</b>${isDefault ? ' <span class="badge">节点仓库</span>' : ''}<div class="tiny faint">${esc(g.note || '')}${g.tags ? ' · ' + esc(g.tags) : ''}</div></td>
             <td>${fmt(g.node_count)}</td>
             <td>${isDefault ? '<span class="tiny faint">全量视图</span>' : (fmt(g.shareable) === 1 ? '<span class="badge good">可分享</span>' : '<span class="badge">不可分享</span>')}</td>
             <td>${isDefault ? '<span class="tiny faint">—</span>' : esc((g.created_at || '').slice(0, 10))}</td>
@@ -11409,9 +11409,9 @@ function hostedConvGroupsPage() {
         if (!group) return;
         const isDefault = fmt(group.is_default) === 1;
         const modal = openModal({
-          title: group.name, subtitle: isDefault ? '默认分组包含全部节点；选择后可复制到自建分组' : '分组内节点', size: 'lg',
+          title: group.name, subtitle: isDefault ? '节点仓库包含全部节点（每次转换自动存入）；可勾选后复制到自建分组' : '分组内节点', size: 'lg',
           body: '<div data-cg-nodebox><div class="empty">正在读取节点…</div></div>',
-          footer: isDefault ? `<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-cg-copy>复制选中节点</button>` : '<button class="btn" data-modal-close>关闭</button>'
+          footer: isDefault ? `<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-cg-copy>复制选中节点</button>` : `<button class="btn" data-modal-close>关闭</button><button class="btn" data-cg-batchadd>按批次添加</button>`
         });
         const box = modal.el.querySelector('[data-cg-nodebox]');
         const loadNodes = async (q) => {
@@ -11424,6 +11424,8 @@ function hostedConvGroupsPage() {
               <div style="max-height:420px;overflow:auto">${nodes.map(n => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-node="${attr(n.id)}" data-cg-uri="${attr(n.uri || '')}" data-cg-name="${attr(n.name || '')}"><span style="flex:1;min-width:0"><b>${esc(n.name || '(未命名)')}</b><div class="tiny faint mono" style="word-break:break-all">${esc((n.uri || '').slice(0, 60))}</div></span>${isDefault ? '' : `<button class="btn sm ghost" data-cg-rm="${attr(n.id)}">移除</button>`}</label>`).join('') || '<div class="empty">没有节点</div>'}</div>`;
             const search = box.querySelector('[data-cg-search]');
             if (search) search.addEventListener('keydown', e => { if (e.key === 'Enter') loadNodes(search.value.trim()); });
+            const batchBtn = modal.el.querySelector('[data-cg-batchadd]');
+            if (batchBtn) batchBtn.addEventListener('click', () => openBatchAdd(id));
             box.querySelectorAll('[data-cg-rm]').forEach(b => b.addEventListener('click', async () => {
               try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/nodes/${encodeURIComponent(b.dataset.cgRm)}`, { method: 'DELETE', timeout: 15000 }); toast('已移除', 'success'); loadNodes(search ? search.value.trim() : ''); }
               catch (e) { toast(sjApiErrorText(e), 'error'); }
@@ -11480,6 +11482,39 @@ function hostedConvGroupsPage() {
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });
         load();
+      };
+      const openBatchAdd = async (id) => {
+        let batches = [];
+        try {
+          const out = await sjApiFetch('/api/user/conv-batches', { timeout: 15000 });
+          batches = Array.isArray(out && out.data) ? out.data : [];
+        } catch (e) { toast('批次读取失败：' + sjApiErrorText(e), 'error', 5000); return; }
+        batches = batches.filter(b => Number(b.node_count || 0) > 0).slice(0, 60);
+        const modal = openModal({
+          title: '按批次添加节点', subtitle: '勾选一个或多个转换批次，把该批节点加入当前分组', size: 'md', icon: 'history',
+          body: `<div style="max-height:340px;overflow:auto">${batches.map(b => `<label class="checkline" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-ba-id="${attr(b.id)}"><span style="flex:1"><b>${esc(b.note || '未命名批次')}</b><span class="tiny faint"> · ${Number(b.node_count || 0)} 个节点 · ${esc((b.created_at || '').slice(0, 10))}</span>${b.tags ? `<span class="tiny faint"> · ${esc(b.tags)}</span>` : ''}</span></label>`).join('') || '<div class="empty">还没有带节点的转换批次</div>'}</div>`,
+          footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-ba-save>加入分组</button>'
+        });
+        modal.el.querySelector('[data-ba-save]').addEventListener('click', async () => {
+          const picked = [...modal.el.querySelectorAll('[data-ba-id]:checked')].map(x => x.dataset.baId);
+          if (!picked.length) return toast('请先勾选批次', 'warn');
+          let added = 0;
+          for (const bid of picked) {
+            try {
+              const out = await sjApiFetch(`/api/user/conv-batches/${encodeURIComponent(bid)}/nodes`, { timeout: 20000 });
+              const nodes = Array.isArray(out && out.data) ? out.data : [];
+              if (!nodes.length) continue;
+              await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/nodes`, {
+                method: 'POST', timeout: 30000,
+                body: { nodes: nodes.map(n => ({ uri: n.uri, name: n.name })) }
+              });
+              added += nodes.length;
+            } catch (e) { /* 继续处理其它批次 */ }
+          }
+          toast(added ? `已加入 ${added} 个节点` : '没有可加入的节点', added ? 'success' : 'warn');
+          modal.close();
+          if (added) load();
+        });
       };
       const openEdit = (id) => {
         const g = groupOf(id); if (!g) return;
@@ -12735,7 +12770,7 @@ registerPage('v1-converter', () => {
   const defaultGroup = DB.v1.backupGroups.find(g => g.adminId === currentAdmin().id && g.isDefault);
   return {
     html: pageHead(guest ? '免费基础转换' : '订阅转换服务', guest ? '访客仅可使用基础转换；生成结果自动保存到自己的默认分组和批次记录。' : '粘贴节点，选择格式，直接生成。模板、下载限制、DNS/UDP、链式和远程规则放在下方，默认折叠。', `<button class="btn" data-nav="v1-help">${ico('info')}怎么用</button>${guest ? `<button class="btn" data-nav="v1-groups">${ico('layers')}节点分组管理</button><button class="btn" data-nav="v1-batches">${ico('history')}我的批次</button><button class="btn primary" data-nav="v1-access">${ico('user-plus')}注册账号</button>` : `<button class="btn" data-nav="convert">${ico('layout')}高级工作区</button>`}`) +
-      (guest ? `<div class="notice info" style="margin-bottom:12px"><div><b>我的默认分组：</b>${esc(defaultGroup?.name || '我的默认分组')} · 转换成功后自动归档；你只能查看、复制自己生成的节点和批次。</div></div>` : '') +
+      (guest ? `<div class="notice info" style="margin-bottom:12px"><div><b>我的节点仓库：</b>${esc(defaultGroup?.name || '我的节点仓库')} · 转换成功后自动归档；你只能查看、复制自己生成的节点和批次。</div></div>` : '') +
       `${SJ_HOSTED
         ? `<div class="notice info" style="padding:6px 10px">${ico('shield-check')}<div class="tiny">服务端抓取并生成真实订阅链接；730 天不访问才失效，每次访问自动续期。</div></div>`
         : `<div class="notice warn">${ico('alert')}<div><b>前端效果：</b>不请求 momobaby、不抓取外部订阅、不运行 subconverter；真实配置需 Worker/转换内核。</div></div>`}
@@ -12757,7 +12792,7 @@ registerPage('v1-converter', () => {
         </div></details></div>
         <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
           <span class="tiny muted">转换到分组</span>
-          <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">默认分组（全部节点，不可分享）</option></select>
+          <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">节点仓库（全部节点，自动保存）</option></select>
           <button class="btn sm" data-nav="v1-groups">${ico('layers')}管理</button>
           <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
           <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
@@ -12865,7 +12900,7 @@ registerPage('v1-converter', () => {
         const row = (g) => `<label class="checkline" data-store-row="${attr(g.name)}" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-store-group="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`;
         const modal = openModal({
           title: '节点储存', subtitle: `已解析 ${nodes.length} 个节点；默认分组会自动保存全部节点`, size: 'md',
-          body: `<div class="notice info" style="margin-bottom:8px">${ico('layers')}<div><b>默认分组 ✅ </b>${esc(defaultGroup.name)} — 转换生成的节点都会自动进这里（不可分享）。勾选下面的分组可再复制一份。</div></div>
+          body: `<div class="notice info" style="margin-bottom:8px">${ico('layers')}<div><b>节点仓库 ✅ </b>${esc(defaultGroup.name)} — 每次转换的节点都会自动存入（不可分享）。勾选下面的分组可再复制一份。</div></div>
             <input class="input" data-store-search placeholder="搜索分组名称" style="margin-bottom:8px">
             <div style="max-height:320px;overflow:auto" data-store-list>${custom.map(row).join('') || '<div class="empty">还没有自建分组，可先去分组页新建</div>'}</div>`,
           footer: `<button class="btn" data-modal-close>取消</button><button class="btn primary" data-store-save>保存到所选分组</button>`

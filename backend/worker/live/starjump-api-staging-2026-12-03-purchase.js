@@ -6550,7 +6550,7 @@ async function saveConversionSources(db, adminId, urls) {
   }
   return saved;
 }
-async function archiveConvertedToDefault(db, adminId, nodes) {
+async function archiveConvertedToDefault(db, adminId, nodes, batchId) {
   if (!adminId || !nodes || !nodes.length) return 0;
   const sourceId = `conv-${String(adminId).slice(0, 20)}`;
   try {
@@ -6574,6 +6574,12 @@ async function archiveConvertedToDefault(db, adminId, nodes) {
         "ON CONFLICT(source_id, fingerprint) DO UPDATE SET name = excluded.name, uri = excluded.uri, enabled = 1, updated_at = CURRENT_TIMESTAMP"
       ).bind(id, sourceId, "转换导入", s(n.name, 120), s(n.protocol, 20), s(n.server, 200), Number(n.port) || 0, uri, fingerprint, "free").run().catch(() => {
       });
+      if (batchId) {
+        await db.prepare(
+          "INSERT OR IGNORE INTO conversion_batch_nodes(batch_id, node_id) VALUES(?,?)"
+        ).bind(batchId, id).run().catch(() => {
+        });
+      }
       written++;
     }
     return written;
@@ -7145,18 +7151,16 @@ async function convertRoute(req, env, url, ctx) {
       ipHash,
       `+${CONVERT_TTL_DAYS} days`
     ).run();
-    if (ownerId) {
-      await saveConversionSources(db, ownerId, sources).catch(() => 0);
-      await archiveConvertedToDefault(db, ownerId, finalNodes).catch(() => 0);
-    }
     let batchId = "";
     let targetGroupId = "";
     if (ownerId) {
+      await saveConversionSources(db, ownerId, sources).catch(() => 0);
+      batchId = newId2().slice(0, 12);
+      await archiveConvertedToDefault(db, ownerId, finalNodes, batchId).catch(() => 0);
       const requestedGroup = s(body.group_id, 40);
       let groupRow = null;
       if (requestedGroup) groupRow = await convGroupOwned(db, ownerId, requestedGroup);
       targetGroupId = groupRow ? groupRow.id : await ensureDefaultConvGroup(db, ownerId);
-      batchId = newId2().slice(0, 12);
       await db.prepare(
         "INSERT INTO conversion_batches(id, admin_user_id, group_id, note, tags, node_count, link_id) VALUES(?,?,?,?,?,?,?)"
       ).bind(batchId, ownerId, targetGroupId, s(body.note, 120), s(body.tags, 120), finalNodes.length, id).run().catch(() => {
@@ -11424,7 +11428,7 @@ async function ensureDefaultConvGroup(db, adminId) {
   const id = newId2().slice(0, 12);
   await db.prepare(
     "INSERT INTO admin_node_groups(id, admin_user_id, name, is_default, shareable) VALUES(?,?,?,1,0)"
-  ).bind(id, adminId, "\u6211\u7684\u9ED8\u8BA4\u5206\u7EC4").run();
+  ).bind(id, adminId, "\u6211\u7684\u8282\u70B9\u4ED3\u5E93").run();
   return id;
 }
 async function ownedNodeRows(db, adminId, q, limit) {
@@ -11649,6 +11653,18 @@ async function convBatchesRoute(req, env, url, ctx) {
   const db = env.DB;
   const adminId = ctx.effectiveId;
   const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[3] && parts[4] === "nodes" && req.method === "GET") {
+    const batchId = s(parts[3], 40);
+    const owner = await db.prepare(
+      "SELECT id FROM conversion_batches WHERE id = ? AND admin_user_id = ?"
+    ).bind(batchId, adminId).first();
+    if (!owner) return fail2("\u6279\u6B21\u4E0D\u5B58\u5728", 404);
+    const rows = await db.prepare(
+      "SELECT n.id, n.name, n.protocol, n.server, n.port, n.uri FROM conversion_batch_nodes b " +
+      "JOIN node_records n ON n.id = b.node_id WHERE b.batch_id = ? LIMIT 1000"
+    ).bind(batchId).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: rows.results || [] });
+  }
   if (url.pathname === "/api/user/conv-batches" && req.method === "GET") {
     const rows = await db.prepare(
       "SELECT b.*, l.targets, l.hits, l.expires_at, l.deleted_at FROM conversion_batches b " +
