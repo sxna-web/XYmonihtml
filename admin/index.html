@@ -6025,7 +6025,7 @@ function sjSourceDerive(s) {
 }
 function sjSourceStatusMeta(s) {
   if (s.approval !== 'approved') return ['待审核', 'warn'];
-  return s.enabled ? ['已启用', 'good'] : ['已停用', ''];
+  return s.enabled ? ['同步中', 'good'] : ['已停更', ''];
 }
 function sjSourcesKpisHtml() {
   const rows = SJ_SOURCES.rows;
@@ -6068,7 +6068,7 @@ function sjRenderSourcesTable(root) {
       { key: 'ops', label: '操作', cell: s => tableActions([
         { label: '同步', act: 'sync', id: s.id, icon: 'refresh' },
         { label: '编辑', act: 'edit', id: s.id, icon: 'edit' },
-        { label: s.enabled ? '停用' : '启用', act: 'toggle', id: s.id, icon: 'power' },
+        { label: s.enabled ? '停更同步' : '恢复同步', act: 'toggle', id: s.id, icon: 'power' },
         { label: '删除', act: 'delete', id: s.id, icon: 'trash', tone: 'danger' }
       ]) }
     ],
@@ -6107,10 +6107,11 @@ function sjSourceForm(s, root) {
   });
 }
 async function sjSourceToggle(s, root) {
-  if (!requireVip('启用 / 停用订阅源')) return;
+  if (!requireVip('停更 / 恢复订阅源同步')) return;
+  if (s.enabled && !(await confirmDialog({ title: '停更这个订阅源的同步？', message: '停更后不再从上游拉取更新；<b>已经转换或下载出去的节点不受影响</b>。可随时恢复同步。', danger: true, confirmText: '停更同步' }))) return;
   try {
     await sjApiFetch('/api/user/sources/' + encodeURIComponent(s.id) + '/enabled', { method: 'PATCH', body: { enabled: !s.enabled }, timeout: 15000 });
-    toast(s.enabled ? '订阅源已停用' : '订阅源已启用', 'success');
+    toast(s.enabled ? '已停更同步：不再拉取更新' : '已恢复同步', 'success');
     sjApiLoadSources(root);
   } catch (e) {
     const msg = (e && e.code === 'SOURCE_NOT_APPROVED') ? '该订阅源还没有通过超管审核，暂时不能启用' : sjApiErrorText(e);
@@ -6620,7 +6621,7 @@ function sjRenderNodesTable(root) {
       { key: 'ops', label: '操作', cell: n => tableActions([
         { label: '详情', act: 'detail', id: n.id, icon: 'eye' },
         { label: '改名', act: 'rename', id: n.id, icon: 'edit' },
-        { label: n.enabled ? '停用' : '启用', act: 'toggle', id: n.id, icon: 'power' },
+        { label: n.enabled ? '停更' : '恢复', act: 'toggle', id: n.id, icon: 'power' },
         ...(n.kind === 'subscription' ? [{ label: n.appVisible ? '不发布到 APP' : '发布到 APP', act: 'appToggle', id: n.id, icon: 'smartphone' }] : []),
         ...(n.kind === 'manual' ? [{ label: '删除', act: 'delete', id: n.id, icon: 'trash', tone: 'danger' }] : [])
       ]) }
@@ -7329,7 +7330,7 @@ function openShareStats(s) {
 function hostedGroupSharesPage() {
   return {
     html: pageHead('组分享管理', '从分组生成、发给第三方代理的订阅链接；与星跃 APP 无关。', '<button class="btn primary" data-nav="v1-groups">去分组页创建分享</button>') +
-      `<div class="notice info" style="padding:6px 10px;margin-bottom:8px">${ico('info')}<div class="tiny"><b>停用/删除只影响后续访问与更新</b>；已经下载到本地的节点仍会继续可用，无法远程收回。可设置每条链接的访问次数上限。</div></div>` +
+      `<div class="notice info" style="padding:6px 10px;margin-bottom:8px">${ico('info')}<div class="tiny"><b>停更/删除都收不回已下载的节点</b>：只对后续访问与更新生效；已下载的节点仍会继续可用。可设置每条链接的访问次数上限。</div></div>` +
       '<div data-gs-table><div class="card card-pad"><div class="empty">正在读取分享链接…</div></div></div>',
     mount: root => {
       const load = async () => {
@@ -7347,7 +7348,7 @@ function hostedGroupSharesPage() {
               <td class="tiny">${esc((r.created_at || '').slice(0, 16))}</td>
               <td><div class="row" style="gap:6px;flex-wrap:wrap">
                 <button class="btn sm" data-gs-copy="${attr(r.url)}">复制</button>
-                <button class="btn sm" data-gs-toggle="${attr(r.id)}" data-on="${Number(r.enabled) === 1 ? 1 : 0}">${Number(r.enabled) === 1 ? '停用' : '启用'}</button>
+                <button class="btn sm" data-gs-toggle="${attr(r.id)}" data-on="${Number(r.enabled) === 1 ? 1 : 0}">${Number(r.enabled) === 1 ? '停更' : '恢复更新'}</button>
                 <button class="btn sm ghost" data-gs-del="${attr(r.id)}">删除</button>
               </div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有分享链接；到「节点分组」里点某个分组的「分享」创建</div></td></tr>'}
             </tbody></table></div></div>`;
@@ -7356,7 +7357,7 @@ function hostedGroupSharesPage() {
             const on = b.dataset.on === '1';
             try {
               await sjApiFetch('/api/user/conv-shares/' + encodeURIComponent(b.dataset.gsToggle) + (on ? '/disable' : '/enable'), { method: 'POST', body: {}, timeout: 15000 });
-              toast(on ? '已停用' : '已启用', 'success');
+              toast(on ? '已停更：只影响后续访问与更新' : '已恢复更新', 'success');
               load();
             } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
           }));
@@ -11618,15 +11619,15 @@ function hostedConvGroupsPage() {
         if (!g) return;
         const modal = openModal({
           title: '分享分组', subtitle: `${g.name} · 订阅链接会随分组节点变化自动更新`, size: 'lg',
-          body: `<div class="notice info" style="margin-bottom:8px">${ico('info')}<div class="tiny">停用或删除只影响后续访问与更新；已经下载到本地的节点仍可继续使用。</div></div><div data-sharebox><div class="empty">正在读取分享链接…</div></div>`,
+          body: `<div class="notice info" style="margin-bottom:8px">${ico('info')}<div class="tiny">停更或删除都只影响后续访问与更新；已经下载到本地的节点仍可继续使用，无法远程收回。</div></div><div data-sharebox><div class="empty">正在读取分享链接…</div></div>`,
           footer: '<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-share-new>新建分享链接</button>'
         });
         const box = modal.el.querySelector('[data-sharebox]');
         const draw = (rows) => {
-          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">撤销</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
+          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">停更</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
           box.querySelectorAll('[data-share-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.shareCopy, '分享链接已复制')));
           box.querySelectorAll('[data-share-revoke]').forEach(b => b.addEventListener('click', async () => {
-            if (!(await confirmDialog({ title: '撤销这条分享链接？', message: '撤销后客户端立即拉取失败，且不能恢复。', danger: true, confirmText: '撤销' }))) return;
+            if (!(await confirmDialog({ title: '停更这条分享链接？', message: '停更后只阻止后续访问与更新；<b>已下载到本地的节点仍可继续使用</b>。可随时恢复更新。', danger: true, confirmText: '停更' }))) return;
             try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares/${encodeURIComponent(b.dataset.shareRevoke)}`, { method: 'DELETE', timeout: 15000 }); toast('已撤销', 'success'); load(); }
             catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
           }));
