@@ -7175,8 +7175,8 @@ async function convertRoute(req, env, url, ctx) {
       const defaultBatchName = s(body.batch_name, 60) ||
         `${s(filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
       await db.prepare(
-        "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id, sources) VALUES(?,?,?,?,?,?,?,?,?)"
-      ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id, JSON.stringify((sources || []).slice(0, 50))).run().catch(() => {
+        "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id, sources, source_ids) VALUES(?,?,?,?,?,?,?,?,?,?)"
+      ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id, JSON.stringify((sources || []).slice(0, 50)), JSON.stringify((body.source_ids || []).filter((x) => typeof x === "string").slice(0, 50))).run().catch(() => {
       });
       for (const cg of chosenGroups) {
         for (const n of finalNodes.slice(0, 500)) {
@@ -11992,6 +11992,24 @@ async function statsRoute(req, env, url, ctx) {
   }
   if (url.pathname === "/api/user/stats/series" && req.method === "GET") {
     return json({ ok: true, data: await userStatsSeries(db, ctx.effectiveId, url) });
+  }
+  if (url.pathname.startsWith("/api/convert/links/") && url.pathname.endsWith("/purge") && req.method === "DELETE") {
+    let ownerId = null;
+    try {
+      const m = await resolveSession(req, env);
+      if (m && !m.legacy) ownerId = m.effectiveId;
+    } catch {
+    }
+    if (!ownerId) return fail2("\u9700\u8981\u767B\u5F55", 401);
+    const id = s(url.pathname.split("/")[4], 40);
+    const row = await db.prepare("SELECT id, owner_key, deleted_at FROM convert_links WHERE id = ?").bind(id).first();
+    if (!row) return fail2("\u94FE\u63A5\u4E0D\u5B58\u5728", 404);
+    const ownerKey = await resolveOwnerKey(env, ownerId, "");
+    if (row.owner_key !== ownerKey) return fail2("\u94FE\u63A5\u4E0D\u5B58\u5728", 404);
+    if (!row.deleted_at) return fail2("\u8BF7\u5148\u5220\u9664\u5230\u56DE\u6536\u7AD9\u518D\u5F7B\u5E95\u5220\u9664", 409);
+    await db.prepare("DELETE FROM convert_links WHERE id = ?").bind(id).run();
+    await db.prepare("DELETE FROM convert_payloads WHERE hash NOT IN (SELECT payload_hash FROM convert_links WHERE payload_hash IS NOT NULL)").run().catch(() => {});
+    return json({ ok: true, data: { id, purged: true } });
   }
   if (url.pathname === "/api/user/storage" && req.method === "GET") {
     const used = await refreshAdminStorage(db, ctx.effectiveId);

@@ -6086,6 +6086,7 @@ function sjRenderSourcesTable(root) {
       { key: 'updatedAt', label: '更新时间', sort: s => new Date(s.updatedAt || 0), cell: s => `<span class="small">${s.updatedAt ? fmtDT(s.updatedAt) : '—'}</span>` },
       { key: 'ops', label: '操作', cell: s => tableActions([
         { label: '同步', act: 'sync', id: s.id, icon: 'refresh' },
+        { label: '批次', act: 'batches', id: s.id, icon: 'history' },
         { label: '编辑', act: 'edit', id: s.id, icon: 'edit' },
         { label: s.enabled ? '停更同步' : '恢复同步', act: 'toggle', id: s.id, icon: 'power' },
         { label: '删除', act: 'delete', id: s.id, icon: 'trash', tone: 'danger' }
@@ -6096,6 +6097,7 @@ function sjRenderSourcesTable(root) {
       if (act === 'sync') sjSourceSync(s, root);
       if (act === 'edit') sjSourceForm(s, root);
       if (act === 'toggle') sjSourceToggle(s, root);
+      if (act === 'batches') sjSourceBatches(s);
       if (act === 'delete') sjSourceDelete(s, root);
     }
   });
@@ -6136,6 +6138,20 @@ async function sjSourceToggle(s, root) {
     const msg = (e && e.code === 'SOURCE_NOT_APPROVED') ? '该订阅源还没有通过超管审核，暂时不能启用' : sjApiErrorText(e);
     toast(msg, 'warn', 6000);
   }
+}
+async function sjSourceBatches(s) {
+  let rows = [];
+  try {
+    const out = await sjApiFetch('/api/user/conv-batches', { timeout: 15000 });
+    rows = (Array.isArray(out && out.data) ? out.data : []).filter(b => {
+      try { return (JSON.parse(b.source_ids || '[]') || []).includes(s.id); } catch (e) { return false; }
+    });
+  } catch (e) { toast('批次读取失败：' + sjApiErrorText(e), 'error', 5000); return; }
+  openModal({
+    title: '该订阅源产生的批次', subtitle: s.name, size: 'md', icon: 'history',
+    body: rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>批次</th><th>节点</th><th>时间</th></tr></thead><tbody>${rows.map(b => `<tr><td><b>${esc(b.name || '未命名批次')}</b><div class="tiny faint mono">${esc(b.id)}</div></td><td>${Number(b.node_count || 0)}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">这个源还没有转换批次</div>',
+    footer: '<button class="btn" data-modal-close>关闭</button>'
+  });
 }
 async function sjSourceSync(s, root) {
   if (!requireVip('同步订阅源')) return;
@@ -7359,10 +7375,15 @@ function hostedTrashPage() {
           const rows = Array.isArray(out && out.data) ? out.data : [];
           host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('link')} 转换链接回收站</h3><span class="sub">${rows.length} 条 · 7 天</span></div>
             <div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>分组</th><th>删除时间</th><th>操作</th></tr></thead><tbody>
-            ${rows.map(r => `<tr><td class="mono tiny">${esc(r.id)}</td><td>${esc(r.group_name || '')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td class="row" style="gap:6px"><button class="btn sm" data-tl-restore="${attr(r.id)}">恢复</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">没有已删除的转换链接</div></td></tr>'}
+            ${rows.map(r => `<tr><td class="mono tiny">${esc(r.id)}</td><td>${esc(r.group_name || '')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td class="row" style="gap:6px"><button class="btn sm" data-tl-restore="${attr(r.id)}">恢复</button><button class="btn sm ghost" data-tl-purge="${attr(r.id)}">彻底删除</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">没有已删除的转换链接</div></td></tr>'}
             </tbody></table></div></div>`;
           host.querySelectorAll('[data-tl-restore]').forEach(b => b.addEventListener('click', async () => {
             try { await sjApiFetch('/api/convert/links/' + encodeURIComponent(b.dataset.tlRestore) + '/restore', { method: 'POST', body: {}, timeout: 15000 }); toast('已恢复', 'success'); loadLinks(); }
+            catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+          host.querySelectorAll('[data-tl-purge]').forEach(b => b.addEventListener('click', async () => {
+            if (!(await confirmDialog({ title: '彻底删除这条链接？', message: '永久删除，不可恢复。', danger: true, confirmText: '彻底删除' }))) return;
+            try { await sjApiFetch('/api/convert/links/' + encodeURIComponent(b.dataset.tlPurge) + '/purge', { method: 'DELETE', timeout: 15000 }); toast('已彻底删除', 'success'); loadLinks(); }
             catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
           }));
         } catch (e) { host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`; }
