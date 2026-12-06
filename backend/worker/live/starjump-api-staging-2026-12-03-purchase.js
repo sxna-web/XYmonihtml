@@ -11618,6 +11618,29 @@ async function convShareRoute(req, env, url) {
   const maxHits = Number(share.max_hits || 0);
   if (maxHits > 0 && Number(share.hits || 0) >= maxHits)
     return fail2("\u8BE5\u5206\u4EAB\u94FE\u63A5\u8BBF\u95EE\u6B21\u6570\u5DF2\u7528\u5B8C", 429, { code: "SHARE_HITS_EXCEEDED" });
+  const shareExpired = share.expires_at
+    ? await db.prepare("SELECT 1 AS ok FROM conv_group_shares WHERE id = ? AND datetime(expires_at) <= datetime('now')").bind(share.id).first().catch(() => null)
+    : null;
+  if (shareExpired)
+    return fail2("\u8BE5\u5206\u4EAB\u94FE\u63A5\u5DF2\u8FC7\u671F", 410, { code: "SHARE_EXPIRED" });
+  const maxIps = Number(share.max_ips || 0);
+  if (maxIps > 0) {
+    const ipHash = await sha256Hex3(`${clientIp(req)}|${env.SESSION_PEPPER || ""}`);
+    const known = await db.prepare(
+      "SELECT 1 AS ok FROM conv_group_share_ips WHERE share_id = ? AND ip_hash = ?"
+    ).bind(share.id, ipHash).first().catch(() => null);
+    if (!known) {
+      const count = await db.prepare(
+        "SELECT COUNT(*) AS n FROM conv_group_share_ips WHERE share_id = ?"
+      ).bind(share.id).first().catch(() => ({ n: 0 }));
+      if (Number(count?.n || 0) >= maxIps)
+        return fail2("\u8BE5\u5206\u4EAB\u94FE\u63A5\u53EF\u7528 IP \u5DF2\u8FBE\u4E0A\u9650", 429, { code: "SHARE_IP_LIMIT" });
+      await db.prepare(
+        "INSERT OR IGNORE INTO conv_group_share_ips(share_id, ip_hash) VALUES(?,?)"
+      ).bind(share.id, ipHash).run().catch(() => {
+      });
+    }
+  }
   const group = await db.prepare(
     "SELECT id, name, shareable FROM admin_node_groups WHERE id = ?"
   ).bind(share.group_id).first();
@@ -11714,7 +11737,9 @@ async function convGroupsRoute(req, env, url, ctx) {
     if (Number(group.is_default) === 1) return fail2("\u9ED8\u8BA4\u5206\u7EC4\u4E0D\u80FD\u5206\u4EAB", 400);
     if (req.method === "GET") {
       const rows = await db.prepare(
-        "SELECT id, token, note, enabled, hits, max_hits, created_at, last_used_at FROM conv_group_shares WHERE group_id = ? ORDER BY created_at DESC"
+        "SELECT id, token, note, enabled, hits, max_hits, max_ips, expires_at, created_at, last_used_at, " +
+        "(SELECT COUNT(*) FROM conv_group_share_ips i WHERE i.share_id = conv_group_shares.id) AS ip_count " +
+        "FROM conv_group_shares WHERE group_id = ? ORDER BY created_at DESC"
       ).bind(groupId).all().catch(() => ({ results: [] }));
       const origin = new URL(req.url).origin;
       return json({ ok: true, data: (rows.results || []).map((r) => ({ ...r, url: `${origin}/s/${r.token}` })) });
@@ -11724,9 +11749,12 @@ async function convGroupsRoute(req, env, url, ctx) {
       const body = await readJson(req, { allowEmpty: true }).catch(() => ({}));
       const id = newId2().slice(0, 12);
       const maxHits = Math.max(0, Math.min(1000000, Number(body && body.max_hits) || 0));
+      const maxIps = Math.max(0, Math.min(10000, Number(body && body.max_ips) || 0));
+      const days = Math.max(0, Math.min(3650, Number(body && body.days) || 0));
+      const expiresAt = days > 0 ? new Date(Date.now() + days * 864e5).toISOString() : null;
       await db.prepare(
-        "INSERT INTO conv_group_shares(id, group_id, admin_user_id, token, note, max_hits) VALUES(?,?,?,?,?,?)"
-      ).bind(id, groupId, adminId, id, s(body && body.note, 60), maxHits).run();
+        "INSERT INTO conv_group_shares(id, group_id, admin_user_id, token, note, max_hits, max_ips, expires_at) VALUES(?,?,?,?,?,?,?,?)"
+      ).bind(id, groupId, adminId, id, s(body && body.note, 60), maxHits, maxIps, expiresAt).run();
       const origin = new URL(req.url).origin;
       return json({ ok: true, data: { id, token: id, url: `${origin}/s/${id}` } }, 201);
     }
@@ -11813,7 +11841,8 @@ async function convSharesRoute(req, env, url, ctx) {
   const action = parts[4] ? s(parts[4], 20) : "";
   if (!id && req.method === "GET") {
     const rows = await db.prepare(
-      "SELECT s.id, s.token, s.group_id, g.name AS group_name, s.enabled, s.hits, s.created_at, s.last_used_at " +
+      "SELECT s.id, s.token, s.group_id, g.name AS group_name, s.enabled, s.hits, s.max_hits, s.max_ips, s.expires_at, s.created_at, s.last_used_at, " +
+      "(SELECT COUNT(*) FROM conv_group_share_ips i WHERE i.share_id = s.id) AS ip_count " +
       "FROM conv_group_shares s LEFT JOIN admin_node_groups g ON g.id = s.group_id " +
       "WHERE s.admin_user_id = ? ORDER BY s.created_at DESC LIMIT 300"
     ).bind(adminId).all().catch(() => ({ results: [] }));

@@ -1359,6 +1359,8 @@ html,body{max-width:100%;overflow-x:hidden}
 .table tbody tr:hover td { background:rgba(37,99,235,.04); }
 .table.table-lg td { padding:14px 12px; }
 .table.table-lg th { padding:12px; }
+.table-lg tbody td:first-child { box-shadow: inset 3px 0 0 #2563eb33; }
+.table-lg tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .marquee-bar{overflow:hidden;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12px;color:#1d4ed8;cursor:pointer;margin-bottom:8px}
 .marquee-bar .track{display:inline-block;padding-left:100%;animation:marquee 22s linear infinite}
 .marquee-bar:hover .track{animation-play-state:paused}
@@ -4032,6 +4034,7 @@ function renderTopbar() {
       <button class="icon-btn" data-act="workspace.panel" aria-label="打开快捷工具侧栏" title="快捷工具 / 最近访问">${ico('panel-right')}</button>
       <button class="icon-btn guide-btn" data-nav="v1-help" aria-label="使用说明" title="使用说明">${ico('info')}</button>
       <button class="icon-btn" data-act="page.refresh" aria-label="刷新当前页" title="刷新当前页">${ico('refresh')}</button>
+      ${SJ_HOSTED ? `<span class="vip-chip ${sjApiToken() ? '' : 'off'}" title="${sjApiToken() ? '已登录，会话会自动续期' : '未登录'}">${ico(sjApiToken() ? 'check-circle' : 'user')}${sjApiToken() ? '已登录' : '未登录'}</span>` : ''}
       <button class="icon-btn" data-act="notifications.open" aria-label="通知" title="通知">${ico('bell')}${notis.length ? `<span class="badge-dot">${notis.length > 9 ? '9+' : notis.length}</span>` : ''}</button>
       <button class="icon-btn" data-act="theme.open" aria-label="主题设置" title="主题设置">${ico('palette')}</button>
       <button class="vip-chip ${vipActive(admin) ? '' : 'off'}" ${admin?._guest ? 'data-nav="v1-access"' : 'data-act="nav:vip"'} title="${attr(admin?._guest ? '注册后解锁更多功能' : vipLabel(admin))}">${ico('crown')}${admin?._guest ? '注册 / VIP' : isMaster(admin) ? '超管理员' : vipActive(admin) ? 'VIP ' + vipDays(admin) + '天' : '注册用户'}</button>
@@ -7350,7 +7353,7 @@ function hostedGroupSharesPage() {
               <td><b>${esc(r.group_name || '分组已删除')}</b></td>
               <td class="mono tiny" style="word-break:break-all;max-width:280px">${esc(r.url)}</td>
               <td>${Number(r.enabled) === 1 ? '<span class="badge good">启用</span>' : '<span class="badge bad">已停用</span>'}</td>
-              <td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}<div class="tiny faint">${esc((r.last_used_at || '未使用').slice(0, 16))}</div></td>
+              <td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}<div class="tiny faint">${Number(r.max_ips || 0) > 0 ? 'IP ' + Number(r.ip_count || 0) + '/' + Number(r.max_ips) : ''} ${esc((r.last_used_at || '未使用').slice(0, 16))}</div></td>
               <td class="tiny">${esc((r.created_at || '').slice(0, 16))}</td>
               <td><div class="row" style="gap:6px;flex-wrap:wrap">
                 <button class="btn sm" data-gs-copy="${attr(r.url)}">复制</button>
@@ -11677,7 +11680,7 @@ function hostedConvGroupsPage() {
         });
         const box = modal.el.querySelector('[data-sharebox]');
         const draw = (rows) => {
-          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">停更</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
+          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}${Number(r.max_ips || 0) > 0 ? `<div class="tiny faint">IP ${Number(r.ip_count || 0)} / ${Number(r.max_ips)}</div>` : ''}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}${r.expires_at ? `<div class="tiny faint">到期 ${esc(r.expires_at.slice(0, 10))}</div>` : ''}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">停更</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
           box.querySelectorAll('[data-share-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.shareCopy, '分享链接已复制')));
           box.querySelectorAll('[data-share-revoke]').forEach(b => b.addEventListener('click', async () => {
             if (!(await confirmDialog({ title: '停更这条分享链接？', message: '停更后只阻止后续访问与更新；<b>已下载到本地的节点仍可继续使用</b>。可随时恢复更新。', danger: true, confirmText: '停更' }))) return;
@@ -11692,15 +11695,24 @@ function hostedConvGroupsPage() {
           } catch (e) { box.innerHTML = `<div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div>`; }
         };
         modal.el.querySelector('[data-share-new]').addEventListener('click', async () => {
-          try {
-            const limitInput = window.prompt('这条分享链接最多允许访问多少次？（留空或 0 = 不限）', '0');
-            if (limitInput === null) return;
-            const maxHits = Math.max(0, parseInt(limitInput, 10) || 0);
-            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { method: 'POST', body: { max_hits: maxHits }, timeout: 15000 });
-            const url = out && out.data && out.data.url;
-            if (url) copyText(url, maxHits > 0 ? `分享链接已创建并复制（限 ${maxHits} 次）` : '分享链接已创建并复制');
-            load();
-          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          const fm = openModal({
+            title: '新建分享链接', subtitle: '0 = 不限制；有效期从今天开始算', size: 'sm', icon: 'share',
+            body: `<div class="form-grid"><div class="field"><label>有效天数</label><input class="input" type="number" data-sh-days value="0" min="0" max="3650"></div><div class="field"><label>访问次数上限</label><input class="input" type="number" data-sh-hits value="0" min="0"></div></div><div class="field"><label>可用 IP 数上限</label><input class="input" type="number" data-sh-ips value="0" min="0" placeholder="0 = 不限"></div>`,
+            footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-sh-create>创建</button>'
+          });
+          fm.el.querySelector('[data-sh-create]').addEventListener('click', async () => {
+            const days = Math.max(0, Number(fm.el.querySelector('[data-sh-days]').value) || 0);
+            const maxHits = Math.max(0, Number(fm.el.querySelector('[data-sh-hits]').value) || 0);
+            const maxIps = Math.max(0, Number(fm.el.querySelector('[data-sh-ips]').value) || 0);
+            try {
+              const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { method: 'POST', body: { max_hits: maxHits, max_ips: maxIps, days }, timeout: 15000 });
+              const url = out && out.data && out.data.url;
+              const tips = [days > 0 ? `${days} 天有效` : '', maxHits > 0 ? `限 ${maxHits} 次` : '', maxIps > 0 ? `限 ${maxIps} 个 IP` : ''].filter(Boolean).join('、');
+              if (url) copyText(url, tips ? `分享链接已创建并复制（${tips}）` : '分享链接已创建并复制');
+              fm.close();
+              load();
+            } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          });
         });
         load();
       };
