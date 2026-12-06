@@ -9428,6 +9428,31 @@ async function sjApiLoadSourceApprovals(box) {
     box.innerHTML = `<div class="notice warn">${ico('alert')}<div>待审核订阅源读取失败：${esc(sjApiErrorText(e))}</div></div>`;
   }
 }
+async function sjApiLoadStorageCleanup(box) {
+  if (!box) return;
+  try {
+    const out = await sjApiFetch('/api/super/storage', { timeout: 20000 });
+    const rows = Array.isArray(out && out.data) ? out.data : [];
+    const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(0, Math.round((n || 0) / 1024)) + ' KB';
+    box.innerHTML = `<section class="card"><div class="card-head"><h3>${ico('database')} 存储与数据清理</h3><span class="sub">${rows.length} 个账号 · 清理不删账号</span></div><div class="card-body" style="padding:0">
+      <div class="table-wrap"><table class="table"><thead><tr><th>管理员</th><th>角色</th><th>节点</th><th>转换链接</th><th>占用</th><th>清理</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.username || r.id)}</b></td><td class="tiny">${esc(r.role || '')}</td><td>${Number(r.nodes || 0)}</td><td>${Number(r.links || 0)}</td><td>${size(Number(r.bytes || 0))}</td><td><div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" data-cl-nodes="${attr(r.id)}">清节点</button><button class="btn sm" data-cl-conv="${attr(r.id)}">清转换</button><button class="btn sm ghost" data-cl-all="${attr(r.id)}">全部</button></div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">没有账号</div></td></tr>'}
+      </tbody></table></div></div></section>`;
+    const run = async (adminId, scope, label) => {
+      if (!(await confirmDialog({ title: `确认清理${label}？`, message: '只删除该管理员的数据，账号仍保留；不可恢复。', danger: true, confirmText: '清理' }))) return;
+      try {
+        await sjApiFetch('/api/super/cleanup', { method: 'POST', body: { admin_id: adminId, scope }, timeout: 60000 });
+        toast('已清理', 'success');
+        sjApiLoadStorageCleanup(box);
+      } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+    };
+    box.querySelectorAll('[data-cl-nodes]').forEach(b => b.addEventListener('click', () => run(b.dataset.clNodes, 'nodes', '节点数据')));
+    box.querySelectorAll('[data-cl-conv]').forEach(b => b.addEventListener('click', () => run(b.dataset.clConv, 'converts', '转换数据')));
+    box.querySelectorAll('[data-cl-all]').forEach(b => b.addEventListener('click', () => run(b.dataset.clAll, 'all', '全部数据')));
+  } catch (e) {
+    box.innerHTML = `<div class="notice warn">${ico('alert')}<div>存储列表读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+  }
+}
 /* ===== 2026-12-06：超管购买链接（第三方发卡平台） ===== */
 async function sjApiLoadPurchaseLinks(box) {
   if (!box) return;
@@ -9623,6 +9648,7 @@ registerPage('master', () => {
       ${SJ_HOSTED ? '<div data-source-approvals style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-convert-domains style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-purchase-links style="margin-bottom:14px"></div>' : ''}
+      ${SJ_HOSTED ? '<div data-storage-cleanup style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-web-ads style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-app-ads style="margin-bottom:14px"></div>' : ''}
       <div class="grid grid-2">
@@ -9646,6 +9672,7 @@ registerPage('master', () => {
       if (SJ_HOSTED) sjApiLoadSourceApprovals(document.querySelector('[data-source-approvals]'));
       if (SJ_HOSTED) sjApiLoadConvertDomains(document.querySelector('[data-convert-domains]'));
       if (SJ_HOSTED) sjApiLoadPurchaseLinks(document.querySelector('[data-purchase-links]'));
+      if (SJ_HOSTED) sjApiLoadStorageCleanup(document.querySelector('[data-storage-cleanup]'));
       if (SJ_HOSTED) sjApiLoadWebAds(document.querySelector('[data-web-ads]'));
       if (SJ_HOSTED) sjApiLoadAppAds(document.querySelector('[data-app-ads]'));
       root.addEventListener('click', e => {
@@ -13479,7 +13506,7 @@ registerPage('v1-converter', () => {
         : `<div class="notice warn">${ico('alert')}<div><b>前端效果：</b>不请求 momobaby、不抓取外部订阅、不运行 subconverter；真实配置需 Worker/转换内核。</div></div>`}
       <div class="v1-quick-steps"><span><b>1</b> 粘贴节点</span><span><b>2</b> 选格式</span><span><b>3</b> 生成并复制</span><span class="tiny faint">高级项默认收起</span></div>
       <div class="card"><div class="card-head"><h3>${ico('shuffle')} 转换设置</h3><span class="sub">Clash / V2Ray / 小火箭 / 更多</span></div><div class="card-body">
-        <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f, i) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${i === 0 ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
+        <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="row" style="gap:6px;align-items:center;margin-bottom:4px">${vip ? '<button class="btn sm" data-c1-selectall>全选</button><button class="btn sm ghost" data-c1-selectnone>清空</button>' : ''}<span class="tiny faint">默认 V2Ray / Base64 更通用</span></div><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${f === 'v2ray' ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
         <div class="card" style="margin:8px 0;background:var(--surface);box-shadow:none"><div class="card-body" style="padding:10px 12px"><div class="field" style="margin:0"><label style="font-size:14px;color:var(--accent);font-weight:700">输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="3" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div></div></div>
         <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span class="fold-arrow">▾</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
         <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
@@ -13519,8 +13546,8 @@ registerPage('v1-converter', () => {
       </div></div>
       <div data-c1-result></div>`,
     mount: root => {
-      let format = 'clash';
-      let selectedFormats = ['clash'];
+      let format = 'v2ray';
+      let selectedFormats = ['v2ray'];
       let ruleDraft = [];
       const state = { nodes: [], errors: [], sources: [], sourceIds: [], convGroups: [], selectedGroups: new Set() };
       const c1TargetOf = f => ({ clash: 'clash', v2ray: 'list', base64: 'v2ray', shadowrocket: 'list', surfboard: 'surfboard', surge: 'surge', singbox: 'singbox', loon: 'loon', quantumultx: 'qx' })[f] || 'v2ray';
@@ -13541,6 +13568,15 @@ registerPage('v1-converter', () => {
       }
       const updateChain = () => { chainBox.classList.toggle('on', get('[data-c1-chain]').checked); };
       get('[data-c1-chain]').addEventListener('change', updateChain);
+      get('[data-c1-selectall]')?.addEventListener('click', () => {
+        root.querySelectorAll('[data-c1-type]').forEach(x => { x.checked = true; });
+        selectedFormats = [...root.querySelectorAll('[data-c1-type]:checked')].map(x => x.dataset.c1Type);
+        toast('已全选 ' + selectedFormats.length + ' 种格式', 'success');
+      });
+      get('[data-c1-selectnone]')?.addEventListener('click', () => {
+        root.querySelectorAll('[data-c1-type]').forEach(x => { x.checked = x.dataset.c1Type === 'v2ray'; });
+        selectedFormats = ['v2ray'];
+      });
       root.querySelectorAll('[data-c1-type]').forEach(input => input.addEventListener('change', () => {
         // Owner rule (2026-12-05): non-VIP accounts may pick exactly one output format.
         if (!vip && input.checked) {

@@ -2962,6 +2962,26 @@ async function resolveOwnConvertLink(db, env, rawUrl) {
     return null;
   }
 }
+async function fetchSubscriptionCached(url) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const key = (() => { try { return new Request(url); } catch { return null; } })();
+  if (cache && key) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) return { text: await hit.text(), quota: null };
+    } catch {
+    }
+  }
+  const fetched = await fetchSubscription(url);
+  if (cache && key && fetched && fetched.text) {
+    try {
+      const res = new Response(fetched.text, { headers: { "cache-control": "public, max-age=300" } });
+      await cache.put(key, res);
+    } catch {
+    }
+  }
+  return fetched;
+}
 async function fetchSubscription(url) {
   const u = validateSubscriptionUrl(url);
   const controller = new AbortController();
@@ -7071,7 +7091,10 @@ async function convertRoute(req, env, url, ctx) {
         // Owner rule (2026-12-07): a link generated here can be converted again. Resolve it from
         // our own storage instead of an HTTP round-trip, which also keeps the first pass names.
         const ownText = await resolveOwnConvertLink(db, env, rawUrl).catch(() => null);
-        const fetched = ownText ? { text: ownText, quota: null } : await fetchSubscription(rawUrl);
+        // Owner fix (2026-12-07): upstream subscriptions often rotate nodes per request, which made
+        // two links converted minutes apart behave differently. Cache the fetch for 5 minutes so a
+        // repeated conversion sees the same node set.
+        const fetched = ownText ? { text: ownText, quota: null } : await fetchSubscriptionCached(rawUrl);
         const parsed = await parseSubscription(fetched.text, { id: "convert", name: "convert", tier: "free" });
         uris.push(...parsed.nodes.map((n) => n.uri));
         sourceInfo.push({ url: rawUrl, nodes: parsed.nodes.length });
@@ -12182,6 +12205,51 @@ async function statsRoute(req, env, url, ctx) {
         cleaned_at: row?.cleaned_at || null
       }
     });
+  }
+  if (url.pathname === "/api/super/storage" && req.method === "GET") {
+    if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
+    const users = await db.prepare("SELECT id, username, role FROM app_users ORDER BY created_at").all();
+    const out = [];
+    for (const u of users.results || []) {
+      const nodes = await db.prepare(
+        "SELECT COUNT(*) AS n FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ?"
+      ).bind(u.id).first().catch(() => ({ n: 0 }));
+      const bytes = await refreshAdminStorage(db, u.id).catch(() => 0);
+      const links = await db.prepare(
+        "SELECT COUNT(*) AS n FROM convert_links WHERE owner_user_id = ? AND deleted_at IS NULL"
+      ).bind(u.id).first().catch(() => ({ n: 0 }));
+      out.push({ id: u.id, username: u.username, role: u.role, nodes: Number(nodes?.n || 0), links: Number(links?.n || 0), bytes });
+    }
+    out.sort((a, b) => b.bytes - a.bytes);
+    return json({ ok: true, data: out });
+  }
+  if (url.pathname === "/api/super/cleanup" && req.method === "POST") {
+    if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
+    const body = await readJson(req);
+    const adminId = s(body.admin_id, 80);
+    const scope = s(body.scope, 20) || "nodes";
+    const target = await db.prepare("SELECT id, username FROM app_users WHERE id = ?").bind(adminId).first();
+    if (!target) return fail2("\u7BA1\u7406\u5458\u4E0D\u5B58\u5728", 404);
+    if (scope === "nodes" || scope === "all") {
+      await db.prepare(
+        "DELETE FROM node_records WHERE source_id IN (SELECT source_id FROM source_ownership WHERE user_id = ?)"
+      ).bind(adminId).run().catch(() => {});
+      await db.prepare(
+        "DELETE FROM admin_node_group_items WHERE group_id IN (SELECT id FROM admin_node_groups WHERE admin_user_id = ?)"
+      ).bind(adminId).run().catch(() => {});
+      await db.prepare(
+        "DELETE FROM app_group_node_items WHERE group_id IN (SELECT id FROM app_groups WHERE admin_user_id = ?)"
+      ).bind(adminId).run().catch(() => {});
+    }
+    if (scope === "converts" || scope === "all") {
+      await db.prepare("DELETE FROM conversion_batch_nodes WHERE batch_id IN (SELECT id FROM conversion_batches WHERE admin_user_id = ?)").bind(adminId).run().catch(() => {});
+      await db.prepare("DELETE FROM conversion_batches WHERE admin_user_id = ?").bind(adminId).run().catch(() => {});
+      await db.prepare("DELETE FROM convert_links WHERE owner_user_id = ?").bind(adminId).run().catch(() => {});
+      await db.prepare("DELETE FROM convert_payloads WHERE hash NOT IN (SELECT payload_hash FROM convert_links WHERE payload_hash IS NOT NULL)").run().catch(() => {});
+    }
+    await db.prepare("INSERT INTO admin_audit(action, detail) VALUES('super.cleanup', ?)")
+      .bind(JSON.stringify({ admin_id: adminId, username: target.username, scope })).run().catch(() => {});
+    return json({ ok: true, data: { admin_id: adminId, scope, cleaned: true } });
   }
   if (url.pathname === "/api/super/stats" && req.method === "GET") {
     return json({ ok: true, data: await superStats(db) });
