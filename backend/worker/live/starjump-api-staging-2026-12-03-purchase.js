@@ -11889,6 +11889,56 @@ async function convSharesRoute(req, env, url, ctx) {
   }
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
+async function freeGroupRoute(req, env, url, ctx) {
+  const db = env.DB;
+  const adminId = ctx.effectiveId;
+  if (req.method === "GET") {
+    const group = await db.prepare(
+      "SELECT id, name, conv_group_id, enabled FROM app_groups WHERE admin_user_id = ? AND mode = 'free' ORDER BY created_at LIMIT 1"
+    ).bind(adminId).first().catch(() => null);
+    const perm = await db.prepare(
+      "SELECT free_group_enabled FROM admin_app_perms WHERE admin_user_id = ?"
+    ).bind(adminId).first().catch(() => null);
+    return json({ ok: true, data: {
+      admin_id: adminId,
+      free_group_enabled: perm ? Number(perm.free_group_enabled) === 1 : false,
+      group: group ? { id: group.id, name: group.name, conv_group_id: group.conv_group_id, enabled: Number(group.enabled) === 1 } : null
+    } });
+  }
+  if (req.method === "POST") {
+    const body = await readJson(req);
+    const cg = await convGroupOwned(db, adminId, s(body.group_id, 40));
+    if (!cg || Number(cg.is_default) === 1) return fail2("\u5206\u7EC4\u4E0D\u5B58\u5728", 404);
+    let row = await db.prepare(
+      "SELECT id FROM app_groups WHERE admin_user_id = ? AND mode = 'free' LIMIT 1"
+    ).bind(adminId).first();
+    if (row) {
+      await db.prepare(
+        "UPDATE app_groups SET name = ?, conv_group_id = ?, enabled = 1 WHERE id = ?"
+      ).bind(s(cg.name, 40), cg.id, row.id).run();
+    } else {
+      const id = "ag-" + newId2().slice(0, 10);
+      await db.prepare(
+        "INSERT INTO app_groups(id, admin_user_id, name, mode, sort, enabled, conv_group_id) VALUES(?,?,?,?,50,1,?)"
+      ).bind(id, adminId, s(cg.name, 40), "free", cg.id).run();
+      row = { id };
+    }
+    await db.prepare(
+      "INSERT INTO admin_app_perms(admin_user_id, free_group_enabled) VALUES(?,1) " +
+      "ON CONFLICT(admin_user_id) DO UPDATE SET free_group_enabled = 1"
+    ).bind(adminId).run().catch(() => {});
+    return json({ ok: true, data: { id: row.id, group_id: cg.id, name: cg.name } });
+  }
+  if (req.method === "DELETE") {
+    await db.prepare("UPDATE app_groups SET enabled = 0 WHERE admin_user_id = ? AND mode = 'free'").bind(adminId).run();
+    await db.prepare(
+      "INSERT INTO admin_app_perms(admin_user_id, free_group_enabled) VALUES(?,0) " +
+      "ON CONFLICT(admin_user_id) DO UPDATE SET free_group_enabled = 0"
+    ).bind(adminId).run().catch(() => {});
+    return json({ ok: true, data: { disabled: true } });
+  }
+  return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
+}
 async function convBatchesRoute(req, env, url, ctx) {
   const db = env.DB;
   const adminId = ctx.effectiveId;
@@ -12617,6 +12667,9 @@ var Worker_default = {
         }
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
+        }
+        if (url.pathname === "/api/user/free-group") {
+          return withCors(await freeGroupRoute(req, env, url, ctxWithReq));
         }
         if (url.pathname.startsWith("/api/user/conv-shares")) {
           return withCors(await convSharesRoute(req, env, url, ctxWithReq));
