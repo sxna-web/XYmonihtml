@@ -8160,7 +8160,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     await userBatch(db, ctx, [
       db.prepare("UPDATE app_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
       db.prepare("UPDATE app_card_group_mappings SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE card_id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
-      db.prepare("UPDATE app_entitlements SET status = 'revoked' WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(id, ctx.effectiveId),
+      db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+1 hour') WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(id, ctx.effectiveId),
       auditStmt(db, ctx, {
         action: "app_card.delete",
         targetType: "app_card",
@@ -8218,7 +8218,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
     if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
     await userBatch(db, ctx, [
-      db.prepare("UPDATE app_entitlements SET status = 'revoked' WHERE card_id = ? AND admin_user_id = ? AND device_id = ? AND status = 'active'").bind(id, ctx.effectiveId, deviceId),
+      db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+1 hour') WHERE card_id = ? AND admin_user_id = ? AND device_id = ? AND status = 'active'").bind(id, ctx.effectiveId, deviceId),
       auditStmt(db, ctx, { action: "app_card.unbind", targetType: "app_card", targetId: id, after: { device_id: deviceId } })
     ]);
     return json({ ok: true, data: { id, device_id: deviceId, unbound: true } });
@@ -10268,6 +10268,13 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = nu
   }
   const activeEntitlements = verifiedEntitlements.filter((row) => Number(row.entitlement_current) === 1);
   const expiredEntitlements = verifiedEntitlements.filter((row) => Number(row.entitlement_current) !== 1);
+  const revokedEntitlementsResult = await db.prepare(
+    "SELECT id, admin_user_id, card_id, status, " +
+    "CAST(strftime('%s', COALESCE(purge_at, datetime('now', '+1 hour'))) AS INTEGER) AS purge_at_epoch " +
+    "FROM app_entitlements WHERE device_id = ? AND status = 'revoked' " +
+    "AND datetime(created_at) > datetime('now', '-30 days') LIMIT 20"
+  ).bind(deviceId).all().catch(() => ({ results: [] }));
+  const revokedEntitlements = revokedEntitlementsResult.results || [];
   const activeAdminIds = [...new Set(activeEntitlements.map((x) => x.admin_user_id).filter(Boolean))].sort();
   const expiredAdminIds = [...new Set(expiredEntitlements.map((x) => x.admin_user_id).filter(Boolean))].sort();
   const freeGrants = await db.prepare(
@@ -10400,6 +10407,13 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = nu
         purge_at_epoch: Number(x.purge_at_epoch || Number(x.expires_at_epoch || 0) + 86400),
         status: x.status
       })),
+      revoked_entitlements: revokedEntitlements.map((x) => ({
+        id: x.id,
+        admin_user_id: x.admin_user_id,
+        card_id: x.card_id,
+        purge_at_epoch: Number(x.purge_at_epoch || 0),
+        status: x.status
+      })),
       card_groups_ready: cardGroupsReady,
       ...cardGroupsError ? { card_groups_error: true } : {}
     };
@@ -10442,6 +10456,13 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = nu
       card_id: x.card_id,
       expires_at_epoch: Number(x.expires_at_epoch || 0),
       purge_at_epoch: Number(x.purge_at_epoch || Number(x.expires_at_epoch || 0) + 86400),
+      status: x.status
+    })),
+    revoked_entitlements: revokedEntitlements.map((x) => ({
+      id: x.id,
+      admin_user_id: x.admin_user_id,
+      card_id: x.card_id,
+      purge_at_epoch: Number(x.purge_at_epoch || 0),
       status: x.status
     })),
     card_groups_ready: false
