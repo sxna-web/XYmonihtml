@@ -3867,7 +3867,7 @@ const MENU = [
   ] },
   { id: 'shares', label: '分享管理', icon: 'share', items: [
     { id: 'shares', label: '外部订阅分享', icon: 'share', path: 'shares' },
-    { id: 'app-shares', label: '星跃 APP 授权管理', icon: 'smartphone', path: 'app-shares' },
+    { id: 'app-shares', label: '我的用户', icon: 'smartphone', path: 'app-shares' },
     { id: 'share-records', label: '分享记录', icon: 'scroll', path: 'share-records' }
   ] },
   { id: 'app', label: 'APP 管理', icon: 'smartphone', items: [
@@ -3906,7 +3906,7 @@ const PAGE_META = {
   'conv-plans': ['转换方案', '节点转换'], 'filter-rules': ['过滤规则', '节点转换'], 'conv-groups': ['转换分组', '节点转换'],
   templates: ['转换模板', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
-  shares: ['外部订阅分享', '分享管理'], 'app-shares': ['星跃 APP 授权管理', '分享管理'], 'share-records': ['分享记录', '分享管理'],
+  shares: ['外部订阅分享', '分享管理'], 'app-shares': ['我的用户', 'APP 用户'], 'share-records': ['分享记录', '分享管理'],
   app: ['APP 概览', 'APP 管理'], cards: ['激活卡密', 'APP 管理'], users: ['APP 用户', 'APP 管理'], devices: ['设备管理', 'APP 管理'],
   versions: ['APP 版本管理', 'APP 管理'], 'update-config': ['APP 更新配置', 'APP 管理'],
   'stats-users': ['用户统计', '数据统计'], 'stats-activation': ['激活统计', '数据统计'], 'stats-devices': ['设备统计', '数据统计'],
@@ -4076,7 +4076,7 @@ function renderRightSidebar() {
   const admin = currentAdmin();
   const recent = (CFG.recentPages || []).filter(p => p.path && (isMenuItemAvailable(MENU_MAP[p.path]) || ['v1-access','v1-help'].includes(p.path))).slice(0,8);
   const guest = !!admin?._guest;
-  const quick = guest ? [['v1-converter','基础节点转换','shuffle'],['v1-batches','我的转换批次','history'],['v1-groups','节点分组管理','layers'],['v1-access','注册 / 登录','user-plus'],['v1-help','使用说明','info']] : [['v1-converter','节点转换','shuffle'],['v1-batches','转换批次','history'],['v1-groups','节点分组管理','layers'],['subs','订阅源管理','rss'],['conv-history','转换历史','history'],['nodes','节点管理','server'],['cards','APP 卡密','key'],['app-shares','星跃 APP 授权管理','smartphone'],['settings','系统设置','settings']].filter(x => isMenuItemAvailable(MENU_MAP[x[0]]));
+  const quick = guest ? [['v1-converter','基础节点转换','shuffle'],['v1-batches','我的转换批次','history'],['v1-groups','节点分组管理','layers'],['v1-access','注册 / 登录','user-plus'],['v1-help','使用说明','info']] : [['v1-converter','节点转换','shuffle'],['v1-batches','转换批次','history'],['v1-groups','节点分组管理','layers'],['subs','订阅源管理','rss'],['conv-history','转换历史','history'],['nodes','节点管理','server'],['cards','APP 卡密','key'],['app-shares','我的用户','smartphone'],['settings','系统设置','settings']].filter(x => isMenuItemAvailable(MENU_MAP[x[0]]));
   el.innerHTML = `<div class="rb-head"><b>${ico('panel-right')} 快捷工具</b><button class="icon-btn" data-act="workspace.panel" aria-label="关闭快捷工具侧栏">${ico('x')}</button></div><div class="rb-scroll">
     ${guest ? `<section class="rb-section"><div class="rb-title">${ico('sparkles')} 注册与 VIP 权益</div><div class="rb-list"><div class="rb-empty"><b>注册普通账号</b><br>获得独立工作空间，保留自己的转换历史，并使用注册用户开放的功能。<br><br><b>成为有效 VIP</b><br>开放订阅源、节点、分组、过滤方案、模板、分享和相关管理功能。APP 卡密、用户及授权操作还需对应 APP 权限。<br><br>注册不等于 VIP；是否获得 7 天体验取决于体验卡池库存。</div><button class="rb-link" data-nav="v1-access">${ico('user-plus')}<span>立即注册 / 登录</span>${ico('chevron-right')}</button></div></section>` : ''}
     <section class="rb-section"><div class="rb-title">${ico('zap')} 常用入口</div><div class="rb-list">${quick.map(x=>`<button class="rb-link" data-nav="${x[0]}">${ico(x[2])}<span>${esc(x[1])}</span>${ico('chevron-right')}</button>`).join('')}</div></section>
@@ -7424,6 +7424,7 @@ function openAppShareRenew(s) {
   });
 }
 registerPage('app-shares', (query) => {
+  if (SJ_HOSTED) return hostedMyUsersPage();
   tableQuery('app-shares', query.q);
   const autoNew = consumeNewQuery(query);
   return {
@@ -10844,7 +10845,7 @@ registerPage('v1-overview', () => {
       ['cards','卡密管理','APP 卡密生成、筛选与授权','key'],
       ['users','APP 用户','用户身份、状态与授权关系','users'],
       ['devices','设备管理','设备绑定与状态','monitor'],
-      ['app-shares','星跃 APP 授权管理','APP 用户可获取的分组授权','smartphone'],
+      ['app-shares','我的用户','卡密激活的 APP 设备授权（只读）','smartphone'],
       ['v1-share-manager','分享管理','普通链接、星链接与 APP 接入分享','share'],
       ['v1-app-downloads','星跃 APP 下载','下载地址与购买入口','download']
     ]},
@@ -11760,6 +11761,48 @@ function sjRenderBatchesTable(root) {
       if (act === 'revoke') sjBatchRevoke(x, root);
     }
   });
+}
+function hostedMyUsersPage() {
+  return {
+    html: pageHead('我的用户', '只读展示当前管理员名下、由卡密激活的 APP 设备授权；发卡即生效，不需要手动授权。', '<button class="btn" data-mu-refresh>刷新</button><button class="btn primary" data-nav="cards">生成卡密</button>') +
+      '<div data-mu-kpis class="kpis"></div><div data-mu-table><div class="card card-pad"><div class="empty">正在读取授权设备…</div></div></div>',
+    mount: root => {
+      const fmt = (v) => (v || '').slice(0, 16) || '—';
+      const mask = (v) => { const t = String(v || ''); return t.length > 12 ? t.slice(0, 4) + '…' + t.slice(-4) : t; };
+      const cardTail = (v) => { const t = String(v || ''); return t ? '…' + t.slice(-4) : '—'; };
+      const load = async () => {
+        const host = root.querySelector('[data-mu-table]');
+        if (currentAdmin() && currentAdmin()._guest) {
+          host.innerHTML = `<div class="card card-pad"><div class="empty">${ico('user-plus')}<b>注册并登录后可查看</b><span>卡密激活的 APP 设备会按管理员隔离显示。</span><button class="btn primary" data-nav="v1-access">注册 / 登录</button></div></div>`;
+          root.querySelector('[data-mu-kpis]').innerHTML = '';
+          return;
+        }
+        try {
+          const out = await sjApiFetch('/api/user/app-users', { timeout: 20000 });
+          const rows = Array.isArray(out && out.data) ? out.data : [];
+          const now = Date.now();
+          const valid = rows.filter(r => Number(r.active) === 1).length;
+          const soon = rows.filter(r => r.expires_at && new Date(r.expires_at).getTime() > now && new Date(r.expires_at).getTime() - now < 7 * 864e5).length;
+          root.querySelector('[data-mu-kpis]').innerHTML =
+            `<div class="kpi"><span>授权设备</span><b>${rows.length}</b><small>卡密激活</small></div>` +
+            `<div class="kpi"><span>有效</span><b style="color:var(--good)">${valid}</b><small>当前可用</small></div>` +
+            `<div class="kpi"><span>已过期</span><b style="color:var(--bad)">${rows.length - valid}</b><small>需要续卡</small></div>` +
+            `<div class="kpi"><span>7 天内到期</span><b style="color:var(--warn)">${soon}</b><small>可提醒续费</small></div>`;
+          host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('smartphone')} 授权设备</h3><span class="sub">${rows.length} 台</span></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>设备</th><th>状态</th><th>最近卡密</th><th>卡密数</th><th>首次激活</th><th>最近活跃</th><th>到期</th></tr></thead><tbody>
+            ${rows.map(r => {
+              const active = Number(r.active) === 1;
+              return `<tr><td class="mono">${esc(mask(r.device_id))}</td><td>${active ? '<span class="badge good">有效</span>' : '<span class="badge bad">已过期</span>'}</td><td class="mono">${esc(cardTail(r.last_card))}</td><td>${Number(r.card_count || 0)}</td><td class="tiny">${esc(fmt(r.first_at))}</td><td class="tiny">${esc(fmt(r.last_at))}</td><td class="tiny">${esc(fmt(r.expires_at))}</td></tr>`;
+            }).join('') || '<tr><td colspan="7"><div class="empty">还没有设备激活卡密；生成卡密后发给用户，在星跃 APP 里激活就会出现在这里</div></td></tr>'}
+            </tbody></table></div></div>`;
+        } catch (e) {
+          host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+        }
+      };
+      root.addEventListener('click', e => { if (e.target.closest('[data-mu-refresh]')) load(); });
+      load();
+    }
+  };
 }
 function hostedBatchesPage() {
   return {
