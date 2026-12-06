@@ -38,3 +38,13 @@
 - 旧卡密（6 张）没有 `app_card_group_mappings`，不会显示新分组；需要重新生成或补绑。
 - APP 端分组命名（星跃1..n）沿用原有逻辑，待真机确认顺序。
 - `app_groups` 以分组名去重（同名星跃分组会复用），改名不会自动同步。
+
+## 第三批：分组作为节点池（实时生效）
+
+- 用户确认：分组是节点池，补选后的分组可被后续卡密反复选中，选择不消耗。
+- DDL：`app_groups.conv_group_id`，把 APP 分组映射回星跃分组。
+- `groupNodeList()` 优先实时读取 `admin_node_group_items`（通过 `conv_group_id`），不再依赖生成时的快照：
+  - 之后往分组里加/删节点，所有已绑定该分组的卡密在下次拉目录时同步变化；
+  - 无映射的旧分组仍回退 `app_group_node_items`。
+- 回填了一次性 SQL：按管理员+同名把已有 `app_groups` 指向 `admin_node_groups`。
+- 注意：分组改名不会自动同步 APP 分组名（按名匹配创建）；重名会复用同一个 APP 分组。

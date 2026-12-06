@@ -7867,9 +7867,13 @@ async function ensureAppGroupForConvGroup(db, adminId, convGroup) {
   if (!row) {
     const id = "ag-" + newId2().slice(0, 10);
     await db.prepare(
-      "INSERT INTO app_groups(id, admin_user_id, name, mode, sort, enabled) VALUES(?,?,?,?,50,1)"
-    ).bind(id, adminId, name, "card").run();
+      "INSERT INTO app_groups(id, admin_user_id, name, mode, sort, enabled, conv_group_id) VALUES(?,?,?,?,50,1,?)"
+    ).bind(id, adminId, name, "card", convGroup.id).run();
     row = { id };
+  } else {
+    await db.prepare(
+      "UPDATE app_groups SET conv_group_id = COALESCE(conv_group_id, ?) WHERE id = ?"
+    ).bind(convGroup.id, row.id).run().catch(() => {});
   }
   const items = await db.prepare(
     "SELECT uri, name FROM admin_node_group_items WHERE group_id = ? LIMIT 500"
@@ -9609,9 +9613,22 @@ async function groupNodeList(db, groupId) {
   const results = rows3.results || [];
   // Owner rule (2026-12-06): node-level groups created from the admin's Star groups also feed
   // the APP catalog. They live as raw URIs, so parse them here and keep the same node shape.
-  const extra = await db.prepare(
-    "SELECT uri, name FROM app_group_node_items WHERE group_id = ? LIMIT 1000"
-  ).bind(groupId).all().catch(() => ({ results: [] }));
+  // Star groups are node pools: read the group's current items live so later edits
+  // (adding/removing nodes) apply to every card already bound to the group.
+  const meta = await db.prepare(
+    "SELECT conv_group_id FROM app_groups WHERE id = ?"
+  ).bind(groupId).first().catch(() => null);
+  const convGroupId = meta && meta.conv_group_id ? String(meta.conv_group_id) : "";
+  let extra = { results: [] };
+  if (convGroupId) {
+    extra = await db.prepare(
+      "SELECT uri, name FROM admin_node_group_items WHERE group_id = ? LIMIT 1000"
+    ).bind(convGroupId).all().catch(() => ({ results: [] }));
+  } else {
+    extra = await db.prepare(
+      "SELECT uri, name FROM app_group_node_items WHERE group_id = ? LIMIT 1000"
+    ).bind(groupId).all().catch(() => ({ results: [] }));
+  }
   const seen = new Set(results.map((n) => n.uri));
   const merged = results.slice();
   for (const item of extra.results || []) {
