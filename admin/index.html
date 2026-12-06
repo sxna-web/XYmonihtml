@@ -13139,30 +13139,28 @@ registerPage('v1-converter', () => {
         </div></div></details>
         <div class="row" style="gap:12px;margin:4px 0 9px"><label class="checkline"><input type="checkbox" data-c1-dns ${vip ? '' : 'disabled'}> DNS 防泄漏 <span class="badge ${vip ? 'accent' : 'warn'}">${vip ? 'VIP' : 'VIP'}</span></label><label class="checkline"><input type="checkbox" data-c1-udp ${vip ? '' : 'disabled'}> 屏蔽 UDP</label><label class="checkline"><input type="checkbox" data-c1-chain ${vip ? '' : 'disabled'}> 启用链式代理</label><label class="checkline"><input type="checkbox" data-c1-onlynodes> 仅解析节点信息（QX）</label></div>
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
-        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span></summary><div class="v1-advanced-body">
+        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span><span style="margin-left:auto;color:#94a3b8">▾</span></summary><div class="v1-advanced-body">
+          <div class="field" style="margin-bottom:8px">
+            <label style="font-size:14px;color:#6d28d9;font-weight:700">全局去掉匹配节点（正则） <span class="badge accent">VIP</span></label>
+            <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="min-height:58px;border-color:#c4b5fd" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
+          </div>
           <div data-vip-guide style="margin-bottom:12px"></div>
           <div class="form-grid"><div class="field"><label>海獭特殊功能（运营商）</label><select class="select" data-c1-operator><option value="">不启用</option><option value="cmcc">中国移动</option><option value="telecom">中国电信</option><option value="unicom">中国联通</option></select><div class="hint">仅记录到本地配置；真实地址替换需贵州海獭规则。</div></div><div class="field"><label>名称包含关键词</label><input class="input" data-c1-include placeholder="香港 日本（空格分隔）"></div><div class="field"><label>名称排除关键词</label><input class="input" data-c1-exclude placeholder="测试 过期 倍率"></div></div>
           <div class="hr-label">远程规则（前端仅生成引用，不拉取 URL）</div><div class="form-grid"><div class="field"><label>规则 URL</label><input class="input" data-c1-rurl placeholder="https://example.com/rules.yaml"></div><div class="field"><label>规则集名称</label><input class="input" data-c1-rname placeholder="MyRules"></div><div class="field"><label>规则代理组</label><input class="input" data-c1-rgroup value="🚀 节点选择"></div><div class="field"><label>规则节点选择</label><select class="select" data-c1-rnodes><option>节点选择</option><option>DIRECT</option><option>REJECT</option><option>所有节点</option></select></div></div>
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
-        <div class="field" style="margin-bottom:8px">
-          <label style="font-size:14px;color:#6d28d9;font-weight:700">全局去掉匹配节点（正则） <span class="badge accent">VIP</span></label>
-          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="min-height:58px;border-color:#c4b5fd" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
-        </div>
-          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="1" style="border-color:#a78bfa;background:#fff;min-height:44px" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
-        </div>
-        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">
           <span class="tiny muted">另存分组</span>
           <span class="badge good" title="每次转换都会自动保存到节点仓库">✅ 节点仓库（自动）</span>
-          <details style="display:inline-block"><summary class="btn sm">选择其它分组（可多选）</summary>
-            <div class="card" style="padding:8px;margin-top:6px;max-height:200px;overflow:auto;min-width:240px" data-c1-group-list><div class="tiny faint">读取中…</div></div>
-          </details>
+          <button class="btn sm" data-c1-groups-open>选择其它分组 <span class="tiny faint" data-c1-groups-count></span></button>
           <button class="btn sm" data-c1-newgroup>${ico('plus')}新建空分组</button>
-          <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
-          <input class="input" data-c1-batch-name placeholder="批次名称（可选）" style="max-width:180px;min-height:32px">
-          <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
         </div>
+        <details class="v1-fold" style="margin:4px 0 6px"><summary>${ico('edit')}批次信息（名称 / 备注 / 标签）<span class="tiny faint">默认收起</span></summary><div class="v1-fold-body"><div class="form-grid">
+          <div class="field"><label>批次名称</label><input class="input" data-c1-batch-name placeholder="可选"></div>
+          <div class="field"><label>批次备注</label><input class="input" data-c1-note placeholder="可选"></div>
+          <div class="field"><label>标签</label><input class="input" data-c1-tags placeholder="可选，逗号分隔"></div>
+        </div></div></details>
         <div class="row v1-generate-row" style="margin-top:8px;gap:8px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn sm" data-c1-library>${ico('server')}载入节点库</button><button class="btn sm" data-c1-sources>${ico('rss')}载入订阅源</button></div>
       </div></div>
       <div data-c1-result></div>`,
@@ -13170,7 +13168,7 @@ registerPage('v1-converter', () => {
       let format = 'clash';
       let selectedFormats = ['clash'];
       let ruleDraft = [];
-      const state = { nodes: [], errors: [], sources: [], sourceIds: [] };
+      const state = { nodes: [], errors: [], sources: [], sourceIds: [], convGroups: [], selectedGroups: new Set() };
       const c1TargetOf = f => ({ clash: 'clash', v2ray: 'list', base64: 'v2ray', shadowrocket: 'list', surfboard: 'surfboard', surge: 'surge', singbox: 'singbox', loon: 'loon', quantumultx: 'qx' })[f] || 'v2ray';
       const templates = C1_TEMPLATES;
       const get = sel => root.querySelector(sel);
@@ -13349,16 +13347,31 @@ registerPage('v1-converter', () => {
       renderVipGuide();
       const loadConvGroups = async () => {
         if (!SJ_HOSTED) return;
-        const box = get('[data-c1-group-list]');
-        if (!box) return;
         try {
           const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
-          const rows = Array.isArray(out && out.data) ? out.data : [];
-          const custom = rows.filter(g => Number(g.is_default) !== 1);
-          const prev = new Set([...box.querySelectorAll('[data-c1-gid]:checked')].map(x => x.value));
-          box.innerHTML = custom.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:5px 0"><input type="checkbox" data-c1-gid value="${attr(g.id)}" ${prev.has(g.id) ? 'checked' : ''}><span style="flex:1">${esc(g.name)}<span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="tiny faint">还没有自建分组；节点都会进节点仓库</div>';
-        } catch (e) { box.innerHTML = '<div class="tiny faint">分组读取失败</div>'; }
+          state.convGroups = (Array.isArray(out && out.data) ? out.data : []).filter(g => Number(g.is_default) !== 1);
+        } catch (e) { state.convGroups = []; }
+        updateGroupCount();
       };
+      const updateGroupCount = () => {
+        const cnt = get('[data-c1-groups-count]');
+        if (cnt) cnt.textContent = state.selectedGroups.size ? `已选 ${state.selectedGroups.size} 个` : '';
+      };
+      const openGroupPicker = () => {
+        if (!state.convGroups.length) { toast('还没有自建分组，可点「新建空分组」', 'warn'); return; }
+        const m = openModal({
+          title: '选择其它分组', subtitle: '节点仓库始终会自动保存，这里可再勾选其它分组', size: 'sm', icon: 'layers',
+          body: `<div style="max-height:300px;overflow:auto">${state.convGroups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-pick-gid="${attr(g.id)}" ${state.selectedGroups.has(g.id) ? 'checked' : ''}><span style="flex:1">${esc(g.name)}<span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('')}</div>`,
+          footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-pick-save>确定</button>'
+        });
+        m.el.querySelector('[data-pick-save]').addEventListener('click', () => {
+          state.selectedGroups = new Set([...m.el.querySelectorAll('[data-pick-gid]:checked')].map(x => x.dataset.pickGid));
+          m.close();
+          updateGroupCount();
+        });
+      };
+      const groupsBtn = get('[data-c1-groups-open]');
+      if (groupsBtn) groupsBtn.addEventListener('click', openGroupPicker);
       const newGroupBtn = get('[data-c1-newgroup]');
       if (newGroupBtn) newGroupBtn.addEventListener('click', () => {
         const m = openModal({
@@ -13376,11 +13389,7 @@ registerPage('v1-converter', () => {
             m.close();
             toast('分组已创建', 'success');
             await loadConvGroups();
-            const listBox = get('[data-c1-group-list]');
-            if (listBox && gid) {
-              const cb = listBox.querySelector(`[data-c1-gid="${gid}"]`);
-              if (cb) cb.checked = true;
-            }
+            if (gid) { state.selectedGroups.add(gid); updateGroupCount(); }
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });
       });
@@ -13403,7 +13412,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_ids: [...root.querySelectorAll('[data-c1-gid]:checked')].map(x => x.value), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_ids: [...state.selectedGroups], note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;
