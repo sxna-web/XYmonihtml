@@ -7469,6 +7469,7 @@ function hostedTrashPage() {
         try {
           const out = await sjApiFetch('/api/convert/links?trash=1', { timeout: 20000 });
           const rows = Array.isArray(out && out.data) ? out.data : [];
+    const purge = out && out.purge;
           host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('link')} 转换链接回收站</h3><span class="sub">${rows.length} 条 · 7 天</span></div>
             <div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>分组</th><th>删除时间</th><th>操作</th></tr></thead><tbody>
             ${rows.map(r => `<tr><td class="mono tiny">${esc(r.id)}</td><td>${esc(r.group_name || '')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td class="row" style="gap:6px"><button class="btn sm" data-tl-restore="${attr(r.id)}">恢复</button><button class="btn sm ghost" data-tl-purge="${attr(r.id)}">彻底删除</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">没有已删除的转换链接</div></td></tr>'}
@@ -9500,7 +9501,9 @@ async function sjApiLoadStorageCleanup(box) {
     box.innerHTML = `<section class="card"><div class="card-head"><h3>${ico('database')} 存储与数据清理</h3><span class="sub">${rows.length} 个账号 · 清理不删账号</span></div><div class="card-body" style="padding:0">
       <div class="table-wrap"><table class="table"><thead><tr><th>管理员</th><th>角色</th><th>节点</th><th>转换链接</th><th>占用</th><th>清理</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td><b>${esc(r.username || r.id)}</b></td><td class="tiny">${esc(r.role || '')}</td><td>${Number(r.nodes || 0)}</td><td>${Number(r.links || 0)}</td><td>${size(Number(r.bytes || 0))}</td><td><div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" data-cl-nodes="${attr(r.id)}">清节点</button><button class="btn sm" data-cl-conv="${attr(r.id)}">清转换</button><button class="btn sm ghost" data-cl-all="${attr(r.id)}">全部</button></div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">没有账号</div></td></tr>'}
-      </tbody></table></div></div></section>`;
+      </tbody></table></div>
+      <div class="card-body" style="padding-top:8px">${purge ? `<span class="tiny ${Number(purge.remaining || 0) > 0 ? 'badge bad' : 'badge good'}">最近清理：删除 ${Number(purge.deleted || 0)} 条，剩余 ${Number(purge.remaining || 0)} 条</span> <span class="tiny faint">${esc((purge.at || '').slice(0, 16))}</span>` : '<span class="tiny faint">还没有清理记录（每小时整点执行一次）</span>'}</div>
+      </div></section>`;
     const run = async (adminId, scope, label) => {
       if (!(await confirmDialog({ title: `确认清理${label}？`, message: '只删除该管理员的数据，账号仍保留；不可恢复。', danger: true, confirmText: '清理' }))) return;
       try {

@@ -12276,7 +12276,10 @@ async function statsRoute(req, env, url, ctx) {
       out.push({ id: u.id, username: u.username, role: u.role, nodes: Number(nodes?.n || 0), links: Number(links?.n || 0), bytes });
     }
     out.sort((a, b) => b.bytes - a.bytes);
-    return json({ ok: true, data: out });
+    const purgeRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'last_purge_result'").first().catch(() => null);
+    let purge = null;
+    try { purge = purgeRow ? JSON.parse(purgeRow.value) : null; } catch { purge = null; }
+    return json({ ok: true, data: out, purge });
   }
   if (url.pathname === "/api/super/cleanup" && req.method === "POST") {
     if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
@@ -12726,18 +12729,36 @@ function isAuthApi(path) {
 }
 __name(isAuthApi, "isAuthApi");
 async function purgeExpiredEntitlements(db) {
-  await db.prepare(
-    "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) " +
-    "SELECT card_id, admin_user_id, 'purged', '\u672C\u5730\u6E05\u7406\u65F6\u95F4\u5DF2\u5230', device_id FROM app_entitlements " +
-    "WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
-    "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
-  ).run().catch(() => {
-  });
-  await db.prepare(
-    "DELETE FROM app_entitlements WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
-    "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
-  ).run().catch(() => {
-  });
+  const dueSql = "purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
+    "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))";
+  let deleted = 0;
+  let remaining = -1;
+  try {
+    await db.prepare(
+      "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) " +
+      "SELECT card_id, admin_user_id, 'purged', '\u672C\u5730\u6E05\u7406\u65F6\u95F4\u5DF2\u5230', device_id FROM app_entitlements WHERE " + dueSql
+    ).run();
+    const del = await db.prepare("DELETE FROM app_entitlements WHERE " + dueSql).run();
+    deleted = Number(del?.meta?.changes || 0);
+    // Owner rule (2026-12-07): verify the cleanup really happened; retry once, then report.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const left = await db.prepare("SELECT COUNT(*) AS n FROM app_entitlements WHERE " + dueSql).first().catch(() => ({ n: 0 }));
+      remaining = Number(left?.n || 0);
+      if (remaining === 0) break;
+      await db.prepare("DELETE FROM app_entitlements WHERE " + dueSql).run().catch(() => {
+      });
+    }
+  } catch (e) {
+    remaining = -1;
+  }
+  try {
+    await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('last_purge_result',?,CURRENT_TIMESTAMP) " +
+      "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify({ at: new Date().toISOString(), deleted, remaining })).run();
+  } catch {
+  }
+  return { deleted, remaining };
 }
 
 var Worker_default = {
