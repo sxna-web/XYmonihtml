@@ -1,0 +1,76 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt	2026-12-07 00:16:47.458222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpShareApp.kt	2026-12-07 00:16:51.070222684 +0800
+@@ -3,7 +3,6 @@
+ import android.app.Activity
+ import android.content.Intent
+ import android.widget.Toast
+-import io.nekohasekai.sagernet.BuildConfig
+ 
+ /**
+  * "分享给朋友" (owner request 2026-12-05): the drawer entry shares one text message with the
+@@ -11,37 +10,29 @@
+  * claim the free group. Nothing secret is included: the admin code is already the sharing code the
+  * user would type themselves, and no card, token or device id is sent.
+  *
+- * The download link comes from the existing `/api/app/version` configuration; if that is not
+- * configured yet the API base is used as a fallback so sharing still works.
++ * Owner fix (2026-12-07): share immediately with a stable link. The previous version fetched
++ * /api/app/version on a background thread first, so a slow or failed request made the tap look
++ * like it returned to the home screen without opening the chooser.
+  */
+ object StarJumpShareApp {
+ 
++    private const val FALLBACK_LINK =
++        "https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk"
++
+     fun share(activity: Activity) {
+         val prefs = activity.getSharedPreferences("starjump", Activity.MODE_PRIVATE)
+-        val base = prefs.getString("api_base", StarJumpApi.PREFERRED_BASE)
+-            ?: StarJumpApi.PREFERRED_BASE
+         val adminCode = prefs.getString("admin_code", "").orEmpty()
+-        Thread {
+-            val info = runCatching { StarJumpApi.version(base, BuildConfig.VERSION_CODE) }
+-                .getOrNull()
+-            val link = info?.optString("url")?.takeIf { it.isNotBlank() } ?: base
+-            val version = info?.optString("version_name")?.takeIf { it.isNotBlank() }
+-                ?: BuildConfig.VERSION_NAME
+-            val text = buildString {
+-                append("星跃 App 下载：").append(link)
+-                if (version.isNotBlank()) append("\n当前版本：").append(version)
+-                if (adminCode.isNotBlank()) {
+-                    append("\n管理员编号：").append(adminCode)
+-                    append("（在 App 里绑定后可领免费分组）")
+-                }
+-            }
+-            activity.runOnUiThread {
+-                if (activity.isFinishing) return@runOnUiThread
+-                runCatching { sendText(activity, text) }.onFailure {
+-                    Toast.makeText(activity, "没有可用的分享应用", Toast.LENGTH_SHORT).show()
+-                }
++        val link = prefs.getString("share_url", "").orEmpty().ifBlank { FALLBACK_LINK }
++        val text = buildString {
++            append("星跃 App 下载：").append(link)
++            if (adminCode.isNotBlank()) {
++                append("\n管理员编号：").append(adminCode)
++                append("（在 App 里绑定后可领免费分组）")
+             }
+-        }.start()
++        }
++        runCatching { sendText(activity, text) }.onFailure {
++            Toast.makeText(activity, "没有可用的分享应用", Toast.LENGTH_SHORT).show()
++        }
+     }
+ 
+     private fun sendText(activity: Activity, text: String) {
+@@ -50,9 +41,7 @@
+             putExtra(Intent.EXTRA_TEXT, text)
+             putExtra(Intent.EXTRA_SUBJECT, "星跃 App")
+         }
+-        val chooser = Intent.createChooser(send, "分享星跃 App").apply {
+-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+-        }
++        val chooser = Intent.createChooser(send, "分享星跃 App")
+         activity.startActivity(chooser)
+     }
+ }
