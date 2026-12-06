@@ -3875,9 +3875,9 @@ const MENU = [
     { id: 'shares', label: '组分享管理', icon: 'share', path: 'shares' },
     { id: 'sync-records', label: '同步记录', icon: 'refresh', path: 'sync-records' }
   ] },
-  { id: 'app', label: 'APP 管理', icon: 'smartphone', items: [
+  { id: 'app', label: '我的星跃 APP', icon: 'smartphone', items: [
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
-    { id: 'cards', label: '激活卡密', icon: 'key', path: 'cards' },
+    { id: 'cards', label: '星跃 APP 卡密', icon: 'key', path: 'cards' },
     { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
     { id: 'users', label: 'APP 用户', icon: 'users', path: 'users' },
     { id: 'devices', label: '设备管理', icon: 'monitor', path: 'devices' },
@@ -3913,7 +3913,7 @@ const PAGE_META = {
   templates: ['转换模板', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
   shares: ['组分享管理', '订阅与节点'], 'app-shares': ['我的用户', 'APP 管理'],
-  app: ['APP 概览', 'APP 管理'], cards: ['激活卡密', 'APP 管理'], users: ['APP 用户', 'APP 管理'], devices: ['设备管理', 'APP 管理'],
+  app: ['APP 概览', '我的星跃 APP'], cards: ['星跃 APP 卡密', '我的星跃 APP'], users: ['APP 用户', '我的星跃 APP'], devices: ['设备管理', '我的星跃 APP'],
   versions: ['APP 版本管理', 'APP 管理'], 'update-config': ['APP 更新配置', 'APP 管理'],
   'stats-users': ['用户统计', '数据统计'], 'stats-activation': ['激活统计', '数据统计'], 'stats-devices': ['设备统计', '数据统计'],
   'stats-nodes': ['节点统计', '数据统计'], 'stats-conversions': ['转换统计', '数据统计'],
@@ -7328,7 +7328,8 @@ function openShareStats(s) {
 }
 function hostedGroupSharesPage() {
   return {
-    html: pageHead('组分享管理', '从分组生成、发给第三方代理的订阅链接；与星跃 APP 无关。启停、删除都会立即影响拉取。', '<button class="btn primary" data-nav="v1-groups">去分组页创建分享</button>') +
+    html: pageHead('组分享管理', '从分组生成、发给第三方代理的订阅链接；与星跃 APP 无关。', '<button class="btn primary" data-nav="v1-groups">去分组页创建分享</button>') +
+      `<div class="notice info" style="padding:6px 10px;margin-bottom:8px">${ico('info')}<div class="tiny"><b>停用/删除只影响后续访问与更新</b>；已经下载到本地的节点仍会继续可用，无法远程收回。可设置每条链接的访问次数上限。</div></div>` +
       '<div data-gs-table><div class="card card-pad"><div class="empty">正在读取分享链接…</div></div></div>',
     mount: root => {
       const load = async () => {
@@ -7342,7 +7343,7 @@ function hostedGroupSharesPage() {
               <td><b>${esc(r.group_name || '分组已删除')}</b></td>
               <td class="mono tiny" style="word-break:break-all;max-width:280px">${esc(r.url)}</td>
               <td>${Number(r.enabled) === 1 ? '<span class="badge good">启用</span>' : '<span class="badge bad">已停用</span>'}</td>
-              <td>${Number(r.hits || 0)}<div class="tiny faint">${esc((r.last_used_at || '未使用').slice(0, 16))}</div></td>
+              <td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}<div class="tiny faint">${esc((r.last_used_at || '未使用').slice(0, 16))}</div></td>
               <td class="tiny">${esc((r.created_at || '').slice(0, 16))}</td>
               <td><div class="row" style="gap:6px;flex-wrap:wrap">
                 <button class="btn sm" data-gs-copy="${attr(r.url)}">复制</button>
@@ -7736,7 +7737,7 @@ function sjCardDerive(c) {
   };
 }
 function sjCardStatusMeta(st) {
-  return ({ unactivated: ['未激活', 'warn'], activated: ['已激活', 'good'], deactivated: ['已失活', 'bad'], disabled: ['已禁用', 'bad'] })[st] || [st, ''];
+  return ({ unactivated: ['未激活', 'warn'], activated: ['已激活', 'good'], deactivated: ['已失活', 'bad'], disabled: ['已停更', 'bad'] })[st] || [st, ''];
 }
 function sjCardsKpisHtml() {
   const rows = SJ_CARDS.rows;
@@ -7811,12 +7812,12 @@ function sjCardDetail(c) {
   });
 }
 async function sjDisableCard(c, root) {
-  if (!requireVip('禁用卡密')) return;
-  const ok = await confirmDialog({ title: '禁用卡密？', message: `将禁用卡密 <b class="mono">${esc(c.code)}</b>。已激活卡密的用户会失去授权，恢复需要再次处理。`, danger: true, confirmText: '禁用' });
+  if (!requireVip('停更卡密')) return;
+  const ok = await confirmDialog({ title: '停更这张卡密？', message: `停更后服务端不再向该卡密下发更新；<b>已经下载到本地的节点仍可继续使用</b>，直到客户端重新拉取。可随时恢复更新。`, danger: true, confirmText: '停更' });
   if (!ok) return;
   try {
     await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/disable', { method: 'POST', timeout: 15000 });
-    toast('卡密已禁用', 'success');
+    toast('卡密已停更', 'success');
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
 }
@@ -7824,7 +7825,7 @@ async function sjEnableCard(c, root) {
   if (!requireVip('启用卡密')) return;
   try {
     await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/enable', { method: 'POST', body: {}, timeout: 15000 });
-    toast('卡密已启用', 'success');
+    toast('卡密已恢复更新', 'success');
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
 }
@@ -7857,7 +7858,7 @@ async function sjPurgeCard(c, root) {
 async function sjBulkCardAction(list, act, root) {
   if (!list.length) return;
   const meta = {
-    disable: { title: '批量禁用卡密？', msg: `将禁用 ${list.length} 张卡密，已激活用户会失去授权。`, confirm: '禁用', danger: true },
+    disable: { title: '批量停更卡密？', msg: `${list.length} 张卡密停更后不再下发更新；已下载到本地的节点仍可继续使用。`, confirm: '停更', danger: true },
     delete: { title: '批量删除到回收站？', msg: `${list.length} 张卡密会移到回收站，15 天后自动彻底删除，期间可恢复。`, confirm: '删除', danger: true },
     restore: { title: '批量恢复卡密？', msg: `${list.length} 张卡密将从回收站恢复。`, confirm: '恢复' },
     purge: { title: '批量彻底删除？', msg: `${list.length} 张卡密将被永久删除，无法恢复。`, confirm: '彻底删除', danger: true }
@@ -7910,7 +7911,7 @@ function sjRenderCardsTable(root) {
     search: c => `${c.code}`,
     searchPlaceholder: '搜索卡密…',
     filters: [
-      { key: 'status', label: '状态', options: [{ value: 'unactivated', label: '未激活' }, { value: 'activated', label: '已激活' }, { value: 'deactivated', label: '已失活' }, { value: 'disabled', label: '已禁用' }], match: (c, v) => c.status === v },
+      { key: 'status', label: '状态', options: [{ value: 'unactivated', label: '未激活' }, { value: 'activated', label: '已激活' }, { value: 'deactivated', label: '已失活' }, { value: 'disabled', label: '已停更' }], match: (c, v) => c.status === v },
       { key: 'expire', label: '到期', options: [{ value: 'soon', label: '7 天内到期' }, { value: 'expired', label: '已到期' }], match: (c, v) => c.expireAt ? (v === 'expired' ? new Date(c.expireAt) <= new Date() : (new Date(c.expireAt) - new Date()) <= 7 * 864e5 && new Date(c.expireAt) > new Date()) : false }
     ],
     columns: [
@@ -7928,15 +7929,15 @@ function sjRenderCardsTable(root) {
             { label: '详情', act: 'detail', id: c.id, icon: 'eye' },
             { label: '复制', act: 'copy', id: c.id, icon: 'copy' },
             ...(!ro ? [{ label: '重新分组', act: 'regroup', id: c.id, icon: 'layers' }] : []),
-            ...(!ro && c.disabled ? [{ label: '启用', act: 'enable', id: c.id, icon: 'power' }] : []),
-            ...(!ro && !c.disabled && c.status !== 'deactivated' ? [{ label: '禁用', act: 'disable', id: c.id, icon: 'power' }] : []),
+            ...(!ro && c.disabled ? [{ label: '恢复更新', act: 'enable', id: c.id, icon: 'power' }] : []),
+            ...(!ro && !c.disabled && c.status !== 'deactivated' ? [{ label: '停更', act: 'disable', id: c.id, icon: 'power' }] : []),
             ...(!ro ? [{ label: '删除', act: 'delete', id: c.id, icon: 'trash', tone: 'danger' }] : [])
           ]) }
     ],
     defaultSort: { key: 'createdAt', dir: 'desc' }, selectable: true,
     bulk: SJ_CARDS.trash
       ? [{ label: '批量恢复', act: 'restore', icon: 'refresh' }, { label: '批量彻底删除', act: 'purge', icon: 'trash' }]
-      : [{ label: '批量复制', act: 'copy', icon: 'copy' }, { label: '重新分组', act: 'regroup', icon: 'layers' }, { label: '禁用', act: 'disable', icon: 'power' }, { label: '删除到回收站', act: 'delete', icon: 'trash' }, { label: '导出 TXT', act: 'txt', icon: 'download' }, { label: '导出 CSV', act: 'csv', icon: 'download' }],
+      : [{ label: '批量复制', act: 'copy', icon: 'copy' }, { label: '重新分组', act: 'regroup', icon: 'layers' }, { label: '停更', act: 'disable', icon: 'power' }, { label: '删除到回收站', act: 'delete', icon: 'trash' }, { label: '导出 TXT', act: 'txt', icon: 'download' }, { label: '导出 CSV', act: 'csv', icon: 'download' }],
     onRowClick: c => sjCardDetail(c),
     onAction: (act, c) => {
       if (act === 'detail') sjCardDetail(c);
@@ -8024,8 +8025,9 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('APP 卡密', '卡密按管理员隔离，激活后才计时；VIP 到期满 7 天未激活自动失活，续费立即恢复，删除的卡密进回收站保留 15 天。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('星跃 APP 卡密', '卡密按管理员隔离，激活后才计时；VIP 到期满 7 天未激活自动失活，续费立即恢复，删除的卡密进回收站保留 15 天。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
+      `<div class="notice info" style="padding:6px 10px;margin-bottom:8px">${ico('info')}<div class="tiny"><b>停更</b>＝服务端不再下发更新；已下载到本地的节点仍可继续使用。<b>删除</b>＝移到回收站（15 天后彻底删除），同样只影响后续访问与更新。</div></div>` +
             `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {
@@ -11616,12 +11618,12 @@ function hostedConvGroupsPage() {
         if (!g) return;
         const modal = openModal({
           title: '分享分组', subtitle: `${g.name} · 订阅链接会随分组节点变化自动更新`, size: 'lg',
-          body: '<div data-sharebox><div class="empty">正在读取分享链接…</div></div>',
+          body: `<div class="notice info" style="margin-bottom:8px">${ico('info')}<div class="tiny">停用或删除只影响后续访问与更新；已经下载到本地的节点仍可继续使用。</div></div><div data-sharebox><div class="empty">正在读取分享链接…</div></div>`,
           footer: '<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-share-new>新建分享链接</button>'
         });
         const box = modal.el.querySelector('[data-sharebox]');
         const draw = (rows) => {
-          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">撤销</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
+          box.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>访问</th><th>最近使用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td class="mono tiny" style="word-break:break-all">${esc(r.url)}</td><td>${Number(r.hits || 0)}${Number(r.max_hits || 0) > 0 ? ' / ' + Number(r.max_hits) : ''}</td><td class="tiny">${esc((r.last_used_at || '').slice(0, 16) || '未使用')}</td><td class="row" style="gap:6px"><button class="btn sm" data-share-copy="${attr(r.url)}">复制</button><button class="btn sm ghost" data-share-revoke="${attr(r.id)}">撤销</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">还没有分享链接，点右下角新建</div>';
           box.querySelectorAll('[data-share-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.shareCopy, '分享链接已复制')));
           box.querySelectorAll('[data-share-revoke]').forEach(b => b.addEventListener('click', async () => {
             if (!(await confirmDialog({ title: '撤销这条分享链接？', message: '撤销后客户端立即拉取失败，且不能恢复。', danger: true, confirmText: '撤销' }))) return;
@@ -11637,9 +11639,12 @@ function hostedConvGroupsPage() {
         };
         modal.el.querySelector('[data-share-new]').addEventListener('click', async () => {
           try {
-            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { method: 'POST', body: {}, timeout: 15000 });
+            const limitInput = window.prompt('这条分享链接最多允许访问多少次？（留空或 0 = 不限）', '0');
+            if (limitInput === null) return;
+            const maxHits = Math.max(0, parseInt(limitInput, 10) || 0);
+            const out = await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/shares`, { method: 'POST', body: { max_hits: maxHits }, timeout: 15000 });
             const url = out && out.data && out.data.url;
-            if (url) copyText(url, '分享链接已创建并复制');
+            if (url) copyText(url, maxHits > 0 ? `分享链接已创建并复制（限 ${maxHits} 次）` : '分享链接已创建并复制');
             load();
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });

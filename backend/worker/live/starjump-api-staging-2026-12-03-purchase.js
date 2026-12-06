@@ -11541,6 +11541,9 @@ async function convShareRoute(req, env, url) {
   ).bind(token).first();
   if (!share)
     return fail2("\u5206\u4EAB\u94FE\u63A5\u5DF2\u5931\u6548", 410);
+  const maxHits = Number(share.max_hits || 0);
+  if (maxHits > 0 && Number(share.hits || 0) >= maxHits)
+    return fail2("\u8BE5\u5206\u4EAB\u94FE\u63A5\u8BBF\u95EE\u6B21\u6570\u5DF2\u7528\u5B8C", 429, { code: "SHARE_HITS_EXCEEDED" });
   const group = await db.prepare(
     "SELECT id, name, shareable FROM admin_node_groups WHERE id = ?"
   ).bind(share.group_id).first();
@@ -11637,7 +11640,7 @@ async function convGroupsRoute(req, env, url, ctx) {
     if (Number(group.is_default) === 1) return fail2("\u9ED8\u8BA4\u5206\u7EC4\u4E0D\u80FD\u5206\u4EAB", 400);
     if (req.method === "GET") {
       const rows = await db.prepare(
-        "SELECT id, token, note, enabled, hits, created_at, last_used_at FROM conv_group_shares WHERE group_id = ? ORDER BY created_at DESC"
+        "SELECT id, token, note, enabled, hits, max_hits, created_at, last_used_at FROM conv_group_shares WHERE group_id = ? ORDER BY created_at DESC"
       ).bind(groupId).all().catch(() => ({ results: [] }));
       const origin = new URL(req.url).origin;
       return json({ ok: true, data: (rows.results || []).map((r) => ({ ...r, url: `${origin}/s/${r.token}` })) });
@@ -11646,9 +11649,10 @@ async function convGroupsRoute(req, env, url, ctx) {
       if (Number(group.shareable) !== 1) return fail2("\u8BE5\u5206\u7EC4\u4E0D\u5141\u8BB8\u5206\u4EAB", 403);
       const body = await readJson(req, { allowEmpty: true }).catch(() => ({}));
       const id = newId2().slice(0, 12);
+      const maxHits = Math.max(0, Math.min(1000000, Number(body && body.max_hits) || 0));
       await db.prepare(
-        "INSERT INTO conv_group_shares(id, group_id, admin_user_id, token, note) VALUES(?,?,?,?,?)"
-      ).bind(id, groupId, adminId, id, s(body && body.note, 60)).run();
+        "INSERT INTO conv_group_shares(id, group_id, admin_user_id, token, note, max_hits) VALUES(?,?,?,?,?,?)"
+      ).bind(id, groupId, adminId, id, s(body && body.note, 60), maxHits).run();
       const origin = new URL(req.url).origin;
       return json({ ok: true, data: { id, token: id, url: `${origin}/s/${id}` } }, 201);
     }
