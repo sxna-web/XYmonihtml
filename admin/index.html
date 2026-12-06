@@ -8774,7 +8774,36 @@ function appScopeText(cfg) {
   if (sc.type === 'nodes') return (sc.nodeIds || []).length + ' 个指定节点';
   return (sc.groupIds || []).map(groupName).join('、') || '未设置';
 }
+function hostedAppOverviewPage() {
+  return {
+    html: pageHead('APP 概览', '当前管理员的星跃 APP 卡密、设备与授权概况。', '<button class="btn" data-nav="cards">生成卡密</button><button class="btn primary" data-nav="app-shares">我的用户</button>') +
+      '<div data-ao-kpis class="kpis"></div><div data-ao-charts class="grid grid-2"></div><div data-ao-actions style="margin-top:12px"></div>',
+    mount: root => {
+      const load = async () => {
+        let cards = [], users = [], series = {};
+        try { const o = await sjApiFetch('/api/user/app-cards', { timeout: 20000 }); cards = (o && o.data) || []; } catch (e) {}
+        try { const o = await sjApiFetch('/api/user/app-users', { timeout: 20000 }); users = (o && o.data) || []; } catch (e) {}
+        try { const o = await sjApiFetch('/api/user/stats/series?days=7', { timeout: 20000 }); series = (o && o.data) || {}; } catch (e) {}
+        const activeCards = cards.filter(c => c.status === 'used' || c.used_at).length;
+        const activeUsers = users.filter(u => Number(u.active) === 1).length;
+        const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${label}</span><b style="color:${tone || 'inherit'}">${value}</b><small>${sub}</small></div>`;
+        root.querySelector('[data-ao-kpis]').innerHTML =
+          kpi('卡密', cards.length, 'Worker 实时') +
+          kpi('已激活', activeCards, '激活率 ' + Math.round(activeCards / Math.max(cards.length, 1) * 100) + '%', 'var(--good)') +
+          kpi('授权设备', users.length, '卡密激活') +
+          kpi('有效设备', activeUsers, '当前可用', 'var(--good)');
+        const labels = Array.isArray(series.labels) ? series.labels : [];
+        root.querySelector('[data-ao-charts]').innerHTML =
+          `<div class="card"><div class="card-head"><h3>${ico('key')} 近 7 天生成卡密</h3></div><div class="card-body">${barChart(labels, series.cards || [], { caption: '生成卡密' })}</div></div>` +
+          `<div class="card"><div class="card-head"><h3>${ico('user-check')} 近 7 天激活</h3></div><div class="card-body">${barChart(labels, series.activations || [], { caption: '激活授权' })}</div></div>`;
+        root.querySelector('[data-ao-actions]').innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-nav="cards">批量生成卡密</button><button class="btn" data-nav="app-shares">查看我的用户</button><button class="btn" data-nav="shares">组分享管理</button></div>`;
+      };
+      load();
+    }
+  };
+}
 registerPage('app', () => {
+  if (SJ_HOSTED) return hostedAppOverviewPage();
   const cfg = DB.appConfig;
   const activeCards = visibleCards().filter(c => cardStatus(c) === 'activated');
   const activeUsers = visibleUsers().filter(u => userStatus(u) === 'active');
