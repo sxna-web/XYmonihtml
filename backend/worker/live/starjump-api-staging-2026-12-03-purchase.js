@@ -7161,9 +7161,11 @@ async function convertRoute(req, env, url, ctx) {
       let groupRow = null;
       if (requestedGroup) groupRow = await convGroupOwned(db, ownerId, requestedGroup);
       targetGroupId = groupRow ? groupRow.id : await ensureDefaultConvGroup(db, ownerId);
+      const defaultBatchName = s(body.batch_name, 60) ||
+        `${s(filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
       await db.prepare(
-        "INSERT INTO conversion_batches(id, admin_user_id, group_id, note, tags, node_count, link_id) VALUES(?,?,?,?,?,?,?)"
-      ).bind(batchId, ownerId, targetGroupId, s(body.note, 120), s(body.tags, 120), finalNodes.length, id).run().catch(() => {
+        "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id) VALUES(?,?,?,?,?,?,?,?)"
+      ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id).run().catch(() => {
       });
       if (groupRow && Number(groupRow.is_default) !== 1) {
         for (const n of finalNodes.slice(0, 500)) {
@@ -11671,6 +11673,21 @@ async function convBatchesRoute(req, env, url, ctx) {
       "LEFT JOIN convert_links l ON l.id = b.link_id WHERE b.admin_user_id = ? ORDER BY b.created_at DESC LIMIT 200"
     ).bind(adminId).all().catch(() => ({ results: [] }));
     return json({ ok: true, data: rows.results || [] });
+  }
+  if (parts[3] && req.method === "PUT" && !parts[4]) {
+    const id = s(parts[3], 40);
+    const body = await readJson(req);
+    const row = await db.prepare(
+      "SELECT id FROM conversion_batches WHERE id = ? AND admin_user_id = ?"
+    ).bind(id, adminId).first();
+    if (!row) return fail2("\u6279\u6B21\u4E0D\u5B58\u5728", 404);
+    const name = body.name === void 0 ? null : s(body.name, 60);
+    const note = body.note === void 0 ? null : s(body.note, 120);
+    if (name !== null && !name) return fail2("\u6279\u6B21\u540D\u4E0D\u80FD\u4E3A\u7A7A", 400);
+    await db.prepare(
+      "UPDATE conversion_batches SET name = COALESCE(?, name), note = COALESCE(?, note) WHERE id = ?"
+    ).bind(name, note, id).run();
+    return json({ ok: true, data: { id, name, note } });
   }
   if (parts[3] && req.method === "DELETE") {
     const id = s(parts[3], 40);

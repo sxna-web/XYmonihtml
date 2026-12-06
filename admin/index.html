@@ -11709,9 +11709,26 @@ async function sjApiLoadConvBatches(root) {
     const groups = Array.isArray(gout && gout.data) ? gout.data : [];
     const nameOf = id => (groups.find(g => g.id === id) || {}).name || '默认分组';
     host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('history')} 批次记录</h3><span class="sub">${rows.length} 条</span></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>批次</th><th>分组</th><th>节点</th><th>备注 / 标签</th><th>时间</th><th>操作</th></tr></thead><tbody>
-      ${rows.map(b => `<tr><td class="mono tiny">${esc(b.id)}</td><td>${esc(nameOf(b.group_id))}</td><td>${Number(b.node_count || 0)}</td><td>${esc(b.note || '')}${b.tags ? `<div class="tiny faint">${esc(b.tags)}</div>` : ''}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td><td><button class="btn sm ghost" data-cb-del="${attr(b.id)}">删除</button></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有批次记录，转换一次就会出现</div></td></tr>'}
+      <div class="table-wrap"><table class="table"><thead><tr><th>批次名称</th><th>分组</th><th>节点</th><th>备注 / 标签</th><th>生成时间</th><th>操作</th></tr></thead><tbody>
+      ${rows.map(b => `<tr><td><b>${esc(b.name || '未命名批次')}</b><div class="tiny faint mono">${esc(b.id)}</div></td><td>${esc(nameOf(b.group_id))}</td><td>${Number(b.node_count || 0)}</td><td>${esc(b.note || '')}${b.tags ? `<div class="tiny faint">${esc(b.tags)}</div>` : ''}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td><td><div class="row" style="gap:4px"><button class="btn sm" data-cb-edit="${attr(b.id)}">改名/备注</button><button class="btn sm ghost" data-cb-del="${attr(b.id)}">删除</button></div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有批次记录，转换一次就会出现</div></td></tr>'}
       </tbody></table></div></div>`;
+    host.querySelectorAll('[data-cb-edit]').forEach(b => b.addEventListener('click', async () => {
+      const row = rows.find(x => x.id === b.dataset.cbEdit) || {};
+      const m = openModal({
+        title: '批次改名 / 备注', size: 'sm', icon: 'edit',
+        body: `<div class="field"><label>批次名称</label><input class="input" data-cb-name value="${attr(row.name || '')}"></div><div class="field"><label>备注</label><input class="input" data-cb-note value="${attr(row.note || '')}"></div>`,
+        footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cb-save>保存</button>'
+      });
+      m.el.querySelector('[data-cb-save]').addEventListener('click', async () => {
+        try {
+          await sjApiFetch('/api/user/conv-batches/' + encodeURIComponent(row.id), { method: 'PUT', timeout: 15000, body: {
+            name: m.el.querySelector('[data-cb-name]').value.trim(),
+            note: m.el.querySelector('[data-cb-note]').value.trim()
+          }});
+          m.close(); toast('已保存', 'success'); sjApiLoadConvBatches(root);
+        } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+      });
+    }));
     host.querySelectorAll('[data-cb-del]').forEach(b => b.addEventListener('click', async () => {
       if (!(await confirmDialog({ title: '删除批次记录？', message: '只删除这条批次记录，节点和订阅链接不受影响。', danger: true, confirmText: '删除' }))) return;
       try {
@@ -12795,6 +12812,7 @@ registerPage('v1-converter', () => {
           <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">节点仓库（全部节点，自动保存）</option></select>
           <button class="btn sm" data-nav="v1-groups">${ico('layers')}管理</button>
           <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
+          <input class="input" data-c1-batch-name placeholder="批次名称（可选）" style="max-width:180px;min-height:32px">
           <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
         </div>
         <div data-storage-bar style="margin-top:4px"></div>
@@ -13033,7 +13051,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_id: (get('[data-c1-group-select]')?.value || ''), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_id: (get('[data-c1-group-select]')?.value || ''), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;
