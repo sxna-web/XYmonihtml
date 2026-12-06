@@ -1,0 +1,49 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 00:16:47.302222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 02:53:04.070996468 +0800
+@@ -77,6 +77,26 @@
+ 
+     private fun connected(): Boolean = DataStore.serviceState.started
+ 
++    /**
++     * Owner request (2026-12-07): switching group only shows the startup progress
++     * (fetch/test done, connect waits for a manual tap). It must NOT start a connection.
++     */
++    fun previewGroupSwitch() {
++        mutate {
++            it.copy(
++                visible = true,
++                fetch = StarJumpStartupPhase.DONE,
++                test = StarJumpStartupPhase.DONE,
++                connect = StarJumpStartupPhase.WAITING,
++                failure = null,
++            )
++        }
++        GlobalScope.launch(Dispatchers.Main) {
++            kotlinx.coroutines.delay(5_000L)
++            mutate { it.copy(visible = false) }
++        }
++    }
++
+     /** A sync was requested from the foreground/activation flow. */
+     fun beginFetch() {
+         if (connected()) return
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 00:48:49.334999312 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 02:53:04.070996468 +0800
+@@ -167,6 +167,15 @@
+                 DataStore.selectedGroup = adapter.groupList[position].id
+             }
+         }
++
++        override fun onPageSelected(position: Int) {
++            // Owner request (2026-12-07): show fetch/test/connect progress for the newly selected
++            // group, without auto connecting.
++            val group = adapter.groupList.getOrNull(position) ?: return
++            if (group.isStarJumpManagedGroup() || group.isStarJumpReservedGroup()) {
++                io.nekohasekai.sagernet.starjump.StarJumpStartupStatus.previewGroupSwitch()
++            }
++        }
+     }
+ 
+     override fun onQueryTextChange(query: String): Boolean {
