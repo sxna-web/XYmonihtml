@@ -8042,7 +8042,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const to = s(url.searchParams.get("to"), 20);
     const trashOnly = url.searchParams.get("trash") === "1";
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices
+                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices, note
                  FROM app_cards WHERE admin_user_id = ? AND ` + (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL");
     const binds = [ctx.effectiveId];
     if (["normal", "inactive", "used"].includes(st)) {
@@ -8192,6 +8192,15 @@ async function userAppCardsRoute(req, env, url, ctx) {
       })
     ]);
     return json({ ok: true, data: { id, disabled: true } });
+  }
+  if (seg.length === 5 && seg[4] === "note" && ["PUT", "POST"].includes(req.method)) {
+    const id = s(seg[3], 80);
+    const body = await readJson(req);
+    const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const note = s(body.note, 60);
+    await db.prepare("UPDATE app_cards SET note = ? WHERE id = ? AND admin_user_id = ?").bind(note, id, ctx.effectiveId).run();
+    return json({ ok: true, data: { id, note } });
   }
   if (seg.length === 5 && seg[4] === "devices" && req.method === "GET") {
     const id = s(seg[3], 80);

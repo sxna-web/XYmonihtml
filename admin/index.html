@@ -1359,6 +1359,12 @@ html,body{max-width:100%;overflow-x:hidden}
 .table tbody tr:hover td { background:rgba(37,99,235,.04); }
 .table.table-lg td { padding:14px 12px; }
 .table.table-lg th { padding:12px; }
+.marquee-bar{overflow:hidden;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12px;color:#1d4ed8;cursor:pointer;margin-bottom:8px}
+.marquee-bar .track{display:inline-block;padding-left:100%;animation:marquee 22s linear infinite}
+.marquee-bar:hover .track{animation-play-state:paused}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.marquee-detail{display:none;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:12px;line-height:1.7}
+.marquee-detail.show{display:block}
 /* APP 卡密筛选：第一排排序/状态/批次；第二排管理员/生成起/激活起；第三排到期至 */
 #dt-cards .dt-toolbar .dt-filters{
   grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important;
@@ -7733,7 +7739,7 @@ function sjCardDerive(c) {
     expireAt: expireAt, durationDays: Number(c.days) || 0,
     disabled: Number(c.manual_disabled) === 1, inactiveReason: c.inactive_reason || '',
     inactiveAt: sjApiTime(c.inactive_at), restoredAt: sjApiTime(c.restored_at),
-    groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '', maxDevices: Number(c.max_devices || 1),
+    groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '', maxDevices: Number(c.max_devices || 1), note: c.note || '',
     adminId: currentAdmin().id, raw: c
   };
 }
@@ -7863,6 +7869,19 @@ async function sjDeleteCard(c, root) {
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
 }
+async function sjEditCardNote(c, root) {
+  const m = openModal({
+    title: '卡密备注', subtitle: c.code, size: 'sm', icon: 'edit',
+    body: `<div class="field"><label>备注（最多 60 字）</label><input class="input" data-cn-note maxlength="60" value="${attr(c.note || '')}" placeholder="例如：给张三 / 12 月活动"></div>`,
+    footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cn-save>保存</button>'
+  });
+  m.el.querySelector('[data-cn-save]').addEventListener('click', async () => {
+    try {
+      await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/note', { method: 'PUT', body: { note: m.el.querySelector('[data-cn-note]').value.trim() }, timeout: 15000 });
+      m.close(); toast('备注已保存', 'success'); sjApiLoadCards(root);
+    } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+  });
+}
 async function sjRestoreCard(c, root) {
   try {
     await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/restore', { method: 'POST', body: {}, timeout: 15000 });
@@ -7945,7 +7964,7 @@ function sjRenderCardsTable(root) {
       { key: 'expire', label: '到期', options: [{ value: 'soon', label: '7 天内到期' }, { value: 'expired', label: '已到期' }], match: (c, v) => c.expireAt ? (v === 'expired' ? new Date(c.expireAt) <= new Date() : (new Date(c.expireAt) - new Date()) <= 7 * 864e5 && new Date(c.expireAt) > new Date()) : false }
     ],
     columns: [
-      { key: 'code', label: '卡密', sort: c => c.code, cell: c => `<div class="cell-main"><span class="cell-ico">${ico('key')}</span><div><div class="cell-title mono">${esc(c.code)}</div><div class="cell-sub">${c.durationDays} 天 · ${c.createdAt ? fmtDate(c.createdAt) : ''}</div></div></div>` },
+      { key: 'code', label: '卡密', sort: c => c.code, cell: c => `<div class="cell-main"><span class="cell-ico">${ico('key')}</span><div><div class="cell-title mono">${esc(c.code)}</div><div class="cell-sub">${c.durationDays} 天 · ${c.createdAt ? fmtDate(c.createdAt) : ''}${c.note ? ' · ' + esc(c.note) : ''}</div></div></div>` },
       { key: 'status', label: '状态', sort: c => c.status, cell: c => { const m = sjCardStatusMeta(c.status); return badge(m[0], m[1], true); } },
       { key: 'groups', label: '分组', cell: c => c.groups && c.groups.length ? `<span class="small">${esc(c.groups.join('、'))}</span>` : '<span class="small muted">未绑定</span>' },
       { key: 'createdAt', label: '生成 / 激活', sort: c => new Date(c.createdAt || 0), cell: c => `<span class="small">${c.createdAt ? fmtDT(c.createdAt) : '—'}</span><div class="cell-sub">${c.activatedAt ? '激活 ' + fmtDate(c.activatedAt) : '尚未激活'}</div>` },
@@ -7958,6 +7977,7 @@ function sjRenderCardsTable(root) {
         : tableActions([
             { label: '详情', act: 'detail', id: c.id, icon: 'eye' },
             { label: '复制', act: 'copy', id: c.id, icon: 'copy' },
+            ...(!ro ? [{ label: '备注', act: 'note', id: c.id, icon: 'edit' }] : []),
             ...(!ro ? [{ label: '重新分组', act: 'regroup', id: c.id, icon: 'layers' }] : []),
             ...(!ro && c.disabled ? [{ label: '恢复更新', act: 'enable', id: c.id, icon: 'power' }] : []),
             ...(!ro && !c.disabled && c.status !== 'deactivated' ? [{ label: '停更', act: 'disable', id: c.id, icon: 'power' }] : []),
@@ -7975,6 +7995,7 @@ function sjRenderCardsTable(root) {
       if (act === 'disable') sjDisableCard(c, root);
       if (act === 'enable') sjEnableCard(c, root);
       if (act === 'delete') sjDeleteCard(c, root);
+      if (act === 'note') sjEditCardNote(c, root);
       if (act === 'regroup') sjRegroupCards([c], root);
       if (act === 'restore') sjRestoreCard(c, root);
       if (act === 'purge') sjPurgeCard(c, root);
@@ -8057,9 +8078,12 @@ function hostedCardsPage(query) {
   return {
     html: pageHead('星跃 APP 卡密', '卡密按管理员隔离，激活后才计时；VIP 到期满 7 天未激活自动失活，续费立即恢复，删除的卡密进回收站保留 15 天。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
-      `<div class="notice info" style="padding:6px 10px;margin-bottom:8px">${ico('info')}<div class="tiny"><b>停更</b>＝服务端不再下发更新；已下载到本地的节点仍可继续使用。<b>删除</b>＝移到回收站（15 天后彻底删除），同样只影响后续访问与更新。</div></div>` +
+      `<div class="marquee-bar" data-card-marquee><span class="track">卡密按管理员隔离，激活后才计时 · 停更＝停止下发更新，已下载节点仍可用 · 删除＝进回收站保留 15 天，期间可恢复 · VIP 到期满 7 天未激活会失活，续费立即恢复 · 点击展开详情</span></div>
+      <div class="marquee-detail" data-card-marquee-detail><b>停更</b>：服务端不再向该卡密下发更新；已经下载到本地的节点仍可继续使用，直到客户端重新拉取；可随时恢复更新。<br><b>删除</b>：卡密移到回收站保留 15 天，期间可恢复；恢复后 APP 下次拉取会重新加载节点。删除无法远程清除已经下载到本地的节点配置。<br><b>失活</b>：VIP 到期满 7 天且卡密未激活时自动失活，续费后立即恢复；已激活用户不受影响。</div>` +
             `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
+      const mq = root.querySelector('[data-card-marquee]');
+      if (mq) mq.addEventListener('click', () => { const d = root.querySelector('[data-card-marquee-detail]'); if (d) d.classList.toggle('show'); });
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
         if (e.target.closest('[data-cards-trash]')) { SJ_CARDS.trash = !SJ_CARDS.trash; sjApiLoadCards(root); return; }
@@ -11734,16 +11758,47 @@ function hostedConvGroupsPage() {
         try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}`, { method: 'DELETE', timeout: 15000 }); toast('已删除', 'success'); load(); }
         catch (e) { toast(sjApiErrorText(e), 'error'); }
       };
-      const openNew = () => {
-        const modal = openModal({ title: '新建分组', body: '<div class="field"><label>名称</label><input class="input" data-cg-name placeholder="例如：香港主力"></div><div class="field"><label>备注</label><input class="input" data-cg-note placeholder="可选"></div><div class="field"><label>标签</label><input class="input" data-cg-tags placeholder="可选，逗号分隔"></div>', footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>创建</button>' });
+      const openNew = async () => {
+        let batches = [];
+        try {
+          const out = await sjApiFetch('/api/user/conv-batches', { timeout: 15000 });
+          batches = (Array.isArray(out && out.data) ? out.data : []).filter(b => Number(b.node_count || 0) > 0).slice(0, 40);
+        } catch (e) { /* 没有批次也能建空分组 */ }
+        const modal = openModal({
+          title: '新建分组', size: 'md',
+          body: `<div class="field"><label>名称</label><input class="input" data-cg-name placeholder="例如：香港主力"></div>
+            <div class="field"><label>备注</label><input class="input" data-cg-note placeholder="可选"></div>
+            <div class="field"><label>标签</label><input class="input" data-cg-tags placeholder="可选，逗号分隔"></div>
+            <div class="field"><label>同时放入节点（按批次，可多选）</label><div style="max-height:180px;overflow:auto">${batches.map(b => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-batch="${attr(b.id)}"><span style="flex:1"><b>${esc(b.name || '未命名批次')}</b><span class="tiny faint"> · ${Number(b.node_count || 0)} 个节点 · ${esc((b.created_at || '').slice(0, 10))}</span></span></label>`).join('') || '<div class="tiny faint">还没有可选的转换批次；也可以先建空分组，之后从「节点仓库」挑</div>'}</div><div class="hint">勾选批次后，创建完成会自动把这些节点放进新分组。</div></div>`,
+          footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>创建</button>'
+        });
         modal.el.querySelector('[data-cg-create]').addEventListener('click', async () => {
           try {
-            await sjApiFetch('/api/user/conv-groups', { method: 'POST', timeout: 15000, body: {
+            const out = await sjApiFetch('/api/user/conv-groups', { method: 'POST', timeout: 15000, body: {
               name: modal.el.querySelector('[data-cg-name]').value.trim(),
               note: modal.el.querySelector('[data-cg-note]').value.trim(),
               tags: modal.el.querySelector('[data-cg-tags]').value.trim()
             }});
-            modal.close(); toast('分组已创建', 'success'); load();
+            const newId = out && out.data && out.data.id;
+            const picked = [...modal.el.querySelectorAll('[data-cg-batch]:checked')].map(x => x.dataset.cgBatch);
+            let added = 0;
+            if (newId && picked.length) {
+              for (const bid of picked) {
+                try {
+                  const nodesOut = await sjApiFetch('/api/user/conv-batches/' + encodeURIComponent(bid) + '/nodes', { timeout: 20000 });
+                  const nodes = Array.isArray(nodesOut && nodesOut.data) ? nodesOut.data : [];
+                  if (!nodes.length) continue;
+                  await sjApiFetch('/api/user/conv-groups/' + encodeURIComponent(newId) + '/nodes', {
+                    method: 'POST', timeout: 30000,
+                    body: { nodes: nodes.map(n => ({ uri: n.uri, name: n.name })) }
+                  });
+                  added += nodes.length;
+                } catch (e) { /* 继续其它批次 */ }
+              }
+            }
+            modal.close();
+            toast(added ? `分组已创建，放入 ${added} 个节点` : '分组已创建', 'success');
+            load();
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });
       };
