@@ -5,7 +5,7 @@ compatibility_date = "2026-11-22"
 [vars]
 ADMIN_ORIGIN = "https://admin.xingchi.work"
 ALLOW_REGISTRATION = "1"
-CRON_SYNC = "0"
+CRON_SYNC = "1"
 DIAGNOSTICS = "0"
 IMPERSONATION_TTL_MINUTES = "30"
 SESSION_TTL_HOURS = "168"
@@ -14,3 +14,6 @@ SESSION_TTL_HOURS = "168"
 binding = "DB"
 database_name = "starjump-staging"
 database_id = "18f422d4-7a4e-4a39-bca7-eada3a493454"
+
+[triggers]
+crons = ["0 1 * * *", "0 * * * *"]

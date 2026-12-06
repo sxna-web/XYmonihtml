@@ -12725,6 +12725,21 @@ function isAuthApi(path) {
   return path === "/api/auth" || path.startsWith("/api/auth/");
 }
 __name(isAuthApi, "isAuthApi");
+async function purgeExpiredEntitlements(db) {
+  await db.prepare(
+    "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) " +
+    "SELECT card_id, admin_user_id, 'purged', '\u672C\u5730\u6E05\u7406\u65F6\u95F4\u5DF2\u5230', device_id FROM app_entitlements " +
+    "WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
+    "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
+  ).run().catch(() => {
+  });
+  await db.prepare(
+    "DELETE FROM app_entitlements WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
+    "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
+  ).run().catch(() => {
+  });
+}
+
 var Worker_default = {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -13151,6 +13166,12 @@ var Worker_default = {
     const db = env.DB;
     if (!db)
       return;
+    // Owner rule (2026-12-07): the hourly trigger only purges expired/revoked entitlements;
+    // the full daily maintenance still runs at 09:00 Beijing time.
+    if (event && event.cron === "0 * * * *") {
+      await purgeExpiredEntitlements(db);
+      return;
+    }
     const rows3 = await db.prepare(
       // 公平轮转：用 sync_tasks.created_at 取“最近一次同步尝试”（含失败）。
       // 从未尝试 → 最早；尝试过的按时间升序，失败来源也会被排到队尾，不会永远占住前 N 个。
