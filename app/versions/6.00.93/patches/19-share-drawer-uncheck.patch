@@ -1,0 +1,12 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 00:48:49.334999312 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 01:03:29.530998976 +0800
+@@ -109,7 +109,7 @@
+     private fun uncheckDrawerActions(activity: Activity) {
+         val navigation = activity.findViewById<NavigationView>(R.id.nav_view)
+             ?: activity.findViewById(R.id.nav_view_black) ?: return
+-        for (id in intArrayOf(R.id.nav_card, R.id.nav_tutorial)) {
++        for (id in intArrayOf(R.id.nav_card, R.id.nav_tutorial, R.id.nav_share)) {
+             navigation.menu.findItem(id)?.apply {
+                 isCheckable = false
+                 // Also clear a persisted checked state, otherwise the old state still makes the
