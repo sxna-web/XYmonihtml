@@ -8042,7 +8042,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const to = s(url.searchParams.get("to"), 20);
     const trashOnly = url.searchParams.get("trash") === "1";
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at, batch_id, deleted_at
+                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices
                  FROM app_cards WHERE admin_user_id = ? AND ` + (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL");
     const binds = [ctx.effectiveId];
     if (["normal", "inactive", "used"].includes(st)) {
@@ -8119,12 +8119,13 @@ async function userAppCardsRoute(req, env, url, ctx) {
       appGroupIds.push(await ensureAppGroupForConvGroup(db, ctx.effectiveId, cg));
       groupNames.push(cg.name);
     }
+    const maxDevices = Math.max(1, Math.min(3, Number(body.max_devices) || 1));
     for (let i = 0; i < count; i++) {
       const code = appCardCode();
       codes.push(code);
       const cardId = newId2();
       stmts.push(
-        db.prepare("INSERT INTO app_cards(id, code, admin_user_id, days, expires_at, batch_id) VALUES(?,?,?,?,datetime('now', ?),?)").bind(cardId, code, ctx.effectiveId, days, `+${Math.max(days * 2, 365)} days`, batchId)
+        db.prepare("INSERT INTO app_cards(id, code, admin_user_id, days, expires_at, batch_id, max_devices) VALUES(?,?,?,?,datetime('now', ?),?,?)").bind(cardId, code, ctx.effectiveId, days, `+${Math.max(days * 2, 365)} days`, batchId, maxDevices)
       );
       for (const agid of appGroupIds) {
         stmts.push(
@@ -8191,6 +8192,27 @@ async function userAppCardsRoute(req, env, url, ctx) {
       })
     ]);
     return json({ ok: true, data: { id, disabled: true } });
+  }
+  if (seg.length === 5 && seg[4] === "devices" && req.method === "GET") {
+    const id = s(seg[3], 80);
+    const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const rows = await db.prepare(
+      "SELECT id, device_id, status, starts_at, expires_at FROM app_entitlements WHERE card_id = ? AND admin_user_id = ? ORDER BY created_at DESC LIMIT 50"
+    ).bind(id, ctx.effectiveId).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: rows.results || [] });
+  }
+  if (seg.length === 5 && seg[4] === "unbind" && req.method === "POST") {
+    const id = s(seg[3], 80);
+    const body = await readJson(req);
+    const deviceId = s(body.device_id, 80);
+    const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    await userBatch(db, ctx, [
+      db.prepare("UPDATE app_entitlements SET status = 'revoked' WHERE card_id = ? AND admin_user_id = ? AND device_id = ? AND status = 'active'").bind(id, ctx.effectiveId, deviceId),
+      auditStmt(db, ctx, { action: "app_card.unbind", targetType: "app_card", targetId: id, after: { device_id: deviceId } })
+    ]);
+    return json({ ok: true, data: { id, device_id: deviceId, unbound: true } });
   }
   if (seg.length === 5 && seg[4] === "enable" && req.method === "POST") {
     const id = s(seg[3], 80);
@@ -8576,7 +8598,7 @@ async function appRedeemRoute(req, env, url, ctx) {
     if (!throttle.ok)
       return appRedeemRateLimited();
     const card = await db.prepare(
-      "SELECT id, admin_user_id, days, status, manual_disabled, activated_at, used_at, expires_at FROM app_cards WHERE code = ?"
+      "SELECT id, admin_user_id, days, status, manual_disabled, activated_at, used_at, expires_at, max_devices FROM app_cards WHERE code = ?"
     ).bind(code).first();
     if (!card)
       return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404));
@@ -8589,6 +8611,28 @@ async function appRedeemRoute(req, env, url, ctx) {
       ).bind(card.id, deviceId).first();
       if (existing)
         return appRedeemSuccess(db, env, existing, deviceId, card.admin_user_id, Number(card.days));
+      // 一卡多设备：未达到上限时允许新设备再激活一次（卡密状态仍为 used）。
+      const activeCount = await db.prepare(
+        "SELECT COUNT(*) AS n FROM app_entitlements WHERE card_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')"
+      ).bind(card.id).first().catch(() => ({ n: 0 }));
+      const maxDevices = Math.max(1, Math.min(3, Number(card.max_devices) || 1));
+      if (Number(activeCount?.n || 0) < maxDevices) {
+        const newId3 = newId2();
+        const days2 = Number(card.days);
+        await userBatch(db, ctx, [
+          db.prepare(
+            `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
+             VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?), 'active')`
+          ).bind(newId3, card.admin_user_id, deviceId, card.id, `+${days2} days`, `+${days2 + 1} days`),
+          db.prepare(
+            "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
+          ).bind(card.id, card.admin_user_id, "activate_multi", `\u7B2C ${Number(activeCount?.n || 0) + 1} \u4E2A\u8BBE\u5907\uFF0C${days2} \u5929`, deviceId)
+        ]);
+        const ent2 = await db.prepare(
+          "SELECT id, expires_at, purge_at, status FROM app_entitlements WHERE id = ?"
+        ).bind(newId3).first();
+        if (ent2) return appRedeemSuccess(db, env, ent2, deviceId, card.admin_user_id, days2);
+      }
       return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u5DF2\u88AB\u4F7F\u7528", 409, { code: "CARD_USED" }));
     }
     if (card.manual_disabled)

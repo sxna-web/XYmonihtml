@@ -7733,7 +7733,7 @@ function sjCardDerive(c) {
     expireAt: expireAt, durationDays: Number(c.days) || 0,
     disabled: Number(c.manual_disabled) === 1, inactiveReason: c.inactive_reason || '',
     inactiveAt: sjApiTime(c.inactive_at), restoredAt: sjApiTime(c.restored_at),
-    groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '',
+    groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '', maxDevices: Number(c.max_devices || 1),
     adminId: currentAdmin().id, raw: c
   };
 }
@@ -7771,18 +7771,19 @@ async function sjOpenCardGenerate(root) {
   } catch (e) { /* 分组读取失败仍可生成未分组卡密 */ }
   const modal = openModal({
     title: '批量生成 APP 卡密', subtitle: '选择这些卡密可用的星跃分组；同批次共用一个批次号', size: 'md', icon: 'key',
-    body: `<div class="form-grid"><div class="field"><label>数量</label><input class="input" type="number" data-cg-count value="5" min="1" max="300"></div><div class="field"><label>有效天数（激活后计算）</label><input class="input" type="number" data-cg-days value="30" min="1" max="3650"></div></div>
+    body: `<div class="form-grid"><div class="field"><label>数量</label><input class="input" type="number" data-cg-count value="5" min="1" max="300"></div><div class="field"><label>有效天数（激活后计算）</label><input class="input" type="number" data-cg-days value="30" min="1" max="3650"></div><div class="field"><label>可绑定设备数</label><select class="select" data-cg-devices><option value="1">1 台（默认）</option><option value="2">2 台</option><option value="3">3 台</option></select></div></div>
       <div class="field"><label>关联星跃分组（可多选）</label><div style="max-height:210px;overflow:auto" data-cg-groups>${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，可先到「节点分组」创建</div>'}</div><div class="hint">不勾选时卡密不绑定分组；APP 只显示卡密关联的分组。</div></div>`,
     footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>生成</button>'
   });
   modal.el.querySelector('[data-cg-create]').addEventListener('click', async () => {
     const count = Number(modal.el.querySelector('[data-cg-count]').value);
     const days = Number(modal.el.querySelector('[data-cg-days]').value);
+    const max_devices = Number(modal.el.querySelector('[data-cg-devices]').value || 1);
     if (!Number.isInteger(count) || count < 1 || count > 300) return toast('数量需为 1-300', 'warn');
     if (!Number.isInteger(days) || days < 1 || days > 3650) return toast('天数需为 1-3650', 'warn');
     const group_ids = [...modal.el.querySelectorAll('[data-cg-gid]:checked')].map(x => x.dataset.cgGid);
     try {
-      const out = await sjApiFetch('/api/user/app-cards', { method: 'POST', body: { count, days, group_ids }, timeout: 25000 });
+      const out = await sjApiFetch('/api/user/app-cards', { method: 'POST', body: { count, days, group_ids, max_devices }, timeout: 25000 });
       const d = (out && out.data) || {};
       modal.close();
       addLog({ module: 'APP 卡密', type: '生成卡密', target: count + ' 张', after: days + ' 天' + (d.groups && d.groups.length ? ' · ' + d.groups.join('、') : ''), result: '成功' });
@@ -7802,14 +7803,31 @@ function sjCardDetail(c) {
       ['生成时间', c.createdAt ? fmtDT(c.createdAt) : '—'],
       ['激活时间', c.activatedAt ? fmtDT(c.activatedAt) : '—'],
       ['预计到期', c.expireAt ? fmtDT(c.expireAt) : '激活后计算'],
+      ['可绑定设备', (c.maxDevices || 1) + ' 台'],
       ['批次号', c.batchId ? `<span class="mono">${esc(c.batchId)}</span>` : '—'],
       ['所属分组', c.groups && c.groups.length ? esc(c.groups.join('、')) : '未绑定'],
       ['失活原因', c.inactiveReason === 'admin_vip_expired' ? 'VIP 到期满 7 天' : (c.inactiveReason || '—')],
       ['失活时间', c.inactiveAt ? fmtDT(c.inactiveAt) : '—'],
       ['恢复时间', c.restoredAt ? fmtDT(c.restoredAt) : '—']
-    ]),
+    ]) + `<div data-card-devices style="margin-top:14px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
     footer: `<button class="btn" data-copy-card>${ico('copy')}复制卡密</button><button class="btn" data-drawer-close>关闭</button>`,
-    onMount: (el, close) => { const b = el.querySelector('[data-copy-card]'); if (b) b.addEventListener('click', () => copyText(c.code, '卡密已复制')); }
+    onMount: async (el, close) => {
+      const b = el.querySelector('[data-copy-card]'); if (b) b.addEventListener('click', () => copyText(c.code, '卡密已复制'));
+      const box = el.querySelector('[data-card-devices]');
+      try {
+        const out = await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/devices', { timeout: 15000 });
+        const rows = Array.isArray(out && out.data) ? out.data : [];
+        box.innerHTML = `<div class="tiny muted" style="margin-bottom:6px">已绑定设备（${rows.filter(r => r.status === 'active').length}/${c.maxDevices || 1}）</div>` + (rows.length ? rows.map(r => `<div class="row between" style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><span class="mono tiny">${esc(String(r.device_id || '').slice(0, 10))}…</span><span class="tiny">${esc((r.expires_at || '').slice(0, 10))}</span>${r.status === 'active' ? `<button class="btn sm ghost" data-unbind="${attr(r.device_id)}">解绑</button>` : '<span class="badge">已失效</span>'}</div>`).join('') : '<div class="tiny faint">还没有设备激活</div>');
+        box.querySelectorAll('[data-unbind]').forEach(btn => btn.addEventListener('click', async () => {
+          if (!(await confirmDialog({ title: '解绑这台设备？', message: '解绑后该设备需要重新激活卡密；已下载的节点仍可能继续使用。', danger: true, confirmText: '解绑' }))) return;
+          try {
+            await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/unbind', { method: 'POST', body: { device_id: btn.dataset.unbind }, timeout: 15000 });
+            toast('已解绑', 'success');
+            btn.closest('.row').innerHTML = '<span class="badge">已解绑</span>';
+          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        }));
+      } catch (e) { box.innerHTML = `<div class="tiny faint">设备读取失败：${esc(sjApiErrorText(e))}</div>`; }
+    }
   });
 }
 async function sjDisableCard(c, root) {
@@ -11995,6 +12013,24 @@ function sjRenderBatchesTable(root) {
     }
   });
 }
+async function sjLoadStorageBar(box) {
+    if (!SJ_HOSTED || !box) return;
+    try {
+      const out = await sjApiFetch('/api/user/storage', { timeout: 15000 });
+      const d = (out && out.data) || {};
+      const used = Number(d.used_bytes || 0);
+      const limit = Number(d.limit_bytes || 1048576);
+      const pct = Math.min(100, Math.round(used / Math.max(limit, 1) * 100));
+      const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+      const tier = d.tier || 'registered';
+      const tone = pct >= 100 ? 'bad' : pct >= 85 ? 'warn' : 'good';
+      const tip = tier === 'vip'
+        ? `VIP 额度 ${size(limit)}；超过 ${size(limit * 0.85)} 提醒，${size(limit)} 自动清理最久未使用的转换数据。`
+        : `注册用户额度 1 MB、最多 ${Number(d.max_nodes || 500)} 个节点；超额会先删最旧节点数据，升级 VIP 可到 30 MB。`;
+      box.innerHTML = `<div class="notice ${tone === 'good' ? 'info' : tone}">${ico('database')}<div style="width:100%"><div class="row between"><span>${tier === 'vip' ? 'VIP' : '注册用户'}存储 <b>${size(used)}</b> / ${size(limit)}${tier !== 'vip' ? ` · 节点 ${Number(d.node_count || 0)} / ${Number(d.max_nodes || 500)}` : ''}</span><span class="tiny faint">${pct}%</span></div><div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${tone === 'good' ? '#2563eb' : tone === 'warn' ? '#d97706' : '#dc2626'}"></div></div><div class="tiny faint" style="margin-top:4px">${tip}${tier !== 'vip' ? ' <a href="#/v1-access">升级 VIP</a>' : ''}</div></div></div>`;
+    } catch (e) { box.innerHTML = ''; }
+  };
+
 function hostedMyUsersPage() {
   return {
     html: pageHead('我的用户', '只读展示当前管理员名下、由卡密激活的 APP 设备授权；发卡即生效，不需要手动授权。', '<button class="btn" data-mu-refresh>刷新</button><button class="btn primary" data-nav="cards">生成卡密</button>') +
@@ -12535,8 +12571,9 @@ registerPage('v1-me', () => {
         <section class="card"><div class="card-head"><h3>${ico('crown')}账号升级中心</h3></div><div class="card-body"><p class="small muted">升级或续期后台 VIP，解锁多格式转换、全局正则过滤、分组与分享等能力。</p>
         <div class="row"><button class="btn primary" data-upgrade-open>${ico('arrow-up-circle')}升级 VIP 会员</button></div>
         <div class="note" style="margin-top:10px">${ico('info')}<div>当前状态：${vipActive(a) ? 'VIP 有效，到期 ' + (a.vipExpireAt ? fmtDT(a.vipExpireAt) : '—') : '未开通 / 已到期'}。购买卡密后回到本页点「激活 VIP」即可生效。</div></div></div></section>
-      </div>` + accountSecurityCard + `<div class="card" style="margin-top:12px"><div class="card-head"><h3>${ico('shield')}管理入口</h3></div><div class="card-body"><button class="btn" data-nav="v1-overview">进入后台首页</button><button class="btn" data-nav="v1-help">使用说明</button></div></div>`,
+      </div>` + accountSecurityCard + `<div class="card" style="margin-top:12px"><div class="card-head"><h3>${ico('shield')}管理入口</h3></div><div class="card-body"><button class="btn" data-nav="v1-overview">进入后台首页</button><button class="btn" data-nav="v1-help">使用说明</button></div></div><div data-storage-bar style="margin-top:12px"></div>`,
     mount: root => {
+      if (SJ_HOSTED) sjLoadStorageBar(root.querySelector('[data-storage-bar]'));
       root.addEventListener('click', e => {
         if (e.target.closest('[data-upgrade-open]')) { openUpgradeCenter(); return; }
         if (e.target.closest('[data-me-bind]')) { openBindEmailModal(); return; }
@@ -12968,13 +13005,21 @@ registerPage('v1-converter', () => {
         </div></div></details>
         <div class="row" style="gap:12px;margin:4px 0 9px"><label class="checkline"><input type="checkbox" data-c1-dns ${vip ? '' : 'disabled'}> DNS 防泄漏 <span class="badge ${vip ? 'accent' : 'warn'}">${vip ? 'VIP' : 'VIP'}</span></label><label class="checkline"><input type="checkbox" data-c1-udp ${vip ? '' : 'disabled'}> 屏蔽 UDP</label><label class="checkline"><input type="checkbox" data-c1-chain ${vip ? '' : 'disabled'}> 启用链式代理</label><label class="checkline"><input type="checkbox" data-c1-onlynodes> 仅解析节点信息（QX）</label></div>
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
-        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span>${vip ? 'VIP 已开放' : 'VIP 专属'}</span></summary><div class="v1-advanced-body">
+        <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span></summary><div class="v1-advanced-body">
           <div data-vip-guide style="margin-bottom:12px"></div>
-          <div class="form-grid"><div class="field"><label>全局去掉匹配节点（正则） ${vip ? '<span class="badge accent">VIP</span>' : '<span class="badge warn">VIP</span>'}</label><input class="input" data-c1-regex ${vip ? '' : 'disabled'} placeholder="每行一条或 香港|HK|Hong Kong&#10;匹配节点名称，生成后全局移除"><div class="hint">${vip ? '可同时写多条，用换行或 | 分隔。' : '仅 VIP 管理员可用；普通账号请升级后再选择。'}</div></div><div class="field"><label>海獭特殊功能（运营商）</label><select class="select" data-c1-operator><option value="">不启用</option><option value="cmcc">中国移动</option><option value="telecom">中国电信</option><option value="unicom">中国联通</option></select><div class="hint">仅记录到本地配置；真实地址替换需贵州海獭规则。</div></div><div class="field"><label>名称包含关键词</label><input class="input" data-c1-include placeholder="香港 日本（空格分隔）"></div><div class="field"><label>名称排除关键词</label><input class="input" data-c1-exclude placeholder="测试 过期 倍率"></div></div>
+          <div class="form-grid"><div class="field"><label>海獭特殊功能（运营商）</label><select class="select" data-c1-operator><option value="">不启用</option><option value="cmcc">中国移动</option><option value="telecom">中国电信</option><option value="unicom">中国联通</option></select><div class="hint">仅记录到本地配置；真实地址替换需贵州海獭规则。</div></div><div class="field"><label>名称包含关键词</label><input class="input" data-c1-include placeholder="香港 日本（空格分隔）"></div><div class="field"><label>名称排除关键词</label><input class="input" data-c1-exclude placeholder="测试 过期 倍率"></div></div>
           <div class="hr-label">远程规则（前端仅生成引用，不拉取 URL）</div><div class="form-grid"><div class="field"><label>规则 URL</label><input class="input" data-c1-rurl placeholder="https://example.com/rules.yaml"></div><div class="field"><label>规则集名称</label><input class="input" data-c1-rname placeholder="MyRules"></div><div class="field"><label>规则代理组</label><input class="input" data-c1-rgroup value="🚀 节点选择"></div><div class="field"><label>规则节点选择</label><select class="select" data-c1-rnodes><option>节点选择</option><option>DIRECT</option><option>REJECT</option><option>所有节点</option></select></div></div>
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
+        <div class="card" style="border:1px solid #c4b5fd;background:#faf5ff;padding:10px 12px;margin:6px 0 8px">
+          <div class="row between" style="align-items:center;margin-bottom:6px">
+            <b style="color:#6d28d9;font-size:13px">${ico('filter')} 全局去掉匹配节点（正则）</b>
+            <span class="badge accent">VIP 功能</span>
+          </div>
+          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="border-color:#a78bfa;background:#fff" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong&#10;匹配节点名称，生成后全局移除"></textarea>
+          <div class="hint" style="color:#7c3aed">${vip ? '可写多条；例如 香港|HK 会移除所有名称含香港或 HK 的节点。' : '升级 VIP 后可批量按名称移除节点，不用手动删。'}</div>
+        </div>
         <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
           <span class="tiny muted">转换到分组</span>
           <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">节点仓库（全部节点，自动保存）</option></select>
@@ -12983,7 +13028,6 @@ registerPage('v1-converter', () => {
           <input class="input" data-c1-batch-name placeholder="批次名称（可选）" style="max-width:180px;min-height:32px">
           <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
         </div>
-        <div data-storage-bar style="margin-top:4px"></div>
         <div class="row v1-generate-row" style="margin-top:8px;gap:8px"><button class="btn primary" data-c1-generate>${ico('zap')}生成订阅</button><button class="btn" data-c1-parse>${ico('save')}节点储存</button><button class="btn sm" data-c1-library>${ico('server')}载入节点库</button><button class="btn sm" data-c1-sources>${ico('rss')}载入订阅源</button></div>
       </div></div>
       <div data-c1-result></div>`,
@@ -13180,28 +13224,8 @@ registerPage('v1-converter', () => {
             .map(g => `<option value="${attr(g.id)}">${esc(g.name)}（${Number(g.node_count || 0)} 个节点）</option>`).join('');
         } catch (e) { /* selector stays with default */ }
       };
-      const loadStorageBar = async () => {
-        if (!SJ_HOSTED) return;
-        const box = root.querySelector('[data-storage-bar]');
-        if (!box) return;
-        try {
-          const out = await sjApiFetch('/api/user/storage', { timeout: 15000 });
-          const d = (out && out.data) || {};
-          const used = Number(d.used_bytes || 0);
-          const limit = Number(d.limit_bytes || 1048576);
-          const pct = Math.min(100, Math.round(used / Math.max(limit, 1) * 100));
-          const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-          const tier = d.tier || 'registered';
-          const tone = pct >= 100 ? 'bad' : pct >= 85 ? 'warn' : 'good';
-          const tip = tier === 'vip'
-            ? `VIP 额度 ${size(limit)}；超过 ${size(limit * 0.85)} 提醒，${size(limit)} 自动清理最久未使用的转换数据。`
-            : `注册用户额度 1 MB、最多 ${Number(d.max_nodes || 500)} 个节点；超额会先删最旧节点数据，升级 VIP 可到 30 MB。`;
-          box.innerHTML = `<div class="notice ${tone === 'good' ? 'info' : tone}">${ico('database')}<div style="width:100%"><div class="row between"><span>${tier === 'vip' ? 'VIP' : '注册用户'}存储 <b>${size(used)}</b> / ${size(limit)}${tier !== 'vip' ? ` · 节点 ${Number(d.node_count || 0)} / ${Number(d.max_nodes || 500)}` : ''}</span><span class="tiny faint">${pct}%</span></div><div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${tone === 'good' ? '#2563eb' : tone === 'warn' ? '#d97706' : '#dc2626'}"></div></div><div class="tiny faint" style="margin-top:4px">${tip}${tier !== 'vip' ? ' <a href="#/v1-access">升级 VIP</a>' : ''}</div></div></div>`;
-        } catch (e) { box.innerHTML = ''; }
-      };
       if (!guest) {
         loadConvGroups();
-        loadStorageBar();
       }
       const last = { content: '', link: '', format, filename: '' };
       const buildReal = async () => {
