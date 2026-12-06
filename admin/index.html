@@ -230,7 +230,10 @@ body.dark #vip-banner{background:rgba(154,52,18,.18);color:#fdba74;border-color:
 .note.bad svg{color:var(--bad)}
 
 /* ---------- 卡片 ---------- */
-.card{background-color:var(--card);background-image:var(--card-img);background-size:cover;background-position:center;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-sm);position:relative;overflow:hidden}
+.card{background-color:var(--card);background-image:var(--card-img);background-size:cover;background-position:center;border:1px solid rgba(15,23,42,.08);border-radius:var(--r);box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -16px rgba(15,23,42,.22);position:relative;overflow:hidden}
+.card-head{border-bottom:1px solid rgba(15,23,42,.06)}
+.card > .table-wrap:last-child, .card > .card-body:last-child{overflow:hidden;border-bottom-left-radius:calc(var(--r) - 2px);border-bottom-right-radius:calc(var(--r) - 2px)}
+.card + .card{margin-top:0}
 .card::before{content:"";position:absolute;inset:0;background:var(--card-overlay);pointer-events:none}
 .card>*{position:relative;z-index:1}
 .card-pad{padding:18px}
@@ -3889,8 +3892,6 @@ const MENU = [
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
     { id: 'cards', label: '星跃 APP 卡密', icon: 'key', path: 'cards' },
     { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
-    { id: 'users', label: 'APP 用户', icon: 'users', path: 'users' },
-    { id: 'devices', label: '设备管理', icon: 'monitor', path: 'devices' },
     { id: 'versions', label: 'APP 版本管理', icon: 'package', path: 'versions', masterOnly: true },
     { id: 'update-config', label: 'APP 更新配置', icon: 'download', path: 'update-config', masterOnly: true }
   ] },
@@ -8458,7 +8459,8 @@ function hostedUsersPage() {
   };
 }
 registerPage('users', (query) => {
-  if (SJ_HOSTED) return hostedUsersPage();
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('app-shares') };  if (SJ_HOSTED) return hostedUsersPage();
   tableQuery('users', query.q);
   return {
     html: pageHead('APP 用户', '用户状态、授权到期时间、设备和所属管理员。一个用户可关联多个管理员，并按授权关系分开管理。', `<button class="btn" data-users-act="export">${ico('download')}导出用户</button>`) +
@@ -8595,7 +8597,8 @@ function hostedDevicesPage() {
   };
 }
 registerPage('devices', (query) => {
-  if (SJ_HOSTED) return hostedDevicesPage();
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('app-shares') };  if (SJ_HOSTED) return hostedDevicesPage();
   tableQuery('devices', query.q);
   return {
     html: pageHead('设备管理', '设备记录来自本地数据。设备状态中的“活跃”仅表示最近活动时间，不代表真实在线。', `<button class="btn" data-devices-act="export">${ico('download')}导出设备</button>`) +
