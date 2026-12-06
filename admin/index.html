@@ -3882,6 +3882,7 @@ const MENU = [
     { id: 'nodes', label: '节点仓库管理', icon: 'server', path: 'nodes' },
     { id: 'node-groups', label: '节点分组', icon: 'layers', path: 'node-groups' },
     { id: 'shares', label: '组分享管理', icon: 'share', path: 'shares' },
+    { id: 'trash', label: '回收站', icon: 'trash', path: 'trash' },
     { id: 'sync-records', label: '同步记录', icon: 'refresh', path: 'sync-records' }
   ] },
   { id: 'app', label: '我的星跃 APP', icon: 'smartphone', items: [
@@ -3921,7 +3922,7 @@ const PAGE_META = {
   'conv-plans': ['转换方案', '节点转换'], 'filter-rules': ['过滤规则', '节点转换'], 'conv-groups': ['转换分组', '节点转换'],
   templates: ['转换模板', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点仓库管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
-  shares: ['组分享管理', '订阅与节点'], 'app-shares': ['我的用户', 'APP 管理'],
+  shares: ['组分享管理', '订阅与节点'], trash: ['回收站', '订阅与节点'], 'app-shares': ['我的用户', '我的星跃 APP'],
   app: ['APP 概览', '我的星跃 APP'], cards: ['星跃 APP 卡密', '我的星跃 APP'], users: ['APP 用户', '我的星跃 APP'], devices: ['设备管理', '我的星跃 APP'],
   versions: ['APP 版本管理', 'APP 管理'], 'update-config': ['APP 更新配置', 'APP 管理'],
   'stats-users': ['用户统计', '数据统计'], 'stats-activation': ['激活统计', '数据统计'], 'stats-devices': ['设备统计', '数据统计'],
@@ -7337,6 +7338,53 @@ function openShareStats(s) {
     }
   });
 }
+function hostedTrashPage() {
+  return {
+    html: pageHead('回收站', '删除的转换链接与卡密会在这里保留：转换链接 7 天、卡密 15 天，到期自动彻底删除，也可手动彻底删除。', '<button class="btn" data-trash-refresh>刷新</button>') +
+      '<div class="marquee-detail show" style="margin-bottom:10px">恢复后：转换链接再次可用；卡密的 APP 设备下次拉取会重新加载节点。彻底删除不可恢复。</div>' +
+      '<div data-trash-links style="margin-bottom:14px"></div><div data-trash-cards></div>',
+    mount: root => {
+      const loadLinks = async () => {
+        const host = root.querySelector('[data-trash-links]');
+        try {
+          const out = await sjApiFetch('/api/convert/links?trash=1', { timeout: 20000 });
+          const rows = Array.isArray(out && out.data) ? out.data : [];
+          host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('link')} 转换链接回收站</h3><span class="sub">${rows.length} 条 · 7 天</span></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>链接</th><th>分组</th><th>删除时间</th><th>操作</th></tr></thead><tbody>
+            ${rows.map(r => `<tr><td class="mono tiny">${esc(r.id)}</td><td>${esc(r.group_name || '')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td class="row" style="gap:6px"><button class="btn sm" data-tl-restore="${attr(r.id)}">恢复</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">没有已删除的转换链接</div></td></tr>'}
+            </tbody></table></div></div>`;
+          host.querySelectorAll('[data-tl-restore]').forEach(b => b.addEventListener('click', async () => {
+            try { await sjApiFetch('/api/convert/links/' + encodeURIComponent(b.dataset.tlRestore) + '/restore', { method: 'POST', body: {}, timeout: 15000 }); toast('已恢复', 'success'); loadLinks(); }
+            catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+        } catch (e) { host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`; }
+      };
+      const loadCards = async () => {
+        const host = root.querySelector('[data-trash-cards]');
+        try {
+          const out = await sjApiFetch('/api/user/app-cards?trash=1', { timeout: 20000 });
+          const rows = Array.isArray(out && out.data) ? out.data : [];
+          host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('key')} 卡密回收站</h3><span class="sub">${rows.length} 张 · 15 天</span></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>卡密</th><th>备注</th><th>删除时间</th><th>操作</th></tr></thead><tbody>
+            ${rows.map(r => `<tr><td class="mono">${esc(r.code)}</td><td class="tiny">${esc(r.note || '—')}</td><td class="tiny">${esc((r.deleted_at || '').slice(0, 16))}</td><td class="row" style="gap:6px"><button class="btn sm" data-tc-restore="${attr(r.id)}">恢复</button><button class="btn sm ghost" data-tc-purge="${attr(r.id)}">彻底删除</button></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">没有已删除的卡密</div></td></tr>'}
+            </tbody></table></div></div>`;
+          host.querySelectorAll('[data-tc-restore]').forEach(b => b.addEventListener('click', async () => {
+            try { await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(b.dataset.tcRestore) + '/restore', { method: 'POST', body: {}, timeout: 15000 }); toast('已恢复', 'success'); loadCards(); }
+            catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+          host.querySelectorAll('[data-tc-purge]').forEach(b => b.addEventListener('click', async () => {
+            if (!(await confirmDialog({ title: '彻底删除这张卡密？', message: '永久删除，不可恢复。', danger: true, confirmText: '彻底删除' }))) return;
+            try { await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(b.dataset.tcPurge) + '/purge', { method: 'DELETE', timeout: 15000 }); toast('已彻底删除', 'success'); loadCards(); }
+            catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+          }));
+        } catch (e) { host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`; }
+      };
+      root.addEventListener('click', e => { if (e.target.closest('[data-trash-refresh]')) { loadLinks(); loadCards(); } });
+      loadLinks();
+      loadCards();
+    }
+  };
+}
 function hostedGroupSharesPage() {
   return {
     html: pageHead('组分享管理', '从分组生成、发给第三方代理的订阅链接；与星跃 APP 无关。', '<button class="btn primary" data-nav="v1-groups">去分组页创建分享</button>') +
@@ -7387,6 +7435,7 @@ function hostedGroupSharesPage() {
     }
   };
 }
+registerPage('trash', () => (SJ_HOSTED ? hostedTrashPage() : { html: pageHead('回收站', '本地模式没有回收站') + '<div class="card card-pad"><div class="empty">托管模式可用</div></div>' }));
 registerPage('shares', (query) => {
   if (SJ_HOSTED) return hostedGroupSharesPage();
   tableQuery('shares', query.q);
@@ -11974,8 +12023,8 @@ async function sjApiLoadConvBatches(root) {
     const groups = Array.isArray(gout && gout.data) ? gout.data : [];
     const nameOf = id => (groups.find(g => g.id === id) || {}).name || '默认分组';
     host.innerHTML = `<div class="card"><div class="card-head"><h3>${ico('history')} 批次记录</h3><span class="sub">${rows.length} 条</span></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>批次名称</th><th>分组</th><th>节点</th><th>备注 / 标签</th><th>生成时间</th><th>操作</th></tr></thead><tbody>
-      ${rows.map(b => `<tr><td><b>${esc(b.name || '未命名批次')}</b><div class="tiny faint mono">${esc(b.id)}</div></td><td>${esc(nameOf(b.group_id))}</td><td>${Number(b.node_count || 0)}</td><td>${esc(b.note || '')}${b.tags ? `<div class="tiny faint">${esc(b.tags)}</div>` : ''}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td><td><div class="row" style="gap:4px"><button class="btn sm" data-cb-edit="${attr(b.id)}">改名/备注</button><button class="btn sm ghost" data-cb-del="${attr(b.id)}">删除</button></div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">还没有批次记录，转换一次就会出现</div></td></tr>'}
+      <div class="table-wrap"><table class="table"><thead><tr><th>批次名称</th><th>分组</th><th>节点</th><th>来源订阅</th><th>备注 / 标签</th><th>生成时间</th><th>操作</th></tr></thead><tbody>
+      ${rows.map(b => `<tr><td><b>${esc(b.name || '未命名批次')}</b><div class="tiny faint mono">${esc(b.id)}</div></td><td>${esc(nameOf(b.group_id))}</td><td>${Number(b.node_count || 0)}</td><td class="tiny">${(() => { try { const arr = JSON.parse(b.sources || '[]'); return arr.length ? arr.map(u => esc(String(u).replace(/^https?:\/\//, '').slice(0, 32))).join('<br>') : '手动节点'; } catch (e) { return '—'; } })()}</td><td>${esc(b.note || '')}${b.tags ? `<div class="tiny faint">${esc(b.tags)}</div>` : ''}</td><td class="tiny">${esc((b.created_at || '').slice(0, 16))}</td><td><div class="row" style="gap:4px"><button class="btn sm" data-cb-edit="${attr(b.id)}">改名/备注</button><button class="btn sm ghost" data-cb-del="${attr(b.id)}">删除</button></div></td></tr>`).join('') || '<tr><td colspan="7"><div class="empty">还没有批次记录，转换一次就会出现</div></td></tr>'}
       </tbody></table></div></div>`;
     host.querySelectorAll('[data-cb-edit]').forEach(b => b.addEventListener('click', async () => {
       const row = rows.find(x => x.id === b.dataset.cbEdit) || {};

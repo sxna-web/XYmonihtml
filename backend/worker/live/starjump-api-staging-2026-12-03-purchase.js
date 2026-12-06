@@ -7170,8 +7170,8 @@ async function convertRoute(req, env, url, ctx) {
       const defaultBatchName = s(body.batch_name, 60) ||
         `${s(filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
       await db.prepare(
-        "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id) VALUES(?,?,?,?,?,?,?,?)"
-      ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id).run().catch(() => {
+        "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id, sources) VALUES(?,?,?,?,?,?,?,?,?)"
+      ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id, JSON.stringify((sources || []).slice(0, 50))).run().catch(() => {
       });
       if (groupRow && Number(groupRow.is_default) !== 1) {
         for (const n of finalNodes.slice(0, 500)) {
