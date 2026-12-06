@@ -7453,7 +7453,7 @@ async function superVipRoute(req, env, url, ctx) {
       detail: `\u751F\u6210 ${count} \u5F20 ${days} \u5929\u5361\u5BC6`
     }));
     await userBatch(db, ctx, stmts);
-    return json({ ok: true, data: { count, days, codes } }, 201);
+    return json({ ok: true, data: { count, days, codes, batch_id: batchId, groups: groupNames } }, 201);
   }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const cardId = seg[3];
@@ -7859,6 +7859,29 @@ async function superAppCardGroupHistoryRoute(req, env, url, ctx) {
   } });
 }
 __name(superAppCardGroupHistoryRoute, "superAppCardGroupHistoryRoute");
+async function ensureAppGroupForConvGroup(db, adminId, convGroup) {
+  const name = s(convGroup.name, 40);
+  let row = await db.prepare(
+    "SELECT id FROM app_groups WHERE admin_user_id = ? AND name = ? LIMIT 1"
+  ).bind(adminId, name).first();
+  if (!row) {
+    const id = "ag-" + newId2().slice(0, 10);
+    await db.prepare(
+      "INSERT INTO app_groups(id, admin_user_id, name, mode, sort, enabled) VALUES(?,?,?,?,50,1)"
+    ).bind(id, adminId, name, "card").run();
+    row = { id };
+  }
+  const items = await db.prepare(
+    "SELECT uri, name FROM admin_node_group_items WHERE group_id = ? LIMIT 500"
+  ).bind(convGroup.id).all().catch(() => ({ results: [] }));
+  for (const it of items.results || []) {
+    if (!it.uri) continue;
+    await db.prepare(
+      "INSERT OR IGNORE INTO app_group_node_items(group_id, uri, name) VALUES(?,?,?)"
+    ).bind(row.id, it.uri, s(it.name, 120)).run().catch(() => {});
+  }
+  return row.id;
+}
 async function userAppCardsRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);
@@ -7938,7 +7961,13 @@ async function userAppCardsRoute(req, env, url, ctx) {
           inactive_reason: card.inactive_reason, created_at: card.created_at
         },
         devices: { total: Number(ent?.total || 0), active: Number(ent?.active_devices || 0) },
-        groups
+        groups,
+        batch_id: card.batch_id || null,
+        star_groups: ((await db.prepare(
+          `SELECT g.name FROM app_card_group_mappings m
+             JOIN app_groups g ON g.id = m.group_id AND g.admin_user_id = m.admin_user_id
+            WHERE m.card_id = ? AND m.status = 'active'`
+        ).bind(card.id).all().catch(() => ({ results: [] }))).results || []).map((g) => g.name)
       }
     });
   }
@@ -7947,7 +7976,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const from = s(url.searchParams.get("from"), 20);
     const to = s(url.searchParams.get("to"), 20);
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at
+                      activated_at, used_at, created_at, batch_id
                  FROM app_cards WHERE admin_user_id = ?`;
     const binds = [ctx.effectiveId];
     if (["normal", "inactive", "used"].includes(st)) {
@@ -7969,7 +7998,18 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const stats = await db.prepare(
       `SELECT status, COUNT(*) AS n FROM app_cards WHERE admin_user_id = ? GROUP BY status`
     ).bind(ctx.effectiveId).all();
-    return json({ ok: true, data: rows3.results || [], stats: stats.results || [] });
+    const mapRows = await db.prepare(
+      `SELECT m.card_id, g.name FROM app_card_group_mappings m
+         JOIN app_groups g ON g.id = m.group_id AND g.admin_user_id = m.admin_user_id
+        WHERE m.admin_user_id = ? AND m.status = 'active'`
+    ).bind(ctx.effectiveId).all().catch(() => ({ results: [] }));
+    const groupMap = /* @__PURE__ */ new Map();
+    for (const m of mapRows.results || []) {
+      if (!groupMap.has(m.card_id)) groupMap.set(m.card_id, []);
+      groupMap.get(m.card_id).push(m.name);
+    }
+    const withGroups = (rows3.results || []).map((r) => ({ ...r, groups: groupMap.get(r.id) || [] }));
+    return json({ ok: true, data: withGroups, stats: stats.results || [] });
   }
   if (seg.length === 3 && req.method === "POST") {
     const body = await readJson(req);
@@ -8003,12 +8043,28 @@ async function userAppCardsRoute(req, env, url, ctx) {
         [ctx.effectiveId, count, APP_CARD_STOCK_MAX]
       )
     ];
+    const batchId = newId2().slice(0, 12);
+    const requestedGroups = Array.isArray(body.group_ids) ? body.group_ids.slice(0, 20) : [];
+    const appGroupIds = [];
+    const groupNames = [];
+    for (const rawId of requestedGroups) {
+      const cg = await convGroupOwned(db, ctx.effectiveId, s(rawId, 40));
+      if (!cg || Number(cg.is_default) === 1) continue;
+      appGroupIds.push(await ensureAppGroupForConvGroup(db, ctx.effectiveId, cg));
+      groupNames.push(cg.name);
+    }
     for (let i = 0; i < count; i++) {
       const code = appCardCode();
       codes.push(code);
+      const cardId = newId2();
       stmts.push(
-        db.prepare("INSERT INTO app_cards(id, code, admin_user_id, days, expires_at) VALUES(?,?,?,?,datetime('now', ?))").bind(newId2(), code, ctx.effectiveId, days, `+${Math.max(days * 2, 365)} days`)
+        db.prepare("INSERT INTO app_cards(id, code, admin_user_id, days, expires_at, batch_id) VALUES(?,?,?,?,datetime('now', ?),?)").bind(cardId, code, ctx.effectiveId, days, `+${Math.max(days * 2, 365)} days`, batchId)
       );
+      for (const agid of appGroupIds) {
+        stmts.push(
+          db.prepare("INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')").bind(newId2(), cardId, ctx.effectiveId, agid)
+        );
+      }
     }
     stmts.push(auditStmt(db, ctx, {
       action: "app_card.create",

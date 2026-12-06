@@ -7675,6 +7675,7 @@ function sjCardDerive(c) {
     expireAt: expireAt, durationDays: Number(c.days) || 0,
     disabled: Number(c.manual_disabled) === 1, inactiveReason: c.inactive_reason || '',
     inactiveAt: sjApiTime(c.inactive_at), restoredAt: sjApiTime(c.restored_at),
+    groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '',
     adminId: currentAdmin().id, raw: c
   };
 }
@@ -7698,26 +7699,33 @@ function sjCodesModal(title, codes, tip) {
     onMount: (el) => { const b = el.querySelector('[data-copy-codes]'); if (b) b.addEventListener('click', () => copyText(text, '已复制全部卡密')); }
   });
 }
-function sjOpenCardGenerate(root) {
+async function sjOpenCardGenerate(root) {
   if (vipReadOnlyMode('cards')) { requireVip('批量生成卡密'); return; }
-  openForm({
-    title: '批量生成 APP 卡密', subtitle: '真实 Worker 卡密；用户激活后才开始计算有效期', size: 'sm', icon: 'key',
-    values: { count: 5, days: 30 },
-    fields: [
-      { key: 'count', label: '数量', type: 'number', min: 1, max: 300, required: true, hint: '一次最多 300 张' },
-      { key: 'days', label: '有效天数', type: 'number', min: 1, max: 3650, required: true, hint: '激活后可用天数' }
-    ],
-    submitText: '生成',
-    onSubmit: async (v) => {
-      const count = Number(v.count), days = Number(v.days);
-      if (!Number.isInteger(count) || count < 1) throw new Error('数量无效');
-      if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('天数必须是 1-3650');
-      const out = await sjApiFetch('/api/user/app-cards', { method: 'POST', body: { count: count, days: days }, timeout: 20000 });
-      const codes = (out && out.data && out.data.codes) || [];
-      addLog({ module: 'APP 卡密', type: '生成卡密', target: count + ' 张', after: days + ' 天', result: '成功' });
+  let groups = [];
+  try {
+    const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
+    groups = (Array.isArray(out && out.data) ? out.data : []).filter(g => Number(g.is_default) !== 1).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'));
+  } catch (e) { /* 分组读取失败仍可生成未分组卡密 */ }
+  const modal = openModal({
+    title: '批量生成 APP 卡密', subtitle: '选择这些卡密可用的星跃分组；同批次共用一个批次号', size: 'md', icon: 'key',
+    body: `<div class="form-grid"><div class="field"><label>数量</label><input class="input" type="number" data-cg-count value="5" min="1" max="300"></div><div class="field"><label>有效天数（激活后计算）</label><input class="input" type="number" data-cg-days value="30" min="1" max="3650"></div></div>
+      <div class="field"><label>关联星跃分组（可多选）</label><div style="max-height:210px;overflow:auto" data-cg-groups>${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，可先到「节点分组」创建</div>'}</div><div class="hint">不勾选时卡密不绑定分组；APP 只显示卡密关联的分组。</div></div>`,
+    footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>生成</button>'
+  });
+  modal.el.querySelector('[data-cg-create]').addEventListener('click', async () => {
+    const count = Number(modal.el.querySelector('[data-cg-count]').value);
+    const days = Number(modal.el.querySelector('[data-cg-days]').value);
+    if (!Number.isInteger(count) || count < 1 || count > 300) return toast('数量需为 1-300', 'warn');
+    if (!Number.isInteger(days) || days < 1 || days > 3650) return toast('天数需为 1-3650', 'warn');
+    const group_ids = [...modal.el.querySelectorAll('[data-cg-gid]:checked')].map(x => x.dataset.cgGid);
+    try {
+      const out = await sjApiFetch('/api/user/app-cards', { method: 'POST', body: { count, days, group_ids }, timeout: 25000 });
+      const d = (out && out.data) || {};
+      modal.close();
+      addLog({ module: 'APP 卡密', type: '生成卡密', target: count + ' 张', after: days + ' 天' + (d.groups && d.groups.length ? ' · ' + d.groups.join('、') : ''), result: '成功' });
       await sjApiLoadCards(root);
-      sjCodesModal('已生成 APP 卡密', codes, `已生成 ${codes.length} 张 ${days} 天卡密。用户激活后才开始计时。`);
-    }
+      sjCodesModal('已生成 APP 卡密', d.codes || [], `已生成 ${(d.codes || []).length} 张 ${days} 天卡密。批次 ${d.batch_id || '—'}${d.groups && d.groups.length ? '；分组：' + d.groups.join('、') : '；未绑定分组'}。`);
+    } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
   });
 }
 function sjCardDetail(c) {
@@ -7731,6 +7739,8 @@ function sjCardDetail(c) {
       ['生成时间', c.createdAt ? fmtDT(c.createdAt) : '—'],
       ['激活时间', c.activatedAt ? fmtDT(c.activatedAt) : '—'],
       ['预计到期', c.expireAt ? fmtDT(c.expireAt) : '激活后计算'],
+      ['批次号', c.batchId ? `<span class="mono">${esc(c.batchId)}</span>` : '—'],
+      ['所属分组', c.groups && c.groups.length ? esc(c.groups.join('、')) : '未绑定'],
       ['失活原因', c.inactiveReason === 'admin_vip_expired' ? 'VIP 到期满 7 天' : (c.inactiveReason || '—')],
       ['失活时间', c.inactiveAt ? fmtDT(c.inactiveAt) : '—'],
       ['恢复时间', c.restoredAt ? fmtDT(c.restoredAt) : '—']
@@ -7775,6 +7785,7 @@ function sjRenderCardsTable(root) {
     columns: [
       { key: 'code', label: '卡密', sort: c => c.code, cell: c => `<div class="cell-main"><span class="cell-ico">${ico('key')}</span><div><div class="cell-title mono">${esc(c.code)}</div><div class="cell-sub">${c.durationDays} 天 · ${c.createdAt ? fmtDate(c.createdAt) : ''}</div></div></div>` },
       { key: 'status', label: '状态', sort: c => c.status, cell: c => { const m = sjCardStatusMeta(c.status); return badge(m[0], m[1], true); } },
+      { key: 'groups', label: '分组', cell: c => c.groups && c.groups.length ? `<span class="small">${esc(c.groups.join('、'))}</span>` : '<span class="small muted">未绑定</span>' },
       { key: 'createdAt', label: '生成 / 激活', sort: c => new Date(c.createdAt || 0), cell: c => `<span class="small">${c.createdAt ? fmtDT(c.createdAt) : '—'}</span><div class="cell-sub">${c.activatedAt ? '激活 ' + fmtDate(c.activatedAt) : '尚未激活'}</div>` },
       { key: 'expireAt', label: '到期时间', sort: c => new Date(c.expireAt || 0), cell: c => c.expireAt ? `<span class="small" style="color:${new Date(c.expireAt) < now() ? 'var(--bad)' : 'inherit'}">${fmtDate(c.expireAt)}</span><div class="cell-sub">${Math.max(daysUntil(c.expireAt), 0)} 天剩余</div>` : '<span class="small muted">激活后计算</span>' },
       { key: 'ops', label: '操作', cell: c => tableActions([
