@@ -1,0 +1,21 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 00:16:47.458222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt	2026-12-07 02:18:39.198997256 +0800
+@@ -495,6 +495,17 @@
+                 AutoNodeStartup.refreshAndTestSelectedGroup()
+             }
+         }
++        // Owner request (2026-12-07): returning to the app must pull the latest catalog right
++        // away (at most once every 2 minutes) so admin-side group/card changes show up.
++        runCatching {
++            val prefs = getSharedPreferences("starjump", MODE_PRIVATE)
++            val now = System.currentTimeMillis()
++            if (now - prefs.getLong("last_resume_catalog_sync", 0L) > 120_000L) {
++                prefs.edit().putLong("last_resume_catalog_sync", now).apply()
++                io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.ensurePeriodic(this)
++                io.nekohasekai.sagernet.starjump.StarJumpCatalogSyncScheduler.requestImmediate(this)
++            }
++        }
+         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
+         // The live connectivity watchdog only runs while the main screen is visible.
+         StarJumpConnectivity.setForeground(true)
