@@ -1,0 +1,73 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 00:16:47.458222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 01:31:33.678998334 +0800
+@@ -86,9 +86,24 @@
+             linkBox.removeAllViews()
+             return
+         }
+-        statusText.text = "已激活（${entitlements.size} 条独立授权）"
++        val lastCode = prefs.getString("last_card_code", "").orEmpty()
++        statusText.text = buildString {
++            append("已激活（").append(entitlements.size).append(" 条独立授权）")
++            if (lastCode.isNotBlank()) append("\n当前卡密：").append(lastCode)
++        }
+         val latestExpiry = entitlements.mapNotNull { it.record.expiresAt }.maxOrNull() ?: "-"
+         expireText.text = getString(R.string.sj_expire_at, latestExpiry)
++        if (lastCode.isNotBlank()) {
++            linkBox.removeAllViews()
++            linkBox.addView(Button(this).apply {
++                text = "复制卡密"
++                setOnClickListener {
++                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
++                    cm.setPrimaryClip(android.content.ClipData.newPlainText("card", lastCode))
++                    toast("卡密已复制")
++                }
++            })
++        }
+         loadLinks(entitlements.map { it.token })
+     }
+ 
+@@ -135,6 +150,7 @@
+                         statusText.text = "激活成功，但本地安全保存未通过校验；旧授权数据已保留，请勿清除应用数据"
+                         return@runOnUiThread
+                     }
++                    prefs.edit().putString("last_card_code", code).apply()
+                     val entitlements = StarJumpEntitlementStore.readAll(this)
+                     statusText.text = "${getString(R.string.sj_activate_ok, r.days)}（共 ${entitlements.size} 条独立授权）"
+                     expireText.text = getString(R.string.sj_expire_at, r.expiresAt ?: "-")
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentity.kt	2026-12-07 00:16:47.302222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpDeviceIdentity.kt	2026-12-07 01:31:33.678998334 +0800
+@@ -51,7 +51,7 @@
+                     } else {
+                         resolve(
+                             legacyId = legacy,
+-                            generateCandidate = ::newCandidate
++                            generateCandidate = { newCandidate(appContext) }
+                         ) { candidate ->
+                             writeStored(atomicFile, candidate)
+                             readStored(atomicFile) ?: error("DEVICE_IDENTITY_STORE_UNAVAILABLE")
+@@ -111,6 +111,21 @@
+ 
+     internal fun isValid(value: String): Boolean = pattern.matches(value)
+ 
+-    private fun newCandidate(): String =
+-        "d" + UUID.randomUUID().toString().replace("-", "")
++    /**
++     * Owner rule (2026-12-07): clearing app data or reinstalling must not orphan an activated card.
++     * Prefer a stable value derived from ANDROID_ID so the same physical device keeps its identity;
++     * fall back to a random UUID only when the platform refuses to provide one.
++     */
++    private fun newCandidate(context: Context): String {
++        return runCatching {
++            val androidId = android.provider.Settings.Secure.getString(
++                context.contentResolver,
++                android.provider.Settings.Secure.ANDROID_ID
++            )
++            if (androidId.isNullOrBlank()) return@runCatching null
++            val digest = java.security.MessageDigest.getInstance("SHA-256")
++                .digest((androidId + "|starjump-device").toByteArray())
++            "d" + digest.joinToString("") { "%02x".format(it) }.take(31)
++        }.getOrNull() ?: ("d" + UUID.randomUUID().toString().replace("-", ""))
++    }
+ }
