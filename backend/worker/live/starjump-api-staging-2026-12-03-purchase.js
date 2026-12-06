@@ -2108,6 +2108,12 @@ async function resolveSession(req, env) {
     "UPDATE user_sessions SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_seen_at IS NULL OR datetime(last_seen_at) < datetime('now','-10 minutes'))"
   ).bind(row.id).run().catch(() => {
   });
+  // Owner rule (2026-12-06): an active session slides forward so the same browser is not asked
+  // to log in again. Only extend when less than 30 days remain.
+  await env.DB.prepare(
+    "UPDATE user_sessions SET expires_at = datetime('now', ?) WHERE id = ? AND datetime(expires_at) < datetime('now', ?)"
+  ).bind(`+${Math.min(24 * 365, Math.max(24, num(env.SESSION_TTL_HOURS, 2160)))} hours`, row.id, "+30 days").run().catch(() => {
+  });
   return {
     actorId: row.user_id,
     effectiveId,
@@ -2329,7 +2335,7 @@ async function routeAuth(req, env, url, ctx) {
     }
     const token = newSessionToken();
     const tokenHash = await sessionTokenHash(token, env);
-    const ttlHours = Math.min(24 * 365, Math.max(1, num(env.SESSION_TTL_HOURS, 720)));
+    const ttlHours = Math.min(24 * 365, Math.max(24, num(env.SESSION_TTL_HOURS, 2160)));
     const sessionId = newId2();
     await db.batch([
       db.prepare(
@@ -7461,6 +7467,55 @@ async function superVipRoute(req, env, url, ctx) {
     await userBatch(db, ctx, stmts);
     return json({ ok: true, data: { count, days, codes, batch_id: batchId, groups: groupNames } }, 201);
   }
+  if (seg.length === 5 && seg[4] === "restore" && req.method === "POST") {
+    const id = s(seg[3], 80);
+    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    await db.prepare("UPDATE app_cards SET deleted_at = NULL WHERE id = ?").bind(id).run();
+    return json({ ok: true, data: { id, restored: true } });
+  }
+  if (seg.length === 5 && seg[4] === "purge" && req.method === "DELETE") {
+    const id = s(seg[3], 80);
+    const card = await db.prepare("SELECT id, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    if (!card.deleted_at) return fail2("\u8BF7\u5148\u5220\u9664\u5230\u56DE\u6536\u7AD9\u518D\u5F7B\u5E95\u5220\u9664", 409);
+    await userBatch(db, ctx, [
+      db.prepare("DELETE FROM app_card_group_mappings WHERE card_id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      db.prepare("DELETE FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      auditStmt(db, ctx, { action: "app_card.purge", targetType: "app_card", targetId: id, after: { purged: true } })
+    ]);
+    return json({ ok: true, data: { id, purged: true } });
+  }
+  if (seg.length === 4 && seg[3] === "groups" && req.method === "POST") {
+    const body = await readJson(req);
+    const cardIds = Array.isArray(body.card_ids) ? [...new Set(body.card_ids.filter((x) => typeof x === "string"))].slice(0, 500) : [];
+    const groupIds = Array.isArray(body.group_ids) ? [...new Set(body.group_ids.filter((x) => typeof x === "string"))].slice(0, 20) : [];
+    if (!cardIds.length) return fail2("\u8BF7\u5148\u9009\u62E9\u5361\u5BC6", 400);
+    const owned = await db.prepare(
+      "SELECT id FROM app_cards WHERE admin_user_id = ? AND id IN (" + cardIds.map(() => "?").join(",") + ")"
+    ).bind(ctx.effectiveId, ...cardIds).all();
+    const ownedIds = new Set((owned.results || []).map((r) => r.id));
+    if (!ownedIds.size) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const appGroupIds = [];
+    for (const gid of groupIds) {
+      const cg = await convGroupOwned(db, ctx.effectiveId, gid);
+      if (!cg || Number(cg.is_default) === 1) continue;
+      appGroupIds.push(await ensureAppGroupForConvGroup(db, ctx.effectiveId, cg));
+    }
+    let changed = 0;
+    for (const cid of ownedIds) {
+      await db.prepare("UPDATE app_card_group_mappings SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(cid, ctx.effectiveId).run().catch(() => {
+      });
+      for (const agid of appGroupIds) {
+        await db.prepare(
+          "INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')"
+        ).bind(newId2(), cid, ctx.effectiveId, agid).run().catch(() => {
+        });
+      }
+      changed++;
+    }
+    return json({ ok: true, data: { cards: changed, groups: appGroupIds.length } });
+  }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const cardId = seg[3];
     if (!validId(cardId))
@@ -7985,9 +8040,10 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const st = s(url.searchParams.get("status"), 20);
     const from = s(url.searchParams.get("from"), 20);
     const to = s(url.searchParams.get("to"), 20);
+    const trashOnly = url.searchParams.get("trash") === "1";
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at, batch_id
-                 FROM app_cards WHERE admin_user_id = ?`;
+                      activated_at, used_at, created_at, batch_id, deleted_at
+                 FROM app_cards WHERE admin_user_id = ? AND ` + (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL");
     const binds = [ctx.effectiveId];
     if (["normal", "inactive", "used"].includes(st)) {
       sql += " AND status = ?";
@@ -8095,37 +8151,24 @@ async function userAppCardsRoute(req, env, url, ctx) {
   }
   if (seg.length === 4 && req.method === "DELETE") {
     const id = s(seg[3], 80);
-    const card = await db.prepare("SELECT id, status, activated_at, used_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    const card = await db.prepare("SELECT id, status, activated_at, used_at, deleted_at FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
     if (!card)
       return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
-    if (card.activated_at || card.used_at || card.status === "used") {
-      return fail2("\u5DF2\u6FC0\u6D3B/\u5DF2\u4F7F\u7528\u7684\u5361\u5BC6\u4E0D\u80FD\u5220\u9664\uFF0C\u53EA\u80FD\u505C\u7528", 409, { code: "CARD_IN_USE" });
-    }
-    try {
-      await userBatch(db, ctx, [
-        assertStmt(
-          db,
-          "EXISTS (SELECT 1 FROM app_cards WHERE id = ? AND admin_user_id = ? AND activated_at IS NULL AND used_at IS NULL AND status <> 'used')",
-          [id, ctx.effectiveId]
-        ),
-        db.prepare(`UPDATE app_cards SET status='inactive', manual_disabled=1, inactive_reason='user_deleted',
-                           inactive_at=CURRENT_TIMESTAMP WHERE id = ? AND admin_user_id = ?
-                             AND activated_at IS NULL AND used_at IS NULL AND status <> 'used'`).bind(id, ctx.effectiveId),
-        auditStmt(db, ctx, {
-          action: "app_card.delete",
-          targetType: "app_card",
-          targetId: id,
-          before: { status: card.status },
-          after: { status: "inactive", reason: "user_deleted" }
-        })
-      ]);
-    } catch (e) {
-      if (/assert-failed|malformed JSON/i.test(String(e?.message || ""))) {
-        return fail2("\u5361\u5BC6\u72B6\u6001\u521A\u521A\u53D1\u751F\u53D8\u5316\uFF0C\u5DF2\u963B\u6B62\u5220\u9664\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5", 409, { code: "CARD_STATE_CHANGED" });
-      }
-      throw e;
-    }
-    return json({ ok: true, data: { id, deleted: true } });
+    if (card.deleted_at)
+      return json({ ok: true, data: { id, already: true } });
+    await userBatch(db, ctx, [
+      db.prepare("UPDATE app_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      db.prepare("UPDATE app_card_group_mappings SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE card_id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId),
+      db.prepare("UPDATE app_entitlements SET status = 'revoked' WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(id, ctx.effectiveId),
+      auditStmt(db, ctx, {
+        action: "app_card.delete",
+        targetType: "app_card",
+        targetId: id,
+        before: { status: card.status },
+        after: { deleted: true }
+      })
+    ]);
+    return json({ ok: true, data: { id, deleted: true, restore_days: 15 } });
   }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
     const id = s(seg[3], 80);
@@ -12580,6 +12623,16 @@ var Worker_default = {
           await enforceAdminQuota(db, row.id).catch(() => {
           });
         }
+      }).catch(() => {
+      });
+      // Owner rule (2026-12-06): deleted APP cards are purged after 15 days.
+      await Promise.resolve().then(async () => {
+        await db.prepare(
+          "DELETE FROM app_card_group_mappings WHERE card_id IN (SELECT id FROM app_cards WHERE deleted_at IS NOT NULL AND datetime(deleted_at) <= datetime('now','-15 days'))"
+        ).run();
+        await db.prepare(
+          "DELETE FROM app_cards WHERE deleted_at IS NOT NULL AND datetime(deleted_at) <= datetime('now','-15 days')"
+        ).run();
       }).catch(() => {
       });
       // Owner rule (2026-12-05): recycle-bin items older than 7 days are hard-deleted here.

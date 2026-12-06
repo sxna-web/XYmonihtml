@@ -2485,13 +2485,20 @@ function sjApiUserIdOf(admin) {
 }
 
 function sjApiToken() {
-  try { return sessionStorage.getItem(SJ_TOKEN_KEY) || ''; } catch (e) { return SJ_API.token || ''; }
+  // 2026-12-06：令牌改存 localStorage，关闭浏览器/标签页后仍保持登录；同一浏览器同一用户不再反复登录。
+  try {
+    const local = localStorage.getItem(SJ_TOKEN_KEY);
+    if (local) return local;
+    const legacy = sessionStorage.getItem(SJ_TOKEN_KEY);
+    if (legacy) { try { localStorage.setItem(SJ_TOKEN_KEY, legacy); sessionStorage.removeItem(SJ_TOKEN_KEY); } catch (e) {} return legacy; }
+    return '';
+  } catch (e) { return SJ_API.token || ''; }
 }
 function sjApiSetToken(token) {
   SJ_API.token = String(token || '');
   try {
-    if (SJ_API.token) sessionStorage.setItem(SJ_TOKEN_KEY, SJ_API.token);
-    else sessionStorage.removeItem(SJ_TOKEN_KEY);
+    if (SJ_API.token) localStorage.setItem(SJ_TOKEN_KEY, SJ_API.token);
+    else { localStorage.removeItem(SJ_TOKEN_KEY); sessionStorage.removeItem(SJ_TOKEN_KEY); }
   } catch (e) { /* 隐私模式禁用存储时只保留内存态 */ }
 }
 function sjApiClearToken() { sjApiSetToken(''); SJ_API.me = null; SJ_API.user = null; }
@@ -7661,7 +7668,7 @@ function exportCards(list, format) {
   }
 }
 /* ===== 1.4.72：APP 卡密页托管模式（真实 Worker 数据） ===== */
-const SJ_CARDS = { rows: [], stats: [], loading: false };
+const SJ_CARDS = { rows: [], stats: [], loading: false, trash: false };
 function sjCardDerive(c) {
   const created = sjApiTime(c.created_at);
   const activated = sjApiTime(c.activated_at);
@@ -7769,6 +7776,68 @@ async function sjDeleteCard(c, root) {
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
 }
+async function sjRestoreCard(c, root) {
+  try {
+    await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/restore', { method: 'POST', body: {}, timeout: 15000 });
+    toast('卡密已恢复', 'success');
+    sjApiLoadCards(root);
+  } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+}
+async function sjPurgeCard(c, root) {
+  const ok = await confirmDialog({ title: '彻底删除卡密？', message: `卡密 <b class="mono">${esc(c.code)}</b> 将被永久删除，无法恢复。`, danger: true, confirmText: '彻底删除' });
+  if (!ok) return;
+  try {
+    await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/purge', { method: 'DELETE', timeout: 15000 });
+    toast('已彻底删除', 'success');
+    sjApiLoadCards(root);
+  } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+}
+async function sjBulkCardAction(list, act, root) {
+  if (!list.length) return;
+  const meta = {
+    disable: { title: '批量禁用卡密？', msg: `将禁用 ${list.length} 张卡密，已激活用户会失去授权。`, confirm: '禁用', danger: true },
+    delete: { title: '批量删除到回收站？', msg: `${list.length} 张卡密会移到回收站，15 天后自动彻底删除，期间可恢复。`, confirm: '删除', danger: true },
+    restore: { title: '批量恢复卡密？', msg: `${list.length} 张卡密将从回收站恢复。`, confirm: '恢复' },
+    purge: { title: '批量彻底删除？', msg: `${list.length} 张卡密将被永久删除，无法恢复。`, confirm: '彻底删除', danger: true }
+  }[act];
+  if (!meta) return;
+  if (!(await confirmDialog({ title: meta.title, message: meta.msg, danger: !!meta.danger, confirmText: meta.confirm }))) return;
+  let ok = 0;
+  for (const c of list) {
+    try {
+      if (act === 'disable') await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/disable', { method: 'POST', body: {}, timeout: 15000 });
+      else if (act === 'delete') await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id), { method: 'DELETE', timeout: 15000 });
+      else if (act === 'restore') await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/restore', { method: 'POST', body: {}, timeout: 15000 });
+      else if (act === 'purge') await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/purge', { method: 'DELETE', timeout: 15000 });
+      ok++;
+    } catch (e) { /* 跳过失败项 */ }
+  }
+  toast(`已处理 ${ok}/${list.length} 张卡密`, ok ? 'success' : 'error');
+  sjApiLoadCards(root);
+}
+async function sjRegroupCards(list, root) {
+  if (!list.length) return;
+  let groups = [];
+  try {
+    const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
+    groups = (Array.isArray(out && out.data) ? out.data : []).filter(g => Number(g.is_default) !== 1).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'));
+  } catch (e) { toast('分组读取失败：' + sjApiErrorText(e), 'error', 5000); return; }
+  const modal = openModal({
+    title: '重新选择分组', subtitle: `将替换所选 ${list.length} 张卡密的分组（可多选）`, size: 'md', icon: 'layers',
+    body: `<div style="max-height:300px;overflow:auto">${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-rg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，请先到「节点分组」创建</div>'}</div><div class="hint">不勾选 = 清空这些卡密的分组绑定。</div>`,
+    footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-rg-save>保存</button>'
+  });
+  modal.el.querySelector('[data-rg-save]').addEventListener('click', async () => {
+    const group_ids = [...modal.el.querySelectorAll('[data-rg-gid]:checked')].map(x => x.dataset.rgGid);
+    try {
+      const out = await sjApiFetch('/api/user/app-cards/groups', { method: 'POST', timeout: 30000, body: { card_ids: list.map(c => c.id), group_ids } });
+      const d = (out && out.data) || {};
+      modal.close();
+      toast(`已更新 ${d.cards || 0} 张卡密的分组`, 'success');
+      sjApiLoadCards(root);
+    } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+  });
+}
 function sjRenderCardsTable(root) {
   const host = root.querySelector('[data-cards-table]');
   if (!host) return;
@@ -7788,25 +7857,41 @@ function sjRenderCardsTable(root) {
       { key: 'groups', label: '分组', cell: c => c.groups && c.groups.length ? `<span class="small">${esc(c.groups.join('、'))}</span>` : '<span class="small muted">未绑定</span>' },
       { key: 'createdAt', label: '生成 / 激活', sort: c => new Date(c.createdAt || 0), cell: c => `<span class="small">${c.createdAt ? fmtDT(c.createdAt) : '—'}</span><div class="cell-sub">${c.activatedAt ? '激活 ' + fmtDate(c.activatedAt) : '尚未激活'}</div>` },
       { key: 'expireAt', label: '到期时间', sort: c => new Date(c.expireAt || 0), cell: c => c.expireAt ? `<span class="small" style="color:${new Date(c.expireAt) < now() ? 'var(--bad)' : 'inherit'}">${fmtDate(c.expireAt)}</span><div class="cell-sub">${Math.max(daysUntil(c.expireAt), 0)} 天剩余</div>` : '<span class="small muted">激活后计算</span>' },
-      { key: 'ops', label: '操作', cell: c => tableActions([
-        { label: '详情', act: 'detail', id: c.id, icon: 'eye' },
-        { label: '复制', act: 'copy', id: c.id, icon: 'copy' },
-        ...(!ro && c.status !== 'deactivated' && c.status !== 'disabled' ? [{ label: '禁用', act: 'disable', id: c.id, icon: 'power' }] : []),
-        ...(!ro && c.status === 'unactivated' ? [{ label: '删除', act: 'delete', id: c.id, icon: 'trash', tone: 'danger' }] : [])
-      ]) }
+      { key: 'ops', label: '操作', cell: c => SJ_CARDS.trash
+        ? tableActions([
+            { label: '恢复', act: 'restore', id: c.id, icon: 'refresh' },
+            { label: '彻底删除', act: 'purge', id: c.id, icon: 'trash', tone: 'danger' }
+          ])
+        : tableActions([
+            { label: '详情', act: 'detail', id: c.id, icon: 'eye' },
+            { label: '复制', act: 'copy', id: c.id, icon: 'copy' },
+            ...(!ro ? [{ label: '重新分组', act: 'regroup', id: c.id, icon: 'layers' }] : []),
+            ...(!ro && c.status !== 'deactivated' && c.status !== 'disabled' ? [{ label: '禁用', act: 'disable', id: c.id, icon: 'power' }] : []),
+            ...(!ro ? [{ label: '删除', act: 'delete', id: c.id, icon: 'trash', tone: 'danger' }] : [])
+          ]) }
     ],
     defaultSort: { key: 'createdAt', dir: 'desc' }, selectable: true,
-    bulk: [{ label: '批量复制', act: 'copy', icon: 'copy' }, { label: '导出 TXT', act: 'txt', icon: 'download' }, { label: '导出 CSV', act: 'csv', icon: 'download' }],
+    bulk: SJ_CARDS.trash
+      ? [{ label: '批量恢复', act: 'restore', icon: 'refresh' }, { label: '批量彻底删除', act: 'purge', icon: 'trash' }]
+      : [{ label: '批量复制', act: 'copy', icon: 'copy' }, { label: '重新分组', act: 'regroup', icon: 'layers' }, { label: '禁用', act: 'disable', icon: 'power' }, { label: '删除到回收站', act: 'delete', icon: 'trash' }, { label: '导出 TXT', act: 'txt', icon: 'download' }, { label: '导出 CSV', act: 'csv', icon: 'download' }],
     onRowClick: c => sjCardDetail(c),
     onAction: (act, c) => {
       if (act === 'detail') sjCardDetail(c);
       if (act === 'copy') copyText(c.code, '卡密已复制');
       if (act === 'disable') sjDisableCard(c, root);
       if (act === 'delete') sjDeleteCard(c, root);
+      if (act === 'regroup') sjRegroupCards([c], root);
+      if (act === 'restore') sjRestoreCard(c, root);
+      if (act === 'purge') sjPurgeCard(c, root);
     },
     onBulk: (act, list) => {
       if (act === 'copy') copyText(list.map(c => c.code).join('\n'), `已复制 ${list.length} 张卡密`);
       if (act === 'txt' || act === 'csv') exportCards(list, act);
+      if (act === 'regroup') sjRegroupCards(list, root);
+      if (act === 'disable') sjBulkCardAction(list, 'disable', root);
+      if (act === 'delete') sjBulkCardAction(list, 'delete', root);
+      if (act === 'restore') sjBulkCardAction(list, 'restore', root);
+      if (act === 'purge') sjBulkCardAction(list, 'purge', root);
     }
   });
 }
@@ -7814,7 +7899,7 @@ async function sjApiLoadCards(root) {
   if (SJ_CARDS.loading) return;
   SJ_CARDS.loading = true;
   try {
-    const out = await sjApiFetch('/api/user/app-cards', { timeout: 20000 });
+    const out = await sjApiFetch('/api/user/app-cards' + (SJ_CARDS.trash ? '?trash=1' : ''), { timeout: 20000 });
     SJ_CARDS.rows = (Array.isArray(out && out.data) ? out.data : []).map(sjCardDerive);
     SJ_CARDS.stats = Array.isArray(out && out.stats) ? out.stats : [];
     const kpis = root.querySelector('[data-hosted-card-kpis]');
@@ -7875,13 +7960,14 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('APP 卡密', '真实 Worker 卡密（当前管理员范围）。用户激活后才开始计算有效期；VIP 到期满 7 天后未激活卡密会自动失活，续费后立即恢复。', `<button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('APP 卡密', '真实 Worker 卡密（当前管理员范围）。用户激活后才开始计算有效期；VIP 到期满 7 天后未激活卡密会自动失活，续费后立即恢复。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
       noteBox('本页数据来自 <span class="mono">GET /api/user/app-cards</span>；生成、禁用、删除都走 Worker 并写审计。<span style="border-bottom:2px solid #dc2626">VIP 到期后只读；宽限 7 天后未激活卡密失活，续费立即恢复。</span>', 'info') +
       `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
+        if (e.target.closest('[data-cards-trash]')) { SJ_CARDS.trash = !SJ_CARDS.trash; sjApiLoadCards(root); return; }
         if (e.target.closest('[data-cards-new]')) { sjOpenCardGenerate(root); return; }
         if (e.target.closest('[data-cards-retry]')) { sjApiLoadCards(root); return; }
         if (e.target.closest('[data-cards-export]')) {
