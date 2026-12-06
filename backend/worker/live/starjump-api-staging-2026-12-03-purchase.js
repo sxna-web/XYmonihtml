@@ -1504,6 +1504,15 @@ function appCatalogEventStatements(db, adminId, events) {
   return statements;
 }
 __name(appCatalogEventStatements, "appCatalogEventStatements");
+async function bumpAppCatalogForAdmin(db, adminId, payload) {
+  try {
+    const plan = await appCatalogAdminGroupsEventPlan(db, adminId, payload || { card_groups_changed: true });
+    if (!plan) return;
+    await db.batch([plan.guard, ...plan.statements]).catch(() => {
+    });
+  } catch {
+  }
+}
 async function appCatalogAdminGroupsEventPlan(db, adminId, payload) {
   const rows3 = await db.prepare(
     "SELECT id AS group_id, admin_user_id FROM app_groups WHERE admin_user_id = ? ORDER BY id"
@@ -2287,6 +2296,26 @@ async function routeAuth(req, env, url, ctx) {
       ]);
       return json({ ok: true, data: { id, username, role: "super_admin" } }, 201);
     } catch (e) {
+      try {
+        console.error("[worker] request failed", String(ctxWithReq && ctxWithReq.requestId || ""), String(url && url.pathname || ""), String(e && e.name || ""), String(e && e.message || ""), String(e && e.stack || "").slice(0, 600));
+      } catch {
+      }
+      try {
+        if (env.DB) {
+          const payload = JSON.stringify({
+            at: new Date().toISOString(),
+            path: String(url && url.pathname || ""),
+            method: String(req.method || ""),
+            name: String(e && e.name || ""),
+            message: String(e && e.message || "").slice(0, 500),
+            stack: String(e && e.stack || "").slice(0, 800)
+          });
+          await env.DB.prepare(
+            "INSERT INTO app_settings(key,value,updated_at) VALUES('last_worker_error',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+          ).bind(payload).run();
+        }
+      } catch {
+      }
       if (String(env.DIAGNOSTICS || "") === "1") {
         return json({
           ok: false,
@@ -2912,6 +2941,27 @@ function parseQuotaHeaders(headers) {
   return out;
 }
 __name(parseQuotaHeaders, "parseQuotaHeaders");
+async function resolveOwnConvertLink(db, env, rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const m = parsed.pathname.match(/^\/c\/([A-Za-z0-9]{6,40})$/);
+    if (!m) return null;
+    const row = await db.prepare("SELECT payload, payload_hash FROM convert_links WHERE id = ?").bind(m[1]).first();
+    if (!row) return null;
+    let sealed = row.payload;
+    if (row.payload_hash) {
+      const shared = await db.prepare("SELECT payload FROM convert_payloads WHERE hash = ?").bind(row.payload_hash).first();
+      if (!shared) return null;
+      sealed = shared.payload;
+    }
+    const data = await openJson(env, sealed);
+    const wanted = parsed.searchParams.get("t");
+    const text = (wanted && data.formats && data.formats[wanted]) || (data.formats && (data.formats.v2ray || data.formats.list || data.formats.clash));
+    return text || null;
+  } catch {
+    return null;
+  }
+}
 async function fetchSubscription(url) {
   const u = validateSubscriptionUrl(url);
   const controller = new AbortController();
@@ -6703,6 +6753,52 @@ async function pruneAdminStorage(db, adminId, targetBytes) {
  * Pick the subscription format from the client's User-Agent when the link has no ?t=.
  * `available` are the formats that were generated for this link; the first usable one wins.
  */
+const CONVERT_REGION_RULES = [
+  ["香港", ["香港", "hong kong", "hongkong", "hk", "港"]],
+  ["台湾", ["台湾", "臺灣", "taiwan", "tw", "台北", "新北"]],
+  ["日本", ["日本", "japan", "jp", "东京", "大阪", "埼玉"]],
+  ["新加坡", ["新加坡", "singapore", "sg", "狮城"]],
+  ["美国", ["美国", "united states", "usa", "ut", "洛杉矶", "圣何塞", "西雅图", "纽约"]],
+  ["韩国", ["韩国", "korea", "kr", "首尔"]],
+  ["英国", ["英国", "united kingdom", "uk", "伦敦"]],
+  ["德国", ["德国", "germany", "de", "法兰克福"]],
+  ["法国", ["法国", "france", "fr", "巴黎"]],
+  ["加拿大", ["加拿大", "canada", "ca", "多伦多"]],
+  ["澳大利亚", ["澳大利亚", "澳洲", "australia", "au", "悉尼"]],
+  ["俄罗斯", ["俄罗斯", "russia", "ru", "莫斯科"]],
+  ["马来西亚", ["马来西亚", "malaysia", "my", "吉隆坡"]],
+  ["泰国", ["泰国", "thailand", "th", "曼谷"]],
+  ["越南", ["越南", "vietnam", "vn", "河内"]],
+  ["菲律宾", ["菲律宾", "philippines", "ph", "马尼拉"]],
+  ["土耳其", ["土耳其", "turkey", "tr", "伊斯坦布尔"]],
+  ["阿联酋", ["阿联酋", "迪拜", "uae", "ae", "dubai"]]
+];
+function convertRegionOf(node) {
+  const text = `${node.name || ""} ${node.server || ""}`.toLowerCase();
+  for (const [region, words] of CONVERT_REGION_RULES) {
+    if (words.some((w) => text.includes(String(w).trim())))
+      return region;
+  }
+  return "\u5176\u4ED6";
+}
+function renameNodesByRegion(nodes) {
+  const counters = /* @__PURE__ */ new Map();
+  return nodes.map((n) => {
+    const region = convertRegionOf(n);
+    const next = (counters.get(region) || 0) + 1;
+    counters.set(region, next);
+    const name = `${region}\u661F\u8DC3${String(next).padStart(2, "0")}`;
+    // Most URI formats carry the display name in the fragment, so the link text must be rewritten
+    // too; otherwise the generated subscription still shows the old name.
+    const uri = String(n.uri || "");
+    let nextUri = uri;
+    if (uri && !uri.startsWith("vmess://")) {
+      const hash = uri.lastIndexOf("#");
+      nextUri = (hash >= 0 ? uri.slice(0, hash) : uri) + "#" + encodeURIComponent(name);
+    }
+    return { ...n, name, uri: nextUri };
+  });
+}
 function detectConvertTarget(userAgent, available) {
   const has = (t) => available.includes(t);
   const ua = String(userAgent || "").toLowerCase();
@@ -6967,7 +7063,10 @@ async function convertRoute(req, env, url, ctx) {
           if (!allowed)
             throw new Error("\u8BE5\u8BA2\u9605\u57DF\u540D\u4E0D\u5728\u5141\u8BB8\u5217\u8868\u5185");
         }
-        const fetched = await fetchSubscription(rawUrl);
+        // Owner rule (2026-12-07): a link generated here can be converted again. Resolve it from
+        // our own storage instead of an HTTP round-trip, which also keeps the first pass names.
+        const ownText = await resolveOwnConvertLink(db, env, rawUrl).catch(() => null);
+        const fetched = ownText ? { text: ownText, quota: null } : await fetchSubscription(rawUrl);
         const parsed = await parseSubscription(fetched.text, { id: "convert", name: "convert", tier: "free" });
         uris.push(...parsed.nodes.map((n) => n.uri));
         sourceInfo.push({ url: rawUrl, nodes: parsed.nodes.length });
@@ -7037,6 +7136,10 @@ async function convertRoute(req, env, url, ctx) {
           return fail2("\u6B63\u5219\u8FC7\u6EE4\u540E\u6CA1\u6709\u5269\u4F59\u8282\u70B9", 400, { code: "REGEX_EMPTY_RESULT" });
       }
     }
+    // Owner rule (2026-12-07): optional rename keeps a stable "region + 星跃NN" label so a link
+    // can be converted again (adding nodes) without losing the first pass's naming.
+    if (body.rename_nodes)
+      finalNodes = renameNodesByRegion(finalNodes);
     const formats = {};
     if (targets.includes("clash"))
       formats.clash = buildClash(finalNodes);
@@ -7173,7 +7276,7 @@ async function convertRoute(req, env, url, ctx) {
       }
       targetGroupId = chosenGroups.length ? chosenGroups[0].id : await ensureDefaultConvGroup(db, ownerId);
       const defaultBatchName = s(body.batch_name, 60) ||
-        `${s(filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
+        `${s(meta.filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
       await db.prepare(
         "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id, sources, source_ids) VALUES(?,?,?,?,?,?,?,?,?,?)"
       ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id, JSON.stringify((sources || []).slice(0, 50)), JSON.stringify((body.source_ids || []).filter((x) => typeof x === "string").slice(0, 50))).run().catch(() => {
@@ -8085,7 +8188,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
       );
       for (const agid of appGroupIds) {
         stmts.push(
-          db.prepare("INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')").bind(newId2(), cardId, ctx.effectiveId, agid)
+          db.prepare("INSERT INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status, removed_at) VALUES(?,?,?,?,'active',NULL) ON CONFLICT(admin_user_id, card_id, group_id) DO UPDATE SET status='active', removed_at=NULL, updated_at=CURRENT_TIMESTAMP").bind(newId2(), cardId, ctx.effectiveId, agid)
         );
       }
     }
@@ -8168,12 +8271,14 @@ async function userAppCardsRoute(req, env, url, ctx) {
       });
       for (const agid of appGroupIds) {
         await db.prepare(
-          "INSERT OR IGNORE INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status) VALUES(?,?,?,?,'active')"
+          "INSERT INTO app_card_group_mappings(id, card_id, admin_user_id, group_id, status, removed_at) VALUES(?,?,?,?,'active',NULL) " +
+          "ON CONFLICT(admin_user_id, card_id, group_id) DO UPDATE SET status='active', removed_at=NULL, updated_at=CURRENT_TIMESTAMP"
         ).bind(newId2(), cid, ctx.effectiveId, agid).run().catch(() => {
         });
       }
       changed++;
     }
+    await bumpAppCatalogForAdmin(db, ctx.effectiveId, { card_groups_changed: true });
     return json({ ok: true, data: { cards: changed, groups: appGroupIds.length } });
   }
   if (seg.length === 5 && seg[4] === "disable" && req.method === "POST") {
@@ -8621,6 +8726,8 @@ __name(appRedeemSuccess, "appRedeemSuccess");
 async function appRedeemRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname === "/api/app/redeem" && req.method === "POST") {
+    if (appUpdateRequired(req, env))
+      return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
     const body = await readJson(req);
     const code = s(body.code, 40).toUpperCase();
     const deviceId = s(body.device_id, 80);
@@ -8647,6 +8754,27 @@ async function appRedeemRoute(req, env, url, ctx) {
       ).bind(card.id, deviceId).first();
       if (existing)
         return appRedeemSuccess(db, env, existing, deviceId, card.admin_user_id, Number(card.days));
+      // Owner rule (2026-12-07): the same device may activate the same card again after clearing
+      // app data or reinstalling. Keep the original start date, so expiry is not extended.
+      const prior = await db.prepare(
+        "SELECT id, starts_at, expires_at, purge_at, status FROM app_entitlements " +
+        "WHERE card_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1"
+      ).bind(card.id, deviceId).first().catch(() => null);
+      if (prior) {
+        const priorExpired = await db.prepare(
+          "SELECT 1 AS ok FROM app_entitlements WHERE id = ? AND datetime(expires_at) <= datetime('now')"
+        ).bind(prior.id).first().catch(() => null);
+        if (priorExpired)
+          return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u5DF2\u8FC7\u671F", 410, { code: "CARD_EXPIRED" }));
+        await userBatch(db, ctx, [
+          db.prepare("UPDATE app_entitlements SET status = 'active', purge_at = datetime(expires_at, '+1 day') WHERE id = ?").bind(prior.id),
+          db.prepare("INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)").bind(card.id, card.admin_user_id, "reactivate", "\u540C\u8BBE\u5907\u91CD\u65B0\u6FC0\u6D3B", deviceId)
+        ]);
+        const ent3 = await db.prepare(
+          "SELECT id, expires_at, purge_at, status FROM app_entitlements WHERE id = ?"
+        ).bind(prior.id).first();
+        if (ent3) return appRedeemSuccess(db, env, ent3, deviceId, card.admin_user_id, Number(card.days));
+      }
       // 一卡多设备：未达到上限时允许新设备再激活一次（卡密状态仍为 used）。
       const activeCount = await db.prepare(
         "SELECT COUNT(*) AS n FROM app_entitlements WHERE card_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')"
@@ -10506,8 +10634,19 @@ async function appGroupsForDeviceV2(req, env, url, attempt = 0, credentials = nu
   );
 }
 __name(appGroupsForDeviceV2, "appGroupsForDeviceV2");
+function appBuildVersion(req) {
+  const header = req.headers.get("x-app-version");
+  const query = new URL(req.url).searchParams.get("ver");
+  return Number(header || query || 0) || 0;
+}
+function appUpdateRequired(req, env) {
+  const min = num(env.APP_MIN_BUILD, 127);
+  return appBuildVersion(req) < min;
+}
 async function appGroupsForDevice(req, env, url, attempt = 0) {
   const db = env.DB;
+  if (appUpdateRequired(req, env))
+    return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
   const wantsV2 = url.searchParams.get("schema_version") === "2";
   if (url.searchParams.has("schema_version") && !wantsV2) {
     return fail2("\u4E0D\u652F\u6301\u7684\u5206\u7EC4\u76EE\u5F55\u7248\u672C", 400, { code: "UNSUPPORTED_GROUP_SCHEMA" });
@@ -11841,6 +11980,7 @@ async function convGroupsRoute(req, env, url, ctx) {
       ).bind(groupId, key, uri, s(n && n.name, 120), s(body.batch_id, 40) || null).run().catch(() => {});
       added++;
     }
+    await bumpAppCatalogForAdmin(db, adminId, { card_groups_changed: true });
     return json({ ok: true, data: { id: groupId, added } });
   }
   if (tail === "shares" && parts[5] && req.method === "DELETE") {
@@ -11856,6 +11996,7 @@ async function convGroupsRoute(req, env, url, ctx) {
     if (!group) return fail2("\\u5206\\u7EC4\\u4E0D\\u5B58\\u5728", 404);
     if (Number(group.is_default) === 1) return fail2("\\u9ED8\\u8BA4\\u5206\\u7EC4\\u4E0D\\u53EF\\u4FEE\\u6539", 400);
     await db.prepare("DELETE FROM admin_node_group_items WHERE group_id = ? AND node_id = ?").bind(groupId, nodeKey).run();
+    await bumpAppCatalogForAdmin(db, adminId, { card_groups_changed: true });
     return json({ ok: true, data: { removed: true } });
   }
   return fail2("\\u63A5\\u53E3\\u4E0D\\u5B58\\u5728", 404);
