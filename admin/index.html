@@ -3879,13 +3879,8 @@ const MENU = [
     { id: 'recent', label: '最近操作', icon: 'clock', path: 'recent' }
   ] },
   { id: 'convert', label: '节点转换', icon: 'shuffle', items: [
-    { id: 'convert', label: '转换工作区（分步）', icon: 'shuffle', path: 'convert' },
-    { id: 'conv-tasks', label: '转换任务', icon: 'task', path: 'conv-tasks' },
-    { id: 'conv-history', label: '转换历史', icon: 'history', path: 'conv-history' },
-    { id: 'conv-plans', label: '转换方案', icon: 'layout', path: 'conv-plans' },
-    { id: 'filter-rules', label: '过滤规则', icon: 'filter', path: 'filter-rules' },
-    { id: 'conv-groups', label: '转换分组', icon: 'folder', path: 'conv-groups' },
-    { id: 'templates', label: '转换模板', icon: 'file', path: 'templates' }
+    { id: 'v1-converter', label: '节点转换', icon: 'shuffle', path: 'v1-converter' },
+    { id: 'conv-history', label: '转换历史', icon: 'history', path: 'conv-history' }
   ] },
   { id: 'subs', label: '订阅与节点', icon: 'server', items: [
     { id: 'subs', label: '订阅源管理', icon: 'rss', path: 'subs' },
@@ -3926,9 +3921,7 @@ const MENU_MAP = {};
 MENU.forEach(g => g.items.forEach(i => { MENU_MAP[i.id] = { ...i, group: g.id, groupLabel: g.label }; }));
 const PAGE_META = {
   dashboard: ['首页概览', '工作台'], quick: ['快捷操作', '工作台'], recent: ['最近操作', '工作台'],
-  convert: ['节点转换工作区', '节点转换'], 'conv-tasks': ['转换任务', '节点转换'], 'conv-history': ['转换历史', '节点转换'],
-  'conv-plans': ['转换方案', '节点转换'], 'filter-rules': ['过滤规则', '节点转换'], 'conv-groups': ['转换分组', '节点转换'],
-  templates: ['转换模板', '节点转换'],
+  'v1-converter': ['节点转换', '节点转换'], 'conv-history': ['转换历史', '节点转换'],
   subs: ['订阅源管理', '订阅与节点'], nodes: ['节点仓库管理', '订阅与节点'], 'node-groups': ['节点分组', '订阅与节点'], 'sync-records': ['同步记录', '订阅与节点'],
   shares: ['组分享管理', '订阅与节点'], trash: ['回收站', '订阅与节点'], 'app-shares': ['我的用户', '我的星跃 APP'],
   app: ['APP 概览', '我的星跃 APP'], cards: ['星跃 APP 卡密', '我的星跃 APP'], users: ['APP 用户', '我的星跃 APP'], devices: ['设备管理', '我的星跃 APP'],
@@ -5430,6 +5423,7 @@ function renderConv() {
 function FROMATS_SAFE(f) { return FORMATS[f]?.name || f; }
 registerPage('convert', renderConv);
 
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };
 /* ================= 转换任务 / 历史 / 方案 / 过滤规则 ================= */
 function refreshCurrent() { const y = window.scrollY; renderRoute(); window.scrollTo(0, y); }
 function tableQuery(key, q) {
@@ -5451,7 +5445,8 @@ function conversionActions(c) {
 
 /* ================= 转换任务 ================= */
 registerPage('conv-tasks', () => {
-  const html = pageHead('转换任务', '节点转换生成的异步任务、进度与失败原因。任务在本地执行。', `<button class="btn" data-nav="tasks">${ico('task')}全部任务</button><button class="btn primary" data-nav="v1-converter">${ico('shuffle')}开始转换</button>`) +
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };  const html = pageHead('转换任务', '节点转换生成的异步任务、进度与失败原因。任务在本地执行。', `<button class="btn" data-nav="tasks">${ico('task')}全部任务</button><button class="btn primary" data-nav="v1-converter">${ico('shuffle')}开始转换</button>`) +
     `<div id="dt-conv-tasks"></div>`;
   return {
     html, mount: root => {
@@ -5632,7 +5627,8 @@ function exportHistory() {
 
 /* ================= 转换方案 ================= */
 registerPage('conv-plans', () => {
-  const cards = tenantRows(DB.plans).map(p => {
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };  const cards = tenantRows(DB.plans).map(p => {
     const f = FORMATS[p.format] || FORMATS.v2ray;
     const fs = tenantFilterSchemes().find(x => x.id === p.filterSchemeId);
     return `<div class="card"><div class="card-head"><h3>${ico('layout')} ${esc(p.name)}</h3>${badge(f.short, 'purple')}<div class="tools"><button class="btn sm ghost" data-plan-act="edit" data-id="${p.id}">${ico('edit')}</button><button class="btn sm ghost" data-plan-act="more" data-id="${p.id}">${ico('dots')}</button></div></div><div class="card-body">
@@ -5785,7 +5781,8 @@ function frImportScheme() {
   });
 }
 registerPage('filter-rules', (query) => {
-  frEnsure();
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };  frEnsure();
   const autoNew = consumeNewQuery(query);
   const s = tenantFilterSchemes().find(f => f.id === FR.selectedId) || tenantFilterSchemes()[0];
   if (!s) return { html: pageHead('过滤规则') + '<div class="card card-pad">暂无方案</div>' };
@@ -5852,7 +5849,8 @@ registerPage('filter-rules', (query) => {
 
 /* ================= 转换分组 ================= */
 registerPage('conv-groups', () => {
-  return {
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };  return {
     html: pageHead('转换分组', '分组是节点的“视图”，不会复制或删除原始节点。可多组组合转换、合并、拆分。', `<button class="btn" data-nav="node-groups">${ico('layers')}节点分组管理</button><button class="btn primary" data-cv-group="new">${ico('plus')}新建分组</button>`) +
       `<div id="dt-conv-groups"></div>`,
     mount: root => {
@@ -6010,7 +6008,8 @@ function useGroupsForConvert(groups) {
 
 /* ================= 转换模板 ================= */
 registerPage('templates', (query) => {
-  const autoNew = consumeNewQuery(query);
+
+  if (SJ_HOSTED) return { html: '', mount: () => navigate('v1-converter') };  const autoNew = consumeNewQuery(query);
   return {
     html: pageHead('转换模板', '保存输出格式、命名方式、排序、过滤方案、代理组和规则配置。模板只影响生成结果。', `<button class="btn" data-tpl-act="import">${ico('upload')}导入模板</button><button class="btn primary" data-tpl-act="new">${ico('plus')}新建模板</button>`) +
       `<div class="grid grid-3">${tenantTemplates().map(t => `<div class="card"><div class="card-head"><h3>${ico('file')} ${esc(t.name)}</h3>${t.isDefault ? badge('默认', 'accent') : ''}<div class="tools"><button class="btn sm ghost" data-tpl-act="edit" data-id="${t.id}">${ico('edit')}</button></div></div><div class="card-body">
