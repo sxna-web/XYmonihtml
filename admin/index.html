@@ -1368,6 +1368,9 @@ html,body{max-width:100%;overflow-x:hidden}
 .table-lg tbody td:first-child { box-shadow: inset 3px 0 0 #2563eb33; }
 .table-lg tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .marquee-bar{overflow:hidden;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12px;color:#1d4ed8;cursor:pointer;margin-bottom:8px}
+#sj-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:99999;pointer-events:none;opacity:0;transition:opacity .2s}
+#sj-progress.on{opacity:1}
+#sj-progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2563eb,#7c3aed);transition:width .25s ease}
 .marquee-bar{display:flex;align-items:center}
 .marquee-bar .track{display:inline-block;padding-left:100%;animation:marquee 22s linear infinite}
 .fold-arrow{margin-left:auto;font-size:16px;line-height:1;color:var(--muted)}
@@ -2556,19 +2559,21 @@ async function sjApiFetch(path, opts) {
   if (ctrl) init.signal = ctrl.signal;
   let res;
   let raw = '';
+  sjProgressBegin();
   try {
     res = await fetch(SJ_API_BASE + path, init);
     raw = await res.text();
   } catch (e) {
     if (e && e.name === 'AbortError') {
       const err = new Error('请求超时（' + Math.round(ms / 1000) + ' 秒）：' + path);
-      err.status = 0; err.timeout = true; throw err;
+      err.status = 0; err.timeout = true; sjProgressEnd(); throw err;
     }
     const err = new Error('网络请求失败（断网或被 CORS 拒绝）：' + path);
-    err.status = 0; err.cause = e; throw err;
+    err.status = 0; err.cause = e; sjProgressEnd(); throw err;
   } finally {
     clearTimeout(timer);
   }
+  sjProgressEnd();
   let data = null;
   if (raw) { try { data = JSON.parse(raw); } catch (e) { data = null; } }
   if (!res.ok || (data && data.ok === false)) {
@@ -2579,6 +2584,46 @@ async function sjApiFetch(path, opts) {
     throw err;
   }
   return data || { ok: true };
+}
+function sjBusy(btn, label) {
+  if (!btn) return () => {};
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = label || '处理中…';
+  return () => { btn.disabled = false; btn.innerHTML = old; };
+}
+let SJ_PROGRESS_COUNT = 0, SJ_PROGRESS_TIMER = null, SJ_PROGRESS_WIDTH = 0;
+function sjProgressEl() {
+  let el = document.getElementById('sj-progress');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'sj-progress';
+    el.innerHTML = '<i></i>';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function sjProgressBegin() {
+  SJ_PROGRESS_COUNT++;
+  const el = sjProgressEl();
+  el.classList.add('on');
+  if (SJ_PROGRESS_TIMER) return;
+  SJ_PROGRESS_WIDTH = 8;
+  el.firstChild.style.width = '8%';
+  SJ_PROGRESS_TIMER = setInterval(() => {
+    if (SJ_PROGRESS_WIDTH < 90) {
+      SJ_PROGRESS_WIDTH += Math.max(1, (90 - SJ_PROGRESS_WIDTH) * 0.08);
+      el.firstChild.style.width = SJ_PROGRESS_WIDTH.toFixed(0) + '%';
+    }
+  }, 250);
+}
+function sjProgressEnd() {
+  SJ_PROGRESS_COUNT = Math.max(0, SJ_PROGRESS_COUNT - 1);
+  if (SJ_PROGRESS_COUNT > 0) return;
+  const el = sjProgressEl();
+  if (SJ_PROGRESS_TIMER) { clearInterval(SJ_PROGRESS_TIMER); SJ_PROGRESS_TIMER = null; }
+  el.firstChild.style.width = '100%';
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.firstChild.style.width = '0'; }, 250); }, 180);
 }
 function sjApiTime(value) {
   if (!value) return null;
@@ -8075,8 +8120,9 @@ async function sjRegroupCards(list, root) {
     navigate('v1-groups');
     setTimeout(() => { const b = document.querySelector('[data-cg-new]'); if (b) b.click(); }, 350);
   });
-  modal.el.querySelector('[data-rg-save]').addEventListener('click', async () => {
+  modal.el.querySelector('[data-rg-save]').addEventListener('click', async (ev) => {
     const group_ids = [...modal.el.querySelectorAll('[data-rg-gid]:checked')].map(x => x.dataset.rgGid);
+    const restore = sjBusy(ev.currentTarget, '保存中…');
     try {
       const out = await sjApiFetch('/api/user/app-cards/groups', { method: 'POST', timeout: 30000, body: { card_ids: list.map(c => c.id), group_ids } });
       const d = (out && out.data) || {};
@@ -8084,6 +8130,7 @@ async function sjRegroupCards(list, root) {
       toast(`已更新 ${d.cards || 0} 张卡密的分组`, 'success');
       sjApiLoadCards(root);
     } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+    finally { restore(); }
   });
 }
 function sjRenderCardsTable(root) {
@@ -12502,7 +12549,7 @@ async function sjLoadStorageBar(box) {
 function hostedMyUsersPage() {
   return {
     html: pageHead('我的用户', '只读展示当前管理员名下、由卡密激活的 APP 设备授权；发卡即生效，不需要手动授权。', '<button class="btn" data-mu-refresh>刷新</button><button class="btn primary" data-nav="cards">生成卡密</button>') +
-      '<div data-free-group style="margin-bottom:12px"></div><div data-mu-kpis class="kpis"></div><div data-mu-table><div class="card card-pad"><div class="empty">正在读取授权设备…</div></div></div>',
+      '<div data-free-group style="margin-bottom:12px"></div><button class="btn sm" data-catalog-sync style="margin-bottom:8px">立即同步到 APP</button><div data-mu-kpis class="kpis"></div><div data-mu-table><div class="card card-pad"><div class="empty">正在读取授权设备…</div></div></div>',
     mount: root => {
       const fmt = (v) => (v || '').slice(0, 16) || '—';
       const mask = (v) => { const t = String(v || ''); return t.length > 12 ? t.slice(0, 4) + '…' + t.slice(-4) : t; };
@@ -12576,7 +12623,17 @@ function hostedMyUsersPage() {
           host.innerHTML = `<div class="card card-pad"><div class="notice bad">读取失败：${esc(sjApiErrorText(e))}</div></div>`;
         }
       };
-      root.addEventListener('click', e => { if (e.target.closest('[data-mu-refresh]')) load(); });
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-mu-refresh]')) load();
+        if (e.target.closest('[data-catalog-sync]')) {
+          const btn = e.target.closest('[data-catalog-sync]');
+          const restore = sjBusy(btn, '同步中…');
+          sjApiFetch('/api/user/catalog-sync', { method: 'POST', body: {}, timeout: 15000 })
+            .then(() => toast('已通知 APP 重新同步（回到 APP 或 15 分钟内生效）', 'success', 6000))
+            .catch(err => toast(sjApiErrorText(err), 'error', 5000))
+            .finally(restore);
+        }
+      });
       load();
     }
   };
