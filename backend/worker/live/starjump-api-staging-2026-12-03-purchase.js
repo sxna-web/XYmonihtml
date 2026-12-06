@@ -8158,9 +8158,14 @@ async function userAppCardsRoute(req, env, url, ctx) {
     }
     sql += " ORDER BY created_at DESC LIMIT 500";
     const rows3 = await db.prepare(sql).bind(...binds).all();
-    const stats = await db.prepare(
-      `SELECT status, COUNT(*) AS n FROM app_cards WHERE admin_user_id = ? GROUP BY status`
-    ).bind(ctx.effectiveId).all();
+    const stats = (() => {
+      const map = new Map();
+      for (const row of rows3.results || []) {
+        const key = String(row.status || "normal");
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+      return { results: [...map.entries()].map(([status, n]) => ({ status, n })) };
+    })();
     const mapRows = await db.prepare(
       `SELECT m.card_id, g.name FROM app_card_group_mappings m
          JOIN app_groups g ON g.id = m.group_id AND g.admin_user_id = m.admin_user_id
@@ -8732,6 +8737,14 @@ function appRedeemRateLimited() {
   });
 }
 __name(appRedeemRateLimited, "appRedeemRateLimited");
+async function redeemDebug(db, data) {
+  try {
+    await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('last_redeem',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify({ at: new Date().toISOString(), ...data })).run();
+  } catch {
+  }
+}
 async function appRedeemFailedAttempt(db, req, deviceId, env, response) {
   const result = await recordAppRedeemFailure(db, req, deviceId, env);
   if (result.unavailable)
@@ -8742,6 +8755,7 @@ async function appRedeemFailedAttempt(db, req, deviceId, env, response) {
 }
 __name(appRedeemFailedAttempt, "appRedeemFailedAttempt");
 async function appRedeemSuccess(db, env, entitlement, deviceId, adminUserId, days) {
+  await redeemDebug(db, { stage: "success", device: deviceId.slice(0, 8), ent: entitlement.id, expires: entitlement.expires_at });
   const token = await entToken(env, entitlement.id, deviceId);
   return json({
     ok: true,
@@ -8764,8 +8778,12 @@ __name(appRedeemSuccess, "appRedeemSuccess");
 async function appRedeemRoute(req, env, url, ctx) {
   const db = env.DB;
   if (url.pathname === "/api/app/redeem" && req.method === "POST") {
-    if (appUpdateRequired(req, env))
+    const incomingVersion = Number(req.headers.get("x-app-version") || 0);
+    await redeemDebug(db, { stage: "start", ver: incomingVersion, ua: String(req.headers.get("user-agent") || "").slice(0, 60) });
+    if (appUpdateRequired(req, env)) {
+      await redeemDebug(db, { stage: "update_required", ver: incomingVersion });
       return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
+    }
     const body = await readJson(req);
     const code = s(body.code, 40).toUpperCase();
     const deviceId = s(body.device_id, 80);
@@ -8805,7 +8823,7 @@ async function appRedeemRoute(req, env, url, ctx) {
         if (priorExpired)
           return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u5DF2\u8FC7\u671F", 410, { code: "CARD_EXPIRED" }));
         await userBatch(db, ctx, [
-          db.prepare("UPDATE app_entitlements SET status = 'active', purge_at = datetime(expires_at, '+1 day') WHERE id = ?").bind(prior.id),
+          db.prepare("UPDATE app_entitlements SET status = 'active', purge_at = datetime(expires_at, '+1 hour') WHERE id = ?").bind(prior.id),
           db.prepare("INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)").bind(card.id, card.admin_user_id, "reactivate", "\u540C\u8BBE\u5907\u91CD\u65B0\u6FC0\u6D3B", deviceId)
         ]);
         const ent3 = await db.prepare(
@@ -8818,14 +8836,44 @@ async function appRedeemRoute(req, env, url, ctx) {
         "SELECT COUNT(*) AS n FROM app_entitlements WHERE card_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')"
       ).bind(card.id).first().catch(() => ({ n: 0 }));
       const maxDevices = Math.max(1, Math.min(3, Number(card.max_devices) || 1));
+      if (Number(activeCount?.n || 0) >= maxDevices) {
+        // Owner rule (2026-12-07): a reinstall/cleared cache gets a new device id, so the same
+        // card must still be usable. Transfer the oldest binding to this device and keep the
+        // original start/expiry (no extension).
+        const oldest = await db.prepare(
+          "SELECT id, starts_at, expires_at FROM app_entitlements WHERE card_id = ? AND status = 'active' " +
+          "AND datetime(expires_at) > datetime('now') ORDER BY created_at ASC LIMIT 1"
+        ).bind(card.id).first().catch(() => null);
+        if (oldest) {
+          const moved = await db.prepare(
+            "SELECT 1 AS ok FROM app_entitlements WHERE id = ? AND datetime(expires_at) <= datetime('now')"
+          ).bind(oldest.id).first().catch(() => null);
+          if (!moved) {
+            await userBatch(db, ctx, [
+              db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+1 hour') WHERE id = ?").bind(oldest.id),
+              db.prepare(
+                "INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status) " +
+                "VALUES(?,?,?,?,?,?, datetime(?, '+1 hour'), 'active')"
+              ).bind(newId2(), card.admin_user_id, deviceId, card.id, oldest.starts_at, oldest.expires_at, oldest.expires_at),
+              db.prepare(
+                "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
+              ).bind(card.id, card.admin_user_id, "activate_transfer", "\u8BBE\u5907\u66F4\u6362\uFF0C\u4FDD\u7559\u539F\u6709\u6709\u6548\u671F", deviceId)
+            ]);
+            const ent4 = await db.prepare(
+              "SELECT id, expires_at, purge_at, status FROM app_entitlements WHERE device_id = ? AND card_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1"
+            ).bind(deviceId, card.id).first();
+            if (ent4) return appRedeemSuccess(db, env, ent4, deviceId, card.admin_user_id, Number(card.days));
+          }
+        }
+      }
       if (Number(activeCount?.n || 0) < maxDevices) {
         const newId3 = newId2();
         const days2 = Number(card.days);
         await userBatch(db, ctx, [
           db.prepare(
             `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
-             VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?), 'active')`
-          ).bind(newId3, card.admin_user_id, deviceId, card.id, `+${days2} days`, `+${days2 + 1} days`),
+             VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?, '+1 hour'), 'active')`
+          ).bind(newId3, card.admin_user_id, deviceId, card.id, `+${days2} days`, `+${days2} days`),
           db.prepare(
             "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
           ).bind(card.id, card.admin_user_id, "activate_multi", `\u7B2C ${Number(activeCount?.n || 0) + 1} \u4E2A\u8BBE\u5907\uFF0C${days2} \u5929`, deviceId)
@@ -8835,6 +8883,7 @@ async function appRedeemRoute(req, env, url, ctx) {
         ).bind(newId3).first();
         if (ent2) return appRedeemSuccess(db, env, ent2, deviceId, card.admin_user_id, days2);
       }
+      await redeemDebug(db, { stage: "used_rejected", ver: incomingVersion, device: deviceId.slice(0, 8), card: card.id.slice(0, 8), active: Number(activeCount?.n || 0), max: maxDevices });
       return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u5DF2\u88AB\u4F7F\u7528", 409, { code: "CARD_USED" }));
     }
     if (card.manual_disabled)
@@ -8865,8 +8914,8 @@ async function appRedeemRoute(req, env, url, ctx) {
       ).bind(card.id, card.admin_user_id, days),
       db.prepare(
         `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
-         VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?), 'active')`
-      ).bind(id, card.admin_user_id, deviceId, card.id, `+${days} days`, `+${days + 1} days`),
+         VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?, '+1 hour'), 'active')`
+      ).bind(id, card.admin_user_id, deviceId, card.id, `+${days} days`, `+${days} days`),
       // 激活过一次 → 永久保留该管理员的免费分组资格（卡密过期也不收回）
       db.prepare(`INSERT INTO app_free_grants(device_id, admin_user_id)
         SELECT ?, ? WHERE NOT EXISTS (
@@ -12910,7 +12959,23 @@ var Worker_default = {
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
         }
-        if (url.pathname === "/api/user/audit-logs" && req.method === "GET") {
+        if (url.pathname === "/api/user/catalog-sync" && req.method === "POST") {
+    await db.prepare(
+      "INSERT INTO app_admin_catalog_state(admin_user_id, current_generation) VALUES(?, 1) " +
+      "ON CONFLICT(admin_user_id) DO UPDATE SET current_generation = current_generation + 1"
+    ).bind(ctx.effectiveId).run().catch(() => {});
+    return json({ ok: true, data: { synced: true } });
+  }
+  if (url.pathname === "/api/user/purge-status" && req.method === "GET") {
+    const cardId = s(url.searchParams.get("card_id"), 80);
+    if (!cardId) return fail2("\u7F3A\u5C11\u5361\u5BC6 ID", 400);
+    const rows = await db.prepare(
+      "SELECT action, detail, device_id, created_at FROM app_card_events " +
+      "WHERE card_id = ? AND admin_user_id = ? AND action = 'purged' ORDER BY created_at DESC LIMIT 20"
+    ).bind(cardId, ctx.effectiveId).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: rows.results || [] });
+  }
+  if (url.pathname === "/api/user/audit-logs" && req.method === "GET") {
     const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit")) || 100));
     const rows = ctx.isSuper && ctx.actorId === ctx.effectiveId
       ? await db.prepare("SELECT id, action, detail, created_at FROM admin_audit_events ORDER BY id DESC LIMIT ?").bind(limit).all()
@@ -13123,6 +13188,21 @@ var Worker_default = {
           await enforceAdminQuota(db, row.id).catch(() => {
           });
         }
+      }).catch(() => {
+      });
+      // Owner rule (2026-12-07): entitlements past their purge deadline are removed server-side;
+      // record an event so the admin console can show "本地清理时间已到".
+      await Promise.resolve().then(async () => {
+        await db.prepare(
+          "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) " +
+          "SELECT card_id, admin_user_id, 'purged', '\u672C\u5730\u6E05\u7406\u65F6\u95F4\u5DF2\u5230', device_id FROM app_entitlements " +
+          "WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
+          "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
+        ).run().catch(() => {});
+        await db.prepare(
+          "DELETE FROM app_entitlements WHERE purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
+          "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))"
+        ).run().catch(() => {});
       }).catch(() => {
       });
       // Owner rule (2026-12-06): deleted APP cards are purged after 15 days.

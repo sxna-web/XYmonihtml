@@ -7998,10 +7998,20 @@ function sjCardDetail(c) {
       ['失活原因', c.inactiveReason === 'admin_vip_expired' ? 'VIP 到期满 7 天' : (c.inactiveReason || '—')],
       ['失活时间', c.inactiveAt ? fmtDT(c.inactiveAt) : '—'],
       ['恢复时间', c.restoredAt ? fmtDT(c.restoredAt) : '—']
-    ]) + `<div data-card-groups style="margin-top:14px"><div class="tiny faint">正在读取分组节点…</div></div>` + `<div data-card-devices style="margin-top:10px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
+    ]) + `<div data-card-purge style="margin-top:10px"></div>` + `<div data-card-groups style="margin-top:14px"><div class="tiny faint">正在读取分组节点…</div></div>` + `<div data-card-devices style="margin-top:10px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
     footer: `<button class="btn" data-copy-card>${ico('copy')}复制卡密</button><button class="btn" data-drawer-close>关闭</button>`,
     onMount: async (el, close) => {
       const b = el.querySelector('[data-copy-card]'); if (b) b.addEventListener('click', () => copyText(c.code, '卡密已复制'));
+      const pbox = el.querySelector('[data-card-purge]');
+      if (pbox) {
+        try {
+          const pout = await sjApiFetch('/api/user/purge-status?card_id=' + encodeURIComponent(c.id), { timeout: 15000 });
+          const events = Array.isArray(pout && pout.data) ? pout.data : [];
+          pbox.innerHTML = events.length
+            ? `<span class="badge good">本地清理已执行</span> <span class="tiny faint">${esc((events[0].created_at || '').slice(0, 16))}</span>`
+            : `<span class="tiny faint">本地清理：删除/过期后 1 小时由服务端清理授权，APP 下次同步移除对应分组</span>`;
+        } catch (e) { pbox.innerHTML = ''; }
+      }
       const gbox = el.querySelector('[data-card-groups]');
       if (gbox) {
         try {
