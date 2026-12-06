@@ -11768,7 +11768,9 @@ function hostedConvGroupsPage() {
         const modal = openModal({
           title: group.name, subtitle: isDefault ? '节点仓库包含全部节点（每次转换自动存入）；可勾选后复制到自建分组' : '分组内节点', size: 'lg',
           body: '<div data-cg-nodebox><div class="empty">正在读取节点…</div></div>',
-          footer: isDefault ? `<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-cg-copy>复制选中节点</button>` : `<button class="btn" data-modal-close>关闭</button><button class="btn" data-cg-batchadd>按批次添加</button>`
+          footer: isDefault
+            ? `<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-cg-copy>复制选中节点</button>`
+            : `<button class="btn" data-modal-close>关闭</button><button class="btn" data-cg-paste>从其它分组粘贴</button><button class="btn" data-cg-batchadd>按批次添加</button><button class="btn primary" data-cg-copyout>复制选中到…</button>`
         });
         const box = modal.el.querySelector('[data-cg-nodebox]');
         const loadNodes = async (q) => {
@@ -11783,6 +11785,55 @@ function hostedConvGroupsPage() {
             if (search) search.addEventListener('keydown', e => { if (e.key === 'Enter') loadNodes(search.value.trim()); });
             const batchBtn = modal.el.querySelector('[data-cg-batchadd]');
             if (batchBtn) batchBtn.addEventListener('click', () => openBatchAdd(id));
+            const copyOut = modal.el.querySelector('[data-cg-copyout]');
+            if (copyOut) copyOut.addEventListener('click', () => {
+              const picked = [...box.querySelectorAll('[data-cg-node]:checked')].map(x => ({ uri: x.dataset.cgUri, name: x.dataset.cgName })).filter(n => n.uri);
+              if (!picked.length) { toast('请先勾选要复制的节点', 'warn'); return; }
+              const targets = state.groups.filter(g => Number(g.is_default) !== 1 && g.id !== id);
+              if (!targets.length) { toast('还没有其它分组', 'warn'); return; }
+              const m = openModal({
+                title: '复制到其它分组', subtitle: `已选 ${picked.length} 个节点`, size: 'sm', icon: 'copy',
+                body: `<div style="max-height:280px;overflow:auto">${targets.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cp-t="${attr(g.id)}"><span>${esc(g.name)}<span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('')}</div>`,
+                footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cp-go>复制</button>'
+              });
+              m.el.querySelector('[data-cp-go]').addEventListener('click', async () => {
+                const tids = [...m.el.querySelectorAll('[data-cp-t]:checked')].map(x => x.dataset.cpT);
+                if (!tids.length) { toast('请选择目标分组', 'warn'); return; }
+                let ok = 0;
+                for (const tid of tids) {
+                  try {
+                    await sjApiFetch('/api/user/conv-groups/' + encodeURIComponent(tid) + '/nodes', { method: 'POST', timeout: 30000, body: { nodes: picked } });
+                    ok++;
+                  } catch (e) {}
+                }
+                m.close(); toast(ok ? `已复制到 ${ok} 个分组` : '复制失败', ok ? 'success' : 'error'); load();
+              });
+            });
+            const pasteBtn = modal.el.querySelector('[data-cg-paste]');
+            if (pasteBtn) pasteBtn.addEventListener('click', async () => {
+              const sources = state.groups.filter(g => g.id !== id);
+              if (!sources.length) { toast('没有可粘贴的分组', 'warn'); return; }
+              const m = openModal({
+                title: '从其它分组粘贴', subtitle: '会复制所选分组里的全部节点（自动去重）', size: 'sm', icon: 'download',
+                body: `<div style="max-height:280px;overflow:auto">${sources.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-ps-t="${attr(g.id)}"><span>${esc(g.name)}<span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('')}</div>`,
+                footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-ps-go>粘贴</button>'
+              });
+              m.el.querySelector('[data-ps-go]').addEventListener('click', async () => {
+                const sids = [...m.el.querySelectorAll('[data-ps-t]:checked')].map(x => x.dataset.psT);
+                if (!sids.length) { toast('请选择来源分组', 'warn'); return; }
+                let added = 0;
+                for (const sid of sids) {
+                  try {
+                    const out = await sjApiFetch('/api/user/conv-groups/' + encodeURIComponent(sid) + '/nodes?limit=1000', { timeout: 30000 });
+                    const nodes = (Array.isArray(out && out.data && out.data.nodes) ? out.data.nodes : []).map(n => ({ uri: n.uri, name: n.name })).filter(n => n.uri);
+                    if (!nodes.length) continue;
+                    await sjApiFetch('/api/user/conv-groups/' + encodeURIComponent(id) + '/nodes', { method: 'POST', timeout: 30000, body: { nodes } });
+                    added += nodes.length;
+                  } catch (e) {}
+                }
+                m.close(); toast(added ? `已粘贴 ${added} 个节点` : '没有可粘贴的节点', added ? 'success' : 'warn'); load();
+              });
+            });
             box.querySelectorAll('[data-cg-rm]').forEach(b => b.addEventListener('click', async () => {
               try { await sjApiFetch(`/api/user/conv-groups/${encodeURIComponent(id)}/nodes/${encodeURIComponent(b.dataset.cgRm)}`, { method: 'DELETE', timeout: 15000 }); toast('已移除', 'success'); loadNodes(search ? search.value.trim() : ''); }
               catch (e) { toast(sjApiErrorText(e), 'error'); }
