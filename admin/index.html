@@ -8259,7 +8259,7 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('星跃 APP 卡密', '', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('星跃 APP 卡密', '', `<button class="btn" data-cards-refresh>${ico('refresh')}刷新</button><button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
       `<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
         <div class="marquee-bar" data-card-marquee style="flex:1;margin-bottom:0"><span class="track">卡密按管理员隔离，激活后才计时 · 停更＝停止下发更新，已下载节点仍可用 · 删除＝进回收站保留 15 天，期间可恢复 · VIP 到期满 7 天未激活会失活，续费立即恢复 · 点击展开详情</span></div>
@@ -8281,6 +8281,7 @@ function hostedCardsPage(query) {
       if (mqb) mqb.addEventListener('click', toggleMarquee);
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
+        if (e.target.closest('[data-cards-refresh]')) { SJ_CARDS.loading = false; sjApiLoadCards(root); return; }
         if (e.target.closest('[data-cards-trash]')) { SJ_CARDS.trash = !SJ_CARDS.trash; sjApiLoadCards(root); return; }
         if (e.target.closest('[data-cards-new]')) { sjOpenCardGenerate(root); return; }
         if (e.target.closest('[data-cards-retry]')) { sjApiLoadCards(root); return; }
@@ -12548,8 +12549,8 @@ async function sjLoadStorageBar(box) {
 
 function hostedMyUsersPage() {
   return {
-    html: pageHead('我的用户', '只读展示当前管理员名下、由卡密激活的 APP 设备授权；发卡即生效，不需要手动授权。', '<button class="btn" data-mu-refresh>刷新</button><button class="btn primary" data-nav="cards">生成卡密</button>') +
-      '<div data-free-group style="margin-bottom:12px"></div><button class="btn sm" data-catalog-sync style="margin-bottom:8px">立即同步到 APP</button><div data-mu-kpis class="kpis"></div><div data-mu-table><div class="card card-pad"><div class="empty">正在读取授权设备…</div></div></div>',
+    html: pageHead('我的用户', '只读展示当前管理员名下、由卡密激活的 APP 设备授权；发卡即生效，不需要手动授权。', '<button class="btn" data-mu-sync>同步</button><button class="btn primary" data-nav="cards">生成卡密</button>') +
+      '<div data-free-group style="margin-bottom:12px"></div><div data-mu-kpis class="kpis"></div><div data-mu-table><div class="card card-pad"><div class="empty">正在读取授权设备…</div></div></div>',
     mount: root => {
       const fmt = (v) => (v || '').slice(0, 16) || '—';
       const mask = (v) => { const t = String(v || ''); return t.length > 12 ? t.slice(0, 4) + '…' + t.slice(-4) : t; };
@@ -12624,14 +12625,13 @@ function hostedMyUsersPage() {
         }
       };
       root.addEventListener('click', e => {
-        if (e.target.closest('[data-mu-refresh]')) load();
-        if (e.target.closest('[data-catalog-sync]')) {
-          const btn = e.target.closest('[data-catalog-sync]');
+        if (e.target.closest('[data-mu-sync]')) {
+          const btn = e.target.closest('[data-mu-sync]');
           const restore = sjBusy(btn, '同步中…');
           sjApiFetch('/api/user/catalog-sync', { method: 'POST', body: {}, timeout: 15000 })
             .then(() => toast('已通知 APP 重新同步（回到 APP 或 15 分钟内生效）', 'success', 6000))
             .catch(err => toast(sjApiErrorText(err), 'error', 5000))
-            .finally(restore);
+            .finally(() => { restore(); load(); });
         }
       });
       load();
