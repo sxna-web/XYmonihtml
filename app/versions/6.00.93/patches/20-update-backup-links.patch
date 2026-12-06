@@ -1,0 +1,20 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt	2026-12-07 00:16:47.442222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpUpdate.kt	2026-12-07 01:25:46.878998466 +0800
+@@ -49,8 +49,14 @@
+                     .setTitle(activity.getString(R.string.sj_update_title))
+                     .setMessage(message)
+                     .setPositiveButton(R.string.sj_update_now) { _, _ ->
+-                        if (url.isNotBlank()) {
+-                            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
++                        // Owner fix (2026-12-07): always land on the version page so the user gets
++                        // a working download button plus the mirror-link entry he asked for.
++                        runCatching {
++                            activity.startActivity(Intent(activity, UpdateActivity::class.java))
++                        }.onFailure {
++                            if (url.isNotBlank()) {
++                                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
++                            }
+                         }
+                     }
+                     .setCancelable(!force)
