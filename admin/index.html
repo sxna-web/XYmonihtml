@@ -13133,7 +13133,7 @@ registerPage('v1-converter', () => {
       <div class="v1-quick-steps"><span><b>1</b> 粘贴节点</span><span><b>2</b> 选格式</span><span><b>3</b> 生成并复制</span><span class="tiny faint">高级项默认收起</span></div>
       <div class="card"><div class="card-head"><h3>${ico('shuffle')} 转换设置</h3><span class="sub">Clash / V2Ray / 小火箭 / 更多</span></div><div class="card-body">
         <div class="field"><label>转换类型 ${vip ? '<span class="badge accent">VIP 多选已开启</span>' : '<span class="tiny faint">注册 VIP 管理员开启多选转换类型</span>'}</label><div class="v1-type-grid v1-type-grid-multi">${Object.keys(C1_FORMATS).map((f, i) => `<label class="v1-type-check"><input type="checkbox" data-c1-type="${f}" ${i === 0 ? 'checked' : ''}><span>${esc(C1_FORMATS[f].name)}</span></label>`).join('')}</div></div>
-        <div class="field"><label>输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="3" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
+        <div class="field"><label style="font-size:14px;color:var(--accent);font-weight:700">输入链接或节点（支持订阅 URL） <span class="req">*</span></label><textarea class="textarea" data-c1-input rows="3" placeholder="https://example.com/sub&#10;vless://…&#10;vmess://…&#10;ss://…&#10;trojan://…"></textarea><div class="hint">${SJ_HOSTED ? '一行一个；http(s) 订阅由服务端抓取，节点链接直接转换。' : '一行一个；http(s) 订阅 URL 会按本地占位节点转换（不发起网络请求，真实抓取待 Worker 接入）。'}</div><div class="chip-list" data-c1-sourcechips style="margin-top:6px"></div></div>
         <details class="v1-fold v1-more"><summary>${ico('sliders')}更多设置：文件名 / 模板 / 下载限制 / 代理组 <span>默认折叠</span></summary><div class="v1-fold-body"><div class="form-grid"><div class="field"><label>配置文件名</label><input class="input" data-c1-filename placeholder="例如 starjump-config"></div><div class="field"><label>模板文件</label><select class="select" data-c1-template>${C1_TEMPLATES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>下载次数限制</label><input class="input" type="number" data-c1-limit value="0" min="0" placeholder="0 表示不限；仅记录"></div><div class="field"><label>代理组名称</label><input class="input" data-c1-group value="🚀 节点选择"></div>
         <div class="field full"><label>目标分组（可创建多个）</label><textarea class="textarea" data-c1-target-groups rows="2" placeholder="每行一个分组名称，例如：&#10;日本优选&#10;香港主力&#10;游戏低延迟"></textarea><div class="hint">VIP 与已注册管理员均可创建多个自己的备份分组；留空时可在结果页单独保存。</div></div>
         </div></div></details>
@@ -13146,18 +13146,19 @@ registerPage('v1-converter', () => {
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
-        <div class="card" style="border:1px solid #c4b5fd;border-left:3px solid #7c3aed;background:#faf5ff;padding:7px 10px;margin:5px 0 7px">
-          <div class="row between" style="align-items:center;margin-bottom:4px">
-            <b style="color:#6d28d9;font-size:12px">${ico('filter')} 全局去掉匹配节点（正则）</b>
-            <span class="badge accent">VIP 功能</span>
-          </div>
+        <div class="field" style="margin-bottom:8px">
+          <label style="font-size:14px;color:#6d28d9;font-weight:700">全局去掉匹配节点（正则） <span class="badge accent">VIP</span></label>
+          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="min-height:58px;border-color:#c4b5fd" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
+        </div>
           <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="1" style="border-color:#a78bfa;background:#fff;min-height:44px" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
         </div>
         <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
           <span class="tiny muted">另存分组</span>
-          <select class="select" data-c1-group-select style="max-width:260px;min-height:32px"><option value="">不另选（节点自动进仓库）</option></select>
+          <span class="badge good" title="每次转换都会自动保存到节点仓库">✅ 节点仓库（自动）</span>
+          <details style="display:inline-block"><summary class="btn sm">选择其它分组（可多选）</summary>
+            <div class="card" style="padding:8px;margin-top:6px;max-height:200px;overflow:auto;min-width:240px" data-c1-group-list><div class="tiny faint">读取中…</div></div>
+          </details>
           <button class="btn sm" data-c1-newgroup>${ico('plus')}新建空分组</button>
-          <button class="btn sm" data-nav="v1-groups">${ico('layers')}管理</button>
           <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
           <input class="input" data-c1-batch-name placeholder="批次名称（可选）" style="max-width:180px;min-height:32px">
           <input class="input" data-c1-tags placeholder="标签（可选）" style="max-width:160px;min-height:32px">
@@ -13348,15 +13349,15 @@ registerPage('v1-converter', () => {
       renderVipGuide();
       const loadConvGroups = async () => {
         if (!SJ_HOSTED) return;
-        const sel = get('[data-c1-group-select]');
-        if (!sel) return;
+        const box = get('[data-c1-group-list]');
+        if (!box) return;
         try {
           const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
           const rows = Array.isArray(out && out.data) ? out.data : [];
-          sel.innerHTML = '<option value="">不另选（节点自动进仓库）</option>' + rows
-            .filter(g => Number(g.is_default) !== 1)
-            .map(g => `<option value="${attr(g.id)}">${esc(g.name)}（${Number(g.node_count || 0)} 个节点）</option>`).join('');
-        } catch (e) { /* selector stays with default */ }
+          const custom = rows.filter(g => Number(g.is_default) !== 1);
+          const prev = new Set([...box.querySelectorAll('[data-c1-gid]:checked')].map(x => x.value));
+          box.innerHTML = custom.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:5px 0"><input type="checkbox" data-c1-gid value="${attr(g.id)}" ${prev.has(g.id) ? 'checked' : ''}><span style="flex:1">${esc(g.name)}<span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="tiny faint">还没有自建分组；节点都会进节点仓库</div>';
+        } catch (e) { box.innerHTML = '<div class="tiny faint">分组读取失败</div>'; }
       };
       const newGroupBtn = get('[data-c1-newgroup]');
       if (newGroupBtn) newGroupBtn.addEventListener('click', () => {
@@ -13375,8 +13376,11 @@ registerPage('v1-converter', () => {
             m.close();
             toast('分组已创建', 'success');
             await loadConvGroups();
-            const sel = get('[data-c1-group-select]');
-            if (sel && gid) sel.value = gid;
+            const listBox = get('[data-c1-group-list]');
+            if (listBox && gid) {
+              const cb = listBox.querySelector(`[data-c1-gid="${gid}"]`);
+              if (cb) cb.checked = true;
+            }
           } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
         });
       });
@@ -13399,7 +13403,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_id: (get('[data-c1-group-select]')?.value || ''), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), group_ids: [...root.querySelectorAll('[data-c1-gid]:checked')].map(x => x.value), note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;

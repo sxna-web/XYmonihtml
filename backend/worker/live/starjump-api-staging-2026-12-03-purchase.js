@@ -7163,24 +7163,29 @@ async function convertRoute(req, env, url, ctx) {
       await saveConversionSources(db, ownerId, sources).catch(() => 0);
       batchId = newId2().slice(0, 12);
       await archiveConvertedToDefault(db, ownerId, finalNodes, batchId).catch(() => 0);
-      const requestedGroup = s(body.group_id, 40);
-      let groupRow = null;
-      if (requestedGroup) groupRow = await convGroupOwned(db, ownerId, requestedGroup);
-      targetGroupId = groupRow ? groupRow.id : await ensureDefaultConvGroup(db, ownerId);
+      const requestedGroupIds = Array.isArray(body.group_ids) && body.group_ids.length
+        ? [...new Set(body.group_ids.filter((x) => typeof x === "string"))].slice(0, 20)
+        : [s(body.group_id, 40)].filter(Boolean);
+      const chosenGroups = [];
+      for (const gid of requestedGroupIds) {
+        const cg = await convGroupOwned(db, ownerId, s(gid, 40));
+        if (cg && Number(cg.is_default) !== 1) chosenGroups.push(cg);
+      }
+      targetGroupId = chosenGroups.length ? chosenGroups[0].id : await ensureDefaultConvGroup(db, ownerId);
       const defaultBatchName = s(body.batch_name, 60) ||
         `${s(filename, 40) || "\u6279\u6B21"} \u00B7 ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
       await db.prepare(
         "INSERT INTO conversion_batches(id, admin_user_id, group_id, name, note, tags, node_count, link_id, sources) VALUES(?,?,?,?,?,?,?,?,?)"
       ).bind(batchId, ownerId, targetGroupId, defaultBatchName, s(body.note, 120), s(body.tags, 120), finalNodes.length, id, JSON.stringify((sources || []).slice(0, 50))).run().catch(() => {
       });
-      if (groupRow && Number(groupRow.is_default) !== 1) {
+      for (const cg of chosenGroups) {
         for (const n of finalNodes.slice(0, 500)) {
           const uri = n.uri || "";
           if (!uri) continue;
           const key = (await sha256Hex3(uri)).slice(0, 16);
           await db.prepare(
             "INSERT OR IGNORE INTO admin_node_group_items(group_id, node_id, uri, name, batch_id) VALUES(?,?,?,?,?)"
-          ).bind(targetGroupId, key, uri, s(n.name, 120), batchId).run().catch(() => {
+          ).bind(cg.id, key, uri, s(n.name, 120), batchId).run().catch(() => {
           });
         }
       }
