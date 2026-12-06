@@ -8192,6 +8192,21 @@ async function userAppCardsRoute(req, env, url, ctx) {
     ]);
     return json({ ok: true, data: { id, disabled: true } });
   }
+  if (seg.length === 5 && seg[4] === "enable" && req.method === "POST") {
+    const id = s(seg[3], 80);
+    const card = await db.prepare("SELECT id, status, manual_disabled, inactive_reason FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!card) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    await userBatch(db, ctx, [
+      db.prepare(
+        "UPDATE app_cards SET manual_disabled = 0, " +
+        "status = CASE WHEN status = 'inactive' AND inactive_reason = 'manual' THEN 'normal' ELSE status END, " +
+        "inactive_reason = CASE WHEN inactive_reason = 'manual' THEN NULL ELSE inactive_reason END " +
+        "WHERE id = ? AND admin_user_id = ?"
+      ).bind(id, ctx.effectiveId),
+      auditStmt(db, ctx, { action: "app_card.enable", targetType: "app_card", targetId: id, before: { manual_disabled: Number(card.manual_disabled) }, after: { manual_disabled: 0 } })
+    ]);
+    return json({ ok: true, data: { id, enabled: true } });
+  }
   if (seg.length === 4 && seg[3] === "events" && req.method === "GET") {
     const rows3 = await db.prepare(
       `SELECT e.action, e.detail, e.device_id, e.created_at, c.code
@@ -11476,6 +11491,15 @@ async function ensureDefaultConvGroup(db, adminId) {
   ).bind(id, adminId, "\u6211\u7684\u8282\u70B9\u4ED3\u5E93").run();
   return id;
 }
+async function warehouseNodeStats(db, adminId) {
+  const row = await db.prepare(
+    "SELECT COUNT(DISTINCT uri) AS n FROM (" +
+    "SELECT n.uri AS uri FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? WHERE n.uri <> '' " +
+    "UNION SELECT i.uri AS uri FROM admin_node_group_items i JOIN admin_node_groups g ON g.id = i.group_id AND g.admin_user_id = ? WHERE i.uri <> ''" +
+    ")"
+  ).bind(adminId, adminId).first().catch(() => ({ n: 0 }));
+  return Number(row?.n || 0);
+}
 async function ownedNodeRows(db, adminId, q, limit) {
   const like = q ? "%" + q + "%" : null;
   const rows = await db.prepare(
@@ -11562,9 +11586,7 @@ async function convGroupsRoute(req, env, url, ctx) {
       "SELECT g.*, (SELECT COUNT(*) FROM admin_node_group_items i WHERE i.group_id = g.id) AS node_count " +
       "FROM admin_node_groups g WHERE g.admin_user_id = ? ORDER BY g.is_default DESC, g.created_at ASC"
     ).bind(adminId).all().catch(() => ({ results: [] }));
-    const owned = await db.prepare(
-      "SELECT COUNT(*) AS n FROM node_records n JOIN source_ownership so ON so.source_id = n.source_id AND so.user_id = ? WHERE n.enabled = 1"
-    ).bind(adminId).first().catch(() => ({ n: 0 }));
+    const owned = { n: await warehouseNodeStats(db, adminId) };
     const data = (rows.results || []).map((g) => ({
       ...g,
       node_count: Number(g.is_default) === 1 ? Number(owned?.n || 0) : Number(g.node_count || 0)
@@ -11637,6 +11659,17 @@ async function convGroupsRoute(req, env, url, ctx) {
     const q = s(url.searchParams.get("q"), 60);
     if (Number(group.is_default) === 1) {
       const nodes = await ownedNodeRows(db, adminId, q, url.searchParams.get("limit"));
+      const seen = new Set(nodes.map((n) => n.uri).filter(Boolean));
+      const extra = await db.prepare(
+        "SELECT i.uri, i.name, i.node_id FROM admin_node_group_items i " +
+        "JOIN admin_node_groups g ON g.id = i.group_id AND g.admin_user_id = ? " +
+        "WHERE i.uri <> '' AND (? IS NULL OR i.name LIKE ?) LIMIT 1000"
+      ).bind(adminId, q ? "%" + q + "%" : null, q ? "%" + q + "%" : null).all().catch(() => ({ results: [] }));
+      for (const it of extra.results || []) {
+        if (!it.uri || seen.has(it.uri)) continue;
+        nodes.push({ id: it.node_id, name: it.name || "", uri: it.uri, protocol: "", server: "", port: 0 });
+        seen.add(it.uri);
+      }
       return json({ ok: true, data: { group, nodes, virtual_default: true } });
     }
     const like = q ? "%" + q + "%" : null;

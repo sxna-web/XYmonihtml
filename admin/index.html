@@ -1357,6 +1357,8 @@ html,body{max-width:100%;overflow-x:hidden}
 /* 列表行分隔线（2026-12-05）：分组/批次等长表格太挤，补一条浅线 */
 .table tbody tr + tr td { border-top:1px solid rgba(0,0,0,.07); }
 .table tbody tr:hover td { background:rgba(37,99,235,.04); }
+.table.table-lg td { padding:14px 12px; }
+.table.table-lg th { padding:12px; }
 /* APP 卡密筛选：第一排排序/状态/批次；第二排管理员/生成起/激活起；第三排到期至 */
 #dt-cards .dt-toolbar .dt-filters{
   grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important;
@@ -7695,7 +7697,12 @@ function sjCardsKpisHtml() {
   const activated = rows.filter(c => c.status === 'activated').length;
   const unactivated = rows.filter(c => c.status === 'unactivated').length;
   const dead = rows.filter(c => c.status === 'deactivated' || c.status === 'disabled').length;
-  return `<div class="kpis"><div class="kpi"><span>卡密总数</span><b>${total}</b><small>Worker 实时</small></div><div class="kpi"><span>已激活</span><b style="color:var(--good)">${activated}</b><small>${Math.round(activated / Math.max(total, 1) * 100)}% 激活率</small></div><div class="kpi"><span>未激活</span><b style="color:var(--warn)">${unactivated}</b><small>VIP 到期满 7 天会失活</small></div><div class="kpi"><span>失活 / 禁用</span><b style="color:var(--bad)">${dead}</b><small>续费后自动恢复</small></div></div>`;
+  return `<div class="card" style="margin-bottom:10px"><div class="card-body" style="padding:10px 14px"><div class="row" style="gap:22px;flex-wrap:wrap">
+    <div><span class="tiny muted">卡密总数</span><div style="font-size:20px;font-weight:700">${total}</div><div class="tiny faint">Worker 实时</div></div>
+    <div><span class="tiny muted">已激活</span><div style="font-size:20px;font-weight:700;color:var(--good)">${activated}</div><div class="tiny faint">${Math.round(activated / Math.max(total, 1) * 100)}% 激活率</div></div>
+    <div><span class="tiny muted">未激活</span><div style="font-size:20px;font-weight:700;color:var(--warn)">${unactivated}</div><div class="tiny faint">激活后才计时</div></div>
+    <div><span class="tiny muted">失活 / 禁用</span><div style="font-size:20px;font-weight:700;color:var(--bad)">${dead}</div><div class="tiny faint">续费后自动恢复</div></div>
+  </div></div></div>`;
 }
 function sjCodesModal(title, codes, tip) {
   const text = (codes || []).join('\n');
@@ -7765,6 +7772,14 @@ async function sjDisableCard(c, root) {
     toast('卡密已禁用', 'success');
     sjApiLoadCards(root);
   } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+}
+async function sjEnableCard(c, root) {
+  if (!requireVip('启用卡密')) return;
+  try {
+    await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/enable', { method: 'POST', body: {}, timeout: 15000 });
+    toast('卡密已启用', 'success');
+    sjApiLoadCards(root);
+  } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
 }
 async function sjDeleteCard(c, root) {
   if (!requireVip('删除卡密')) return;
@@ -7866,7 +7881,8 @@ function sjRenderCardsTable(root) {
             { label: '详情', act: 'detail', id: c.id, icon: 'eye' },
             { label: '复制', act: 'copy', id: c.id, icon: 'copy' },
             ...(!ro ? [{ label: '重新分组', act: 'regroup', id: c.id, icon: 'layers' }] : []),
-            ...(!ro && c.status !== 'deactivated' && c.status !== 'disabled' ? [{ label: '禁用', act: 'disable', id: c.id, icon: 'power' }] : []),
+            ...(!ro && c.disabled ? [{ label: '启用', act: 'enable', id: c.id, icon: 'power' }] : []),
+            ...(!ro && !c.disabled && c.status !== 'deactivated' ? [{ label: '禁用', act: 'disable', id: c.id, icon: 'power' }] : []),
             ...(!ro ? [{ label: '删除', act: 'delete', id: c.id, icon: 'trash', tone: 'danger' }] : [])
           ]) }
     ],
@@ -7879,6 +7895,7 @@ function sjRenderCardsTable(root) {
       if (act === 'detail') sjCardDetail(c);
       if (act === 'copy') copyText(c.code, '卡密已复制');
       if (act === 'disable') sjDisableCard(c, root);
+      if (act === 'enable') sjEnableCard(c, root);
       if (act === 'delete') sjDeleteCard(c, root);
       if (act === 'regroup') sjRegroupCards([c], root);
       if (act === 'restore') sjRestoreCard(c, root);
@@ -7960,10 +7977,9 @@ function hostedCardsPage(query) {
   const autoNew = consumeNewQuery(query);
   const ro = vipReadOnlyMode('cards');
   return {
-    html: pageHead('APP 卡密', '真实 Worker 卡密（当前管理员范围）。用户激活后才开始计算有效期；VIP 到期满 7 天后未激活卡密会自动失活，续费后立即恢复。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
+    html: pageHead('APP 卡密', '卡密按管理员隔离，激活后才计时；VIP 到期满 7 天未激活自动失活，续费立即恢复，删除的卡密进回收站保留 15 天。', `<button class="btn" data-cards-trash>${ico('trash')}回收站</button><button class="btn" data-cards-lookup>${ico('search')}按卡密查分组</button><button class="btn" data-cards-export>${ico('download')}导出 CSV</button>${ro ? '' : `<button class="btn primary" data-cards-new>${ico('plus')}批量生成</button>`}`) +
       `<div data-hosted-card-kpis><div class="kpis"><div class="kpi"><span>卡密总数</span><b>…</b><small>正在读取</small></div></div></div>` +
-      noteBox('本页数据来自 <span class="mono">GET /api/user/app-cards</span>；生成、禁用、删除都走 Worker 并写审计。<span style="border-bottom:2px solid #dc2626">VIP 到期后只读；宽限 7 天后未激活卡密失活，续费立即恢复。</span>', 'info') +
-      `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
+            `<div data-cards-table><div class="card card-pad"><div class="empty">正在读取 Worker 卡密…</div></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {
         if (e.target.closest('[data-cards-lookup]')) { sjOpenCardLookup(); return; }
@@ -11457,33 +11473,46 @@ function hostedConvGroupsPage() {
   return {
     html: pageHead('节点分组管理', '节点仓库（原默认分组）自动收纳每次转换的节点、不可分享；其它分组从仓库里挑节点，可在转换时作为目标分组或分享。', '<button class="btn primary" data-cg-new>新建分组</button>') +
       `<div class="notice info" style="margin-bottom:12px">${ico('layers')}<div><b>怎么用：</b>节点仓库里挑选节点 → 复制到自建分组 → 转换时选择该分组；分组设为「允许分享」后可生成动态订阅链接，增删节点自动更新。</div></div>` +
-      '<div data-cg-kpis class="kpis"></div><div data-cg-list><div class="card card-pad"><div class="empty">正在读取分组…</div></div></div>',
+      '<div data-cg-kpis></div><div data-cg-list><div class="card card-pad"><div class="empty">正在读取分组…</div></div></div>',
     mount: root => {
       const state = { groups: [] };
       const fmt = n => Number(n || 0);
       const render = () => {
         const groups = state.groups;
-        const totalNodes = groups.filter(g => fmt(g.is_default) === 1).reduce((a, g) => a + fmt(g.node_count), 0);
+        const fmt = n => Number(n || 0);
+        const warehouse = groups.find(g => fmt(g.is_default) === 1) || null;
+        const totalNodes = warehouse ? fmt(warehouse.node_count) : 0;
         const custom = groups.filter(g => fmt(g.is_default) !== 1);
-        root.querySelector('[data-cg-kpis]').innerHTML =
-          `<div class="kpi"><span>分组总数</span><b>${groups.length}</b><small>含节点仓库</small></div>` +
-          `<div class="kpi"><span>全部节点</span><b>${totalNodes}</b><small>节点仓库视图</small></div>` +
-          `<div class="kpi"><span>自建分组</span><b>${custom.length}</b><small>可分享</small></div>` +
-          `<div class="kpi"><span>空分组</span><b>${custom.filter(g => fmt(g.node_count) === 0).length}</b><small>可删除</small></div>`;
-        const rows = groups.map(g => {
-          const isDefault = fmt(g.is_default) === 1;
+        root.querySelector('[data-cg-kpis]').innerHTML = warehouse ? `<div class="card" style="margin-bottom:12px;border:2px solid #2563eb33">
+          <div class="card-body" style="padding:14px 16px">
+            <div class="row between" style="align-items:flex-start;flex-wrap:wrap;gap:10px">
+              <div><div class="row" style="gap:8px;align-items:center"><h3 style="margin:0">${ico('database')} ${esc(warehouse.name)}</h3><span class="badge good">自动收录</span></div>
+                <div class="tiny muted" style="margin-top:4px">每次转换的节点都会自动存入；这里包含全部节点，不可分享。</div></div>
+              <div class="row" style="gap:8px"><button class="btn" data-cg-warehouse-open>查看全部节点</button></div>
+            </div>
+            <div class="row" style="gap:26px;margin-top:12px;flex-wrap:wrap">
+              <div><div class="tiny muted">总节点数</div><div style="font-size:24px;font-weight:700">${totalNodes}</div></div>
+              <div><div class="tiny muted">自建分组</div><div style="font-size:24px;font-weight:700">${custom.length}</div></div>
+              <div><div class="tiny muted">空分组</div><div style="font-size:24px;font-weight:700;color:${custom.filter(g => fmt(g.node_count) === 0).length ? 'var(--warn)' : 'inherit'}">${custom.filter(g => fmt(g.node_count) === 0).length}</div></div>
+              <div><div class="tiny muted">可分享</div><div style="font-size:24px;font-weight:700">${custom.filter(g => fmt(g.shareable) === 1).length}</div></div>
+            </div>
+          </div></div>` : '';
+        const rows = custom.map(g => {
+          const count = fmt(g.node_count);
           return `<tr>
-            <td><b>${esc(g.name)}</b>${isDefault ? ' <span class="badge">节点仓库</span>' : ''}<div class="tiny faint">${esc(g.note || '')}${g.tags ? ' · ' + esc(g.tags) : ''}</div></td>
-            <td>${fmt(g.node_count)}</td>
-            <td>${isDefault ? '<span class="tiny faint">全量视图</span>' : (fmt(g.shareable) === 1 ? '<span class="badge good">可分享</span>' : '<span class="badge">不可分享</span>')}</td>
-            <td>${isDefault ? '<span class="tiny faint">—</span>' : esc((g.created_at || '').slice(0, 10))}</td>
-            <td><div class="row" style="gap:6px">
-              <button class="btn sm" data-cg-nodes="${attr(g.id)}">查看节点</button>
-              ${isDefault ? '' : `<button class="btn sm" data-cg-share="${attr(g.id)}">分享</button><button class="btn sm" data-cg-edit="${attr(g.id)}">编辑</button><button class="btn sm ghost" data-cg-del="${attr(g.id)}">删除</button>`}
+            <td><b style="font-size:15px">${esc(g.name)}</b><div class="tiny faint">${esc(g.note || '')}${g.tags ? ' · ' + esc(g.tags) : ''}</div></td>
+            <td><b>${count}</b><div class="tiny faint">个节点</div></td>
+            <td>${fmt(g.shareable) === 1 ? '<span class="badge good">可分享</span>' : '<span class="badge">不可分享</span>'}<div class="tiny faint">${esc((g.created_at || '').slice(0, 10))}</div></td>
+            <td><div class="row" style="gap:8px;flex-wrap:wrap">
+              <button class="btn" data-cg-nodes="${attr(g.id)}">查看节点</button>
+              <button class="btn" data-cg-share="${attr(g.id)}">分享</button>
+              <button class="btn" data-cg-edit="${attr(g.id)}">编辑</button>
+              <button class="btn ghost" data-cg-del="${attr(g.id)}">删除</button>
             </div></td></tr>`;
         }).join('');
-        root.querySelector('[data-cg-list]').innerHTML = `<div class="card"><div class="card-head"><h3>${ico('layers')} 分组列表</h3><span class="sub">${groups.length} 个</span></div>
-          <div class="table-wrap"><table class="table"><thead><tr><th>分组</th><th>节点数</th><th>分享</th><th>创建</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="5"><div class="empty">还没有分组</div></td></tr>'}</tbody></table></div></div>`;
+        root.querySelector('[data-cg-list]').innerHTML = `<div class="card"><div class="card-head"><h3>${ico('layers')} 我的分组</h3><span class="sub">${custom.length} 个</span></div>
+          <div class="table-wrap"><table class="table table-lg"><thead><tr><th>分组</th><th>节点数</th><th>分享 / 创建</th><th>操作</th></tr></thead><tbody>${rows || '<tr><td colspan="4"><div class="empty">还没有自建分组，点右上角「新建分组」</div></td></tr>'}</tbody></table></div></div>`;
+        root.querySelectorAll('[data-cg-warehouse-open]').forEach(b => b.addEventListener('click', () => warehouse && openNodes(warehouse.id)));
         root.querySelectorAll('[data-cg-nodes]').forEach(b => b.addEventListener('click', () => openNodes(b.dataset.cgNodes)));
         root.querySelectorAll('[data-cg-edit]').forEach(b => b.addEventListener('click', () => openEdit(b.dataset.cgEdit)));
         root.querySelectorAll('[data-cg-del]').forEach(b => b.addEventListener('click', () => removeGroup(b.dataset.cgDel)));
