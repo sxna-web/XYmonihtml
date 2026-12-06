@@ -1,0 +1,13 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-07 00:16:47.458222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-07 00:19:56.762999973 +0800
+@@ -94,6 +94,9 @@
+         conn.connectTimeout = 10000
+         conn.readTimeout = 15000
+         conn.setRequestProperty("Accept", "application/json")
++        // Owner rule (2026-12-07): tell the Worker which build this is, so retired clients can be
++        // blocked from pulling nodes or redeeming cards until they update.
++        conn.setRequestProperty("X-App-Version", io.nekohasekai.sagernet.BuildConfig.VERSION_CODE.toString())
+         if (body != null) {
+             conn.doOutput = true
+             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
