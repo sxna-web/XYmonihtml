@@ -9400,6 +9400,16 @@ async function userPurchaseEntryRoute(req, env, url, ctx) {
   return json({ ok: true, data: { url: nextUrl, enabled: nextEnabled === 1 } });
 }
 __name(userPurchaseEntryRoute, "userPurchaseEntryRoute");
+const PURCHASE_LINKS_KEY = "purchase_links";
+async function purchaseLinkList(db) {
+  const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(PURCHASE_LINKS_KEY).first().catch(() => null);
+  try {
+    const arr = JSON.parse(row?.value || "[]");
+    return Array.isArray(arr) ? arr.filter((x) => x && typeof x.url === "string" && x.url) : [];
+  } catch {
+    return [];
+  }
+}
 async function superPurchaseRoute(req, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split("/").filter(Boolean);
@@ -9468,6 +9478,32 @@ async function superPurchaseRoute(req, env, url, ctx) {
       })
     ]);
     return json({ ok: true, data: { admin_user_id: adminId, url: nextUrl, enabled: nextEnabled === 1 } });
+  }
+  if (seg[2] === "purchase-links" && seg.length === 3 && req.method === "GET") {
+    return json({ ok: true, data: await purchaseLinkList(db) });
+  }
+  if (seg[2] === "purchase-links" && seg.length === 3 && req.method === "PUT") {
+    const body = await readJson(req);
+    const list = Array.isArray(body.links) ? body.links.slice(0, 10) : [];
+    const clean = [];
+    for (const item of list) {
+      const linkUrl = purchaseUrlValid(item && item.url);
+      if (!linkUrl) return fail2("\u6BCF\u6761\u8D2D\u4E70\u94FE\u63A5\u5FC5\u987B\u662F http(s) \u5730\u5740", 400, { code: "INVALID_PURCHASE_URL" });
+      clean.push({ name: s(item.name, 40) || "\u8D2D\u4E70\u5165\u53E3", url: linkUrl, enabled: item.enabled !== false });
+    }
+    const before = await purchaseLinkList(db);
+    await db.batch([
+      db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(PURCHASE_LINKS_KEY, JSON.stringify(clean)),
+      auditStmt(db, ctx, {
+        action: "super.purchase.links.update",
+        targetType: "settings",
+        targetId: PURCHASE_LINKS_KEY,
+        before: { count: before.length },
+        after: { count: clean.length },
+        detail: "\u7B2C\u4E09\u65B9\u53D1\u5361\u5E73\u53F0\u94FE\u63A5"
+      })
+    ]);
+    return json({ ok: true, data: clean });
   }
   if (seg[2] === "purchase-settings" && seg.length === 3 && req.method === "PUT") {
     const body = await readJson(req);
@@ -12051,6 +12087,11 @@ var Worker_default = {
       }
       if (url.pathname === "/api/app/nodes" || url.pathname === "/api/app/free") {
         return withCors(fail2("\u65E7\u7248\u8282\u70B9\u8BA2\u9605\u63A5\u53E3\u5DF2\u505C\u7528", 410, { code: "LEGACY_SUBSCRIPTION_DISABLED" }));
+      }
+      if (url.pathname === "/api/purchase-links" && req.method === "GET") {
+        if (!env.DB) return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+        const links = (await purchaseLinkList(env.DB)).filter((x) => x.enabled !== false);
+        return withCors(json({ ok: true, data: links }));
       }
       if (url.pathname === "/api/app/version" || url.pathname === "/api/announcements") {
         if (!env.DB)

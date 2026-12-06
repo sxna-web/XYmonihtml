@@ -8966,6 +8966,30 @@ async function sjApiLoadSourceApprovals(box) {
     box.innerHTML = `<div class="notice warn">${ico('alert')}<div>待审核订阅源读取失败：${esc(sjApiErrorText(e))}</div></div>`;
   }
 }
+/* ===== 2026-12-06：超管购买链接（第三方发卡平台） ===== */
+async function sjApiLoadPurchaseLinks(box) {
+  if (!box) return;
+  try {
+    const out = await sjApiFetch('/api/super/purchase-links', { timeout: 15000 });
+    const list = Array.isArray(out && out.data) ? out.data : [];
+    const rowHtml = (it) => `<div class="row" data-pl-row style="gap:6px;margin-bottom:6px;align-items:center"><input class="input" data-pl-name placeholder="平台名称" value="${attr(it.name || '')}" style="max-width:150px"><input class="input mono" data-pl-url placeholder="https://发卡平台购买链接" value="${attr(it.url || '')}" style="flex:1;min-width:200px"><label class="checkline"><input type="checkbox" data-pl-on ${it.enabled !== false ? 'checked' : ''}>启用</label><button class="btn sm ghost" data-pl-del>删除</button></div>`;
+    box.innerHTML = `<section class="card"><div class="card-head"><h3>${ico('shopping-bag')} 购买链接（第三方发卡平台）</h3><span class="sub">${list.length ? list.length + ' 条' : '未配置'}</span></div><div class="card-body">
+      <p class="small muted" style="margin-top:0">用户在「账号升级中心 → 升级 VIP 会员」里看到这些链接。最多 10 条，必须 https:// 开头。</p>
+      <div data-pl-list>${list.map(rowHtml).join('') || '<div class="empty">还没有购买链接</div>'}</div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-pl-add>${ico('plus')}添加一条</button><button class="btn primary" data-pl-save>${ico('save')}保存</button></div>
+    </div></section>`;
+    const bind = () => box.querySelectorAll('[data-pl-del]').forEach(b => b.onclick = () => b.closest('[data-pl-row]').remove());
+    bind();
+    box.querySelector('[data-pl-add]').onclick = () => { box.querySelector('[data-pl-list]').insertAdjacentHTML('beforeend', rowHtml({})); bind(); };
+    box.querySelector('[data-pl-save]').onclick = async () => {
+      const rows = [...box.querySelectorAll('[data-pl-row]')].map(r => ({ name: r.querySelector('[data-pl-name]').value.trim(), url: r.querySelector('[data-pl-url]').value.trim(), enabled: r.querySelector('[data-pl-on]').checked })).filter(x => x.url);
+      try { await sjApiFetch('/api/super/purchase-links', { method: 'PUT', body: { links: rows }, timeout: 15000 }); toast('已保存 ' + rows.length + ' 条购买链接', 'success'); sjApiLoadPurchaseLinks(box); }
+      catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+    };
+  } catch (e) {
+    box.innerHTML = `<div class="notice warn">${ico('alert')}<div>购买链接读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+  }
+}
 /* ===== 1.4.72：超管转换订阅域名 ===== */
 async function sjApiLoadConvertDomains(box) {
   if (!box) return;
@@ -9136,6 +9160,7 @@ registerPage('master', () => {
       `<div class="kpis"><div class="kpi"><span>管理员</span><b>${DB.admins.length}</b><small>${DB.admins.filter(a => a.status === 'pending').length} 位待审核</small></div><div class="kpi"><span>APP 用户</span><b>${DB.users.length}</b><small>跨管理员合计</small></div><div class="kpi"><span>卡密</span><b>${DB.cards.length}</b><small>${DB.cards.filter(c => cardStatus(c) === 'activated').length} 已激活</small></div><div class="kpi"><span>跨管理员转换</span><b>${DB.conversions.length}</b><small>本地记录</small></div></div>
       ${SJ_HOSTED ? '<div data-source-approvals style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-convert-domains style="margin-bottom:14px"></div>' : ''}
+      ${SJ_HOSTED ? '<div data-purchase-links style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-web-ads style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-app-ads style="margin-bottom:14px"></div>' : ''}
       <div class="grid grid-2">
@@ -9158,6 +9183,7 @@ registerPage('master', () => {
     mount: root => {
       if (SJ_HOSTED) sjApiLoadSourceApprovals(document.querySelector('[data-source-approvals]'));
       if (SJ_HOSTED) sjApiLoadConvertDomains(document.querySelector('[data-convert-domains]'));
+      if (SJ_HOSTED) sjApiLoadPurchaseLinks(document.querySelector('[data-purchase-links]'));
       if (SJ_HOSTED) sjApiLoadWebAds(document.querySelector('[data-web-ads]'));
       if (SJ_HOSTED) sjApiLoadAppAds(document.querySelector('[data-app-ads]'));
       root.addEventListener('click', e => {
@@ -9475,6 +9501,24 @@ async function sjApiRefreshMe() {
     sjApiApplyMe(me);
     return true;
   } catch (e) { return false; }
+}
+async function openUpgradeCenter() {
+  const modal = openModal({
+    title: '升级 / 续期后台 VIP', subtitle: '先到平台购买卡密，再回来点「激活 VIP」', size: 'md', icon: 'crown',
+    body: '<div data-up-box><div class="empty">正在读取购买入口…</div></div>',
+    footer: '<button class="btn" data-modal-close>关闭</button><button class="btn primary" data-up-activate>激活 VIP</button>'
+  });
+  const box = modal.el.querySelector('[data-up-box]');
+  try {
+    const out = await sjApiFetch('/api/purchase-links', { timeout: 15000 });
+    const links = Array.isArray(out && out.data) ? out.data : [];
+    box.innerHTML = links.length
+      ? `<div class="grid" style="gap:8px">${links.map(l => `<a class="btn" href="${attr(l.url)}" target="_blank" rel="noopener">${ico('shopping-bag')}${esc(l.name || '购买入口')}</a>`).join('')}</div><div class="tiny faint" style="margin-top:8px">打开平台后购买「后台 VIP 卡密」，回到这里点右下角「激活 VIP」。</div>`
+      : `<div class="notice warn">${ico('alert')}<div>管理员还没有配置购买链接，请联系管理员获取卡密，再点「激活 VIP」。</div></div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="notice warn">购买入口读取失败：${esc(sjApiErrorText(e))}</div>`;
+  }
+  modal.el.querySelector('[data-up-activate]').addEventListener('click', () => { modal.close(); openVipActivateForm(); });
 }
 function openVipActivateForm() {
   const admin = currentAdmin();
@@ -12212,12 +12256,13 @@ registerPage('v1-me', () => {
       `<div class="grid grid-2">
         <section class="card"><div class="card-head"><h3>${ico('user-round')}账号信息</h3></div><div class="card-body">${kvList([['账号', esc(a.account || a.name || '访客')],['身份', roleLabel(a)],['VIP 状态', vipActive(a) ? '有效' : '未开通 / 已到期'],['到期时间', a.vipExpireAt ? fmtDT(a.vipExpireAt) : '—']])}
         <div class="row" style="margin-top:12px"><button class="btn primary" data-nav="v1-access">${ico('user-check')}登录 / 注册</button></div></div></section>
-        <section class="card"><div class="card-head"><h3>${ico('crown')}VIP 服务</h3></div><div class="card-body"><p class="small muted">查看 VIP 状态、激活管理员 VIP 卡密，或前往已配置的购买入口。</p>
-        <div class="row"><button class="btn primary" data-nav="v1-access">${ico('key')}VIP 激活</button><button class="btn" data-nav="v1-purchase-links">${ico('settings')}我的购买入口</button><button class="btn" data-vip-purchase-open>${ico('shopping-bag')}购买 VIP 卡密</button></div>
-        <div class="note" style="margin-top:10px">${ico('info')}<div>优先显示当前管理员配置的购买入口；当前管理员未配置时，显示平台公共购买渠道。VIP 管理员可在“我的购买入口”中维护自己的链接。</div></div></div></section>
+        <section class="card"><div class="card-head"><h3>${ico('crown')}账号升级中心</h3></div><div class="card-body"><p class="small muted">升级或续期后台 VIP，解锁多格式转换、全局正则过滤、分组与分享等能力。</p>
+        <div class="row"><button class="btn primary" data-upgrade-open>${ico('arrow-up-circle')}升级 VIP 会员</button></div>
+        <div class="note" style="margin-top:10px">${ico('info')}<div>当前状态：${vipActive(a) ? 'VIP 有效，到期 ' + (a.vipExpireAt ? fmtDT(a.vipExpireAt) : '—') : '未开通 / 已到期'}。购买卡密后回到本页点「激活 VIP」即可生效。</div></div></div></section>
       </div>` + accountSecurityCard + `<div class="card" style="margin-top:12px"><div class="card-head"><h3>${ico('shield')}管理入口</h3></div><div class="card-body"><button class="btn" data-nav="v1-overview">进入后台首页</button><button class="btn" data-nav="v1-help">使用说明</button></div></div>`,
     mount: root => {
       root.addEventListener('click', e => {
+        if (e.target.closest('[data-upgrade-open]')) { openUpgradeCenter(); return; }
         if (e.target.closest('[data-me-bind]')) { openBindEmailModal(); return; }
         if (e.target.closest('[data-me-password]')) { openPasswordResetModal({ title: '修改密码（邮箱验证）', email: String(currentAdmin().email || '') }); return; }
         if (e.target.closest('[data-me-forgot]')) { openPasswordResetModal({ title: '忘记密码（邮箱验证）', email: String(currentAdmin().email || '') }); return; }
