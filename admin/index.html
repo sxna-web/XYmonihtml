@@ -13488,6 +13488,14 @@ registerPage('v1-converter', () => {
         <div class="v1-chain-box" data-c1-chainbox><div class="form-grid"><div class="field"><label>前置节点</label><select class="select" data-c1-front><option value="">解析输入后选择（默认第一个）</option></select></div><div class="field"><label>仅保留链式节点</label><label class="checkline" style="padding-top:8px"><input type="checkbox" data-c1-onlychain> 输出只含前置 + 并列链</label></div></div><div class="field"><label>落地代理链接（每行一个，最多 100 个）</label><textarea class="textarea" data-c1-landings rows="3" placeholder="socks5://… 或 ss://… / vmess://… / trojan://…"></textarea><div class="hint">每条落地与同一个前置生成并列链，不会串成“前置→落地1→落地2”。仅 Clash/Mihomo 生成 dialer-proxy，其他格式会提示限制。</div></div></div>
         <div class="v1-advanced"><details><summary>${ico('sliders')}高级选项 <span class="tiny faint">正则过滤 · DNS/UDP · 链式代理 · 远程规则 · VIP 权益</span><span class="fold-arrow">▾</span></summary><div class="v1-advanced-body">
           <div class="field" style="margin-bottom:8px">
+            <label style="font-size:14px;color:#6d28d9;font-weight:700">节点重命名（VIP） <span class="badge accent">VIP</span></label>
+            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+              <label class="checkline"><input type="checkbox" data-c1-rename ${vip ? '' : 'disabled'}> 启用</label>
+              <input class="input" data-c1-rename-template value="{region}星跃{n2}" placeholder="{region}星跃{n2}" style="max-width:220px" ${vip ? '' : 'disabled'}>
+            </div>
+            <div class="hint">占位符：{region} 地区、{n} 序号、{n2} 两位序号。例如 香港星跃01；第二次转换不启用可保留原名。</div>
+          </div>
+          <div class="field" style="margin-bottom:8px">
             <label style="font-size:14px;color:#6d28d9;font-weight:700">全局去掉匹配节点（正则） <span class="badge accent">VIP</span></label>
             <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="min-height:58px;border-color:#c4b5fd" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
           </div>
@@ -13497,7 +13505,6 @@ registerPage('v1-converter', () => {
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
-        <label class="checkline" style="margin:2px 0 4px"><input type="checkbox" data-c1-rename> 重命名节点为「地区 + 星跃序号」<span class="tiny faint">（如 香港星跃01；二次转换不勾选可保留原名）</span></label>
         <div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap;margin:4px 0 6px;overflow-x:auto">
           <span class="badge good" style="flex:none" title="每次转换都会自动保存到节点仓库">✅ 仓库</span>
           <button class="btn sm" style="flex:none" data-c1-groups-open>其它分组 <span class="tiny faint" data-c1-groups-count></span></button>
@@ -13759,7 +13766,7 @@ registerPage('v1-converter', () => {
         const btn = get('[data-c1-generate]');
         const oldLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = '生成中…';
         try {
-          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), rename_nodes: !!get('[data-c1-rename]')?.checked, group_ids: [...state.selectedGroups], note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
+          const body = { sources: urls, source_ids: state.sourceIds, nodes: nodeText, targets, group: (get('[data-c1-target-groups]')?.value || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)[0] || '我的默认分组', filename: (get('[data-c1-filename]')?.value || '').trim() || 'starjump-config', exclude_regex: (get('[data-c1-regex]')?.value || '').trim(), rename_nodes: !!get('[data-c1-rename]')?.checked, rename_template: (get('[data-c1-rename-template]')?.value || '').trim(), group_ids: [...state.selectedGroups], note: (get('[data-c1-note]')?.value || '').trim(), tags: (get('[data-c1-tags]')?.value || '').trim(), batch_name: (get('[data-c1-batch-name]')?.value || '').trim() };
           if (guest) {
             if (!CFG.guestKey) { CFG.guestKey = 'g' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveCFG(); }
             body.guest_key = CFG.guestKey;

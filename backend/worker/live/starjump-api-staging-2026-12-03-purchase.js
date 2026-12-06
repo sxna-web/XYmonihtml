@@ -6781,13 +6781,18 @@ function convertRegionOf(node) {
   }
   return "\u5176\u4ED6";
 }
-function renameNodesByRegion(nodes) {
+function renameNodesByRegion(nodes, template) {
+  const tpl = String(template || "").trim() || "{region}\u661F\u8DC3{n2}";
   const counters = /* @__PURE__ */ new Map();
   return nodes.map((n) => {
     const region = convertRegionOf(n);
     const next = (counters.get(region) || 0) + 1;
     counters.set(region, next);
-    const name = `${region}\u661F\u8DC3${String(next).padStart(2, "0")}`;
+    const name = tpl
+      .replace(/\{region\}/g, region)
+      .replace(/\{n2\}/g, String(next).padStart(2, "0"))
+      .replace(/\{n\}/g, String(next))
+      .slice(0, 60) || `${region}\u661F\u8DC3${String(next).padStart(2, "0")}`;
     // Most URI formats carry the display name in the fragment, so the link text must be rewritten
     // too; otherwise the generated subscription still shows the old name.
     const uri = String(n.uri || "");
@@ -7138,8 +7143,12 @@ async function convertRoute(req, env, url, ctx) {
     }
     // Owner rule (2026-12-07): optional rename keeps a stable "region + 星跃NN" label so a link
     // can be converted again (adding nodes) without losing the first pass's naming.
-    if (body.rename_nodes)
-      finalNodes = renameNodesByRegion(finalNodes);
+    if (body.rename_nodes) {
+      const vip = ownerId ? await vipStatus(db, ownerId).catch(() => null) : null;
+      if (!ownerId || !vip || !vip.active)
+        return fail2("\u8282\u70B9\u91CD\u547D\u540D\u662F VIP \u529F\u80FD", 403, { code: "VIP_REQUIRED" });
+      finalNodes = renameNodesByRegion(finalNodes, body.rename_template);
+    }
     const formats = {};
     if (targets.includes("clash"))
       formats.clash = buildClash(finalNodes);
