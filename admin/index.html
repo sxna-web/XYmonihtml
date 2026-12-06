@@ -8965,7 +8965,67 @@ function kpiRow(items) {
 function statTable(headers, rows, emptyText) {
   return `<div class="pv-table-wrap" style="max-height:340px"><table class="pv-table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}"><div class="empty">${ico('chart')}<b>${esc(emptyText || '暂无数据')}</b></div></td></tr>`}</tbody></table></div>`;
 }
+function hostedStatsPage(kind) {
+  const meta = {
+    'stats-users': ['用户统计', '当前管理员名下的 APP 授权设备与新增节点'],
+    'stats-activation': ['激活统计', '卡密生成、激活与失活情况'],
+    'stats-devices': ['设备统计', '按设备维度的授权台账'],
+    'stats-nodes': ['节点统计', '节点仓库的增长趋势'],
+    'stats-conversions': ['转换统计', '转换次数与批次']
+  }[kind] || ['数据统计', ''];
+  return {
+    html: pageHead(meta[0], meta[1], '') + '<div data-st-kpis class="kpis"></div><div data-st-charts></div><div data-st-table style="margin-top:12px"></div>',
+    mount: root => {
+      const load = async () => {
+        const days = 14;
+        let series = {}, cards = [], users = [];
+        try { const out = await sjApiFetch('/api/user/stats/series?days=' + days, { timeout: 20000 }); series = (out && out.data) || {}; } catch (e) {}
+        try { const out = await sjApiFetch('/api/user/app-cards', { timeout: 20000 }); cards = (out && out.data) || []; } catch (e) {}
+        try { const out = await sjApiFetch('/api/user/app-users', { timeout: 20000 }); users = (out && out.data) || []; } catch (e) {}
+        const labels = Array.isArray(series.labels) ? series.labels : [];
+        const now = Date.now();
+        const activeCards = cards.filter(c => c.status === 'used' || c.used_at).length;
+        const validDevices = users.filter(u => Number(u.active) === 1).length;
+        const soon = users.filter(u => u.expires_at && new Date(u.expires_at) > now && new Date(u.expires_at) - now < 7 * 864e5).length;
+        const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${label}</span><b style="color:${tone || 'inherit'}">${value}</b><small>${sub}</small></div>`;
+        let kpis = '', charts = `<div class="card"><div class="card-head"><h3>${ico('chart')} 近 ${days} 天趋势</h3></div><div class="card-body"><div data-st-chart1></div><div data-st-chart2 style="margin-top:10px"></div></div></div>`;
+        if (kind === 'stats-users' || kind === 'stats-devices') {
+          kpis = kpi('授权设备', users.length, '卡密激活') + kpi('有效', validDevices, '当前可用', 'var(--good)') + kpi('7 天内到期', soon, '可提醒续费', 'var(--warn)') + kpi('已过期', users.length - validDevices, '需要续卡', 'var(--bad)');
+        } else if (kind === 'stats-activation') {
+          kpis = kpi('卡密总数', cards.length, 'Worker 实时') + kpi('已激活', activeCards, '激活率 ' + Math.round(activeCards / Math.max(cards.length, 1) * 100) + '%', 'var(--good)') + kpi('未激活', cards.length - activeCards, '激活后才计时', 'var(--warn)') + kpi('失活 / 停更', cards.filter(c => c.status === 'inactive' || Number(c.manual_disabled) === 1).length, '续费后恢复', 'var(--bad)');
+        } else if (kind === 'stats-nodes') {
+          kpis = kpi('节点仓库', Number(series.node_total || 0), '近 ' + days + ' 天新增') + kpi('转换批次', Number(series.card_total || 0), '近 ' + days + ' 天生成卡密') + kpi('转换次数', Number(series.total || 0), '近 ' + days + ' 天') + kpi('授权设备', users.length, '卡密激活');
+        } else {
+          kpis = kpi('转换次数', Number(series.total || 0), '近 ' + days + ' 天') + kpi('今日', labels.length ? (series.conversions || [])[labels.length - 1] || 0 : 0, '当天') + kpi('节点新增', Number(series.node_total || 0), '近 ' + days + ' 天') + kpi('卡密生成', Number(series.card_total || 0), '近 ' + days + ' 天');
+        }
+        root.querySelector('[data-st-kpis]').innerHTML = kpis;
+        root.querySelector('[data-st-charts]').innerHTML = charts;
+        const c1 = root.querySelector('[data-st-chart1]'), c2 = root.querySelector('[data-st-chart2]');
+        if (kind === 'stats-users' || kind === 'stats-devices') {
+          c1.innerHTML = barChart(labels, series.nodes || [], { caption: '新增节点' });
+          c2.innerHTML = barChart(labels, series.activations || [], { caption: '激活次数' });
+        } else if (kind === 'stats-activation') {
+          c1.innerHTML = barChart(labels, series.cards || [], { caption: '生成卡密' });
+          c2.innerHTML = barChart(labels, series.activations || [], { caption: '激活授权' });
+        } else if (kind === 'stats-nodes') {
+          c1.innerHTML = barChart(labels, series.nodes || [], { caption: '新增节点' });
+          c2.innerHTML = barChart(labels, series.conversions || [], { caption: '转换次数' });
+        } else {
+          c1.innerHTML = barChart(labels, series.conversions || [], { caption: '转换次数' });
+          c2.innerHTML = barChart(labels, series.nodes || [], { caption: '新增节点' });
+        }
+        if (kind === 'stats-users' || kind === 'stats-devices') {
+          root.querySelector('[data-st-table]').innerHTML = `<div class="card"><div class="card-head"><h3>授权设备</h3><span class="sub">${users.length} 台</span></div><div class="table-wrap"><table class="table"><thead><tr><th>设备</th><th>状态</th><th>最近卡密</th><th>到期</th></tr></thead><tbody>${users.map(u => `<tr><td class="mono tiny">${esc(String(u.device_id || '').slice(0, 8))}…</td><td>${Number(u.active) === 1 ? '<span class="badge good">有效</span>' : '<span class="badge bad">已过期</span>'}</td><td class="mono tiny">${esc(String(u.last_card || '').slice(-4) || '—')}</td><td class="tiny">${esc((u.expires_at || '').slice(0, 10))}</td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">还没有设备激活</div></td></tr>'}</tbody></table></div></div>`;
+        } else {
+          root.querySelector('[data-st-table]').innerHTML = '';
+        }
+      };
+      load();
+    }
+  };
+}
 registerPage('stats-users', (query) => {
+  if (SJ_HOSTED) return hostedStatsPage('stats-users');
   const s = statsScope('stats-users', query);
   let users = visibleUsers();
   if (s.adminId !== 'all') users = users.filter(u => (u.relations || []).some(r => r.adminId === s.adminId));
@@ -8994,6 +9054,7 @@ registerPage('stats-users', (query) => {
   };
 });
 registerPage('stats-activation', (query) => {
+  if (SJ_HOSTED) return hostedStatsPage('stats-activation');
   const s = statsScope('stats-activation', query);
   let cards = DB.cards;
   if (s.adminId !== 'all') cards = cards.filter(c => c.adminId === s.adminId);
@@ -9021,6 +9082,7 @@ registerPage('stats-activation', (query) => {
   };
 });
 registerPage('stats-devices', (query) => {
+  if (SJ_HOSTED) return hostedStatsPage('stats-devices');
   const s = statsScope('stats-devices', query);
   let devices = DB.devices;
   if (s.adminId !== 'all') devices = devices.filter(d => d.adminId === s.adminId);
@@ -9047,6 +9109,7 @@ registerPage('stats-devices', (query) => {
 });
 function fmtDateTimeSafe(v) { return v ? fmtDT(v) : '—'; }
 registerPage('stats-nodes', (query) => {
+  if (SJ_HOSTED) return hostedStatsPage('stats-nodes');
   const s = statsScope('stats-nodes', query);
   const nodes = scopedByAdmin(DB.nodes);
   const byRegion = REGIONS.map(r => ({ label: r, value: nodes.filter(n => n.region === r).length })).filter(x => x.value);
@@ -9067,6 +9130,7 @@ registerPage('stats-nodes', (query) => {
   };
 });
 registerPage('stats-conversions', (query) => {
+  if (SJ_HOSTED) return hostedStatsPage('stats-conversions');
   const s = statsScope('stats-conversions', query);
   let convs = DB.conversions;
   if (s.adminId !== 'all') convs = convs.filter(c => c.adminId === s.adminId);
