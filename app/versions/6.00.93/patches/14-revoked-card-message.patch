@@ -1,0 +1,11 @@
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpEntitlementCodes.kt
+@@ -36,6 +36,8 @@
+         "CARD_EXPIRED" -> "卡密已过期，请更换卡密"
+         "CARD_DISABLED" -> "卡密已停用，请联系管理员处理"
+         "CARD_USED" -> "卡密已被使用"
++        // Owner rule (2026-12-06): deletion on the admin side revokes the entitlement.
++        "CARD_REVOKED" -> "卡密已被管理员删除，本地节点将在下次同步后停止更新"
+         else -> fallback
+     }
+ 
