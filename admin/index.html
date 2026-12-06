@@ -1035,6 +1035,9 @@ body.sb-collapsed .nav-row{justify-content:center}
 .v1-result-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
 .v1-result-tabs button{border:1px solid var(--line);background:var(--card);border-radius:7px;font-size:10.5px;padding:5px 8px}
 .v1-result-tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.v1-more, .v1-advanced{border-left:3px solid #93c5fd;border-radius:10px;background:rgba(239,246,255,.45)}
+.v1-more summary, .v1-advanced summary{padding-left:10px}
+body.dark .v1-more, body.dark .v1-advanced{background:rgba(37,99,235,.08);border-left-color:#3b82f6}
 .v1-chain-box{display:none;border-top:1px dashed var(--line);margin-top:8px;padding-top:9px}
 .v1-chain-box.on{display:block}
 @media(max-width:900px){.v1-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -13143,17 +13146,17 @@ registerPage('v1-converter', () => {
           <div class="row"><label class="checkline"><input type="checkbox" data-c1-remoteapply> 应用到所有规则</label><button class="btn sm" data-c1-addrule>${ico('plus')}添加远程规则</button><button class="btn sm ghost" data-c1-clearrule>清空</button></div>
           <div class="chip-list" data-c1-rulevis style="margin-top:6px"></div>
         </div></details></div>
-        <div class="card" style="border:1px solid #c4b5fd;background:#faf5ff;padding:10px 12px;margin:6px 0 8px">
-          <div class="row between" style="align-items:center;margin-bottom:6px">
-            <b style="color:#6d28d9;font-size:13px">${ico('filter')} 全局去掉匹配节点（正则）</b>
+        <div class="card" style="border:1px solid #c4b5fd;border-left:3px solid #7c3aed;background:#faf5ff;padding:7px 10px;margin:5px 0 7px">
+          <div class="row between" style="align-items:center;margin-bottom:4px">
+            <b style="color:#6d28d9;font-size:12px">${ico('filter')} 全局去掉匹配节点（正则）</b>
             <span class="badge accent">VIP 功能</span>
           </div>
-          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="2" style="border-color:#a78bfa;background:#fff" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong&#10;匹配节点名称，生成后全局移除"></textarea>
-          <div class="hint" style="color:#7c3aed">${vip ? '可写多条；例如 香港|HK 会移除所有名称含香港或 HK 的节点。' : '升级 VIP 后可批量按名称移除节点，不用手动删。'}</div>
+          <textarea class="textarea" data-c1-regex ${vip ? '' : 'disabled'} rows="1" style="border-color:#a78bfa;background:#fff;min-height:44px" placeholder="每行一条，或用 | 分隔：香港|HK|Hong Kong"></textarea>
         </div>
         <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">
-          <span class="tiny muted">转换到分组</span>
-          <select class="select" data-c1-group-select style="max-width:280px;min-height:32px"><option value="">节点仓库（全部节点，自动保存）</option></select>
+          <span class="tiny muted">另存分组</span>
+          <select class="select" data-c1-group-select style="max-width:260px;min-height:32px"><option value="">不另选（节点自动进仓库）</option></select>
+          <button class="btn sm" data-c1-newgroup>${ico('plus')}新建空分组</button>
           <button class="btn sm" data-nav="v1-groups">${ico('layers')}管理</button>
           <input class="input" data-c1-note placeholder="批次备注（可选）" style="max-width:220px;min-height:32px">
           <input class="input" data-c1-batch-name placeholder="批次名称（可选）" style="max-width:180px;min-height:32px">
@@ -13350,11 +13353,33 @@ registerPage('v1-converter', () => {
         try {
           const out = await sjApiFetch('/api/user/conv-groups', { timeout: 15000 });
           const rows = Array.isArray(out && out.data) ? out.data : [];
-          sel.innerHTML = '<option value="">默认分组（全部节点，不可分享）</option>' + rows
+          sel.innerHTML = '<option value="">不另选（节点自动进仓库）</option>' + rows
             .filter(g => Number(g.is_default) !== 1)
             .map(g => `<option value="${attr(g.id)}">${esc(g.name)}（${Number(g.node_count || 0)} 个节点）</option>`).join('');
         } catch (e) { /* selector stays with default */ }
       };
+      const newGroupBtn = get('[data-c1-newgroup]');
+      if (newGroupBtn) newGroupBtn.addEventListener('click', () => {
+        const m = openModal({
+          title: '新建空分组', size: 'sm', icon: 'layers',
+          body: '<div class="field"><label>分组名称</label><input class="input" data-ng-name placeholder="例如：香港主力"></div><div class="field"><label>备注</label><input class="input" data-ng-note placeholder="可选"></div>',
+          footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-ng-create>创建</button>'
+        });
+        m.el.querySelector('[data-ng-create]').addEventListener('click', async () => {
+          try {
+            const out = await sjApiFetch('/api/user/conv-groups', { method: 'POST', timeout: 15000, body: {
+              name: m.el.querySelector('[data-ng-name]').value.trim(),
+              note: m.el.querySelector('[data-ng-note]').value.trim()
+            }});
+            const gid = out && out.data && out.data.id;
+            m.close();
+            toast('分组已创建', 'success');
+            await loadConvGroups();
+            const sel = get('[data-c1-group-select]');
+            if (sel && gid) sel.value = gid;
+          } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+        });
+      });
       if (!guest) {
         loadConvGroups();
       }
