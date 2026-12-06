@@ -7772,8 +7772,13 @@ async function sjOpenCardGenerate(root) {
   const modal = openModal({
     title: '批量生成 APP 卡密', subtitle: '选择这些卡密可用的星跃分组；同批次共用一个批次号', size: 'md', icon: 'key',
     body: `<div class="form-grid"><div class="field"><label>数量</label><input class="input" type="number" data-cg-count value="5" min="1" max="300"></div><div class="field"><label>有效天数（激活后计算）</label><input class="input" type="number" data-cg-days value="30" min="1" max="3650"></div><div class="field"><label>可绑定设备数</label><select class="select" data-cg-devices><option value="1">1 台（默认）</option><option value="2">2 台</option><option value="3">3 台</option></select></div></div>
-      <div class="field"><label>关联星跃分组（可多选）</label><div style="max-height:210px;overflow:auto" data-cg-groups>${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，可先到「节点分组」创建</div>'}</div><div class="hint">不勾选时卡密不绑定分组；APP 只显示卡密关联的分组。</div></div>`,
+      <div class="field"><div class="row between" style="align-items:center;margin-bottom:4px"><label style="margin:0">关联星跃分组（可多选）</label><button class="btn sm" data-cg-newgroup>+ 新建分组</button></div><div style="max-height:210px;overflow:auto" data-cg-groups>${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-cg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，可先到「节点分组」创建</div>'}</div><div class="hint">不勾选时卡密不绑定分组；APP 只显示卡密关联的分组。</div></div>`,
     footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-cg-create>生成</button>'
+  });
+  modal.el.querySelector('[data-cg-newgroup]').addEventListener('click', () => {
+    modal.close();
+    navigate('v1-groups');
+    setTimeout(() => { const b = document.querySelector('[data-cg-new]'); if (b) b.click(); }, 350);
   });
   modal.el.querySelector('[data-cg-create]').addEventListener('click', async () => {
     const count = Number(modal.el.querySelector('[data-cg-count]').value);
@@ -7906,8 +7911,14 @@ async function sjRegroupCards(list, root) {
   } catch (e) { toast('分组读取失败：' + sjApiErrorText(e), 'error', 5000); return; }
   const modal = openModal({
     title: '重新选择分组', subtitle: `将替换所选 ${list.length} 张卡密的分组（可多选）`, size: 'md', icon: 'layers',
-    body: `<div style="max-height:300px;overflow:auto">${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-rg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，请先到「节点分组」创建</div>'}</div><div class="hint">不勾选 = 清空这些卡密的分组绑定。</div>`,
+    body: `<div class="row between" style="margin-bottom:6px"><span class="tiny muted">选择要绑定的分组</span><button class="btn sm" data-rg-newgroup>+ 新建分组</button></div><div style="max-height:300px;overflow:auto">${groups.map(g => `<label class="checkline" style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)"><input type="checkbox" data-rg-gid="${attr(g.id)}"><span style="flex:1"><b>${esc(g.name)}</b><span class="tiny faint"> · ${Number(g.node_count || 0)} 个节点</span></span></label>`).join('') || '<div class="empty">还没有星跃分组，请先到「节点分组」创建</div>'}</div><div class="hint">不勾选 = 清空这些卡密的分组绑定。</div>`,
     footer: '<button class="btn" data-modal-close>取消</button><button class="btn primary" data-rg-save>保存</button>'
+  });
+  const rgNew = modal.el.querySelector('[data-rg-newgroup]');
+  if (rgNew) rgNew.addEventListener('click', () => {
+    modal.close();
+    navigate('v1-groups');
+    setTimeout(() => { const b = document.querySelector('[data-cg-new]'); if (b) b.click(); }, 350);
   });
   modal.el.querySelector('[data-rg-save]').addEventListener('click', async () => {
     const group_ids = [...modal.el.querySelectorAll('[data-rg-gid]:checked')].map(x => x.dataset.rgGid);
