@@ -1,0 +1,76 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 00:16:47.454222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 00:48:49.186999312 +0800
+@@ -57,6 +57,9 @@
+         val prefs = activity.getSharedPreferences("starjump", Activity.MODE_PRIVATE)
+         val entitlements = StarJumpEntitlementStore.readAll(activity)
+         if (entitlements.isEmpty()) {
++            // Owner fix (2026-12-07): after unbinding/clearing cards the old "授权已失效" banner
++            // could survive in prefs; a clean state must not show a rejection reason.
++            runCatching { StarJumpOfflineStatus.recordSuccess(activity) }
+             val guided = prefs.getBoolean("guided", false)
+             if (!guided) {
+                 prefs.edit().putBoolean("guided", true).apply()
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 00:16:47.450222685 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 00:48:49.186999312 +0800
+@@ -1304,6 +1304,7 @@
+         lateinit var layoutManager: LinearLayoutManager
+         lateinit var configurationListView: RecyclerView
+         lateinit var purchaseBanner: View
++        lateinit var activateBanner: View
+         lateinit var nodeAd: StarJumpNodeAdView
+ 
+         val select by lazy {
+@@ -1340,6 +1341,9 @@
+                 // Owner rule: the home page keeps a purchase entry while no card is activated.
+                 purchaseBanner.isVisible = !select &&
+                     StarJumpEntitlementStore.readAll(requireContext()).isEmpty()
++                if (::activateBanner.isInitialized) {
++                    activateBanner.isVisible = purchaseBanner.isVisible
++                }
+             }
+             bindNodeAd()
+             checkOrderMenu()
+@@ -1422,6 +1426,10 @@
+             purchaseBanner.setOnClickListener {
+                 if (!select) StarJumpPurchase.open(requireContext())
+             }
++            activateBanner = view.findViewById(R.id.activateBanner)
++            activateBanner.setOnClickListener {
++                if (!select) startActivity(android.content.Intent(requireContext(), io.nekohasekai.sagernet.starjump.ActivationActivity::class.java))
++            }
+             nodeAd = view.findViewById(R.id.node_ad)
+             bindNodeAd()
+             layoutManager = FixedLinearLayoutManager(configurationListView)
+diff -ruN a/app/src/main/res/layout/layout_profile_list.xml b/app/src/main/res/layout/layout_profile_list.xml
+--- a/app/src/main/res/layout/layout_profile_list.xml	2026-12-07 00:16:47.430222685 +0800
++++ b/app/src/main/res/layout/layout_profile_list.xml	2026-12-07 00:48:49.186999312 +0800
+@@ -28,6 +28,27 @@
+         android:visibility="gone"
+         tools:visibility="visible" />
+ 
++    <!-- Owner request (2026-12-07): purchase stays primary, but activation must also be reachable
++         from the home page instead of hiding in the drawer. -->
++    <TextView
++        android:id="@+id/activateBanner"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="12dp"
++        android:layout_marginTop="4dp"
++        android:clickable="true"
++        android:focusable="true"
++        android:paddingStart="10dp"
++        android:paddingTop="6dp"
++        android:paddingEnd="10dp"
++        android:paddingBottom="6dp"
++        android:text="已有卡密？点此激活"
++        android:textColor="#FF2563EB"
++        android:textSize="12sp"
++        android:textStyle="bold"
++        android:visibility="gone"
++        tools:visibility="visible" />
++
+     <!-- Owner-specified status capsule (2026-12-02): fetch -> test -> auto connect. -->
+     <io.nekohasekai.sagernet.widget.StarJumpStartupCapsule
+         android:id="@+id/startup_capsule"
