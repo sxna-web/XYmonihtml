@@ -7881,10 +7881,18 @@ function sjCardDetail(c) {
       ['失活原因', c.inactiveReason === 'admin_vip_expired' ? 'VIP 到期满 7 天' : (c.inactiveReason || '—')],
       ['失活时间', c.inactiveAt ? fmtDT(c.inactiveAt) : '—'],
       ['恢复时间', c.restoredAt ? fmtDT(c.restoredAt) : '—']
-    ]) + `<div data-card-devices style="margin-top:14px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
+    ]) + `<div data-card-groups style="margin-top:14px"><div class="tiny faint">正在读取分组节点…</div></div>` + `<div data-card-devices style="margin-top:10px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
     footer: `<button class="btn" data-copy-card>${ico('copy')}复制卡密</button><button class="btn" data-drawer-close>关闭</button>`,
     onMount: async (el, close) => {
       const b = el.querySelector('[data-copy-card]'); if (b) b.addEventListener('click', () => copyText(c.code, '卡密已复制'));
+      const gbox = el.querySelector('[data-card-groups]');
+      if (gbox) {
+        try {
+          const gout = await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/groups', { timeout: 15000 });
+          const groups = Array.isArray(gout && gout.data) ? gout.data : [];
+          gbox.innerHTML = `<div class="tiny muted" style="margin-bottom:4px">分组节点（${groups.length} 个分组）</div>` + (groups.map(g => `<details style="margin-bottom:6px"><summary style="cursor:pointer"><b>${esc(g.name)}</b> <span class="tiny faint">${g.node_count} 个节点</span></summary><div class="tiny" style="margin:6px 0 0 12px">${(g.nodes || []).map(n => `<div>${esc(n.name || '(未命名)')}</div>`).join('') || '<span class="faint">分组内没有节点</span>'}</div></details>`).join('') || '<div class="tiny faint">这张卡密没有绑定分组</div>');
+        } catch (e) { gbox.innerHTML = `<div class="tiny faint">分组读取失败：${esc(sjApiErrorText(e))}</div>`; }
+      }
       const box = el.querySelector('[data-card-devices]');
       try {
         const out = await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/devices', { timeout: 15000 });

@@ -8207,6 +8207,28 @@ async function userAppCardsRoute(req, env, url, ctx) {
     await db.prepare("UPDATE app_cards SET note = ? WHERE id = ? AND admin_user_id = ?").bind(note, id, ctx.effectiveId).run();
     return json({ ok: true, data: { id, note } });
   }
+  if (seg.length === 5 && seg[4] === "groups" && req.method === "GET") {
+    const id = s(seg[3], 80);
+    const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const rows = await db.prepare(
+      "SELECT g.id, g.name, g.conv_group_id FROM app_card_group_mappings m " +
+      "JOIN app_groups g ON g.id = m.group_id AND g.admin_user_id = m.admin_user_id " +
+      "WHERE m.card_id = ? AND m.admin_user_id = ? AND m.status = 'active' ORDER BY g.name"
+    ).bind(id, ctx.effectiveId).all().catch(() => ({ results: [] }));
+    const groups = [];
+    for (const g of rows.results || []) {
+      let nodes = [];
+      if (g.conv_group_id) {
+        const nr = await db.prepare(
+          "SELECT uri, name FROM admin_node_group_items WHERE group_id = ? ORDER BY added_at DESC LIMIT 100"
+        ).bind(g.conv_group_id).all().catch(() => ({ results: [] }));
+        nodes = (nr.results || []).map((n) => ({ name: n.name || "", uri: n.uri || "" }));
+      }
+      groups.push({ id: g.id, name: g.name, node_count: nodes.length, nodes: nodes.slice(0, 30) });
+    }
+    return json({ ok: true, data: groups });
+  }
   if (seg.length === 5 && seg[4] === "devices" && req.method === "GET") {
     const id = s(seg[3], 80);
     const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
