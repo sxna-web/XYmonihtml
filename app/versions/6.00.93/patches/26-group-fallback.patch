@@ -1,0 +1,63 @@
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
+@@ -195,6 +195,60 @@
+                 )
+                 StarJumpStartupStatus.testFinished(profiles.size, usableCount)
+ 
++                // Owner rule (2026-12-07): when the selected group is entirely dead, switch to
++                // another StarJump group that has a usable node and connect to it automatically.
++                if (usableCount == 0) {
++                    // Fresh nodes in another group may never have been tested, so test them here
++                    // (bounded) instead of only trusting old results.
++                    val candidates = SagerDatabase.groupDao.allGroups()
++                        .asSequence()
++                        // Any other group with nodes can be a fallback; the owner also imports
++                        // subscription groups manually, and those are the working ones here.
++                        .filter { it.id != groupId }
++                        .mapNotNull { candidate ->
++                            val nodes = SagerDatabase.proxyDao.getByGroup(candidate.id).take(20)
++                            if (nodes.isEmpty()) null else candidate to nodes
++                        }
++                        .take(4)
++                        .toList()
++                    val tested = coroutineScope {
++                        candidates.flatMap { (candidate, nodes) ->
++                            nodes.map { node ->
++                                async(Dispatchers.IO) {
++                                    val ping = try { UrlTest().doTest(node) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { -1L }
++                                    Triple(candidate, node, ping)
++                                }
++                            }
++                        }.awaitAll()
++                    }
++                    val fallback = tested
++                        .filter { it.third >= 0 }
++                        .minByOrNull { it.third }
++                        ?.let { (candidate, node, ping) -> candidate to node.also { it.ping = ping; it.status = 1 } }
++                    if (fallback == null) {
++                        runOnMainDispatcher {
++                            Toast.makeText(SagerNet.application, "当前分组全部超时，其它分组也没有可用节点", Toast.LENGTH_LONG).show()
++                        }
++                    }
++                    if (fallback != null) {
++                        DataStore.selectedGroup = fallback.first.id
++                        DataStore.selectedProxy = fallback.second.id
++                        DataStore.selectedProxyManuallyChosen = false
++                        GroupManager.postReload(fallback.first.id)
++                        Logs.w("All nodes failed in group " + groupId + "; switched to group " + fallback.first.id)
++                        runOnMainDispatcher {
++                            Toast.makeText(SagerNet.application, "当前分组全部超时，已切到「" + fallback.first.name + "」可用节点", Toast.LENGTH_LONG).show()
++                        }
++                        if (!DataStore.serviceState.started) {
++                            StarJumpStartupStatus.connectStarted()
++                            runCatching { SagerNet.startService() }.onFailure {
++                                Logs.w("Fallback auto connect failed", it)
++                                StarJumpStartupStatus.connectFailed("自动连接启动失败")
++                            }
++                        }
++                    }
++                }
++
+                 // Owner rule (2026-12-02): after testing, an unconnected device connects to the
+                 // best confirmed usable node by itself - no restart and no manual tap.
+                 if (usableCount > 0 && !DataStore.serviceState.started && DataStore.selectedProxy > 0L) {
