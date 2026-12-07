@@ -1,0 +1,18 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-07 16:22:17.984485972 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt	2026-12-07 17:45:10.908484075 +0800
+@@ -20,10 +20,12 @@
+     }
+ 
+     /** Owned domain; preferred once its Worker custom domain is live. */
+-    const val PREFERRED_BASE = "https://api.xingchi.work"
++    // Owner fix (2026-12-07): some mobile networks block the api hostname while the admin host
++    // stays reachable, so the app talks to the same Worker through the admin domain first.
++    const val PREFERRED_BASE = "https://admin.xingchi.work"
+ 
+     /** Fallback used while the owned domain is not ready, and a second route if it dies. */
+-    const val DEFAULT_BASE = "https://starjump-api-staging.synahcoo.workers.dev"
++    const val DEFAULT_BASE = "https://api.xingchi.work"
+ 
+     /** Domain pool: try the owned domain first, then the fallback. */
+     fun candidatesFor(url: String): List<String> {
