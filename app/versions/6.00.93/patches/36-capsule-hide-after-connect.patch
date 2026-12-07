@@ -1,0 +1,20 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 17:45:14.652484073 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 18:05:53.280483601 +0800
+@@ -222,7 +222,15 @@
+                 }
+             }
+ 
+-            BaseService.State.Connected -> finish()
++            BaseService.State.Connected -> {
++                // Owner rule (2026-12-07): keep the capsule on screen showing a finished chain for
++                // two seconds after the tunnel is up, then let it fade out.
++                mutate { if (!it.visible) it else it.copy(connect = StarJumpStartupPhase.DONE) }
++                GlobalScope.launch(Dispatchers.Main) {
++                    kotlinx.coroutines.delay(2_000L)
++                    finish()
++                }
++            }
+ 
+             BaseService.State.Stopped, BaseService.State.Stopping -> {
+                 val showing = current
