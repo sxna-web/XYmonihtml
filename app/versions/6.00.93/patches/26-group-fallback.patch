@@ -1,6 +1,6 @@
 --- a/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/AutoNodeStartup.kt
-@@ -195,6 +195,60 @@
+@@ -195,6 +195,61 @@
                  )
                  StarJumpStartupStatus.testFinished(profiles.size, usableCount)
  
@@ -21,9 +21,10 @@
 +                        .take(4)
 +                        .toList()
 +                    val tested = coroutineScope {
++                        val scope = this
 +                        candidates.flatMap { (candidate, nodes) ->
 +                            nodes.map { node ->
-+                                async(Dispatchers.IO) {
++                                scope.async(Dispatchers.IO) {
 +                                    val ping = try { UrlTest().doTest(node) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { -1L }
 +                                    Triple(candidate, node, ping)
 +                                }
