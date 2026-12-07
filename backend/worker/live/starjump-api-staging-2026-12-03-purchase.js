@@ -8139,7 +8139,9 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const to = s(url.searchParams.get("to"), 20);
     const trashOnly = url.searchParams.get("trash") === "1";
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices, note
+                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices, note,
+                      (SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = app_cards.id AND e.status = 'active'
+                         AND datetime(e.expires_at) > datetime('now')) AS bound_count
                  FROM app_cards WHERE admin_user_id = ? AND ` + (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL");
     const binds = [ctx.effectiveId];
     if (["normal", "inactive", "used"].includes(st)) {
@@ -8390,10 +8392,18 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const id = s(seg[3], 80);
     const body = await readJson(req);
     const deviceId = s(body.device_id, 80);
+    const all = body.all === true;
     const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
     if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    if (all) {
+      await userBatch(db, ctx, [
+        db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+10 minutes') WHERE card_id = ? AND admin_user_id = ? AND status = 'active'").bind(id, ctx.effectiveId),
+        auditStmt(db, ctx, { action: "app_card.unbind_all", targetType: "app_card", targetId: id })
+      ]);
+      return json({ ok: true, data: { id, unbound_all: true } });
+    }
     await userBatch(db, ctx, [
-      db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+1 hour') WHERE card_id = ? AND admin_user_id = ? AND device_id = ? AND status = 'active'").bind(id, ctx.effectiveId, deviceId),
+      db.prepare("UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+10 minutes') WHERE card_id = ? AND admin_user_id = ? AND device_id = ? AND status = 'active'").bind(id, ctx.effectiveId, deviceId),
       auditStmt(db, ctx, { action: "app_card.unbind", targetType: "app_card", targetId: id, after: { device_id: deviceId } })
     ]);
     return json({ ok: true, data: { id, device_id: deviceId, unbound: true } });
@@ -8739,9 +8749,19 @@ function appRedeemRateLimited() {
 __name(appRedeemRateLimited, "appRedeemRateLimited");
 async function redeemDebug(db, data) {
   try {
+    const entry = { at: new Date().toISOString(), ...data };
     await db.prepare(
       "INSERT INTO app_settings(key,value,updated_at) VALUES('last_redeem',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
-    ).bind(JSON.stringify({ at: new Date().toISOString(), ...data })).run();
+    ).bind(JSON.stringify(entry)).run();
+    const hist = await db.prepare("SELECT value FROM app_settings WHERE key='redeem_attempts'").first().catch(() => null);
+    let list = [];
+    try { list = hist ? JSON.parse(hist.value) : []; } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    list.push(entry);
+    while (list.length > 12) list.shift();
+    await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('redeem_attempts',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify(list)).run();
   } catch {
   }
 }
@@ -8799,6 +8819,16 @@ async function appRedeemRoute(req, env, url, ctx) {
     const card = await db.prepare(
       "SELECT id, admin_user_id, days, status, manual_disabled, activated_at, used_at, expires_at, max_devices FROM app_cards WHERE code = ?"
     ).bind(code).first();
+    // 私版锁定管理员：请求带 admin_code 时，卡密必须属于该管理员。
+    if (card && s(body.admin_code, 40)) {
+      const brandAdmin = await db.prepare(
+        "SELECT admin_user_id FROM admin_share_codes WHERE code = ?"
+      ).bind(s(body.admin_code, 40).toUpperCase()).first().catch(() => null);
+      if (!brandAdmin || brandAdmin.admin_user_id !== card.admin_user_id) {
+        await redeemDebug(db, { stage: "brand_mismatch", card: card.id.slice(0, 8) });
+        return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u8BE5\u5361\u5BC6\u4E0D\u9002\u7528\u4E8E\u672C\u5E94\u7528", 403, { code: "CARD_ADMIN_MISMATCH" }));
+      }
+    }
     if (!card)
       return appRedeemFailedAttempt(db, req, deviceId, env, fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404));
     if (card.activated_at || card.used_at || card.status === "used") {
@@ -8872,8 +8902,9 @@ async function appRedeemRoute(req, env, url, ctx) {
         await userBatch(db, ctx, [
           db.prepare(
             `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
-             VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?, '+1 hour'), 'active')`
-          ).bind(newId3, card.admin_user_id, deviceId, card.id, `+${days2} days`, `+${days2} days`),
+             VALUES(?,?,?,?, COALESCE(?, CURRENT_TIMESTAMP), datetime(COALESCE(?, CURRENT_TIMESTAMP), ?),
+                    datetime(datetime(COALESCE(?, CURRENT_TIMESTAMP), ?), '+1 hour'), 'active')`
+          ).bind(newId3, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${days2} days`, card.activated_at || null, `+${days2} days`),
           db.prepare(
             "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
           ).bind(card.id, card.admin_user_id, "activate_multi", `\u7B2C ${Number(activeCount?.n || 0) + 1} \u4E2A\u8BBE\u5907\uFF0C${days2} \u5929`, deviceId)
@@ -8914,8 +8945,9 @@ async function appRedeemRoute(req, env, url, ctx) {
       ).bind(card.id, card.admin_user_id, days),
       db.prepare(
         `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
-         VALUES(?,?,?,?, CURRENT_TIMESTAMP, datetime('now', ?), datetime('now', ?, '+1 hour'), 'active')`
-      ).bind(id, card.admin_user_id, deviceId, card.id, `+${days} days`, `+${days} days`),
+         VALUES(?,?,?,?, COALESCE(?, CURRENT_TIMESTAMP), datetime(COALESCE(?, CURRENT_TIMESTAMP), ?),
+                datetime(datetime(COALESCE(?, CURRENT_TIMESTAMP), ?), '+1 hour'), 'active')`
+      ).bind(id, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${days} days`, card.activated_at || null, `+${days} days`),
       // 激活过一次 → 永久保留该管理员的免费分组资格（卡密过期也不收回）
       db.prepare(`INSERT INTO app_free_grants(device_id, admin_user_id)
         SELECT ?, ? WHERE NOT EXISTS (
@@ -9609,6 +9641,114 @@ async function superAppLinksRoute(req, env, url, ctx) {
   return fail2("\u63A5\u53E3\u4E0D\u5B58\u5728", 404);
 }
 __name(superAppLinksRoute, "superAppLinksRoute");
+async function catalogDebug(db, data) {
+  try {
+    const entry = { at: new Date().toISOString(), ...data };
+    await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('last_catalog',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify(entry)).run();
+    const hist = await db.prepare("SELECT value FROM app_settings WHERE key='catalog_attempts'").first().catch(() => null);
+    let list = [];
+    try { list = hist ? JSON.parse(hist.value) : []; } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    list.push(entry);
+    while (list.length > 12) list.shift();
+    await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES('catalog_attempts',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(JSON.stringify(list)).run();
+  } catch {
+  }
+}
+async function privateApkProxy(env, url) {
+  if (url.pathname !== "/api/app/private-apk") return null;
+  const code = s(url.searchParams.get("code"), 40).toUpperCase();
+  const token = String(env.GH_BUILD_TOKEN || "");
+  if (!code) return fail2("\u7F3A\u5C11\u7F16\u53F7", 400);
+  if (!token) return fail2("\u79C1\u7248\u4E0B\u8F7D\u672A\u914D\u7F6E", 503);
+  const api = `https://api.github.com/repos/sxna-web/xingyue/contents/${code}/latest.apk?ref=private-apks`;
+  const upstream = await fetch(api, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw", "User-Agent": "starjump-worker" }
+  });
+  if (!upstream.ok || !upstream.body)
+    return fail2("\u79C1\u7248\u5305\u8FD8\u672A\u751F\u6210", 404);
+  const headers = new Headers();
+  headers.set("content-type", "application/vnd.android.package-archive");
+  headers.set("content-disposition", `attachment; filename="xingyue-private-${code}.apk"`);
+  headers.set("cache-control", "public, max-age=120");
+  return new Response(upstream.body, { status: 200, headers });
+}
+async function appBrandRoute(env, url) {
+  if (url.pathname !== "/api/app/brand" || !env.DB) return null;
+  const code = s(url.searchParams.get("admin_code"), 40).toUpperCase();
+  if (!code) return fail2("\u7F3A\u5C11\u7BA1\u7406\u5458\u7F16\u53F7", 400);
+  const row = await env.DB.prepare(
+    "SELECT admin_user_id FROM admin_share_codes WHERE code = ?"
+  ).bind(code).first().catch(() => null);
+  if (!row) return fail2("\u7BA1\u7406\u5458\u7F16\u53F7\u65E0\u6548", 404);
+  const entry = await env.DB.prepare(
+    "SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?"
+  ).bind(row.admin_user_id).first().catch(() => null);
+  let brand = null;
+  let privateEnabled = false;
+  try {
+    const cfgRow = await env.DB.prepare(
+      "SELECT value FROM app_settings WHERE key = ?"
+    ).bind("brand_config:" + row.admin_user_id).first();
+    brand = cfgRow ? JSON.parse(cfgRow.value) : null;
+    const perm = await env.DB.prepare(
+      "SELECT value FROM app_settings WHERE key = ?"
+    ).bind("private_enabled:" + row.admin_user_id).first().catch(() => null);
+    privateEnabled = perm ? String(perm.value) === "1" : false;
+  } catch {
+    brand = null;
+  }
+  return json({
+    ok: true,
+    data: {
+      admin_user_id: row.admin_user_id,
+      url: entry && Number(entry.enabled) === 1 ? String(entry.url || "") : "",
+      private: privateEnabled
+        ? {
+            download_url: "https://admin.xingchi.work/api/app/private-apk?code=" + code,
+            backup_url: brand ? String(brand.backup_url || "") : ""
+          }
+        : null,
+      brand: brand && brand.enabled
+        ? {
+            version_code: Number(brand.version_code || 0),
+            version_name: String(brand.version_name || ""),
+            download_url: String(brand.download_url || ""),
+            backup_url: String(brand.backup_url || "")
+          }
+        : null
+    }
+  });
+}
+async function appUnbindRoute(req, env, url) {
+  if (url.pathname !== "/api/app/unbind" || req.method !== "POST") return null;
+  if (appUpdateRequired(req, env))
+    return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
+  const body = await readJson(req);
+  const deviceId = s(body.device_id, 80);
+  const token = s(body.token, 200);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail2("\u8BBE\u5907\u6807\u8BC6\u65E0\u6548", 400);
+  const ents = await env.DB.prepare(
+    "SELECT id, card_id, admin_user_id FROM app_entitlements WHERE device_id = ? AND status = 'active'"
+  ).bind(deviceId).all();
+  let unbound = 0;
+  for (const ent of ents.results || []) {
+    if (!(await verifyEntToken(env, ent.id, deviceId, token))) continue;
+    await env.DB.prepare(
+      "UPDATE app_entitlements SET status = 'revoked', purge_at = datetime('now', '+10 minutes') WHERE id = ?"
+    ).bind(ent.id).run().catch(() => {});
+    await env.DB.prepare(
+      "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
+    ).bind(ent.card_id, ent.admin_user_id, "unbind", "\u5728 APP \u89E3\u7ED1\u8BBE\u5907", deviceId).run().catch(() => {});
+    unbound++;
+  }
+  if (!unbound) return fail2("\u6388\u6743\u4EE4\u724C\u65E0\u6548\u6216\u5DF2\u89E3\u7ED1", 403, { code: "BAD_TOKEN" });
+  return json({ ok: true, data: { unbound, purge_minutes: 10 } });
+}
 async function appLinksForDevice(req, env, url, credentials = null) {
   const db = env.DB;
   const deviceId = credentials ? credentials.deviceId : s(url.searchParams.get("device_id"), 80);
@@ -10444,6 +10584,7 @@ function parseAppBodyCredentials(body, url, { requireTokens = false } = {}) {
 __name(parseAppBodyCredentials, "parseAppBodyCredentials");
 async function appGroupsSnapshotBodyRoute(req, env, url) {
   const body = await readJson(req, { requireContentType: true });
+  await catalogDebug(env.DB, { stage: "snapshot_request", ver: Number(req.headers.get("x-app-version") || 0), device: s(body.device_id, 80).slice(0, 10) || "body", tokens: Array.isArray(body.tokens) ? body.tokens.length : 0 });
   if (body.schema_version !== 2) {
     return fail2("\u76EE\u5F55\u5FEB\u7167 schema_version \u5FC5\u987B\u4E3A 2", 400, { code: "INVALID_GROUP_SCHEMA" });
   }
@@ -10732,7 +10873,11 @@ function appUpdateRequired(req, env) {
 }
 async function appGroupsForDevice(req, env, url, attempt = 0) {
   const db = env.DB;
-  if (appUpdateRequired(req, env))
+  await catalogDebug(db, { stage: "request", ver: Number(req.headers.get("x-app-version") || 0), device: s(url.searchParams.get("device_id"), 80).slice(0, 10), schema: url.searchParams.get("schema_version") || "1" });
+  if (appUpdateRequired(req, env)) {
+    await catalogDebug(db, { stage: "update_required", ver: Number(req.headers.get("x-app-version") || 0) });
+    return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
+  }
     return fail2("\u8BF7\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u540E\u4F7F\u7528", 426, { code: "APP_UPDATE_REQUIRED" });
   const wantsV2 = url.searchParams.get("schema_version") === "2";
   if (url.searchParams.has("schema_version") && !wantsV2) {
@@ -12261,6 +12406,79 @@ async function statsRoute(req, env, url, ctx) {
       }
     });
   }
+  if (url.pathname === "/api/super/private-permission") {
+    if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
+    const adminId = s(url.searchParams.get("admin_id"), 80);
+    if (!adminId) return fail2("\u7F3A\u5C11 admin_id", 400);
+    const key = "private_enabled:" + adminId;
+    if (req.method === "GET") {
+      const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(key).first().catch(() => null);
+      return json({ ok: true, data: { enabled: row ? String(row.value) === "1" : false } });
+    }
+    if (req.method === "POST") {
+      const body = await readJson(req);
+      const enabled = body.enabled === true;
+      await db.prepare(
+        "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+      ).bind(key, enabled ? "1" : "0").run();
+      return json({ ok: true, data: { enabled } });
+    }
+    return fail2("\u4E0D\u652F\u6301\u7684\u8BF7\u6C42", 405);
+  }
+  if (url.pathname === "/api/super/private-build") {
+    if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
+    const token = String(env.GH_BUILD_TOKEN || "");
+    if (req.method === "GET") {
+      const adminId = s(url.searchParams.get("admin_id"), 80);
+      if (!adminId) return fail2("\u7F3A\u5C11 admin_id", 400);
+      const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_build:" + adminId).first().catch(() => null);
+      let st = null;
+      try { st = row ? JSON.parse(row.value) : null; } catch { st = null; }
+      const codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+      return json({ ok: true, data: { status: st, admin_code: codeRow ? codeRow.code : "" } });
+    }
+    if (req.method === "POST") {
+      if (!token) return fail2("\u672A\u914D\u7F6E GitHub Token", 503);
+      const body = await readJson(req);
+      const adminId = s(body.admin_id, 80);
+      if (!adminId) return fail2("\u7F3A\u5C11 admin_id", 400);
+      const permRow = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_enabled:" + adminId).first().catch(() => null);
+      if (!permRow || String(permRow.value) !== "1")
+        return fail2("\u8BE5\u7BA1\u7406\u5458\u672A\u5F00\u542F\u79C1\u7248\u6743\u9650", 403, { code: "PRIVATE_DISABLED" });
+      const purchase = await db.prepare("SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+      const purchaseUrl = purchase && Number(purchase.enabled) === 1 ? String(purchase.url || "") : "";
+      if (!purchaseUrl.startsWith("http"))
+        return fail2("\u8BF7\u5148\u5728\u8D2D\u4E70\u5165\u53E3\u8BBE\u7F6E\u91CC\u586B\u5199\u8BE5\u7BA1\u7406\u5458\u7684\u94FE\u63A5", 400, { code: "NO_PURCHASE_URL" });
+      let codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+      if (!codeRow) {
+        const gen = "SJ" + Math.random().toString(36).slice(2, 8).toUpperCase();
+        await db.prepare("INSERT INTO admin_share_codes(admin_user_id, code) VALUES(?,?)").bind(adminId, gen).run().catch(() => {});
+        codeRow = { code: gen };
+      }
+      const rel = await db.prepare("SELECT version_code, version_name FROM releases WHERE active = 1 ORDER BY version_code DESC LIMIT 1").first().catch(() => null);
+      const pcode = Number(rel?.version_code || 0) + 1000;
+      const pname = String(rel?.version_name || "1.0.0");
+      const dispatchUrl = "https://api.github.com/repos/sxna-web/xingyue/actions/workflows/private-on-demand.yml/dispatches";
+      const res = await fetch(dispatchUrl, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "starjump-worker", "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: "main", inputs: {
+          admin_id: adminId,
+          admin_code: codeRow.code,
+          purchase_url: purchaseUrl,
+          version_name: pname,
+          version_code: String(pcode)
+        } })
+      });
+      if (!res.ok) return fail2("\u89E6\u53D1\u6784\u5EFA\u5931\u8D25\uFF08" + res.status + "\uFF09", 502);
+      const value = JSON.stringify({ status: "running", at: new Date().toISOString(), version_name: pname, version_code: pcode, admin_code: codeRow.code });
+      await db.prepare(
+        "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+      ).bind("private_build:" + adminId, value).run();
+      return json({ ok: true, data: JSON.parse(value) });
+    }
+    return fail2("\u4E0D\u652F\u6301\u7684\u8BF7\u6C42", 405);
+  }
   if (url.pathname === "/api/super/storage" && req.method === "GET") {
     if (!ctx.isSuper) return fail2("\u9700\u8981\u8D85\u7EA7\u7BA1\u7406\u5458\u4F1A\u8BDD", 403);
     const users = await db.prepare("SELECT id, username, role FROM app_users ORDER BY created_at").all();
@@ -12891,6 +13109,17 @@ var Worker_default = {
           return withCors(fail2("D1 binding DB 未配置", 500));
         return withCors(await appPurchaseBodyRoute(req, env));
       }
+      if (url.pathname === "/api/app/private-apk" && req.method === "GET") {
+        return withCors(await privateApkProxy(env, url) || fail2("\u672A\u627E\u5230", 404));
+      }
+      if (url.pathname === "/api/app/brand" && req.method === "GET") {
+        if (!env.DB) return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+        return withCors(await appBrandRoute(env, url));
+      }
+      if (url.pathname === "/api/app/unbind" && req.method === "POST") {
+        if (!env.DB) return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
+        return withCors(await appUnbindRoute(req, env, url));
+      }
       if (url.pathname === "/api/app/redeem" || url.pathname === "/api/app/status") {
         if (!env.DB)
           return withCors(fail2("D1 binding DB \u672A\u914D\u7F6E", 500));
@@ -12995,7 +13224,38 @@ var Worker_default = {
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
         }
-        if (url.pathname === "/api/user/catalog-sync" && req.method === "POST") {
+        if (url.pathname === "/api/user/brand-config") {
+    // 超管可通过 ?admin_id= 代某个管理员读写私版配置；普通管理员只能操作自己。
+    const targetId = ctx.isSuper ? (s(url.searchParams.get("admin_id"), 80) || ctx.effectiveId) : ctx.effectiveId;
+    const key = "brand_config:" + targetId;
+    if (req.method === "GET") {
+      const row = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(key).first().catch(() => null);
+      let value = null;
+      try { value = row ? JSON.parse(row.value) : null; } catch { value = null; }
+      const codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(targetId).first().catch(() => null);
+      return json({ ok: true, data: { ...(value || { enabled: false, version_code: 0, version_name: "", download_url: "", backup_url: "" }), admin_code: codeRow ? codeRow.code : "" } });
+    }
+    if (req.method === "POST") {
+      const body = await readJson(req);
+      const dl = s(body.download_url, 500);
+      const backup = s(body.backup_url, 500);
+      const okUrl = (u) => u === "" || /^https?:\/\//i.test(u);
+      if (!okUrl(dl) || !okUrl(backup)) return fail2("\u94FE\u63A5\u5FC5\u987B\u4EE5 http(s):// \u5F00\u5934", 400);
+      const value = JSON.stringify({
+        enabled: body.enabled !== false,
+        version_code: Number(body.version_code || 0),
+        version_name: s(body.version_name, 40),
+        download_url: dl,
+        backup_url: backup
+      });
+      await db.prepare(
+        "INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP"
+      ).bind(key, value).run();
+      return json({ ok: true, data: JSON.parse(value) });
+    }
+    return fail2("\u4E0D\u652F\u6301\u7684\u8BF7\u6C42", 405);
+  }
+  if (url.pathname === "/api/user/catalog-sync" && req.method === "POST") {
     await db.prepare(
       "INSERT INTO app_admin_catalog_state(admin_user_id, current_generation) VALUES(?, 1) " +
       "ON CONFLICT(admin_user_id) DO UPDATE SET current_generation = current_generation + 1"

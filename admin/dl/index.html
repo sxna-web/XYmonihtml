@@ -17,8 +17,29 @@
 <body>
   <h1>星跃 App 下载</h1>
   <p class="hint">如果某个链接打不开，换一个再试。下载后在浏览器里打开安装包安装。</p>
-  <a class="item" href="/dl/xingyue-6.01.00.apk"><b>本站下载 <span class="tag">推荐</span></b><span>admin.xingchi.work/dl/xingyue-6.01.00.apk</span></a>
+  <div id="private-box" style="display:none"></div>
+  <a class="item" href="/dl/xingyue-6.01.20.apk"><b>公版下载 <span class="tag">推荐</span></b><span>admin.xingchi.work/dl/xingyue-6.01.20.apk</span></a>
   <a class="item" href="https://cdn.jsdelivr.net/gh/sxna-web/XYmonihtml@artifacts/starjump-693/xingyue-latest.apk"><b>镜像下载（jsDelivr）</b><span>cdn.jsdelivr.net/gh/sxna-web/XYmonihtml@artifacts/starjump-693/xingyue-latest.apk</span></a>
   <a class="item" href="https://raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk"><b>备用下载（GitHub）</b><span>raw.githubusercontent.com/sxna-web/XYmonihtml/artifacts/starjump-693/xingyue-latest.apk</span></a>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var code = (p.get('admin') || p.get('code') || '').trim().toUpperCase();
+  if (!code) return;
+  fetch('/api/app/brand?admin_code=' + encodeURIComponent(code), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      var d = (j && j.data) || {};
+      if (!d.private) return;
+      var box = document.getElementById('private-box');
+      var backup = d.private.backup_url ? '<a class="item" href="' + d.private.backup_url + '"><b>私版备用下载</b><span>' + d.private.backup_url + '</span></a>' : '';
+      box.innerHTML = '<a class="item" style="border-color:#2563eb" href="' + d.private.download_url + '"><b>私版下载 <span class="tag">推荐</span></b><span>专属版本，含该管理员的购卡入口</span></a>' + backup;
+      box.style.display = 'block';
+      var first = document.querySelector('a.item');
+      if (first) first.style.display = 'none';
+    })
+    .catch(function () {});
+})();
+</script>
 </body>
 </html>

@@ -3963,6 +3963,7 @@ const MENU = [
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
     { id: 'cards', label: '星跃 APP 卡密', icon: 'key', path: 'cards' },
     { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
+    { id: 'v1-brand-config', label: '私版下载设置', icon: 'smartphone', path: 'v1-brand-config' },
     { id: 'versions', label: 'APP 版本管理', icon: 'package', path: 'versions', masterOnly: true },
     { id: 'update-config', label: 'APP 更新配置', icon: 'download', path: 'update-config', masterOnly: true }
   ] },
@@ -9740,6 +9741,96 @@ function masterTilesHtml() {
     <div class="mtile" data-nav="settings"><div class="mi">${ico('settings')}</div><div><b>系统设置</b><span>APP 下载地址、购买入口、公告</span></div></div>
   </div>`;
 }
+registerPage('v1-brand-config', () => {
+  const html = pageHead('私版下载设置', '给专属私版 APP 配置最新版本与下载/备用链接；只影响你自己的私版，不影响公版。', '') +
+    `<div class="card"><div class="card-body">
+      <div class="form-grid">
+        <div class="field"><label>私版最新版本号（versionCode，整数）</label><input class="input" data-bc-code type="number" min="0" placeholder="例如 1150"></div>
+        <div class="field"><label>版本名（显示用）</label><input class="input" data-bc-name placeholder="例如 6.01.20"></div>
+        <div class="field"><label>私版下载地址（APK，http/https）</label><input class="input" data-bc-download placeholder="https://.../xingyue-private-xxx.apk"></div>
+        <div class="field"><label>备用下载/网盘地址</label><input class="input" data-bc-backup placeholder="https://pan.example.com/..."></div>
+        <label class="checkline"><input type="checkbox" data-bc-enabled checked> 启用（私版会收到这个版本的更新提示）</label>
+      </div>
+      ${isMaster() ? '<div class="field"><label>超管：选择要代设的管理员</label><select class="input" data-bc-admin></select></div>' : ''}
+      ${isMaster() ? '<label class="checkline" style="margin-top:4px"><input type="checkbox" data-bc-perm> 开启该管理员的私版权限（开启后才能构建私版）</label>' : ''}
+      <div class="notice info" style="margin-top:6px"><div><b>私版固定下载链接（系统生成，不可修改）</b><div class="row" style="gap:6px;margin-top:6px"><input class="input mono" data-bc-link readonly placeholder="生成后显示"><button class="btn" data-bc-copy>复制</button></div><div class="tiny" style="margin-top:6px" data-bc-status></div></div></div>
+      <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" data-bc-save>保存</button><button class="btn" data-bc-refresh>刷新</button>${isMaster() ? '<button class="btn primary" data-bc-build>构建私版</button>' : ''}</div>
+      <div class="notice info" style="margin-top:12px"><div>私版 APP 会把这里的版本号与自己的版本比较；大于当前版本时提示更新，并打开这里的下载地址；备用按钮打开备用地址。公版仍使用系统发布的版本，不受影响。</div></div>
+    </div></div>`;
+  return { html, onMount: async () => {
+    const root = document.querySelector('#view');
+    const adminSel = root.querySelector('[data-bc-admin]');
+    let targetAdmin = '';
+    if (adminSel && isMaster()) {
+      try {
+        const st = await sjApiFetch('/api/super/storage', { timeout: 20000 });
+        const rows = Array.isArray(st && st.data) ? st.data : [];
+        adminSel.innerHTML = '<option value="">（我自己）</option>' + rows.map(r => `<option value="${attr(r.id)}">${esc(r.username || r.id)}</option>`).join('');
+      } catch (e) {}
+      adminSel.addEventListener('change', () => { targetAdmin = adminSel.value; load(); });
+    }
+    const q = () => targetAdmin ? ('?admin_id=' + encodeURIComponent(targetAdmin)) : '';
+    const load = async () => {
+      try {
+        const out = await sjApiFetch('/api/user/brand-config' + q(), { timeout: 15000 });
+        const d = (out && out.data) || {};
+        root.querySelector('[data-bc-code]').value = d.version_code || '';
+        root.querySelector('[data-bc-name]').value = d.version_name || '';
+        root.querySelector('[data-bc-download]').value = d.download_url || '';
+        root.querySelector('[data-bc-backup]').value = d.backup_url || '';
+        root.querySelector('[data-bc-enabled]').checked = d.enabled !== false;
+        const code = d.admin_code || '';
+        const link = code ? ('https://admin.xingchi.work/api/app/private-apk?code=' + encodeURIComponent(code)) : '';
+        root.querySelector('[data-bc-link]').value = link;
+        root.querySelector('[data-bc-copy]').onclick = () => { if (link) copyText(link, '私版下载链接已复制'); };
+        const permBox = root.querySelector('[data-bc-perm]');
+        if (isMaster() && targetAdmin) {
+          const refreshStatus = () => sjApiFetch('/api/super/private-build?admin_id=' + encodeURIComponent(targetAdmin), { timeout: 15000 })
+            .then(o => { const st = o && o.data && o.data.status; root.querySelector('[data-bc-status]').textContent = st ? ('最近构建：' + (st.status || '') + ' · ' + (st.version_name || '') + ' · ' + String(st.at || '').slice(0, 16)) : '尚未构建私版'; return st; })
+            .catch(() => null);
+          refreshStatus();
+          if (root._bcTimer) clearInterval(root._bcTimer);
+          root._bcTimer = setInterval(async () => { const st = await refreshStatus(); if (st && st.status !== 'running') { clearInterval(root._bcTimer); } }, 15000);
+          if (permBox) {
+            sjApiFetch('/api/super/private-permission?admin_id=' + encodeURIComponent(targetAdmin), { timeout: 15000 })
+              .then(o => { permBox.checked = !!(o && o.data && o.data.enabled); }).catch(() => {});
+            permBox.onchange = () => {
+              sjApiFetch('/api/super/private-permission?admin_id=' + encodeURIComponent(targetAdmin), { method: 'POST', body: { enabled: permBox.checked }, timeout: 15000 })
+                .then(() => toast(permBox.checked ? '已开启私版权限' : '已关闭私版权限', 'success'))
+                .catch(e => toast(sjApiErrorText(e), 'error', 5000));
+            };
+          }
+        }
+      } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+    };
+    const buildBtn = root.querySelector('[data-bc-build]');
+    if (buildBtn) buildBtn.onclick = async () => {
+      if (!targetAdmin) { toast('请先在上方选择要构建的管理员', 'warn', 3600); return; }
+      const restore = sjBusy(buildBtn, '已提交构建…');
+      try {
+        await sjApiFetch('/api/super/private-build', { method: 'POST', body: { admin_id: targetAdmin }, timeout: 30000 });
+        toast('已触发构建，约 20 分钟后可在固定链接下载', 'success', 5000);
+        load();
+      } catch (e) { toast(sjApiErrorText(e), 'error', 6000); } finally { restore(); }
+    };
+    root.querySelector('[data-bc-save]').addEventListener('click', async () => {
+      const btn = root.querySelector('[data-bc-save]');
+      const restore = sjBusy(btn, '保存中…');
+      try {
+        await sjApiFetch('/api/user/brand-config' + q(), { method: 'POST', body: {
+          version_code: Number(root.querySelector('[data-bc-code]').value || 0),
+          version_name: root.querySelector('[data-bc-name]').value.trim(),
+          download_url: root.querySelector('[data-bc-download]').value.trim(),
+          backup_url: root.querySelector('[data-bc-backup]').value.trim(),
+          enabled: root.querySelector('[data-bc-enabled]').checked
+        }, timeout: 15000 });
+        toast('已保存，私版下次打开即生效', 'success', 3600);
+      } catch (e) { toast(sjApiErrorText(e), 'error', 5000); } finally { restore(); }
+    });
+    root.querySelector('[data-bc-refresh]').addEventListener('click', load);
+    load();
+  } };
+});
 registerPage('v1-guide', () => ({
   html: pageHead('新手指引', '按顺序做一遍就能完成：转节点 → 分组 → 生成卡密 → 用户激活。', '<button class="btn" data-nav="v1-converter">去转换节点</button><button class="btn primary" data-nav="cards">去生成卡密</button>') +
     `<div class="grid grid-2">
