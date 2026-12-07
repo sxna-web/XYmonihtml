@@ -1,0 +1,165 @@
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+@@ -93,40 +93,75 @@
+         }
+         val latestExpiry = entitlements.mapNotNull { it.record.expiresAt }.maxOrNull() ?: "-"
+         expireText.text = getString(R.string.sj_expire_at, latestExpiry)
+-        if (lastCode.isNotBlank()) {
+-            linkBox.removeAllViews()
+-            linkBox.addView(Button(this).apply {
+-                text = "复制卡密"
+-                setOnClickListener {
+-                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("card", lastCode))
+-                    toast("卡密已复制")
+-                }
+-            })
++        // Owner rule (2026-12-07): the card number itself copies on tap; a separate "copy" button
++        // collided with the purchase entry, so it is gone.
++        statusText.setOnClickListener {
++            if (lastCode.isNotBlank()) copyText(lastCode)
+         }
+-        loadLinks(entitlements.map { it.token })
++        loadLinks(entitlements)
++    }
++
++    private fun copyText(value: String) {
++        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
++        cm.setPrimaryClip(android.content.ClipData.newPlainText("card", value))
++        toast("卡密已复制")
+     }
+ 
+-    private fun loadLinks(tokens: List<String>) {
++    private fun loadLinks(entitlements: List<StarJumpEntitlementStore.DecryptedEntitlement>) {
++        val tokens = entitlements.map { it.token }
+         Thread {
+             val list = StarJumpApi.links(base(), deviceId(), tokens)
+             runOnUiThread {
+                 linkBox.removeAllViews()
+-                if (list.isEmpty()) return@runOnUiThread
+-                val title = TextView(this)
+-                title.text = getString(R.string.sj_links_title)
+-                title.textSize = 15f
+-                linkBox.addView(title)
+-                for (item in list) {
+-                    val b = Button(this)
+-                    b.text = item.title
+-                    b.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+-                    linkBox.addView(b)
++                if (list.isNotEmpty()) {
++                    val title = TextView(this)
++                    title.text = getString(R.string.sj_links_title)
++                    title.textSize = 15f
++                    linkBox.addView(title)
++                    for (item in list) {
++                        val b = Button(this)
++                        b.text = item.title
++                        b.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
++                        linkBox.addView(b)
++                    }
++                }
++                if (entitlements.isNotEmpty()) {
++                    linkBox.addView(MaterialButton(this).apply {
++                        text = "解绑本设备"
++                        setOnClickListener { confirmUnbind(entitlements) }
++                    })
+                 }
+             }
+         }.start()
+     }
+ 
++    private fun confirmUnbind(entitlements: List<StarJumpEntitlementStore.DecryptedEntitlement>) {
++        AlertDialog.Builder(this)
++            .setTitle("解绑本设备？")
++            .setMessage("解绑后本机授权会立即失效，约 10 分钟内清理本地分组；卡密可用于再次激活。")
++            .setPositiveButton("解绑") { _, _ ->
++                statusText.text = "正在解绑…"
++                Thread {
++                    var ok = 0
++                    for (ent in entitlements) {
++                        if (StarJumpApi.unbind(base(), deviceId(), ent.token)) ok++
++                        runCatching {
++                            io.nekohasekai.sagernet.database.SagerDatabase.instance.starJumpEntitlementDao()
++                                .deleteByKey(ent.record.entitlementKey)
++                        }
++                    }
++                    runOnUiThread {
++                        prefs.edit().remove("last_card_code").apply()
++                        StarJumpCatalogSyncScheduler.requestImmediate(this)
++                        refreshState()
++                        toast(if (ok > 0) "已解绑，可重新激活卡密" else "解绑请求未成功，请检查网络")
++                    }
++                }.start()
++            }
++            .setNegativeButton(android.R.string.cancel, null)
++            .show()
++    }
++
+     private fun doActivate() {
+         val code = codeInput.text.toString().trim().uppercase()
+         if (code.isEmpty()) {
+@@ -154,7 +189,7 @@
+                     val entitlements = StarJumpEntitlementStore.readAll(this)
+                     statusText.text = "${getString(R.string.sj_activate_ok, r.days)}（共 ${entitlements.size} 条独立授权）"
+                     expireText.text = getString(R.string.sj_expire_at, r.expiresAt ?: "-")
+-                    loadLinks(entitlements.map { it.token })
++                    loadLinks(entitlements)
+                     // A new card is exactly when the dynamic catalog must be pulled immediately.
+                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
+                     StarJumpCatalogSyncScheduler.requestImmediate(this)
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpApi.kt
+@@ -161,6 +161,17 @@
+         }
+     }
+ 
++    /** Unbind this device from one entitlement; the card can then be activated again. */
++    fun unbind(base: String, deviceId: String, token: String): Boolean {
++        return try {
++            val body = JSONObject().put("device_id", deviceId).put("token", token).toString()
++            val (status, text) = open("$base/api/app/unbind", "POST", body)
++            status == 200 && JSONObject(text).optBoolean("ok")
++        } catch (e: Exception) {
++            false
++        }
++    }
++
+     fun resolve(base: String, code: String): ResolveResult {
+         return try {
+             val (status, text) = open("$base/api/app/resolve?code=$code", "GET", null)
+--- a/app/src/main/res/layout/activity_activation.xml
++++ b/app/src/main/res/layout/activity_activation.xml
+@@ -127,23 +127,21 @@
+             </LinearLayout>
+         </com.google.android.material.card.MaterialCardView>
+ 
+-        <TextView
++        <com.google.android.material.button.MaterialButton
+             android:id="@+id/purchaseBtn"
+-            android:layout_width="wrap_content"
+-            android:layout_height="wrap_content"
++            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
++            android:layout_width="match_parent"
++            android:layout_height="46dp"
+             android:layout_gravity="center_horizontal"
++            android:layout_marginStart="22dp"
+             android:layout_marginTop="14dp"
+-            android:background="?android:attr/selectableItemBackground"
+-            android:clickable="true"
+-            android:focusable="true"
+-            android:paddingStart="14dp"
+-            android:paddingTop="10dp"
+-            android:paddingEnd="14dp"
+-            android:paddingBottom="10dp"
+-            android:text="购卡 / 续费 ›"
++            android:layout_marginEnd="22dp"
++            android:text="购买 / 续费卡密"
++            android:textAllCaps="false"
+             android:textColor="#FFE85A8A"
+             android:textSize="14sp"
+-            android:textStyle="bold" />
++            app:backgroundTint="#FFF3F6"
++            app:cornerRadius="14dp" />
+ 
+         <TextView
+             android:id="@+id/statusText"
