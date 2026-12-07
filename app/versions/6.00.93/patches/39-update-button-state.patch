@@ -1,0 +1,21 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	2026-12-07 18:33:36.980482966 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/UpdateActivity.kt	2026-12-07 18:37:03.460482887 +0800
+@@ -134,6 +134,8 @@
+         if (!info.optBoolean("update")) {
+             status.text = if (latest.isBlank()) "已有最新版本" else "已有最新版本（$latest）"
+             pendingOpen = false
++            updateNewest.isEnabled = false
++            updateNewest.text = "已是最新版本"
+             return
+         }
+         val force = info.optBoolean("force")
+@@ -147,6 +149,8 @@
+             notes.text = detail
+             notes.visibility = View.VISIBLE
+         }
++        updateNewest.isEnabled = true
++        updateNewest.text = "更新到最新版本"
+         downloadUrl = info.optString("url")
+         download.visibility = if (downloadUrl.isNotBlank()) View.VISIBLE else View.GONE
+         if (pendingOpen && downloadUrl.isNotBlank()) {
