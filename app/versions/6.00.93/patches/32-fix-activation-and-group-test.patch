@@ -1,0 +1,67 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 13:23:22.440490067 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 15:31:22.392487137 +0800
+@@ -113,12 +113,15 @@
+             val list = StarJumpApi.links(base(), deviceId(), tokens)
+             runOnUiThread {
+                 linkBox.removeAllViews()
+-                if (list.isNotEmpty()) {
++                // Owner rule (2026-12-07): never render the "管理员提供的入口" placeholder when the
++                // administrator configured no real purchase link.
++                val usable = list.filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
++                if (usable.isNotEmpty()) {
+                     val title = TextView(this)
+                     title.text = getString(R.string.sj_links_title)
+                     title.textSize = 15f
+                     linkBox.addView(title)
+-                    for (item in list) {
++                    for (item in usable) {
+                         val b = Button(this)
+                         b.text = item.title
+                         b.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+@@ -159,6 +162,14 @@
+                 }.start()
+             }
+             .setNegativeButton(android.R.string.cancel, null)
++            .create()
++            .also { dialog ->
++                // The app theme paints dialog buttons white; pin the colours so they stay visible.
++                dialog.setOnShowListener {
++                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFFE85A8A.toInt())
++                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFF666666.toInt())
++                }
++            }
+             .show()
+     }
+ 
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 02:53:04.218996468 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt	2026-12-07 15:31:26.128487136 +0800
+@@ -113,6 +113,7 @@
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.joinAll
++import androidx.lifecycle.lifecycleScope
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.sync.Mutex
+ import kotlinx.coroutines.sync.withLock
+@@ -169,11 +170,17 @@
+         }
+ 
+         override fun onPageSelected(position: Int) {
+-            // Owner request (2026-12-07): show fetch/test/connect progress for the newly selected
+-            // group, without auto connecting.
++            // Owner request (2026-12-07): selecting a group must re-test that group's nodes, or the
++            // list keeps showing the previous group's stale "unavailable" results.
+             val group = adapter.groupList.getOrNull(position) ?: return
+             if (group.isStarJumpManagedGroup() || group.isStarJumpReservedGroup()) {
+                 io.nekohasekai.sagernet.starjump.StarJumpStartupStatus.previewGroupSwitch()
++                viewLifecycleOwner.lifecycleScope.launch {
++                    kotlinx.coroutines.delay(600)
++                    runCatching {
++                        io.nekohasekai.sagernet.bg.AutoNodeStartup.refreshAndTestSelectedGroup()
++                    }
++                }
+             }
+         }
+     }
