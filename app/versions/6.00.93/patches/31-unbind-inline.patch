@@ -1,0 +1,86 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 13:23:22.440490067 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 14:51:10.108488057 +0800
+@@ -27,6 +27,8 @@
+     private lateinit var statusText: TextView
+     private lateinit var expireText: TextView
+     private lateinit var linkBox: LinearLayout
++    private lateinit var unbindBtn: com.google.android.material.button.MaterialButton
++    private var currentEntitlements: List<StarJumpEntitlementStore.DecryptedEntitlement> = emptyList()
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+@@ -37,6 +39,8 @@
+         statusText = findViewById(R.id.statusText)
+         expireText = findViewById(R.id.expireText)
+         linkBox = findViewById(R.id.linkBox)
++        unbindBtn = findViewById(R.id.unbindBtn)
++        unbindBtn.setOnClickListener { confirmUnbind(currentEntitlements) }
+         // Owner request: free group time and share/ad rewards live on the activation page for now.
+         linkBox.addView(MaterialButton(this).apply {
+             text = "免费时长 / 加时"
+@@ -80,6 +84,8 @@
+ 
+     private fun refreshState() {
+         val entitlements = StarJumpEntitlementStore.readAll(this)
++        currentEntitlements = entitlements
++        unbindBtn.visibility = if (entitlements.isEmpty()) View.GONE else View.VISIBLE
+         if (entitlements.isEmpty()) {
+             statusText.text = getString(R.string.sj_not_activated)
+             expireText.text = ""
+@@ -125,12 +131,7 @@
+                         linkBox.addView(b)
+                     }
+                 }
+-                if (entitlements.isNotEmpty()) {
+-                    linkBox.addView(MaterialButton(this).apply {
+-                        text = "解绑本设备"
+-                        setOnClickListener { confirmUnbind(entitlements) }
+-                    })
+-                }
++                linkBox.visibility = if (linkBox.childCount == 0) View.GONE else View.VISIBLE
+             }
+         }.start()
+     }
+diff -ruN a/app/src/main/res/layout/activity_activation.xml b/app/src/main/res/layout/activity_activation.xml
+--- a/app/src/main/res/layout/activity_activation.xml	2026-12-07 13:23:58.340490053 +0800
++++ b/app/src/main/res/layout/activity_activation.xml	2026-12-07 14:51:10.108488057 +0800
+@@ -143,13 +143,34 @@
+             app:backgroundTint="#FFF3F6"
+             app:cornerRadius="14dp" />
+ 
+-        <TextView
+-            android:id="@+id/statusText"
++        <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="20dp"
+-            android:textColor="#FF111111"
+-            android:textSize="15sp" />
++            android:orientation="horizontal"
++            android:gravity="center_vertical">
++
++            <TextView
++                android:id="@+id/statusText"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:layout_weight="1"
++                android:textColor="#FF111111"
++                android:textSize="15sp" />
++
++            <com.google.android.material.button.MaterialButton
++                android:id="@+id/unbindBtn"
++                android:layout_width="wrap_content"
++                android:layout_height="38dp"
++                android:layout_marginStart="8dp"
++                android:text="解绑"
++                android:textAllCaps="false"
++                android:textColor="#FFE85A8A"
++                android:textSize="12sp"
++                android:visibility="gone"
++                app:backgroundTint="#FFF3F6"
++                app:cornerRadius="10dp" />
++        </LinearLayout>
+ 
+         <TextView
+             android:id="@+id/expireText"
