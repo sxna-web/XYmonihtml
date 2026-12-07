@@ -1,0 +1,43 @@
+diff -ruN v40/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt privwork/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 18:43:13.988482746 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 20:42:35.580480014 +0800
+@@ -54,6 +54,16 @@
+         findViewById<TextView>(R.id.buildVersion)?.text =
+             "版本 " + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME
+         refreshState()
++        // 私版：预置了链接且要求跳过激活时，首次打开直接进入该链接（不阻断正常激活）。
++        runCatching {
++            val url = prefs.getString("purchase_url", "").orEmpty()
++            val skip = prefs.getBoolean("skip_activation", false)
++            if (skip && url.startsWith("http") && StarJumpEntitlementStore.readAll(this).isEmpty()) {
++                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
++                finish()
++                return
++            }
++        }
+         checkUpdate()
+     }
+ 
+diff -ruN v40/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpPurchase.kt privwork/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpPurchase.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpPurchase.kt	2026-12-07 18:43:13.556482746 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpPurchase.kt	2026-12-07 20:42:35.580480014 +0800
+@@ -38,13 +38,16 @@
+     fun applyPrefill(context: Context) {
+         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+         if (prefs.getBoolean(APPLIED, false)) return
+-        val baked = runCatching {
++        val bakedProps = runCatching {
+             context.assets.open(ASSET).use { input ->
+-                java.util.Properties().apply { load(input) }.getProperty("purchase_url")
++                java.util.Properties().apply { load(input) }
+             }
+-        }.getOrNull()?.trim()
++        }.getOrNull()
++        val baked = bakedProps?.getProperty("purchase_url")?.trim()
++        val skip = bakedProps?.getProperty("skip_activation")?.trim()?.equals("true", true) == true
+         prefs.edit().apply {
+             if (!baked.isNullOrBlank()) putString(KEY, baked)
++            putBoolean("skip_activation", skip)
+             putBoolean(APPLIED, true)
+         }.apply()
+     }

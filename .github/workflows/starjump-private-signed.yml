@@ -1,0 +1,275 @@
+name: StarJump Private Signed APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'ai/**'
+    paths:
+      - 'app/versions/private/**'
+      - 'app/versions/6.00.93/patches/**'
+      - '.github/workflows/starjump-private-signed.yml'
+
+concurrency:
+  group: starjump-private-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build private unsigned
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    outputs:
+      version_name: ${{ steps.meta.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract 6.00.93 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/app/versions/6.00.93/starjump-6.00.93-dev-a2-run49-source.zip"
+          test -s "$ZIP"
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/project"
+          test -f "$RUNNER_TEMP/project/settings.gradle.kts"
+          test -f "$RUNNER_TEMP/project/run"
+          echo "project_dir=$RUNNER_TEMP/project" >> "$GITHUB_ENV"
+
+      - name: Apply 6.00.93 patches
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for p in "$GITHUB_WORKSPACE"/app/versions/6.00.93/patches/*.patch; do
+            echo "Applying $p"
+            patch -p1 < "$p"
+          done
+          mkdir -p app/src/main/assets
+          if [ -f "$GITHUB_WORKSPACE/app/versions/private/assets/starjump_prefill.properties" ]; then
+            cp "$GITHUB_WORKSPACE/app/versions/private/assets/starjump_prefill.properties" app/src/main/assets/
+          fi
+          for p in "$GITHUB_WORKSPACE"/app/versions/private/patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo "Applying private $p"
+            patch -p1 < "$p"
+          done
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.25.5' }
+      - uses: android-actions/setup-android@v4
+        with: { accept-android-sdk-licenses: true }
+
+      - name: Prepare SDK
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          chmod +x ./run ./gradlew || true
+          find buildScript libcore -type f -name '*.sh' -exec chmod +x {} + || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105'
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          printf 'ndk.dir=%s\n' "$ANDROID_HOME/ndk/25.0.8775105" >> local.properties
+
+      - name: Cache LibCore AAR
+        id: libcore-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.project_dir }}/app/libs/libcore.aar
+          key: starjump-libcore-693-${{ hashFiles('app/versions/6.00.93/starjump-6.00.93-dev-a2-run49-source.zip') }}
+
+      - name: Build LibCore AAR
+        if: steps.libcore-cache.outputs.cache-hit != 'true'
+        env: { BUILD_PLUGIN: none }
+        working-directory: ${{ env.project_dir }}
+        run: ./run lib core
+
+      - name: Verify LibCore AAR
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          test -s app/libs/libcore.aar
+          unzip -t app/libs/libcore.aar >/dev/null
+
+      - name: Set release version
+        id: meta
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          FILE="$GITHUB_WORKSPACE/app/versions/private/release-version.txt"
+          test -s "$FILE"
+          NAME="$(sed -n 's/^VERSION_NAME=//p' "$FILE")"
+          CODE="$(sed -n 's/^VERSION_CODE=//p' "$FILE")"
+          test -n "$NAME"; test -n "$CODE"
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=$NAME/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$CODE/" nb4a.properties
+          echo "APP_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          grep -E '^VERSION_' nb4a.properties
+
+      - name: Init Gradle assets
+        env:
+          BUILD_PLUGIN: none
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+        working-directory: ${{ env.project_dir }}
+        shell: bash
+        run: |
+          set -o pipefail
+          ./run init action gradle 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Assemble ARM64
+        env: { BUILD_PLUGIN: none }
+        working-directory: ${{ env.project_dir }}
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon app:assembleOssRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logpub"
+          if [ -s "$RUNNER_TEMP/build.log" ]; then
+            grep -a -n -i -E "error:|e: |> Task .*FAILED|FAILURE:|What went wrong|Caused by|Unresolved reference|e: file" "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/logpub/build.log" || true
+            tail -c 300000 "$RUNNER_TEMP/build.log" >> "$RUNNER_TEMP/logpub/build.log"
+          else
+            echo "no build log captured" > "$RUNNER_TEMP/logpub/build.log"
+          fi
+          cd "$RUNNER_TEMP/logpub"
+          git init -q .
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add build.log
+          git commit -qm "build log run ${{ github.run_number }}"
+          git push --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/artifacts/starjump-private-logs
+
+      - name: Verify APK
+        id: package
+        shell: bash
+        working-directory: ${{ env.project_dir }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk -type f -name '*arm64-v8a*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING"
+          grep -Fq "package: name='com.xingyue.app'" <<< "$BADGING"
+          grep -Fq "versionName='$APP_VERSION_NAME'" <<< "$BADGING"
+          grep -Fq "application-label:'星跃'" <<< "$BADGING"
+          cp "$APK" "$RUNNER_TEMP/xingyue-private-$APP_VERSION_NAME-arm64-v8a-unsigned.apk"
+          sha256sum "$RUNNER_TEMP/xingyue-private-$APP_VERSION_NAME-arm64-v8a-unsigned.apk"
+
+      - name: Upload unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: starjump-private-unsigned-${{ github.run_number }}
+          path: ${{ runner.temp }}/xingyue-private-${{ env.APP_VERSION_NAME }}-arm64-v8a-unsigned.apk
+          if-no-files-found: error
+
+  sign:
+    name: Sign private
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+      APP_VERSION_NAME: ${{ needs.build.outputs.version_name }}
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: android-actions/setup-android@v4
+        with: { accept-android-sdk-licenses: true }
+
+      - name: Download unsigned
+        uses: actions/download-artifact@v4
+        with:
+          name: starjump-private-unsigned-${{ github.run_number }}
+          path: ${{ runner.temp }}/in
+
+      - name: Prepare signing material
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$SIGNING_BUNDLE" | base64 -d > "$RUNNER_TEMP/b.tar.gz"
+          tar -xzf "$RUNNER_TEMP/b.tar.gz" -C "$RUNNER_TEMP/signing"
+          set -a; . "$RUNNER_TEMP/signing/signing/meta.env"; set +a
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/signing/signing/starjump-release.p12" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Sign and verify
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.1"
+          mkdir -p "$RUNNER_TEMP/out"
+          APK="xingyue-private-$APP_VERSION_NAME.apk"
+          "$BT/apksigner" sign --ks "$SIGNING_STORE_FILE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass "env:SIGNING_STORE_PASSWORD" --key-pass "env:SIGNING_KEY_PASSWORD" \
+            --out "$RUNNER_TEMP/out/$APK" "$RUNNER_TEMP/in/xingyue-$APP_VERSION_NAME-arm64-v8a-unsigned.apk"
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/out/$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apksigner.txt"
+          (cd "$RUNNER_TEMP/out" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload signed
+        if: env.SIGNING_BUNDLE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: xingyue-${{ env.APP_VERSION_NAME }}-signed
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK to artifacts branch
+        if: env.SIGNING_BUNDLE != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pub"
+          cp "$RUNNER_TEMP/out/xingyue-$APP_VERSION_NAME.apk" "$RUNNER_TEMP/pub/xingyue-$APP_VERSION_NAME.apk"
+          cp "$RUNNER_TEMP/out/xingyue-$APP_VERSION_NAME.apk" "$RUNNER_TEMP/pub/xingyue-latest.apk"
+          cp "$RUNNER_TEMP"/out/SHA256SUMS "$RUNNER_TEMP/pub/SHA256SUMS"
+          cd "$RUNNER_TEMP/pub"
+          git init -q .
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "xingyue-$APP_VERSION_NAME.apk" xingyue-latest.apk SHA256SUMS
+          git commit -qm "xingyue $APP_VERSION_NAME signed APK (run ${{ github.run_number }}, ${{ github.sha }})"
+          git push --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/artifacts/starjump-private
+
+      - name: Publish prerelease
+        if: env.SIGNING_BUNDLE != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="xingyue-$APP_VERSION_NAME"
+          gh release create "$TAG" --title "xingyue $APP_VERSION_NAME (run ${{ github.run_number }})" \
+            --notes "versionName=$APP_VERSION_NAME, commit $GITHUB_SHA" --prerelease \
+            "$RUNNER_TEMP"/out/*.apk "$RUNNER_TEMP"/out/SHA256SUMS
