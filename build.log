@@ -1,0 +1,33 @@
+2:Querying latest release: SagerNet/sing-geoip
+3:curl: (22) The requested URL returned error: 403
+4:curl: (22) The requested URL returned error: 403
+5:curl: (22) The requested URL returned error: 403
+6:curl: (22) The requested URL returned error: 403
+7:curl: (22) The requested URL returned error: 403
+8:curl: (22) The requested URL returned error: 403
+11:FileNotFoundError: [Errno 2] No such file or directory: '/tmp/starjump-assets.rL9DGr/geoip.release.json'
+12:Selected geoip release: 
+13:curl: (22) The requested URL returned error: 404
+14:curl: (22) The requested URL returned error: 404
+15:curl: (22) The requested URL returned error: 404
+16:curl: (22) The requested URL returned error: 404
+17:curl: (22) The requested URL returned error: 404
+18:curl: (22) The requested URL returned error: 404
+>> buildScript/init/action/gradle.sh
+Querying latest release: SagerNet/sing-geoip
+curl: (22) The requested URL returned error: 403
+curl: (22) The requested URL returned error: 403
+curl: (22) The requested URL returned error: 403
+curl: (22) The requested URL returned error: 403
+curl: (22) The requested URL returned error: 403
+curl: (22) The requested URL returned error: 403
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/starjump-assets.rL9DGr/geoip.release.json'
+Selected geoip release: 
+curl: (22) The requested URL returned error: 404
+curl: (22) The requested URL returned error: 404
+curl: (22) The requested URL returned error: 404
+curl: (22) The requested URL returned error: 404
+curl: (22) The requested URL returned error: 404
+curl: (22) The requested URL returned error: 404
