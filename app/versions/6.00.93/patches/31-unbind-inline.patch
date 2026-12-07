@@ -1,6 +1,6 @@
 diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
 --- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 13:23:22.440490067 +0800
-+++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 14:51:10.108488057 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 14:51:30.596488050 +0800
 @@ -27,6 +27,8 @@
      private lateinit var statusText: TextView
      private lateinit var expireText: TextView
@@ -19,7 +19,7 @@ diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivit
          // Owner request: free group time and share/ad rewards live on the activation page for now.
          linkBox.addView(MaterialButton(this).apply {
              text = "免费时长 / 加时"
-@@ -80,6 +84,8 @@
+@@ -80,10 +84,13 @@
  
      private fun refreshState() {
          val entitlements = StarJumpEntitlementStore.readAll(this)
@@ -28,7 +28,12 @@ diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivit
          if (entitlements.isEmpty()) {
              statusText.text = getString(R.string.sj_not_activated)
              expireText.text = ""
-@@ -125,12 +131,7 @@
+             linkBox.removeAllViews()
++            linkBox.visibility = View.GONE
+             return
+         }
+         val lastCode = prefs.getString("last_card_code", "").orEmpty()
+@@ -125,12 +132,7 @@
                          linkBox.addView(b)
                      }
                  }
