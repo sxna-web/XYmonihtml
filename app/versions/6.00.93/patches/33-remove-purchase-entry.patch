@@ -1,0 +1,98 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 15:31:31.236487134 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 15:38:21.508486977 +0800
+@@ -26,7 +26,6 @@
+     private lateinit var codeInput: EditText
+     private lateinit var statusText: TextView
+     private lateinit var expireText: TextView
+-    private lateinit var linkBox: LinearLayout
+     private lateinit var unbindBtn: com.google.android.material.button.MaterialButton
+     private var currentEntitlements: List<StarJumpEntitlementStore.DecryptedEntitlement> = emptyList()
+ 
+@@ -38,11 +37,10 @@
+         codeInput = findViewById(R.id.cardCode)
+         statusText = findViewById(R.id.statusText)
+         expireText = findViewById(R.id.expireText)
+-        linkBox = findViewById(R.id.linkBox)
+         unbindBtn = findViewById(R.id.unbindBtn)
+         unbindBtn.setOnClickListener { confirmUnbind(currentEntitlements) }
+         // Owner request: free group time and share/ad rewards live on the activation page for now.
+-        linkBox.addView(MaterialButton(this).apply {
++        findViewById<LinearLayout>(R.id.actionBox).addView(MaterialButton(this).apply {
+             text = "免费时长 / 加时"
+             setOnClickListener { showFreeTime() }
+         })
+@@ -89,8 +87,6 @@
+         if (entitlements.isEmpty()) {
+             statusText.text = getString(R.string.sj_not_activated)
+             expireText.text = ""
+-            linkBox.removeAllViews()
+-            linkBox.visibility = View.GONE
+             return
+         }
+         val lastCode = prefs.getString("last_card_code", "").orEmpty()
+@@ -105,7 +101,6 @@
+         statusText.setOnClickListener {
+             if (lastCode.isNotBlank()) copyText(lastCode)
+         }
+-        loadLinks(entitlements)
+     }
+ 
+     private fun copyText(value: String) {
+@@ -114,32 +109,6 @@
+         toast("卡密已复制")
+     }
+ 
+-    private fun loadLinks(entitlements: List<StarJumpEntitlementStore.DecryptedEntitlement>) {
+-        val tokens = entitlements.map { it.token }
+-        Thread {
+-            val list = StarJumpApi.links(base(), deviceId(), tokens)
+-            runOnUiThread {
+-                linkBox.removeAllViews()
+-                // Owner rule (2026-12-07): never render the "管理员提供的入口" placeholder when the
+-                // administrator configured no real purchase link.
+-                val usable = list.filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
+-                if (usable.isNotEmpty()) {
+-                    val title = TextView(this)
+-                    title.text = getString(R.string.sj_links_title)
+-                    title.textSize = 15f
+-                    linkBox.addView(title)
+-                    for (item in usable) {
+-                        val b = Button(this)
+-                        b.text = item.title
+-                        b.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+-                        linkBox.addView(b)
+-                    }
+-                }
+-                linkBox.visibility = if (linkBox.childCount == 0) View.GONE else View.VISIBLE
+-            }
+-        }.start()
+-    }
+-
+     private fun confirmUnbind(entitlements: List<StarJumpEntitlementStore.DecryptedEntitlement>) {
+         AlertDialog.Builder(this)
+             .setTitle("解绑本设备？")
+@@ -202,7 +171,6 @@
+                     val entitlements = StarJumpEntitlementStore.readAll(this)
+                     statusText.text = "${getString(R.string.sj_activate_ok, r.days)}（共 ${entitlements.size} 条独立授权）"
+                     expireText.text = getString(R.string.sj_expire_at, r.expiresAt ?: "-")
+-                    loadLinks(entitlements)
+                     // A new card is exactly when the dynamic catalog must be pulled immediately.
+                     StarJumpCatalogSyncScheduler.ensurePeriodic(this)
+                     StarJumpCatalogSyncScheduler.requestImmediate(this)
+diff -ruN a/app/src/main/res/layout/activity_activation.xml b/app/src/main/res/layout/activity_activation.xml
+--- a/app/src/main/res/layout/activity_activation.xml	2026-12-07 15:31:31.232487134 +0800
++++ b/app/src/main/res/layout/activity_activation.xml	2026-12-07 15:38:29.020486975 +0800
+@@ -201,10 +201,10 @@
+             android:textSize="11sp" />
+ 
+         <LinearLayout
+-            android:id="@+id/linkBox"
++            android:id="@+id/actionBox"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+-            android:layout_marginTop="20dp"
++            android:layout_marginTop="16dp"
+             android:orientation="vertical" />
+ 
+     </LinearLayout>
