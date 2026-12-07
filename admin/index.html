@@ -1371,6 +1371,17 @@ html,body{max-width:100%;overflow-x:hidden}
 #sj-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:99999;pointer-events:none;opacity:0;transition:opacity .2s}
 #sj-progress.on{opacity:1}
 #sj-progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2563eb,#7c3aed);transition:width .25s ease}
+.master-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:4px 0 16px}
+.mtile{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;text-align:left}
+.mtile:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(37,99,235,.12);border-color:rgba(37,99,235,.35)}
+.mtile .mi{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#eff6ff;color:#2563eb;flex:none}
+.mtile b{display:block;font-size:15px;margin-bottom:3px}
+.mtile span{font-size:12px;color:var(--muted);line-height:1.5}
+.guide-step{display:flex;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line)}
+.guide-step:last-child{border-bottom:0}
+.guide-step .n{width:28px;height:28px;border-radius:9px;background:#eff6ff;color:#2563eb;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.guide-step b{font-size:14px}
+.guide-step p{margin:4px 0 6px;font-size:12.5px;color:var(--muted);line-height:1.6}
 .marquee-bar{display:flex;align-items:center}
 .marquee-bar .track{display:inline-block;padding-left:100%;animation:marquee 22s linear infinite}
 .fold-arrow{margin-left:auto;font-size:16px;line-height:1;color:var(--muted)}
@@ -3937,6 +3948,9 @@ const MENU = [
     { id: 'conv-groups', label: '转换分组', icon: 'folder', path: 'conv-groups' },
     { id: 'templates', label: '转换模板', icon: 'file', path: 'templates' }
   ] },
+  { id: 'guide', label: '使用指引', icon: 'help', items: [
+    { id: 'v1-guide', label: '新手指引', icon: 'help', path: 'v1-guide' }
+  ] },
   { id: 'subs', label: '订阅与节点', icon: 'server', items: [
     { id: 'subs', label: '订阅源管理', icon: 'rss', path: 'subs' },
     { id: 'nodes', label: '节点仓库管理', icon: 'server', path: 'nodes' },
@@ -4020,8 +4034,10 @@ const GUEST_BASIC_ROUTES = new Set(['v1-converter','v1-batches','v1-groups']);
 const VIP_ONLY_MENU_ROUTES = new Set(['subs','nodes','node-groups','sync-records','shares','app-shares','share-records','app','cards','users','devices','stats-users','stats-activation','stats-devices','stats-nodes','stats-conversions','v1-quotas','v1-heartbeat','v1-health']);
 const VIP_READONLY_ROUTES = new Set(['cards','users','devices','stats-users','stats-activation','stats-devices','stats-nodes','stats-conversions']);
 const MASTER_ONLY_ROUTES = new Set(['master','super-users','permissions','versions','update-config','v1-app-download-config','v1-purchase-quota','v1-admin-vip','v1-env']);
+const DEMO_MENU_IDS = new Set(['conv-plans', 'filter-rules', 'conv-groups', 'templates', 'tasks', 'diagnostics']);
 function isMenuItemAvailable(item) {
   if (!item) return false;
+  if (DEMO_MENU_IDS.has(item.id)) return false;
   const publicItems = ['v1-access','v1-help'];
   if (!v1RegisteredAccount() && !publicItems.includes(item.id) && !GUEST_BASIC_ROUTES.has(item.id)) return false;
   if (item.masterOnly && (!isMaster() || CFG?.impersonator)) return false;
@@ -7919,6 +7935,7 @@ function sjCardDerive(c) {
     disabled: Number(c.manual_disabled) === 1, inactiveReason: c.inactive_reason || '',
     inactiveAt: sjApiTime(c.inactive_at), restoredAt: sjApiTime(c.restored_at),
     groups: Array.isArray(c.groups) ? c.groups : [], batchId: c.batch_id || '', maxDevices: Number(c.max_devices || 1), note: c.note || '',
+    boundCount: Number(c.bound_count || 0),
     adminId: currentAdmin().id, raw: c
   };
 }
@@ -8000,9 +8017,20 @@ function sjCardDetail(c) {
       ['失活时间', c.inactiveAt ? fmtDT(c.inactiveAt) : '—'],
       ['恢复时间', c.restoredAt ? fmtDT(c.restoredAt) : '—']
     ]) + `<div data-card-purge style="margin-top:10px"></div>` + `<div data-card-groups style="margin-top:14px"><div class="tiny faint">正在读取分组节点…</div></div>` + `<div data-card-devices style="margin-top:10px"><div class="tiny faint">正在读取绑定设备…</div></div>`,
-    footer: `<button class="btn" data-copy-card>${ico('copy')}复制卡密</button><button class="btn" data-drawer-close>关闭</button>`,
+    footer: `<button class="btn" data-copy-card>${ico('copy')}复制卡密</button><button class="btn" data-unbind-all>${ico('user-x')}解绑设备</button><button class="btn" data-drawer-close>关闭</button>`,
     onMount: async (el, close) => {
       const b = el.querySelector('[data-copy-card]'); if (b) b.addEventListener('click', () => copyText(c.code, '卡密已复制'));
+      const ub = el.querySelector('[data-unbind-all]');
+      if (ub) ub.addEventListener('click', async () => {
+        const ok = await confirmDialog({ title: '解绑这张卡密的全部设备？', message: '解绑后设备需要重新激活；对应本地节点约 <b>10 分钟</b>内清理。卡密本身不会被删除。', danger: true, confirmText: '解绑' });
+        if (!ok) return;
+        try {
+          await sjApiFetch('/api/user/app-cards/' + encodeURIComponent(c.id) + '/unbind', { method: 'POST', body: { all: true }, timeout: 15000 });
+          toast('已解绑全部设备，约 10 分钟内清理', 'success', 3600);
+          close();
+          sjApiLoadCards(document.querySelector('#view'));
+        } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+      });
       const pbox = el.querySelector('[data-card-purge]');
       if (pbox) {
         try {
@@ -8164,7 +8192,7 @@ function sjRenderCardsTable(root) {
     ],
     columns: [
       { key: 'code', label: '卡密', sort: c => c.code, cell: c => `<div class="cell-main"><span class="cell-ico">${ico('key')}</span><div><div class="cell-title mono">${esc(c.code)}</div><div class="cell-sub">${c.durationDays} 天 · ${c.createdAt ? fmtDate(c.createdAt) : ''}${c.note ? ' · ' + esc(c.note) : ''}</div></div></div>` },
-      { key: 'status', label: '状态', sort: c => c.status, cell: c => { const m = sjCardStatusMeta(c.status); return badge(m[0], m[1], true); } },
+      { key: 'status', label: '状态', sort: c => c.status, cell: c => { const m = sjCardStatusMeta(c.status); return badge(m[0], m[1], true) + ' ' + (c.boundCount > 0 ? badge('已绑定', 'good') : badge('未绑定', '')); } },
       { key: 'groups', label: '分组', cell: c => c.groups && c.groups.length ? `<span class="small">${esc(c.groups.join('、'))}</span>` : '<span class="small muted">未绑定</span>' },
       { key: 'createdAt', label: '生成 / 激活', sort: c => new Date(c.createdAt || 0), cell: c => `<span class="small">${c.createdAt ? fmtDT(c.createdAt) : '—'}</span><div class="cell-sub">${c.activatedAt ? '激活 ' + fmtDate(c.activatedAt) : '尚未激活'}</div>` },
       { key: 'expireAt', label: '到期时间', sort: c => new Date(c.expireAt || 0), cell: c => c.expireAt ? `<span class="small" style="color:${new Date(c.expireAt) < now() ? 'var(--bad)' : 'inherit'}">${fmtDate(c.expireAt)}</span><div class="cell-sub">${Math.max(daysUntil(c.expireAt), 0)} 天剩余</div>` : '<span class="small muted">激活后计算</span>' },
@@ -9701,6 +9729,48 @@ async function sjApiLoadAppAds(box) {
     box.innerHTML = `<div class="notice warn">${ico('alert')}<div>APP 广告设置读取失败：${esc(sjApiErrorText(e))}</div></div>`;
   }
 }
+/* ===== 使用指引（新手教程） ===== */
+function masterTilesHtml() {
+  return `<div class="master-tiles">
+    <div class="mtile" data-nav="cards"><div class="mi">${ico('key')}</div><div><b>生成卡密</b><span>批量生成卡密，绑定分组后发给用户</span></div></div>
+    <div class="mtile" data-nav="node-groups"><div class="mi">${ico('layers')}</div><div><b>节点分组</b><span>建「星跃1/2/3」分组，把节点放进去</span></div></div>
+    <div class="mtile" data-nav="v1-converter"><div class="mi">${ico('shuffle')}</div><div><b>转换节点</b><span>订阅转链接、改名、二次转换</span></div></div>
+    <div class="mtile" data-nav="app-shares"><div class="mi">${ico('users')}</div><div><b>我的用户</b><span>查看激活设备，一键同步到 APP</span></div></div>
+    <div class="mtile" data-nav="trash"><div class="mi">${ico('trash')}</div><div><b>回收站</b><span>恢复或彻底删除卡密</span></div></div>
+    <div class="mtile" data-nav="settings"><div class="mi">${ico('settings')}</div><div><b>系统设置</b><span>APP 下载地址、购买入口、公告</span></div></div>
+  </div>`;
+}
+registerPage('v1-guide', () => ({
+  html: pageHead('新手指引', '按顺序做一遍就能完成：转节点 → 分组 → 生成卡密 → 用户激活。', '<button class="btn" data-nav="v1-converter">去转换节点</button><button class="btn primary" data-nav="cards">去生成卡密</button>') +
+    `<div class="grid grid-2">
+      <div class="card"><div class="card-head"><h3>${ico('shuffle')} 1. 转换节点</h3><span class="sub">订阅/链接 → 新链接</span></div><div class="card-body">
+        <div class="guide-step"><div class="n">1</div><div><b>粘贴来源</b><p>菜单「节点转换」→ 把机场订阅链接或单节点粘到输入框，可一次多条。</p></div></div>
+        <div class="guide-step"><div class="n">2</div><div><b>选类型</b><p>默认勾选 V2Ray（通用，多数客户端可用）。需要 Clash 再勾 Clash；VIP 可「全选」。</p></div></div>
+        <div class="guide-step"><div class="n">3</div><div><b>可选：改节点名</b><p>高级选项里勾「节点重命名（VIP）」，格式如 <span class="mono">{region}星跃{n2}</span>，生成 香港星跃01。</p></div></div>
+        <div class="guide-step"><div class="n">4</div><div><b>生成并复制链接</b><p>点「生成订阅」，复制输出链接。用户把这个链接导入到代理 App 即可。</p></div></div>
+        <div class="notice info"><div>二次转换：把生成好的链接粘回输入框，可再加新节点；<b>不勾重命名</b>时原有节点保留第一次的名字。</div></div>
+      </div></div>
+      <div class="card"><div class="card-head"><h3>${ico('layers')} 2. 建分组并放节点</h3><span class="sub">节点仓库 → 分组</span></div><div class="card-body">
+        <div class="guide-step"><div class="n">1</div><div><b>建分组</b><p>菜单「节点分组」→ 新建分组，例如 星跃1、星跃2、星跃3。</p></div></div>
+        <div class="guide-step"><div class="n">2</div><div><b>放节点</b><p>把节点添加进对应分组；一个节点可以同时在多个分组，改分组后 APP 下次同步自动更新。</p></div></div>
+        <div class="guide-step"><div class="n">3</div><div><b>确认数量</b><p>分组卡片上会显示节点数，建议每组至少放几个可用节点。</p></div></div>
+        <button class="btn" data-nav="node-groups">去节点分组</button>
+      </div></div>
+      <div class="card"><div class="card-head"><h3>${ico('key')} 3. 生成卡密并绑定分组</h3><span class="sub">卡密 → 分组</span></div><div class="card-body">
+        <div class="guide-step"><div class="n">1</div><div><b>批量生成</b><p>菜单「星跃 APP 卡密」→ 批量生成，选天数和数量。</p></div></div>
+        <div class="guide-step"><div class="n">2</div><div><b>重新分组</b><p>勾选卡密 → 操作「重新分组」→ 勾选这张卡能用的分组（可多选），保存。</p></div></div>
+        <div class="guide-step"><div class="n">3</div><div><b>发给用户</b><p>复制卡密发给用户；用户激活后，APP 会自动出现对应分组的节点。</p></div></div>
+        <div class="notice warn"><div>改完分组后，到「我的用户」点「同步」，用户回到 APP 就会更新分组。</div></div>
+        <button class="btn primary" data-nav="cards">去生成卡密</button>
+      </div></div>
+      <div class="card"><div class="card-head"><h3>${ico('smartphone')} 4. 用户侧怎么用</h3><span class="sub">发给用户的说明</span></div><div class="card-body">
+        <div class="guide-step"><div class="n">1</div><div><b>下载安装</b><p>浏览器打开 <span class="mono">admin.xingchi.work/dl/</span> 下载最新 APK 安装。</p></div></div>
+        <div class="guide-step"><div class="n">2</div><div><b>激活卡密</b><p>打开 APP → 我的卡密 → 输入 16 位卡密 → 立即激活。</p></div></div>
+        <div class="guide-step"><div class="n">3</div><div><b>自动连接</b><p>回到主页等几秒，会自动测速并连接最快节点；点分组标签可切换分组。</p></div></div>
+        <div class="guide-step"><div class="n">4</div><div><b>解绑/换机</b><p>卡密页点「解绑」后可在新设备重新激活；到期时间从首次激活开始计算，不会重置。</p></div></div>
+      </div></div>
+    </div>`
+}));
 registerPage('master', () => {
   if (!isMaster()) return { html: pageHead('无访问权限') + '<div class="card card-pad">当前账号无访问权限。</div>' };
   const adminRows = DB.admins.filter(a => a.role !== 'master').map(a => {
@@ -9710,6 +9780,14 @@ registerPage('master', () => {
   const audit = DB.logs.filter(l => l.module === '总后台' || l.role === '超管理员').slice(0, 12);
   return {
     html: pageHead('总后台管理', '跨管理员统计、全局 APP 开关、管理员协助与操作审计。所有跨管理员操作都必须填写原因。', `<button class="btn" data-nav="v1-app-download-config">${ico('download')}APP 下载链接设置</button><button class="btn" data-nav="super-users">${ico('user-check')}用户账号管理</button><button class="btn" data-master-act="newAdmin">${ico('plus')}创建管理员</button><button class="btn primary" data-act="nav:admins">${ico('users')}管理员管理</button>`) +
+      masterTilesHtml() +
+      `<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>${ico('help')} 操作指引</h3><span class="sub">第一次使用按这个顺序</span></div><div class="card-body" style="padding:6px 16px 14px">
+        <div class="guide-step"><div class="n">1</div><div><b>转换节点</b><p>节点转换里粘贴订阅 → 选 V2Ray → 需要改名就勾「节点重命名」→ 生成链接。</p></div></div>
+        <div class="guide-step"><div class="n">2</div><div><b>放进分组</b><p>节点分组里建 星跃1/2/3，把节点加进去。</p></div></div>
+        <div class="guide-step"><div class="n">3</div><div><b>生成卡密并绑分组</b><p>卡密页批量生成 → 重新分组勾选分组 → 发给用户。</p></div></div>
+        <div class="guide-step"><div class="n">4</div><div><b>看用户与同步</b><p>我的用户查看激活设备；改完分组点「同步」。</p></div></div>
+        <button class="btn primary" data-nav="v1-guide">查看完整指引</button>
+      </div></div>` +
       `<div class="kpis"><div class="kpi"><span>管理员</span><b>${DB.admins.length}</b><small>${DB.admins.filter(a => a.status === 'pending').length} 位待审核</small></div><div class="kpi"><span>APP 用户</span><b>${DB.users.length}</b><small>跨管理员合计</small></div><div class="kpi"><span>卡密</span><b>${DB.cards.length}</b><small>${DB.cards.filter(c => cardStatus(c) === 'activated').length} 已激活</small></div><div class="kpi"><span>跨管理员转换</span><b>${DB.conversions.length}</b><small>本地记录</small></div></div>
       ${SJ_HOSTED ? '<div data-source-approvals style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-convert-domains style="margin-bottom:14px"></div>' : ''}
