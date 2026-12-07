@@ -1,0 +1,26 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 18:19:59.364483278 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 18:33:25.208482971 +0800
+@@ -164,6 +164,8 @@
+                     }
+                     prefs.edit().putString("last_card_code", code).apply()
+                     val entitlements = StarJumpEntitlementStore.readAll(this)
++                    currentEntitlements = entitlements
++                    unbindBtn.visibility = View.VISIBLE
+                     statusText.text = "${getString(R.string.sj_activate_ok, r.days)}（共 ${entitlements.size} 条独立授权）"
+                     expireText.text = getString(R.string.sj_expire_at, r.expiresAt ?: "-")
+                     // A new card is exactly when the dynamic catalog must be pulled immediately.
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 18:19:59.372483278 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpStartupStatus.kt	2026-12-07 18:33:25.208482971 +0800
+@@ -91,10 +91,6 @@
+                 failure = null,
+             )
+         }
+-        GlobalScope.launch(Dispatchers.Main) {
+-            kotlinx.coroutines.delay(5_000L)
+-            mutate { it.copy(visible = false) }
+-        }
+     }
+ 
+     /** A sync was requested from the foreground/activation flow. */
