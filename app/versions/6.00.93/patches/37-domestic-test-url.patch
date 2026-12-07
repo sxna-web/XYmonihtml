@@ -1,0 +1,31 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/Constants.kt b/app/src/main/java/io/nekohasekai/sagernet/Constants.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/Constants.kt	2026-12-07 18:05:56.932483599 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/Constants.kt	2026-12-07 18:19:45.928483283 +0800
+@@ -1,6 +1,9 @@
+ package io.nekohasekai.sagernet
+ 
+-const val CONNECTION_TEST_URL = "http://cp.cloudflare.com/"
++// Owner fix (2026-12-07): cp.cloudflare.com is unreachable on many mainland networks before the
++// tunnel is up, which made every node look dead until a working node connected. Use a domestic
++// 204 endpoint by default so the startup test is meaningful offline.
++const val CONNECTION_TEST_URL = "http://connect.rom.miui.com/generate_204"
+ 
+ object Key {
+ 
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 18:05:57.280483599 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/StarJumpGate.kt	2026-12-07 18:19:55.252483279 +0800
+@@ -53,6 +53,13 @@
+         runCatching { wireDrawerHeader(activity) }
+         // Schedule the dynamic-catalog sync (unique periodic work + foreground trigger). This is
+         // the app's existing startup hook, so no other Activity/Application source changes.
++        // One-time migration from the old blocked test URL.
++        runCatching {
++            if (io.nekohasekai.sagernet.database.DataStore.connectionTestURL == "http://cp.cloudflare.com/") {
++                io.nekohasekai.sagernet.database.DataStore.connectionTestURL =
++                    io.nekohasekai.sagernet.CONNECTION_TEST_URL
++            }
++        }
+         StarJumpForegroundCatalogSync.install(activity)
+         val prefs = activity.getSharedPreferences("starjump", Activity.MODE_PRIVATE)
+         val entitlements = StarJumpEntitlementStore.readAll(activity)
