@@ -1,0 +1,31 @@
+diff -ruN a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt
+--- a/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 15:39:25.380486953 +0800
++++ b/app/src/main/java/io/nekohasekai/sagernet/starjump/ActivationActivity.kt	2026-12-07 16:21:56.604485980 +0800
+@@ -39,11 +39,6 @@
+         expireText = findViewById(R.id.expireText)
+         unbindBtn = findViewById(R.id.unbindBtn)
+         unbindBtn.setOnClickListener { confirmUnbind(currentEntitlements) }
+-        // Owner request: free group time and share/ad rewards live on the activation page for now.
+-        findViewById<LinearLayout>(R.id.actionBox).addView(MaterialButton(this).apply {
+-            text = "免费时长 / 加时"
+-            setOnClickListener { showFreeTime() }
+-        })
+ 
+         findViewById<Button>(R.id.activateBtn).setOnClickListener { doActivate() }
+         // Owner request (2026-12-02): the admin/free-group entry moved to the top right and is
+diff -ruN a/app/src/main/res/layout/activity_activation.xml b/app/src/main/res/layout/activity_activation.xml
+--- a/app/src/main/res/layout/activity_activation.xml	2026-12-07 15:39:25.380486953 +0800
++++ b/app/src/main/res/layout/activity_activation.xml	2026-12-07 16:21:56.604485980 +0800
+@@ -200,12 +200,5 @@
+             android:textColor="#FF6B6B6B"
+             android:textSize="11sp" />
+ 
+-        <LinearLayout
+-            android:id="@+id/actionBox"
+-            android:layout_width="match_parent"
+-            android:layout_height="wrap_content"
+-            android:layout_marginTop="16dp"
+-            android:orientation="vertical" />
+-
+     </LinearLayout>
+ </ScrollView>
