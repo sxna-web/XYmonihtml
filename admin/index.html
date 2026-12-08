@@ -9787,15 +9787,16 @@ registerPage('v1-brand-config', () => {
         const out = await sjApiFetch('/api/user/private-apply', { timeout: 15000 });
         const d = (out && out.data) || {};
         const st = root.querySelector('[data-pa-status]');
+        const vipTxt = typeof d.vip_days === 'number' ? ('当前后台 VIP 剩余 ' + d.vip_days + ' 天。') : '';
         const done = root.querySelector('[data-pa-done]');
         if (d.enabled) {
           const code = d.admin_code || '';
           const link = code ? ('https://admin.xingchi.work/api/app/private-apk?code=' + encodeURIComponent(code)) : '';
           root.querySelector('[data-pa-link]').value = link;
           const build = d.build || {};
-          st.innerHTML = build.status === 'running'
+          st.innerHTML = (build.status === 'running'
             ? '私版正在制作中，请稍后刷新。'
-            : (link ? '私版已制作完成，可直接下载或分享固定链接。' : '已开通，正在准备构建。');
+            : (link ? '私版已制作完成，可直接下载或分享固定链接。' : '已开通，正在准备构建。')) + ' ' + vipTxt + (d.notice ? ' <b>' + esc(d.notice.text || '') + '</b>' : '');
           done.style.display = 'block';
           const backup = (d.apply && d.apply.backup_url) || '';
           root.querySelector('[data-pa-backup2]').value = backup;
@@ -9803,7 +9804,8 @@ registerPage('v1-brand-config', () => {
           const apply = d.apply || null;
           st.innerHTML = apply
             ? (apply.status === 'pending' ? '申请已提交，等待超管审核。' : (apply.status === 'rejected' ? '申请未通过，可修改链接后重新提交。' : '已通过，等待构建。'))
-            : '尚未申请。填写购卡链接后提交申请。';
+            : '尚未申请。填写购卡链接后提交申请（后台 VIP 剩余 ≥ 365 天可自动通过）。';
+          if (vipTxt) st.innerHTML += ' ' + vipTxt;
           if (apply && apply.url) root.querySelector('[data-pa-url]').value = apply.url;
           if (apply && apply.backup_url) root.querySelector('[data-pa-backup]').value = apply.backup_url;
         }
@@ -10105,7 +10107,7 @@ function openSuperVipGrant(a) {
     title: '给账号加后台 VIP', subtitle: `${a.name || a.account} · ${a.account}`, size: 'sm', icon: 'crown',
     values: { days: 30, note: '' },
     fields: [
-      { key: 'days', label: '增加天数', type: 'select', options: [7, 30, 90, 180, 365].map(d => ({ value: String(d), label: d + ' 天' })) },
+      { key: 'days', label: '增加天数', type: 'select', options: [7, 30, 90, 180, 365, 36500].map(d => ({ value: String(d), label: d === 36500 ? '长期（约 100 年）' : d + ' 天' })) },
       { key: 'note', label: '原因 / 备注', type: 'text', placeholder: '例如：客服补偿 / 线下续费' }
     ],
     submitText: '确认加 VIP',

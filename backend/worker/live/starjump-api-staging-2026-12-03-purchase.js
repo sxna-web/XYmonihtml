@@ -12946,6 +12946,14 @@ function isAuthApi(path) {
   return path === "/api/auth" || path.startsWith("/api/auth/");
 }
 __name(isAuthApi, "isAuthApi");
+async function adminVipDaysLeft(db, adminId) {
+  try {
+    const row = await db.prepare("SELECT CAST((julianday(MAX(ends_at)) - julianday('now')) AS INTEGER) AS days FROM admin_vip_activations WHERE user_id = ?").bind(adminId).first();
+    return row && row.days != null ? Number(row.days) : 0;
+  } catch {
+    return 0;
+  }
+}
 async function dispatchPrivateBuildFor(db, env, adminId) {
   const token = String(env.GH_BUILD_TOKEN || "");
   if (!token) return { ok: false, error: "NO_TOKEN" };
@@ -13260,9 +13268,15 @@ var Worker_default = {
       try { apply = applyRow ? JSON.parse(applyRow.value) : null; } catch { apply = null; }
       try { build = buildRow ? JSON.parse(buildRow.value) : null; } catch { build = null; }
       const codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+      const vipDays = await adminVipDaysLeft(db, adminId);
+      const noticeRow = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_notice:" + adminId).first().catch(() => null);
+      let notice = null;
+      try { notice = noticeRow ? JSON.parse(noticeRow.value) : null; } catch { notice = null; }
       return json({ ok: true, data: {
         enabled: enabledRow ? String(enabledRow.value) === "1" : false,
         apply, build,
+        vip_days: vipDays,
+        notice,
         admin_code: codeRow ? codeRow.code : ""
       } });
     }
@@ -13272,9 +13286,19 @@ var Worker_default = {
       const backup = s(body.backup_url, 500);
       if (!/^https?:\/\//i.test(url)) return fail2("\u8BF7\u586B\u5199\u6B63\u786E\u7684\u8D2D\u5361\u94FE\u63A5", 400);
       if (backup && !/^https?:\/\//i.test(backup)) return fail2("\u5907\u7528\u94FE\u63A5\u5FC5\u987B\u4EE5 http(s):// \u5F00\u5934", 400);
-      const value = JSON.stringify({ status: "pending", at: new Date().toISOString(), url, backup_url: backup });
+      // 写入购卡入口，供私版内置与动态读取
+      await db.prepare("INSERT INTO app_purchase_entries(admin_user_id,url,enabled,updated_by) VALUES(?,?,1,?) ON CONFLICT(admin_user_id) DO UPDATE SET url=excluded.url, enabled=1, updated_at=CURRENT_TIMESTAMP, updated_by=excluded.updated_by").bind(adminId, url, adminId).run().catch(() => {});
+      const vipDays = await adminVipDaysLeft(db, adminId);
+      if (vipDays < 365) {
+        const pending = JSON.stringify({ status: "pending", at: new Date().toISOString(), url, backup_url: backup, vip_days: vipDays });
+        await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, pending).run();
+        return fail2("\u7533\u8BF7\u79C1\u7248\u9700\u8981\u540E\u53F0 VIP \u5269\u4F59 \u2265 365 \u5929\uFF08\u5F53\u524D " + vipDays + " \u5929\uFF09", 403, { code: "VIP_NOT_ENOUGH", vip_days: vipDays });
+      }
+      await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind("private_enabled:" + adminId, "1").run();
+      const dispatch = await dispatchPrivateBuildFor(db, env, adminId);
+      const value = JSON.stringify({ status: dispatch.ok ? "building" : "approved", at: new Date().toISOString(), url, backup_url: backup, vip_days: vipDays });
       await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value).run();
-      return json({ ok: true, data: JSON.parse(value) });
+      return json({ ok: true, data: { ...JSON.parse(value), build: dispatch.ok ? dispatch.data : null } });
     }
     return fail2("\u4E0D\u652F\u6301\u7684\u8BF7\u6C42", 405);
   }
@@ -13511,6 +13535,25 @@ var Worker_default = {
         const cur = String(rel ? rel.version_code : "");
         const lastRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'private_last_public_code'").first().catch(() => null);
         const last = lastRow ? String(lastRow.value) : "";
+        // VIP 到期前提醒与自动回退公版
+        try {
+          const enabled = await db.prepare("SELECT key FROM app_settings WHERE key LIKE 'private_enabled:%' AND value = '1'").all().catch(() => ({ results: [] }));
+          for (const row of enabled.results || []) {
+            const adminId = String(row.key).slice("private_enabled:".length);
+            const days = await adminVipDaysLeft(db, adminId);
+            if (days < 90) {
+              await db.prepare("UPDATE app_settings SET value = '0', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(row.key).run().catch(() => {});
+              await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
+                .bind("private_apply:" + adminId, JSON.stringify({ status: "reverted_low_vip", at: new Date().toISOString(), vip_days: days })).run().catch(() => {});
+              await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
+                .bind("private_notice:" + adminId, JSON.stringify({ level: "reverted", days, at: new Date().toISOString(), text: "VIP 剩余不足 90 天，已自动转回公版" })).run().catch(() => {});
+            } else if (days <= 105) {
+              await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
+                .bind("private_notice:" + adminId, JSON.stringify({ level: "warning", days, at: new Date().toISOString(), text: "VIP 剩余 " + days + " 天，低于 90 天后私版会自动转回公版" })).run().catch(() => {});
+            }
+          }
+        } catch {
+        }
         if (cur && cur !== last) {
           const admins = await db.prepare("SELECT key FROM app_settings WHERE key LIKE 'private_enabled:%' AND value = '1'").all().catch(() => ({ results: [] }));
           for (const row of admins.results || []) {
