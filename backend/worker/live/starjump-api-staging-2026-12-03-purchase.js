@@ -12457,7 +12457,7 @@ async function statsRoute(req, env, url, ctx) {
       }
       const rel = await db.prepare("SELECT version_code, version_name FROM releases WHERE active = 1 ORDER BY version_code DESC LIMIT 1").first().catch(() => null);
       const pcode = Number(rel?.version_code || 0) + 1000;
-      const pname = String(rel?.version_name || "1.0.0");
+      const pname = String(rel?.version_name || "1.0.0") + ".01";
       const dispatchUrl = "https://api.github.com/repos/sxna-web/xingyue/actions/workflows/private-on-demand.yml/dispatches";
       const res = await fetch(dispatchUrl, {
         method: "POST",
@@ -12946,6 +12946,31 @@ function isAuthApi(path) {
   return path === "/api/auth" || path.startsWith("/api/auth/");
 }
 __name(isAuthApi, "isAuthApi");
+async function dispatchPrivateBuildFor(db, env, adminId) {
+  const token = String(env.GH_BUILD_TOKEN || "");
+  if (!token) return { ok: false, error: "NO_TOKEN" };
+  const purchase = await db.prepare("SELECT url, enabled FROM app_purchase_entries WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+  const purchaseUrl = purchase && Number(purchase.enabled) === 1 ? String(purchase.url || "") : "";
+  if (!purchaseUrl.startsWith("http")) return { ok: false, error: "NO_PURCHASE_URL" };
+  let codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+  if (!codeRow) {
+    const gen = "SJ" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    await db.prepare("INSERT INTO admin_share_codes(admin_user_id, code) VALUES(?,?)").bind(adminId, gen).run().catch(() => {});
+    codeRow = { code: gen };
+  }
+  const rel = await db.prepare("SELECT version_code, version_name FROM releases WHERE active = 1 ORDER BY version_code DESC LIMIT 1").first().catch(() => null);
+  const pcode = Number(rel?.version_code || 0) + 1000;
+  const pname = String(rel?.version_name || "1.0.0") + ".01";
+  const res = await fetch("https://api.github.com/repos/sxna-web/xingyue/actions/workflows/private-on-demand.yml/dispatches", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "starjump-worker", "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: "main", inputs: { admin_id: adminId, admin_code: codeRow.code, purchase_url: purchaseUrl, version_name: pname, version_code: String(pcode) } })
+  });
+  if (!res.ok) return { ok: false, error: "DISPATCH_" + res.status };
+  const value = JSON.stringify({ status: "running", at: new Date().toISOString(), version_name: pname, version_code: pcode, admin_code: codeRow.code });
+  await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind("private_build:" + adminId, value).run();
+  return { ok: true, data: JSON.parse(value) };
+}
 async function purgeExpiredEntitlements(db) {
   const dueSql = "purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
     "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))";
@@ -13224,7 +13249,36 @@ var Worker_default = {
         if (url.pathname.startsWith("/api/user/conv-groups")) {
           return withCors(await convGroupsRoute(req, env, url, ctxWithReq));
         }
-        if (url.pathname === "/api/user/brand-config") {
+        if (url.pathname === "/api/user/private-apply") {
+    const adminId = ctx.effectiveId;
+    const key = "private_apply:" + adminId;
+    if (req.method === "GET") {
+      const applyRow = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(key).first().catch(() => null);
+      const enabledRow = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_enabled:" + adminId).first().catch(() => null);
+      const buildRow = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_build:" + adminId).first().catch(() => null);
+      let apply = null, build = null;
+      try { apply = applyRow ? JSON.parse(applyRow.value) : null; } catch { apply = null; }
+      try { build = buildRow ? JSON.parse(buildRow.value) : null; } catch { build = null; }
+      const codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+      return json({ ok: true, data: {
+        enabled: enabledRow ? String(enabledRow.value) === "1" : false,
+        apply, build,
+        admin_code: codeRow ? codeRow.code : ""
+      } });
+    }
+    if (req.method === "POST") {
+      const body = await readJson(req);
+      const url = s(body.url, 500);
+      const backup = s(body.backup_url, 500);
+      if (!/^https?:\/\//i.test(url)) return fail2("\u8BF7\u586B\u5199\u6B63\u786E\u7684\u8D2D\u5361\u94FE\u63A5", 400);
+      if (backup && !/^https?:\/\//i.test(backup)) return fail2("\u5907\u7528\u94FE\u63A5\u5FC5\u987B\u4EE5 http(s):// \u5F00\u5934", 400);
+      const value = JSON.stringify({ status: "pending", at: new Date().toISOString(), url, backup_url: backup });
+      await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value).run();
+      return json({ ok: true, data: JSON.parse(value) });
+    }
+    return fail2("\u4E0D\u652F\u6301\u7684\u8BF7\u6C42", 405);
+  }
+  if (url.pathname === "/api/user/brand-config") {
     // 超管可通过 ?admin_id= 代某个管理员读写私版配置；普通管理员只能操作自己。
     const targetId = ctx.isSuper ? (s(url.searchParams.get("admin_id"), 80) || ctx.effectiveId) : ctx.effectiveId;
     const key = "brand_config:" + targetId;
@@ -13451,6 +13505,22 @@ var Worker_default = {
     // the full daily maintenance still runs at 09:00 Beijing time.
     if (event && event.cron === "0 * * * *") {
       await purgeExpiredEntitlements(db);
+      // 私版随公版自动重建：公版 versionCode 变化时，为所有已开通私版的管理员重新构建。
+      try {
+        const rel = await db.prepare("SELECT version_code FROM releases WHERE active = 1 ORDER BY version_code DESC LIMIT 1").first();
+        const cur = String(rel ? rel.version_code : "");
+        const lastRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'private_last_public_code'").first().catch(() => null);
+        const last = lastRow ? String(lastRow.value) : "";
+        if (cur && cur !== last) {
+          const admins = await db.prepare("SELECT key FROM app_settings WHERE key LIKE 'private_enabled:%' AND value = '1'").all().catch(() => ({ results: [] }));
+          for (const row of admins.results || []) {
+            const adminId = String(row.key).slice("private_enabled:".length);
+            await dispatchPrivateBuildFor(db, env, adminId).catch(() => {});
+          }
+          await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('private_last_public_code',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(cur).run();
+        }
+      } catch {
+      }
       return;
     }
     const rows3 = await db.prepare(

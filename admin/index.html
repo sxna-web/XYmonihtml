@@ -9521,6 +9521,30 @@ async function sjApiLoadSourceApprovals(box) {
     box.innerHTML = `<div class="notice warn">${ico('alert')}<div>待审核订阅源读取失败：${esc(sjApiErrorText(e))}</div></div>`;
   }
 }
+async function sjApiLoadPrivateApplies(box) {
+  if (!box) return;
+  try {
+    const out = await sjApiFetch('/api/super/private-applies', { timeout: 20000 });
+    const rows = Array.isArray(out && out.data) ? out.data : [];
+    box.innerHTML = `<section class="card"><div class="card-head"><h3>${ico('smartphone')} 私版申请</h3><span class="sub">${rows.length} 条 · 通过与拒绝会记录状态</span></div><div class="card-body" style="padding:0">
+      <div class="table-wrap"><table class="table"><thead><tr><th>管理员</th><th>购卡链接</th><th>备用链接</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.username || r.admin_id)}</b></td><td class="tiny" style="word-break:break-all">${esc((r.apply && r.apply.url) || '')}</td><td class="tiny" style="word-break:break-all">${esc((r.apply && r.apply.backup_url) || '')}</td><td class="tiny">${esc((r.apply && r.apply.status) || '')}${r.enabled ? ' · 已开通' : ''}</td><td><div class="row" style="gap:4px"><button class="btn sm primary" data-pa-approve="${attr(r.admin_id)}">通过并构建</button><button class="btn sm ghost" data-pa-reject="${attr(r.admin_id)}">拒绝</button></div></td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">还没有申请</div></td></tr>'}
+      </tbody></table></div></div></section>`;
+    const act = async (adminId, action) => {
+      const btnLabel = action === 'approve' ? '通过并开始构建？' : '拒绝这条申请？';
+      if (!(await confirmDialog({ title: btnLabel, message: '确认后将立即处理。', confirmText: action === 'approve' ? '通过' : '拒绝', danger: action !== 'approve' }))) return;
+      try {
+        await sjApiFetch('/api/super/private-apply', { method: 'POST', body: { admin_id: adminId, action }, timeout: 30000 });
+        toast(action === 'approve' ? '已通过，私版开始构建（约 20 分钟）' : '已拒绝', 'success', 4000);
+        sjApiLoadPrivateApplies(box);
+      } catch (e) { toast(sjApiErrorText(e), 'error', 6000); }
+    };
+    box.querySelectorAll('[data-pa-approve]').forEach(b => b.addEventListener('click', () => act(b.dataset.paApprove, 'approve')));
+    box.querySelectorAll('[data-pa-reject]').forEach(b => b.addEventListener('click', () => act(b.dataset.paReject, 'reject')));
+  } catch (e) {
+    box.innerHTML = `<div class="notice warn">${ico('alert')}<div>私版申请读取失败：${esc(sjApiErrorText(e))}</div></div>`;
+  }
+}
 async function sjApiLoadStorageCleanup(box) {
   if (!box) return;
   try {
@@ -9742,92 +9766,75 @@ function masterTilesHtml() {
   </div>`;
 }
 registerPage('v1-brand-config', () => {
-  const html = pageHead('私版下载设置', '给专属私版 APP 配置最新版本与下载/备用链接；只影响你自己的私版，不影响公版。', '') +
-    `<div class="card"><div class="card-body">
-      <div class="form-grid">
-        <div class="field"><label>私版最新版本号（versionCode，整数）</label><input class="input" data-bc-code type="number" min="0" placeholder="例如 1150"></div>
-        <div class="field"><label>版本名（显示用）</label><input class="input" data-bc-name placeholder="例如 6.01.20"></div>
-        <div class="field"><label>私版下载地址（APK，http/https）</label><input class="input" data-bc-download placeholder="https://.../xingyue-private-xxx.apk"></div>
-        <div class="field"><label>备用下载/网盘地址</label><input class="input" data-bc-backup placeholder="https://pan.example.com/..."></div>
-        <label class="checkline"><input type="checkbox" data-bc-enabled checked> 启用（私版会收到这个版本的更新提示）</label>
-      </div>
-      ${isMaster() ? '<div class="field"><label>超管：选择要代设的管理员</label><select class="input" data-bc-admin></select></div>' : ''}
-      ${isMaster() ? '<label class="checkline" style="margin-top:4px"><input type="checkbox" data-bc-perm> 开启该管理员的私版权限（开启后才能构建私版）</label>' : ''}
-      <div class="notice info" style="margin-top:6px"><div><b>私版固定下载链接（系统生成，不可修改）</b><div class="row" style="gap:6px;margin-top:6px"><input class="input mono" data-bc-link readonly placeholder="生成后显示"><button class="btn" data-bc-copy>复制</button></div><div class="tiny" style="margin-top:6px" data-bc-status></div></div></div>
-      <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" data-bc-save>保存</button><button class="btn" data-bc-refresh>刷新</button>${isMaster() ? '<button class="btn primary" data-bc-build>构建私版</button>' : ''}</div>
-      <div class="notice info" style="margin-top:12px"><div>私版 APP 会把这里的版本号与自己的版本比较；大于当前版本时提示更新，并打开这里的下载地址；备用按钮打开备用地址。公版仍使用系统发布的版本，不受影响。</div></div>
+  const master = isMaster();
+  const form = `
+    <div class="card" style="margin-bottom:12px"><div class="card-head"><h3>${ico('smartphone')} 私版申请</h3><span class="sub">开通后可获得专属 APP</span></div><div class="card-body">
+      <div class="field"><label>购卡入口链接（必填，会内置到私版 APP）</label><input class="input" data-pa-url placeholder="https://..."></div>
+      <div class="field"><label>备用下载链接（选填，可随时改）</label><input class="input" data-pa-backup placeholder="https://网盘地址"></div>
+      <div class="row" style="gap:8px"><button class="btn primary" data-pa-submit>提交申请 / 更新链接</button><button class="btn" data-pa-refresh>刷新状态</button></div>
+      <div class="notice info" style="margin-top:10px"><div data-pa-status>正在读取状态…</div></div>
+    </div></div>
+    <div class="card" data-pa-done style="display:none"><div class="card-head"><h3>${ico('check-circle')} 私版已开通</h3></div><div class="card-body">
+      <div class="tiny muted">私版下载链接（固定，不可修改）</div>
+      <div class="row" style="gap:6px;margin:6px 0 12px"><input class="input mono" data-pa-link readonly><button class="btn" data-pa-copy>复制</button></div>
+      <div class="tiny muted">备用下载链接（可自行修改）</div>
+      <div class="row" style="gap:6px;margin:6px 0 0"><input class="input" data-pa-backup2 placeholder="https://网盘地址"><button class="btn" data-pa-save-backup>保存备用链接</button></div>
     </div></div>`;
-  return { html, onMount: async () => {
+  return { html: pageHead('私版下载设置', '申请专属私版 APP：审核通过后自动构建，构建完成即可下载；公版升级后私版会自动重建。', '') + form, onMount: async () => {
     const root = document.querySelector('#view');
-    const adminSel = root.querySelector('[data-bc-admin]');
-    let targetAdmin = '';
-    if (adminSel && isMaster()) {
-      try {
-        const st = await sjApiFetch('/api/super/storage', { timeout: 20000 });
-        const rows = Array.isArray(st && st.data) ? st.data : [];
-        adminSel.innerHTML = '<option value="">（我自己）</option>' + rows.map(r => `<option value="${attr(r.id)}">${esc(r.username || r.id)}</option>`).join('');
-      } catch (e) {}
-      adminSel.addEventListener('change', () => { targetAdmin = adminSel.value; load(); });
-    }
-    const q = () => targetAdmin ? ('?admin_id=' + encodeURIComponent(targetAdmin)) : '';
     const load = async () => {
       try {
-        const out = await sjApiFetch('/api/user/brand-config' + q(), { timeout: 15000 });
+        const out = await sjApiFetch('/api/user/private-apply', { timeout: 15000 });
         const d = (out && out.data) || {};
-        root.querySelector('[data-bc-code]').value = d.version_code || '';
-        root.querySelector('[data-bc-name]').value = d.version_name || '';
-        root.querySelector('[data-bc-download]').value = d.download_url || '';
-        root.querySelector('[data-bc-backup]').value = d.backup_url || '';
-        root.querySelector('[data-bc-enabled]').checked = d.enabled !== false;
-        const code = d.admin_code || '';
-        const link = code ? ('https://admin.xingchi.work/api/app/private-apk?code=' + encodeURIComponent(code)) : '';
-        root.querySelector('[data-bc-link]').value = link;
-        root.querySelector('[data-bc-copy]').onclick = () => { if (link) copyText(link, '私版下载链接已复制'); };
-        const permBox = root.querySelector('[data-bc-perm]');
-        if (isMaster() && targetAdmin) {
-          const refreshStatus = () => sjApiFetch('/api/super/private-build?admin_id=' + encodeURIComponent(targetAdmin), { timeout: 15000 })
-            .then(o => { const st = o && o.data && o.data.status; root.querySelector('[data-bc-status]').textContent = st ? ('最近构建：' + (st.status || '') + ' · ' + (st.version_name || '') + ' · ' + String(st.at || '').slice(0, 16)) : '尚未构建私版'; return st; })
-            .catch(() => null);
-          refreshStatus();
-          if (root._bcTimer) clearInterval(root._bcTimer);
-          root._bcTimer = setInterval(async () => { const st = await refreshStatus(); if (st && st.status !== 'running') { clearInterval(root._bcTimer); } }, 15000);
-          if (permBox) {
-            sjApiFetch('/api/super/private-permission?admin_id=' + encodeURIComponent(targetAdmin), { timeout: 15000 })
-              .then(o => { permBox.checked = !!(o && o.data && o.data.enabled); }).catch(() => {});
-            permBox.onchange = () => {
-              sjApiFetch('/api/super/private-permission?admin_id=' + encodeURIComponent(targetAdmin), { method: 'POST', body: { enabled: permBox.checked }, timeout: 15000 })
-                .then(() => toast(permBox.checked ? '已开启私版权限' : '已关闭私版权限', 'success'))
-                .catch(e => toast(sjApiErrorText(e), 'error', 5000));
-            };
-          }
+        const st = root.querySelector('[data-pa-status]');
+        const done = root.querySelector('[data-pa-done]');
+        if (d.enabled) {
+          const code = d.admin_code || '';
+          const link = code ? ('https://admin.xingchi.work/api/app/private-apk?code=' + encodeURIComponent(code)) : '';
+          root.querySelector('[data-pa-link]').value = link;
+          const build = d.build || {};
+          st.innerHTML = build.status === 'running'
+            ? '私版正在制作中，请稍后刷新。'
+            : (link ? '私版已制作完成，可直接下载或分享固定链接。' : '已开通，正在准备构建。');
+          done.style.display = 'block';
+          const backup = (d.apply && d.apply.backup_url) || '';
+          root.querySelector('[data-pa-backup2]').value = backup;
+        } else {
+          const apply = d.apply || null;
+          st.innerHTML = apply
+            ? (apply.status === 'pending' ? '申请已提交，等待超管审核。' : (apply.status === 'rejected' ? '申请未通过，可修改链接后重新提交。' : '已通过，等待构建。'))
+            : '尚未申请。填写购卡链接后提交申请。';
+          if (apply && apply.url) root.querySelector('[data-pa-url]').value = apply.url;
+          if (apply && apply.backup_url) root.querySelector('[data-pa-backup]').value = apply.backup_url;
         }
       } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
     };
-    const buildBtn = root.querySelector('[data-bc-build]');
-    if (buildBtn) buildBtn.onclick = async () => {
-      if (!targetAdmin) { toast('请先在上方选择要构建的管理员', 'warn', 3600); return; }
-      const restore = sjBusy(buildBtn, '已提交构建…');
+    root.querySelector('[data-pa-submit]').addEventListener('click', async () => {
+      const btn = root.querySelector('[data-pa-submit]');
+      const restore = sjBusy(btn, '提交中…');
       try {
-        await sjApiFetch('/api/super/private-build', { method: 'POST', body: { admin_id: targetAdmin }, timeout: 30000 });
-        toast('已触发构建，约 20 分钟后可在固定链接下载', 'success', 5000);
-        load();
-      } catch (e) { toast(sjApiErrorText(e), 'error', 6000); } finally { restore(); }
-    };
-    root.querySelector('[data-bc-save]').addEventListener('click', async () => {
-      const btn = root.querySelector('[data-bc-save]');
-      const restore = sjBusy(btn, '保存中…');
-      try {
-        await sjApiFetch('/api/user/brand-config' + q(), { method: 'POST', body: {
-          version_code: Number(root.querySelector('[data-bc-code]').value || 0),
-          version_name: root.querySelector('[data-bc-name]').value.trim(),
-          download_url: root.querySelector('[data-bc-download]').value.trim(),
-          backup_url: root.querySelector('[data-bc-backup]').value.trim(),
-          enabled: root.querySelector('[data-bc-enabled]').checked
+        await sjApiFetch('/api/user/private-apply', { method: 'POST', body: {
+          url: root.querySelector('[data-pa-url]').value.trim(),
+          backup_url: root.querySelector('[data-pa-backup]').value.trim()
         }, timeout: 15000 });
-        toast('已保存，私版下次打开即生效', 'success', 3600);
+        toast('已提交，等待超管审核', 'success', 3600);
+        load();
       } catch (e) { toast(sjApiErrorText(e), 'error', 5000); } finally { restore(); }
     });
-    root.querySelector('[data-bc-refresh]').addEventListener('click', load);
+    root.querySelector('[data-pa-refresh]').addEventListener('click', load);
+    root.querySelector('[data-pa-copy]').addEventListener('click', () => {
+      const v = root.querySelector('[data-pa-link]').value;
+      if (v) copyText(v, '私版下载链接已复制');
+    });
+    root.querySelector('[data-pa-save-backup]').addEventListener('click', async () => {
+      try {
+        await sjApiFetch('/api/user/private-apply', { method: 'POST', body: {
+          url: root.querySelector('[data-pa-url]').value.trim() || 'https://placeholder.invalid/',
+          backup_url: root.querySelector('[data-pa-backup2]').value.trim()
+        }, timeout: 15000 });
+        toast('备用链接已保存', 'success');
+      } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
+    });
     load();
   } };
 });
@@ -9883,6 +9890,7 @@ registerPage('master', () => {
       ${SJ_HOSTED ? '<div data-source-approvals style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-convert-domains style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-purchase-links style="margin-bottom:14px"></div>' : ''}
+      ${SJ_HOSTED ? '<div data-private-applies style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-storage-cleanup style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-web-ads style="margin-bottom:14px"></div>' : ''}
       ${SJ_HOSTED ? '<div data-app-ads style="margin-bottom:14px"></div>' : ''}
@@ -9908,6 +9916,7 @@ registerPage('master', () => {
       if (SJ_HOSTED) sjApiLoadConvertDomains(document.querySelector('[data-convert-domains]'));
       if (SJ_HOSTED) sjApiLoadPurchaseLinks(document.querySelector('[data-purchase-links]'));
       if (SJ_HOSTED) sjApiLoadStorageCleanup(document.querySelector('[data-storage-cleanup]'));
+      if (SJ_HOSTED) sjApiLoadPrivateApplies(document.querySelector('[data-private-applies]'));
       if (SJ_HOSTED) sjApiLoadWebAds(document.querySelector('[data-web-ads]'));
       if (SJ_HOSTED) sjApiLoadAppAds(document.querySelector('[data-app-ads]'));
       root.addEventListener('click', e => {
