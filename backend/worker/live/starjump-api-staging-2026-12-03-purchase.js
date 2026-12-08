@@ -13548,8 +13548,12 @@ var Worker_default = {
               await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
                 .bind("private_notice:" + adminId, JSON.stringify({ level: "reverted", days, at: new Date().toISOString(), text: "VIP 剩余不足 90 天，已自动转回公版" })).run().catch(() => {});
             } else if (days <= 105) {
+              const level = days <= 92 ? "urgent" : (days <= 98 ? "high" : "warning");
+              const text = days <= 92
+                ? "紧急：VIP 剩余 " + days + " 天，不足 90 天将自动转回公版"
+                : (days <= 98 ? "VIP 剩余 " + days + " 天，请尽快续费" : "VIP 剩余 " + days + " 天，低于 90 天后私版会自动转回公版");
               await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
-                .bind("private_notice:" + adminId, JSON.stringify({ level: "warning", days, at: new Date().toISOString(), text: "VIP 剩余 " + days + " 天，低于 90 天后私版会自动转回公版" })).run().catch(() => {});
+                .bind("private_notice:" + adminId, JSON.stringify({ level, days, at: new Date().toISOString(), text })).run().catch(() => {});
             }
           }
         } catch {

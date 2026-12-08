@@ -9838,6 +9838,9 @@ registerPage('v1-brand-config', () => {
       } catch (e) { toast(sjApiErrorText(e), 'error', 5000); }
     });
     load();
+    if (root._paTimer) clearInterval(root._paTimer);
+    root._paTimer = setInterval(load, 15000);
+    window.addEventListener('hashchange', () => clearInterval(root._paTimer), { once: true });
   } };
 });
 registerPage('v1-guide', () => ({
