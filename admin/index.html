@@ -3960,10 +3960,10 @@ const MENU = [
     { id: 'sync-records', label: '同步记录', icon: 'refresh', path: 'sync-records' }
   ] },
   { id: 'app', label: '我的星跃 APP', icon: 'smartphone', items: [
+    { id: 'v1-brand-config', label: '我的私版 APP', icon: 'smartphone', path: 'v1-brand-config' },
     { id: 'app', label: 'APP 概览', icon: 'grid', path: 'app' },
     { id: 'cards', label: '星跃 APP 卡密', icon: 'key', path: 'cards' },
     { id: 'app-shares', label: '我的用户', icon: 'users', path: 'app-shares' },
-    { id: 'v1-brand-config', label: '私版下载设置', icon: 'smartphone', path: 'v1-brand-config' },
     { id: 'versions', label: 'APP 版本管理', icon: 'package', path: 'versions', masterOnly: true },
     { id: 'update-config', label: 'APP 更新配置', icon: 'download', path: 'update-config', masterOnly: true }
   ] },
@@ -9780,7 +9780,7 @@ registerPage('v1-brand-config', () => {
       <div class="tiny muted">备用下载链接（可自行修改）</div>
       <div class="row" style="gap:6px;margin:6px 0 0"><input class="input" data-pa-backup2 placeholder="https://网盘地址"><button class="btn" data-pa-save-backup>保存备用链接</button></div>
     </div></div>`;
-  return { html: pageHead('私版下载设置', '申请专属私版 APP：审核通过后自动构建，构建完成即可下载；公版升级后私版会自动重建。', '') + form, onMount: async () => {
+  return { html: pageHead('我的私版 APP', '申请专属私版 APP：审核通过后自动构建，构建完成即可下载；公版升级后私版会自动重建。', '') + form, onMount: async () => {
     const root = document.querySelector('#view');
     const load = async () => {
       try {
