@@ -7592,8 +7592,9 @@ async function superVipRoute(req, env, url, ctx) {
     const days = num(body.days, 30);
     if (!Number.isInteger(count) || count < 1 || count > 100)
       return fail2("\u5355\u6B21\u6700\u591A\u751F\u6210 100 \u5F20", 400);
-    if (!Number.isInteger(days) || days < 1 || days > VIP_MAX_DAYS)
-      return fail2("\u5929\u6570\u5FC5\u987B\u662F 1-3650 \u7684\u6574\u6570", 400);
+    // 2026-12-09：支持分钟卡（days 允许小数，最小 1 分钟）。
+    if (!Number.isFinite(days) || days < 1 / 1440 || days > VIP_MAX_DAYS)
+      return fail2("\u65F6\u957F\u5FC5\u987B\u5728 1 \u5206\u949F\u5230 3650 \u5929\u4E4B\u95F4", 400);
     const codes = [];
     const stmts = [];
     for (let i = 0; i < count; i++) {
@@ -8139,7 +8140,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
     const to = s(url.searchParams.get("to"), 20);
     const trashOnly = url.searchParams.get("trash") === "1";
     let sql = `SELECT id, code, days, status, inactive_reason, inactive_at, restored_at, manual_disabled,
-                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices, note,
+                      activated_at, used_at, created_at, batch_id, deleted_at, max_devices, note, pinned, label, label_color,
                       (SELECT COUNT(*) FROM app_entitlements e WHERE e.card_id = app_cards.id AND e.status = 'active'
                          AND datetime(e.expires_at) > datetime('now')) AS bound_count
                  FROM app_cards WHERE admin_user_id = ? AND ` + (trashOnly ? "deleted_at IS NOT NULL" : "deleted_at IS NULL");
@@ -8158,7 +8159,7 @@ async function userAppCardsRoute(req, env, url, ctx) {
       sql += " AND datetime(created_at) <= datetime(?)";
       binds.push(to);
     }
-    sql += " ORDER BY created_at DESC LIMIT 500";
+    sql += " ORDER BY pinned DESC, created_at DESC LIMIT 500";
     const rows3 = await db.prepare(sql).bind(...binds).all();
     const stats = (() => {
       const map = new Map();
@@ -8407,6 +8408,18 @@ async function userAppCardsRoute(req, env, url, ctx) {
       auditStmt(db, ctx, { action: "app_card.unbind", targetType: "app_card", targetId: id, after: { device_id: deviceId } })
     ]);
     return json({ ok: true, data: { id, device_id: deviceId, unbound: true } });
+  }
+  if (seg.length === 5 && seg[4] === "meta" && req.method === "POST") {
+    const id = s(seg[3], 80);
+    const body = await readJson(req);
+    const owner = await db.prepare("SELECT id FROM app_cards WHERE id = ? AND admin_user_id = ?").bind(id, ctx.effectiveId).first();
+    if (!owner) return fail2("\u5361\u5BC6\u4E0D\u5B58\u5728", 404);
+    const pinned = body.pinned === true ? 1 : 0;
+    const label = s(body.label, 20);
+    const color = ["red", "orange", "blue", "green", "purple", "gray"].includes(s(body.label_color, 12)) ? s(body.label_color, 12) : "blue";
+    await db.prepare("UPDATE app_cards SET pinned = ?, label = ?, label_color = ? WHERE id = ? AND admin_user_id = ?")
+      .bind(pinned, label, color, id, ctx.effectiveId).run();
+    return json({ ok: true, data: { id, pinned, label, label_color: color } });
   }
   if (seg.length === 5 && seg[4] === "enable" && req.method === "POST") {
     const id = s(seg[3], 80);
@@ -8904,7 +8917,7 @@ async function appRedeemRoute(req, env, url, ctx) {
             `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
              VALUES(?,?,?,?, COALESCE(?, CURRENT_TIMESTAMP), datetime(COALESCE(?, CURRENT_TIMESTAMP), ?),
                     datetime(datetime(COALESCE(?, CURRENT_TIMESTAMP), ?), '+1 hour'), 'active')`
-          ).bind(newId3, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${days2} days`, card.activated_at || null, `+${days2} days`),
+          ).bind(newId3, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${Math.round(days2 * 86400)} seconds`, card.activated_at || null, `+${Math.round(days2 * 86400)} seconds`),
           db.prepare(
             "INSERT INTO app_card_events(card_id, admin_user_id, action, detail, device_id) VALUES(?,?,?,?,?)"
           ).bind(card.id, card.admin_user_id, "activate_multi", `\u7B2C ${Number(activeCount?.n || 0) + 1} \u4E2A\u8BBE\u5907\uFF0C${days2} \u5929`, deviceId)
@@ -8947,7 +8960,7 @@ async function appRedeemRoute(req, env, url, ctx) {
         `INSERT INTO app_entitlements(id, admin_user_id, device_id, card_id, starts_at, expires_at, purge_at, status)
          VALUES(?,?,?,?, COALESCE(?, CURRENT_TIMESTAMP), datetime(COALESCE(?, CURRENT_TIMESTAMP), ?),
                 datetime(datetime(COALESCE(?, CURRENT_TIMESTAMP), ?), '+1 hour'), 'active')`
-      ).bind(id, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${days} days`, card.activated_at || null, `+${days} days`),
+      ).bind(id, card.admin_user_id, deviceId, card.id, card.activated_at || null, card.activated_at || null, `+${Math.round(days * 86400)} seconds`, card.activated_at || null, `+${Math.round(days * 86400)} seconds`),
       // 激活过一次 → 永久保留该管理员的免费分组资格（卡密过期也不收回）
       db.prepare(`INSERT INTO app_free_grants(device_id, admin_user_id)
         SELECT ?, ? WHERE NOT EXISTS (
@@ -9659,6 +9672,21 @@ async function catalogDebug(db, data) {
   } catch {
   }
 }
+async function publicApkProxy(env, url) {
+  if (url.pathname !== "/api/app/public-apk") return null;
+  const token = String(env.GH_BUILD_TOKEN || "");
+  if (!token) return fail2("\u4E0B\u8F7D\u672A\u914D\u7F6E", 503);
+  const api = "https://api.github.com/repos/sxna-web/xingyue/contents/xingyue-latest.apk?ref=artifacts/public";
+  const upstream = await fetch(api, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw", "User-Agent": "starjump-worker" }
+  });
+  if (!upstream.ok || !upstream.body) return fail2("\u516C\u7248\u5305\u4E0B\u8F7D\u5931\u8D25", 502);
+  const headers = new Headers();
+  headers.set("content-type", "application/vnd.android.package-archive");
+  headers.set("content-disposition", 'attachment; filename="xingyue-latest.apk"');
+  headers.set("cache-control", "public, max-age=120");
+  return new Response(upstream.body, { status: 200, headers });
+}
 async function privateApkProxy(env, url) {
   if (url.pathname !== "/api/app/private-apk") return null;
   const code = s(url.searchParams.get("code"), 40).toUpperCase();
@@ -9676,6 +9704,38 @@ async function privateApkProxy(env, url) {
   headers.set("content-disposition", `attachment; filename="xingyue-private-${code}.apk"`);
   headers.set("cache-control", "public, max-age=120");
   return new Response(upstream.body, { status: 200, headers });
+}
+async function appPrivateForMe(env, url) {
+  if (url.pathname !== "/api/app/private-for-me") return null;
+  const db = env.DB;
+  if (!db) return fail2("D1 binding DB \u672A\u914D\u7F6E", 500);
+  const deviceId = s(url.searchParams.get("device_id"), 80);
+  const tokens = [...new Set(url.searchParams.getAll("token").map((v) => s(v, 200)).filter(Boolean))];
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) return fail2("\u8BBE\u5907\u6807\u8BC6\u65E0\u6548", 400);
+  if (!tokens.length) return json({ ok: true, data: null });
+  const ents = await db.prepare(
+    "SELECT id, admin_user_id FROM app_entitlements WHERE device_id = ? AND status = 'active' AND datetime(expires_at) > datetime('now')"
+  ).bind(deviceId).all().catch(() => ({ results: [] }));
+  const adminIds = new Set();
+  for (const ent of ents.results || []) {
+    for (const t of tokens) {
+      if (await verifyEntToken(env, ent.id, deviceId, t)) { adminIds.add(ent.admin_user_id); break; }
+    }
+  }
+  for (const adminId of adminIds) {
+    const perm = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind("private_enabled:" + adminId).first().catch(() => null);
+    if (!perm || String(perm.value) !== "1") continue;
+    const codeRow = await db.prepare("SELECT code FROM admin_share_codes WHERE admin_user_id = ?").bind(adminId).first().catch(() => null);
+    if (!codeRow) continue;
+    const rel = await db.prepare("SELECT version_code, version_name FROM releases WHERE active = 1 ORDER BY version_code DESC LIMIT 1").first().catch(() => null);
+    return json({ ok: true, data: {
+      admin_code: codeRow.code,
+      url: "https://admin.xingchi.work/api/app/private-apk?code=" + codeRow.code,
+      version_code: Number(rel?.version_code || 0) + 1000,
+      version_name: String(rel?.version_name || "") + ".01"
+    } });
+  }
+  return json({ ok: true, data: null });
 }
 async function appBrandRoute(env, url) {
   if (url.pathname !== "/api/app/brand" || !env.DB) return null;
@@ -12979,6 +13039,24 @@ async function dispatchPrivateBuildFor(db, env, adminId) {
   await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind("private_build:" + adminId, value).run();
   return { ok: true, data: JSON.parse(value) };
 }
+async function sendPrivateNoticeEmail(db, env, adminId, text, days) {
+  try {
+    const key = "private_mail_at:" + adminId;
+    const last = await db.prepare("SELECT value FROM app_settings WHERE key = ?").bind(key).first().catch(() => null);
+    const today = new Date().toISOString().slice(0, 10);
+    if (last && String(last.value) === today) return;
+    const mail = await db.prepare("SELECT email FROM app_user_emails WHERE user_id = ? AND verified = 1 LIMIT 1").bind(adminId).first().catch(() => null);
+    if (!mail || !mail.email) return;
+    await sendAuthEmail(env, {
+      to: String(mail.email),
+      subject: "星跃私版 VIP 临期提醒（剩余 " + days + " 天）",
+      text: "您好，\n\n" + text + "\n\n续费后台 VIP 可避免私版自动转回公版。\n\n星跃",
+      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.7;color:#1f2937"><p>您好，</p><p>${text}</p><p>续费后台 VIP 可避免私版自动转回公版。</p><p style="color:#6b7280">星跃</p></div>`
+    });
+    await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, today).run().catch(() => {});
+  } catch {
+  }
+}
 async function purgeExpiredEntitlements(db) {
   const dueSql = "purge_at IS NOT NULL AND datetime(purge_at) <= datetime('now') " +
     "AND (status = 'revoked' OR datetime(expires_at) <= datetime('now'))";
@@ -13141,6 +13219,12 @@ var Worker_default = {
         if (!env.DB)
           return withCors(fail2("D1 binding DB 未配置", 500));
         return withCors(await appPurchaseBodyRoute(req, env));
+      }
+      if (url.pathname === "/api/app/private-for-me" && req.method === "GET") {
+        return withCors(await appPrivateForMe(env, url));
+      }
+      if (url.pathname === "/api/app/public-apk" && req.method === "GET") {
+        return withCors(await publicApkProxy(env, url) || fail2("\u672A\u627E\u5230", 404));
       }
       if (url.pathname === "/api/app/private-apk" && req.method === "GET") {
         return withCors(await privateApkProxy(env, url) || fail2("\u672A\u627E\u5230", 404));
@@ -13545,8 +13629,10 @@ var Worker_default = {
               await db.prepare("UPDATE app_settings SET value = '0', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(row.key).run().catch(() => {});
               await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
                 .bind("private_apply:" + adminId, JSON.stringify({ status: "reverted_low_vip", at: new Date().toISOString(), vip_days: days })).run().catch(() => {});
+              const revertText = "VIP 剩余不足 90 天，已自动转回公版";
               await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
-                .bind("private_notice:" + adminId, JSON.stringify({ level: "reverted", days, at: new Date().toISOString(), text: "VIP 剩余不足 90 天，已自动转回公版" })).run().catch(() => {});
+                .bind("private_notice:" + adminId, JSON.stringify({ level: "reverted", days, at: new Date().toISOString(), text: revertText })).run().catch(() => {});
+              await sendPrivateNoticeEmail(db, env, adminId, revertText, days);
             } else if (days <= 105) {
               const level = days <= 92 ? "urgent" : (days <= 98 ? "high" : "warning");
               const text = days <= 92
@@ -13554,6 +13640,7 @@ var Worker_default = {
                 : (days <= 98 ? "VIP 剩余 " + days + " 天，请尽快续费" : "VIP 剩余 " + days + " 天，低于 90 天后私版会自动转回公版");
               await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP")
                 .bind("private_notice:" + adminId, JSON.stringify({ level, days, at: new Date().toISOString(), text })).run().catch(() => {});
+              await sendPrivateNoticeEmail(db, env, adminId, text, days);
             }
           }
         } catch {
