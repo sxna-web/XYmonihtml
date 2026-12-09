@@ -7586,6 +7586,12 @@ async function superVipRoute(req, env, url, ctx) {
     ).bind(...binds, paging.limit, paging.offset).all();
     return json({ ok: true, data: rows3.results || [], total: Number(total?.total || 0), limit: paging.limit, offset: paging.offset });
   }
+  if (seg.length === 4 && seg[3] === "meta" && req.method === "GET") {
+    const rows = await db.prepare(
+      "SELECT id, code, pinned, label, label_color FROM app_cards WHERE admin_user_id = ? AND deleted_at IS NULL"
+    ).bind(ctx.effectiveId).all().catch(() => ({ results: [] }));
+    return json({ ok: true, data: rows.results || [] });
+  }
   if (seg.length === 3 && req.method === "POST") {
     const body = await readJson(req);
     const count = num(body.count, 1);
